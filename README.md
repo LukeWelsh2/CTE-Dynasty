@@ -72,9 +72,11 @@ On first start with an empty database, the container pulls the NFL data and buil
 ### Railway (recommended, about 5 minutes)
 1. Sign in at railway.com with GitHub, then **New Project → Deploy from GitHub repo** and pick this repo. `railway.json` tells Railway to build the `Dockerfile`.
 2. In the project, **+ Create → Database → PostgreSQL**.
-3. Open the app service → **Variables** → add `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`.
+3. Open the app service → **Variables** → add `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`, and `SEED_PASSWORD` = a long random password (12+ characters) for the demo accounts.
 4. App service → **Settings → Networking → Generate Domain**. `APP_URL` is picked up from Railway's domain automatically.
-5. Wait for the deploy to turn green, open the domain and sign in as `commish@ctedynasty.local` / `ctedynasty`.
+5. Wait for the deploy to turn green, open the domain and sign in as `commish@ctedynasty.local` with your `SEED_PASSWORD`.
+
+**Demo passwords on a public site.** The default demo password (`ctedynasty`) is in this public README, so never leave it on a live site. On every start, any demo account (`…@ctedynasty.local`) still on the default is switched to `SEED_PASSWORD` and signed out. Accounts whose password was already changed are left alone. Without `SEED_PASSWORD`, the deploy log prints a warning.
 
 Every push to the deployed branch redeploys. Add the optional `SMTP_*` and `VAPID_*` variables when you want email and phone alerts. To keep uploaded profile images across redeploys, attach a volume at `/app/public/uploads`.
 
