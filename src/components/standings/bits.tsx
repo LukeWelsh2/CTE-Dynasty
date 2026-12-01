@@ -5,11 +5,12 @@ import { SegmentedLinks, TabLinks, TeamLogo } from "@/components/ui/core";
 import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
 import { cn } from "@/lib/utils";
 
-export type StandingsTab = "standings" | "power" | "playoffs";
+export type StandingsTab = "standings" | "breakdown" | "power" | "playoffs";
 
 export function StandingsTabs({ active, showPower = true }: { active: StandingsTab; showPower?: boolean }) {
   const tabs = [
     { key: "standings", label: "Standings", href: "/standings" },
+    { key: "breakdown", label: "Breakdown", href: "/standings/breakdown" },
     ...(showPower
       ? [
           {

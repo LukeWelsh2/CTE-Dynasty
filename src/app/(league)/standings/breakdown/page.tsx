@@ -34,7 +34,7 @@ export default async function BreakdownPage({ searchParams }: { searchParams: Pr
 
   return (
     <div>
-      <StandingsTabs active="standings" showPower={ctx.settings.standings.showPowerRankings} />
+      <StandingsTabs active="breakdown" showPower={ctx.settings.standings.showPowerRankings} />
       <PageHeader
         kicker={`${ctx.season} season`}
         title={

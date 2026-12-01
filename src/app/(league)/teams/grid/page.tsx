@@ -23,7 +23,7 @@ export default async function RosterGridPage() {
 
   return (
     <div>
-      {ctx.myTeam && <TeamTabs active="teams" keepers={ctx.settings.keepers.enabled} />}
+      {ctx.myTeam && <TeamTabs active="grid" keepers={ctx.settings.keepers.enabled} />}
       <PageHeader
         kicker={`${ctx.season} · Week ${ctx.week}`}
         title={
