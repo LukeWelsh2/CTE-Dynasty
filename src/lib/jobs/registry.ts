@@ -73,6 +73,15 @@ export const JOBS: JobDef[] = [
     },
   },
   {
+    name: "sync-trending",
+    schedule: "25 * * * *",
+    description: "Sleeper-wide most added / dropped players (last 24h) for the roster trends page",
+    run: async () => {
+      const { syncTrending } = await import("@/lib/players/trending-sync");
+      return syncTrending();
+    },
+  },
+  {
     name: "live-scoring",
     schedule: `*/${LIVE_SECONDS} * * * * *`,
     description: "Live scoring poller: pulls in-game stats, updates matchups instantly, sends touchdown alerts",
