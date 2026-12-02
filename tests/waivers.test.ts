@@ -9,12 +9,14 @@ import {
   isRunDue,
   moveInOrder,
   priorityValues,
+  recordResetOrder,
   resolveWaiverClaims,
   reverseStandingsOrder,
   rulesFromSettings,
   waiverContractYears,
   waiverMinBid,
   waiverSigningSalary,
+  weeklyResetDue,
   type EngineClaim,
   type EngineRules,
   type EngineTeam,
@@ -630,4 +632,32 @@ test("WARN mode never blocks a claim: it wins with the cap warning in its note; 
   // the cap off in season: nothing is checked, no warning
   const off = run({ rules: rulesFromSettings(capLeague((s) => (s.salaryCap.enforceInSeason = false)), { phase: "REGULAR" }), teams: [team("A", { committed: 95 })], claims: [claim("A", "p1", 15, { id: "f" })] });
   assert.equal(status(off, "f")?.note, "Won for $15");
+});
+
+test("weekly waiver reset: worst record first, then fewer points (not head-to-head); level teams keep their order", () => {
+  const rows = [
+    { teamId: "A", wins: 8, losses: 4, ties: 0, pointsFor: 1300 },
+    { teamId: "B", wins: 7, losses: 5, ties: 0, pointsFor: 1250.4 },
+    { teamId: "C", wins: 7, losses: 5, ties: 0, pointsFor: 1190.2 },
+    { teamId: "D", wins: 3, losses: 9, ties: 0, pointsFor: 1400 },
+    { teamId: "E", wins: 6, losses: 5, ties: 1, pointsFor: 1100 },
+    { teamId: "F", wins: 3, losses: 9, ties: 0, pointsFor: 1400 },
+  ];
+  // F is ahead of D in the current order, so the exact tie keeps it there
+  assert.deepEqual(recordResetOrder(rows, ["F", "A", "B", "C", "D", "E"]), ["F", "D", "E", "C", "B", "A"]);
+  assert.deepEqual(recordResetOrder(rows, ["D", "F", "A", "B", "C", "E"]), ["D", "F", "E", "C", "B", "A"]);
+  // a team without a standings row goes last; an empty table keeps the current order (a new season)
+  assert.deepEqual(recordResetOrder(rows.slice(0, 2), ["Z", "A", "B"]), ["B", "A", "Z"]);
+  assert.deepEqual(
+    recordResetOrder(["X", "Y", "Z"].map((teamId) => ({ teamId, wins: 0, losses: 0, ties: 0, pointsFor: 0 })), ["Z", "X", "Y"]),
+    ["Z", "X", "Y"],
+  );
+});
+
+test("weekly waiver reset: once per league week; an import keeps the file's order for its week", () => {
+  assert.equal(weeklyResetDue(null, 2026, 13), true);
+  assert.equal(weeklyResetDue({ season: 2026, week: 12 }, 2026, 13), true);
+  assert.equal(weeklyResetDue({ season: 2026, week: 13 }, 2026, 13), false, "second run of the week keeps the rolling order");
+  assert.equal(weeklyResetDue({ season: 2026, week: 13 }, 2026, 12), false, "an earlier week never resets past an import mark");
+  assert.equal(weeklyResetDue({ season: 2025, week: 17 }, 2026, 1), true, "a new season resets");
 });

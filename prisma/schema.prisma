@@ -41,6 +41,7 @@ model User {
   ruleComments      RuleProposalComment[]
   auditLogs         AuditLog[]
   announcements     LeagueAnnouncement[]
+  feedback          Feedback[]
 }
 
 model Session {
@@ -63,6 +64,10 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+  // A commissioner's "Copy password reset link": who made it and in which league. resetPasswordAction checks again
+  // at use time that the creator may still hand out a link for this account (null = the user's own "Forgot password").
+  createdById String?
+  leagueId    String?
 }
 
 model ManagerProfile {
@@ -137,6 +142,7 @@ model League {
   rookieSnapshots  RookieRankingSnapshot[]
   bigBoards        BigBoardEntry[]
   scoringEvents    ScoringEvent[]
+  feedback         Feedback[]
 }
 
 enum LeagueRole {
@@ -203,6 +209,11 @@ model Team {
   motto          String?
   waiverPriority Int      @default(0) // used when waivers use priority order / FAB ties
   faabBalance    Int      @default(0) // cached; FaabLedger is the source of truth
+  // League import (@/lib/import): the remaining FAB wasn't known at import time. The balance is held at $0 (no bids
+  // above $0) and shows as "—" until a commissioner sets it, which clears the flag.
+  faabUnknown    Boolean  @default(false)
+  // League import: first name of the manager still to be invited ("Manager to invite: <name>" while there's no owner)
+  placeholderManager String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -285,6 +296,31 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([leagueId, createdAt])
+}
+
+// "Send feedback" reports from members (app menu / test-site banner). Commissioners triage them at
+// /commissioner/feedback; marking one FIXED notifies the sender. Status: NEW | PLANNED | FIXED | WONT_FIX.
+model Feedback {
+  id                String    @id @default(cuid())
+  leagueId          String
+  league            League    @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  trying            String // "What were you trying to do?"
+  happened          String // "What happened?"
+  path              String? // page the form was sent from, e.g. "/players?pos=RB"
+  viewport          String? // e.g. "390x844 @3x"
+  userAgent         String?
+  screenshotUrl     String? // /api/upload/<file>
+  context           Json      @default("{}") // theme, installed app, time zone
+  status            String    @default("NEW")
+  statusNote        String?
+  statusChangedAt   DateTime?
+  statusChangedById String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([leagueId, status, createdAt])
 }
 
 // ───────────────────────────── NFL data ─────────────────────────────
@@ -581,6 +617,10 @@ model Matchup {
   homeSeed      Int?
   awaySeed      Int?
   label         String? // e.g. "Championship", "3rd Place", "Rivalry Week"
+  // Imported final results (e.g. from CBS): `locked` scores are never recomputed by live scoring, recaps, score
+  // re-runs or any job — standings, history and odds use the stored homeScore / awayScore. See @/lib/matchup-lock.
+  locked        Boolean  @default(false)
+  source        String? // where a locked result came from, e.g. "CBS_IMPORT"
   updatedAt     DateTime @updatedAt
 
   @@index([leagueId, season, week])
@@ -639,6 +679,12 @@ model DraftPick {
   player         Player?   @relation(fields: [playerId], references: [id])
   usedAt         DateTime?
   createdAt      DateTime  @default(now())
+  // Ownership notes (league import / commissioner): the condition or source of the current owner, shown on the
+  // picks pages. `conditional` = the owner depends on a condition (badge); `needsReview` = a commissioner still has
+  // to confirm the owner (listed on the import accuracy report until confirmed).
+  note           String?
+  conditional    Boolean   @default(false)
+  needsReview    Boolean   @default(false)
 
   tradeAssets     TradeAsset[]
   draftSelections DraftSelection[]
@@ -1228,6 +1274,32 @@ model JobRun {
   finishedAt DateTime?
 
   @@index([name, startedAt])
+}
+
+// A league import (e.g. a whole league moved from CBS, @/lib/import). A DRAFT holds the uploaded bundle and the
+// commissioner's review choices; IMPORTED points at the league it created (leagueId); DELETED / DISCARDED are kept as
+// history. The bundle's own numbers (standings, roster totals, picks) feed the league's accuracy report.
+model ImportRun {
+  id           String    @id @default(cuid())
+  kind         String    @default("CBS_BUNDLE")
+  status       String    @default("DRAFT") // DRAFT | IMPORTED | DELETED | DISCARDED
+  createdById  String?
+  fromLeagueId String? // league the commissioner ran the import from
+  leagueId     String? // league created by the import (no FK: the run outlives a deleted league)
+  leagueName   String
+  season       Int
+  fingerprint  String // content hash of the bundle (blocks importing the same file twice)
+  bundle       Json
+  resolutions  Json      @default("{}")
+  counts       Json      @default("{}")
+  importedAt   DateTime?
+  deletedAt    DateTime?
+  deletedById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([leagueId])
+  @@index([fingerprint, status])
 }
 
 // Key/value store for small global state (e.g. last NFL state, last sync cursors)

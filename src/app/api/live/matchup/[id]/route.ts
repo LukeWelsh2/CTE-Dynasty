@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getApiUser } from "@/lib/auth/session";
+import { isDemoEmail } from "@/lib/site";
 import { resolveSettings } from "@/lib/settings/schema";
 import { weekBoard } from "@/lib/live/board";
 import { toGameLite } from "@/lib/live/pipeline";
@@ -44,7 +45,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const m = await db.matchup.findUnique({ where: { id }, include: { league: { select: { id: true, settings: true } } } });
   if (!m) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const member = await db.leagueMember.findUnique({ where: { leagueId_userId: { leagueId: m.leagueId, userId: user.id } }, select: { id: true } });
-  if (!member && !user.isSiteAdmin) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // non-members: only a real site admin (never a demo account, whose password is shared)
+  if (!member && !(user.isSiteAdmin && !isDemoEmail(user.email))) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const settings = resolveSettings(m.league.settings);
   const teamIds = [m.homeTeamId, m.awayTeamId].filter((x): x is string => !!x);

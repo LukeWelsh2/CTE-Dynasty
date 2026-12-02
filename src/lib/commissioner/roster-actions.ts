@@ -12,7 +12,7 @@ import { capHit, validateRoster } from "@/lib/roster";
 import { pickShortLabel } from "@/lib/picks";
 import type { LeagueContext } from "@/lib/league";
 import { assertNotOwnTeam, audit, fail, idSchema, leagueTeam, notifyTeam, requireCommish, type ActionResult } from "@/lib/commissioner/server";
-import { amnestyStatus, capProblem, contractWarnings, effectiveRosterSettings, forgiveEntries } from "@/lib/commissioner/roster-logic";
+import { amnestyStatus, capStatusNow, contractWarnings, effectiveRosterSettings, forgiveEntries } from "@/lib/commissioner/roster-logic";
 import { amnestyUsedCount } from "@/lib/commissioner/roster-data";
 
 type Tx = Prisma.TransactionClient;
@@ -60,7 +60,7 @@ async function rosterProblems(ctx: LeagueContext, teamId: string): Promise<strin
   let dead = 0;
   for (const s of states) for (const d of (s.deadCap as { teamId: string; season: number; amount: number }[]) ?? []) if (d.teamId === teamId && d.season === ctx.season) dead += d.amount;
   const committed = spots.reduce((a, s) => a + capHit(s, ctx.settings), 0) + dead;
-  const overCap = capProblem(committed, ctx.settings);
+  const overCap = capStatusNow(committed, ctx.settings, ctx.league.phase).problem;
   return [...validateRoster(spots, effectiveRosterSettings(ctx.settings, ctx.league.phase), { checkCap: false }), ...(overCap ? [overCap] : [])];
 }
 

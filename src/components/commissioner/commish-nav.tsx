@@ -16,6 +16,8 @@ const ITEMS = [
   { href: "/commissioner/schedule", label: "Schedule" },
   { href: "/commissioner/season", label: "Season" },
   { href: "/commissioner/system", label: "System" },
+  { href: "/commissioner/feedback", label: "Feedback" },
+  { href: "/commissioner/import", label: "Import" },
 ];
 
 export function CommishNav() {

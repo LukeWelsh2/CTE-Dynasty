@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { refreshWeekMatchups } from "@/lib/scoreboard";
+import { firstWeekAfterLocked, isLockedMatchup, lockedRangeMessage, lockedWeekMessage } from "@/lib/matchup-lock";
 import { lastFantasyWeek } from "@/lib/league-week";
 import type { LeagueContext } from "@/lib/league";
 import { assertNotOwnTeam, audit, fail, idSchema, leagueTeam, notifyTeam, requireCommish, requireFullPowers, type ActionResult } from "@/lib/commissioner/server";
@@ -36,6 +37,9 @@ export async function regenerateSchedule(raw: { fromWeek: number; overwriteResul
     const last = lastRegularWeek(s);
     const fromWeek = Math.max(input.fromWeek, s.general.firstWeek);
     if (fromWeek > last) return { ok: false, error: `The regular season ends in Week ${last}.` };
+    const lockedRows = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false, locked: true, week: { gte: fromWeek, lte: last } }, select: { week: true, locked: true } });
+    const after = firstWeekAfterLocked(lockedRows);
+    if (after !== null) return { ok: false, error: lockedRangeMessage(fromWeek, after) };
     const played = await db.matchup.count({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false, week: { gte: fromWeek }, status: { in: ["FINAL", "LIVE"] } } });
     if (played && !input.overwriteResults) return { ok: false, error: `${played} matchup(s) from Week ${fromWeek} on have already been played. Confirm overwriting results to continue.` };
     if (played) assertPastScoresEditable(ctx, fromWeek);
@@ -43,7 +47,7 @@ export async function regenerateSchedule(raw: { fromWeek: number; overwriteResul
     if (teams.length < 2) return { ok: false, error: "Add at least two teams first." };
     const plan = buildSeasonSchedule(teams, s).filter((m) => m.week >= fromWeek && m.week <= last);
     await db.$transaction(async (tx) => {
-      await tx.matchup.deleteMany({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false, week: { gte: fromWeek, lte: last } } });
+      await tx.matchup.deleteMany({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false, locked: false, week: { gte: fromWeek, lte: last } } });
       await tx.matchup.createMany({ data: plan.map((m) => ({ leagueId: ctx.league.id, season: ctx.season, week: m.week, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, label: m.label === "Bye" ? null : m.label })) });
       await audit(tx, ctx, "schedule.regenerate", {
         targetType: "season",
@@ -66,6 +70,7 @@ export async function saveWeekMatchups(raw: { week: number; pairs: z.input<typeo
     const ctx = await requireCommish();
     const input = z.object({ week: weekSchema, pairs: z.array(pairSchema).max(32) }).parse(raw);
     const existing = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, week: input.week } });
+    if (existing.some(isLockedMatchup)) return { ok: false, error: lockedWeekMessage(input.week, "edited") };
     const editable = existing.filter((m) => !m.isPlayoff);
     if (editable.some((m) => m.status !== "UPCOMING")) assertPastScoresEditable(ctx, input.week);
     const playoffTeams = new Set(existing.filter((m) => m.isPlayoff).flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((x): x is string => !!x));
@@ -110,6 +115,8 @@ export async function addScoreAdjustment(raw: { teamId: string; week: number; po
     const team = await leagueTeam(ctx, input.teamId);
     assertNotOwnTeam(ctx, team.id);
     assertPastScoresEditable(ctx, input.week);
+    const lockedGame = await db.matchup.findFirst({ where: { leagueId: ctx.league.id, season: ctx.season, week: input.week, locked: true, OR: [{ homeTeamId: team.id }, { awayTeamId: team.id }] }, select: { id: true } });
+    if (lockedGame) return { ok: false, error: lockedWeekMessage(input.week, "adjusted") };
     const pts = Math.round(input.points * 100) / 100;
     await db.$transaction(async (tx) => {
       const adj = await tx.scoreAdjustment.create({ data: { leagueId: ctx.league.id, teamId: team.id, season: ctx.season, week: input.week, points: pts, reason: input.reason, createdById: ctx.user.id } });
@@ -151,10 +158,13 @@ export async function recalculateWeek(raw: { week: number }): Promise<ActionResu
     const { week } = z.object({ week: weekSchema }).parse(raw);
     assertPastScoresEditable(ctx, week);
     const resultSelect = { id: true, season: true, week: true, homeScore: true, awayScore: true, winnerTeamId: true, status: true, isPlayoff: true, isConsolation: true, bracketRound: true, bracketSlot: true } as const;
-    const before = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, week }, select: resultSelect });
-    if (!before.length) return { ok: false, error: `No matchups in Week ${week}.` };
+    const before = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, week, locked: false }, select: resultSelect });
+    if (!before.length) {
+      const locked = await db.matchup.count({ where: { leagueId: ctx.league.id, season: ctx.season, week, locked: true } });
+      return { ok: false, error: locked ? lockedWeekMessage(week, "recalculated") : `No matchups in Week ${week}.` };
+    }
     // the last week of a multi-week playoff game also re-settles the game's earlier weeks' rows
-    const otherWeeks = { leagueId: ctx.league.id, season: ctx.season, isPlayoff: true, week: { not: week } };
+    const otherWeeks = { leagueId: ctx.league.id, season: ctx.season, isPlayoff: true, locked: false, week: { not: week } };
     const othersBefore: ResultRow[] = before.some((m) => m.isPlayoff) ? await db.matchup.findMany({ where: otherWeeks, select: resultSelect }) : [];
     // settings.general.statCorrectionDay/Hour: after the cutoff a recalculation is a logged commissioner override
     const kickoff = await db.nflGame.aggregate({ where: { season: ctx.season, week, seasonType: "REG" }, _max: { startTime: true } });

@@ -4,6 +4,7 @@ import { Prisma, SeasonType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { fetchJson } from "@/lib/sync/http";
 import { searchName } from "@/lib/utils";
+import { normalizeInjuryStatus } from "@/lib/players/logic";
 
 const FANTASY_POSITIONS = new Set(["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB", "DE", "DT", "CB", "S", "SS", "FS", "OLB", "ILB", "NT", "FB"]);
 
@@ -98,12 +99,30 @@ export async function syncPlayers(): Promise<number> {
 
   // Upsert in chunks via INSERT ... ON CONFLICT (much faster than per-row upserts)
   const CHUNK = 500;
+  const now = new Date();
   for (let i = 0; i < rows.length; i += CHUNK) {
     const chunk = rows.slice(i, i + CHUNK);
     const ids = chunk.map((r) => r.id);
-    const existing = new Set((await db.player.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((r) => r.id));
+    const before = new Map((await db.player.findMany({ where: { id: { in: ids } }, select: { id: true, injuryStatus: true } })).map((r) => [r.id, r.injuryStatus]));
+    const existing = new Set(before.keys());
     const toCreate = chunk.filter((r) => !existing.has(r.id));
     const toUpdate = chunk.filter((r) => existing.has(r.id));
+    // a changed injury status is recorded with its time (a SLEEPER injury report), so effectiveInjury can tell whether
+    // the record or the injury feed is newer
+    const changed = toUpdate.filter((r) => normalizeInjuryStatus(before.get(r.id)) !== normalizeInjuryStatus(r.injuryStatus));
+    if (changed.length)
+      await db.injuryReport.createMany({
+        data: changed.map((r) => ({
+          playerId: r.id,
+          externalId: `sleeper-inj:${r.id}:${now.getTime()}`,
+          status: normalizeInjuryStatus(r.injuryStatus),
+          bodyPart: r.injuryBodyPart ?? null,
+          shortComment: r.injuryNotes ?? null,
+          source: "SLEEPER",
+          reportedAt: now,
+        })),
+        skipDuplicates: true,
+      });
     if (toCreate.length) await db.player.createMany({ data: toCreate, skipDuplicates: true });
     if (toUpdate.length) {
       await db.$transaction(

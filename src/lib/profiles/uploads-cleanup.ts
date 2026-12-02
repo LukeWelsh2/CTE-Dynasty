@@ -1,5 +1,6 @@
 // Deletes uploaded images in public/uploads that nothing references any more (abandoned uploads: picked
-// in the image picker but never saved, or left behind by a failed save). Files younger than `minAgeMs`
+// in the image picker but never saved, or left behind by a failed save). In use: avatars, profile covers, team and
+// league logos, and feedback screenshots (Feedback.screenshotUrl). Files younger than `minAgeMs`
 // are kept so an upload that is about to be attached is never removed. Safe to run repeatedly.
 import { readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -24,13 +25,16 @@ export async function cleanupOrphanUploads(opts: { minAgeMs?: number; now?: numb
   }
   if (!old.length) return `uploads: ${names.length}, none old enough to check`;
   const urls = old.map(uploadUrl);
-  const [users, covers, teams, leagues] = await Promise.all([
+  const [users, covers, teams, leagues, feedback] = await Promise.all([
     db.user.findMany({ where: { avatarUrl: { in: urls } }, select: { avatarUrl: true } }),
     db.managerProfile.findMany({ where: { coverUrl: { in: urls } }, select: { coverUrl: true } }),
     db.team.findMany({ where: { logoUrl: { in: urls } }, select: { logoUrl: true } }),
     db.league.findMany({ where: { logoUrl: { in: urls } }, select: { logoUrl: true } }),
+    db.feedback.findMany({ where: { screenshotUrl: { in: urls } }, select: { screenshotUrl: true } }),
   ]);
-  const used = new Set<string>([...users.map((u) => u.avatarUrl), ...covers.map((c) => c.coverUrl), ...teams.map((t) => t.logoUrl), ...leagues.map((l) => l.logoUrl)].filter((x): x is string => !!x));
+  const used = new Set<string>(
+    [...users.map((u) => u.avatarUrl), ...covers.map((c) => c.coverUrl), ...teams.map((t) => t.logoUrl), ...leagues.map((l) => l.logoUrl), ...feedback.map((f) => f.screenshotUrl)].filter((x): x is string => !!x),
+  );
   let removed = 0;
   for (const n of old) {
     if (used.has(uploadUrl(n))) continue;

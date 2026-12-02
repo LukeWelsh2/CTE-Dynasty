@@ -17,6 +17,8 @@ import type { Matchup, Team } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { hashString } from "@/lib/sim/rng";
+import { conferenceOf, conferencePlayoffs, hasConferences } from "@/lib/conferences";
+import { interleaveConferenceSeeds } from "@/lib/playoffs/structure";
 
 export interface StandingRow {
   team: Team;
@@ -37,6 +39,13 @@ export interface StandingRow {
   last5: ("W" | "L" | "T")[];
   gamesBack: number;
   divisionRank: number;
+  /** rank inside the team's conference (settings.general.conferences; 0 / absent = no conference) */
+  conferenceRank?: number;
+  /**
+   * Conference playoff seeding: rank inside the team's pool — the conference's division winners, or its other teams
+   * (the wildcard candidates) — with the overall chain applied among that pool only (0 / absent = no conference).
+   */
+  seedPoolRank?: number;
   maxPointsFor: number; // optimal lineup PF not tracked here; equals PF placeholder
   powerScore: number;
   powerRank: number;
@@ -79,7 +88,7 @@ export function standingsFromMatchups(teams: Team[], matchups: Matchup[], settin
     rows.set(t.id, {
       team: t, rank: 0, wins: 0, losses: 0, ties: 0, pct: 0, pointsFor: 0, pointsAgainst: 0,
       divWins: 0, divLosses: 0, divTies: 0, allPlayWins: 0, allPlayLosses: 0, allPlayTies: 0,
-      streak: "", last5: [], gamesBack: 0, divisionRank: 0, maxPointsFor: 0, powerScore: 0, powerRank: 0,
+      streak: "", last5: [], gamesBack: 0, divisionRank: 0, conferenceRank: 0, maxPointsFor: 0, powerScore: 0, powerRank: 0,
       medianWins: 0, medianLosses: 0, coinFlip: coinFlipDraw(season, t.id), tiebreak: null, divisionTiebreak: null,
     });
   }
@@ -157,12 +166,14 @@ export function standingsFromMatchups(teams: Team[], matchups: Matchup[], settin
 
   // overall + division order (shared with the simulation)
   const base = [...rows.values()];
-  const table = tieTableFromRows(base, h2h);
   const divNames = [...new Set(base.map((r) => r.team.division ?? ""))];
   const div = base.map((r) => divNames.indexOf(r.team.division ?? ""));
+  const table: TieTable = { ...tieTableFromRows(base, h2h), div, sameDivisionRecordOnly: !!settings.standings.divisionRecordSameDivisionOnly };
+  const confIds = hasConferences(settings) ? settings.general.conferences.map((c) => c.id) : [];
+  const conf = base.map((r) => confIds.indexOf(conferenceOf(r.team, settings)?.id ?? ""));
   const trace = new Map<number, TieSplit>();
   const divisionTrace = new Map<number, TieSplit>();
-  const ranked = rankLeague(table, div, settings.standings.tiebreakers, divisionTiebreakChain(settings), { trace, divisionTrace });
+  const ranked = rankLeague(table, div, settings.standings.tiebreakers, divisionTiebreakChain(settings), { trace, divisionTrace, conf: confIds.length ? conf : undefined });
   const list = ranked.order.map((i) => base[i]!);
   ranked.order.forEach((i, k) => {
     const r = base[i]!;
@@ -175,6 +186,13 @@ export function standingsFromMatchups(teams: Team[], matchups: Matchup[], settin
       r.divisionRank = k + 1;
       r.divisionTiebreak = divisionTrace.get(i) ?? null;
     });
+  }
+  for (const members of ranked.conferences) {
+    members.forEach((i, k) => (base[i]!.conferenceRank = k + 1));
+    // seeding pools (conferenceSeedOrder): division winners among themselves, wildcard candidates among themselves
+    const isWinner = (i: number) => base[i]!.divisionRank === 1 && !!base[i]!.team.division;
+    for (const pool of [members.filter(isWinner), members.filter((i) => !isWinner(i))])
+      rankTeams(table, pool, settings.standings.tiebreakers).forEach((i, k) => (base[i]!.seedPoolRank = k + 1));
   }
   const leader = list[0];
   for (const r of list) r.gamesBack = leader ? ((leader.wins - r.wins) + (r.losses - leader.losses)) / 2 : 0;
@@ -229,6 +247,13 @@ export interface TieTable {
   h2hW: ArrayLike<number>;
   /** n×n row-major: tied games between i and j (symmetric) */
   h2hT: ArrayLike<number>;
+  /** division index per team (negative = none); needed for sameDivisionRecordOnly */
+  div?: ArrayLike<number>;
+  /**
+   * DIVISION_RECORD only separates a tied group whose teams are all in one division (settings.standings
+   * .divisionRecordSameDivisionOnly); a group that spans divisions skips the step.
+   */
+  sameDivisionRecordOnly?: boolean;
 }
 
 /** Why one team ranks directly above the next one with the same win percentage. */
@@ -376,6 +401,11 @@ function stepValues(t: TieTable, step: string, group: readonly number[], out: Fl
       for (let x = 0; x < k; x++) out[x] = t.PA[group[x]];
       return "VALUE";
     case "DIVISION_RECORD":
+      if (t.sameDivisionRecordOnly) {
+        const d0 = t.div ? t.div[group[0]!] : -1;
+        if (d0 === undefined || d0 < 0) return null;
+        for (let x = 1; x < k; x++) if (t.div![group[x]!] !== d0) return null;
+      }
       for (let x = 0; x < k; x++) {
         const i = group[x];
         out[x] = winPct(t.dW[i], t.dL[i], t.dT[i]);
@@ -477,15 +507,17 @@ function groupRecord(t: TieTable, group: readonly number[], i: number): [number,
 /**
  * Overall order plus the order inside each division (division ranks use `divisionChain`, then the overall order).
  * `div[i]` is a division index (negative = no division, not ranked as one). `divisions` lists each division's
- * teams best first, in order of first appearance in `div`.
+ * teams best first, in order of first appearance in `div`. With `opts.conf` (conference index per team, negative
+ * = none) `conferences[c]` ranks conference c's teams with the overall chain applied among them only (so a
+ * wildcard tie is broken between conference teams, as the NFL does), indexed by conference.
  */
 export function rankLeague(
   t: TieTable,
   div: ArrayLike<number>,
   chain: readonly string[],
   divisionChain: readonly string[],
-  opts: { trace?: Map<number, TieSplit>; divisionTrace?: Map<number, TieSplit> } = {},
-): { order: number[]; divisions: number[][] } {
+  opts: { trace?: Map<number, TieSplit>; divisionTrace?: Map<number, TieSplit>; conf?: ArrayLike<number> } = {},
+): { order: number[]; divisions: number[][]; conferences: number[][] } {
   const all = Array.from({ length: t.n }, (_, i) => i);
   const order = rankTeams(t, all, chain, { trace: opts.trace });
   const position = new Float64Array(t.n);
@@ -499,7 +531,57 @@ export function rankLeague(
     g.push(i);
   }
   const divisions = [...groups.values()].map((g) => rankTeams(t, g, divisionChain.length ? divisionChain : chain, { tail: position, trace: opts.divisionTrace }));
-  return { order, divisions };
+  const conferences: number[][] = [];
+  if (opts.conf) {
+    for (let i = 0; i < t.n; i++) {
+      const c = opts.conf[i]!;
+      if (c < 0) continue;
+      while (conferences.length <= c) conferences.push([]);
+      conferences[c]!.push(i);
+    }
+    for (let c = 0; c < conferences.length; c++) conferences[c] = rankTeams(t, conferences[c]!, chain);
+  }
+  return { order, divisions, conferences };
+}
+
+/**
+ * Conference playoff field (team indices by global seed) — shared by playoffSeeds() and the simulation.
+ * Each conference sends `perConference` teams: its division winners are guaranteed a spot (and take the top
+ * conference seeds when `winnersTop`), the rest are wildcards. `rankPool` orders one pool of a conference — its
+ * division winners, or its other teams — with the tiebreakers applied among that pool only (the NFL procedure: a
+ * wildcard tie is broken between the wildcard candidates, and division winners are seeded among themselves);
+ * without it each pool keeps conference order. With `winnersTop` off the qualifiers are seeded in conference order.
+ * The conference whose #1 seed ranks higher overall takes global seed 1; seeds then interleave so each conference
+ * fills one half of the bracket (interleaveConferenceSeeds). Returns the seeds and each seeded team's seed inside
+ * its conference.
+ */
+export function conferenceSeedOrder(
+  conferences: readonly (readonly number[])[],
+  isDivisionWinner: (i: number) => boolean,
+  overallPosition: (i: number) => number,
+  perConference: number,
+  winnersTop: boolean,
+  rankPool: (pool: readonly number[]) => number[] = (pool) => [...pool],
+): { seeds: number[]; conferenceSeed: Map<number, number> } {
+  const fields: number[][] = [];
+  for (const members of conferences) {
+    if (!members.length) continue;
+    const winners = rankPool(members.filter(isDivisionWinner));
+    const candidates = rankPool(members.filter((i) => !isDivisionWinner(i)));
+    let field: number[];
+    if (winnersTop) field = [...winners, ...candidates].slice(0, perConference);
+    else {
+      // more division winners than spots leaves no wildcard spot, so the wildcards come from the candidates only
+      const guaranteed = new Set(winners.slice(0, perConference));
+      const others = new Set(candidates.slice(0, Math.max(0, perConference - guaranteed.size)));
+      field = members.filter((i) => guaranteed.has(i) || others.has(i));
+    }
+    fields.push(field);
+  }
+  fields.sort((a, b) => (a.length ? overallPosition(a[0]!) : Infinity) - (b.length ? overallPosition(b[0]!) : Infinity));
+  const conferenceSeed = new Map<number, number>();
+  for (const f of fields) f.forEach((i, k) => conferenceSeed.set(i, k + 1));
+  return { seeds: interleaveConferenceSeeds(fields), conferenceSeed };
 }
 
 function tieTableFromRows(rows: readonly StandingRow[], h2h: ReadonlyMap<string, H2HRecord>): TieTable {
@@ -542,6 +624,22 @@ function tieTableFromRows(rows: readonly StandingRow[], h2h: ReadonlyMap<string,
  *   highest scorers not already in, seeded last.
  */
 export function playoffSeeds(standings: StandingRow[], settings: LeagueSettings): StandingRow[] {
+  const conf = conferencePlayoffs(settings);
+  if (conf) {
+    // conference mode (playoffs.seeding CONFERENCE): conference order = conferenceRank (overall chain among the
+    // conference's teams), division winners guaranteed, seeds interleaved so each conference has one bracket half;
+    // division winners and wildcard candidates are each ordered by seedPoolRank (tiebreakers within the pool only)
+    const groups = conf.conferences.map((c) =>
+      standings
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => conferenceOf(r.team, settings)?.id === c.id)
+        .sort((a, b) => (a.r.conferenceRank ?? 0) - (b.r.conferenceRank ?? 0) || a.i - b.i)
+        .map(({ i }) => i),
+    );
+    const byPool = (pool: readonly number[]) => [...pool].sort((a, b) => (standings[a]!.seedPoolRank ?? 0) - (standings[b]!.seedPoolRank ?? 0));
+    const { seeds } = conferenceSeedOrder(groups, (i) => standings[i]!.divisionRank === 1 && !!standings[i]!.team.division, (i) => i, conf.perConference, settings.standings.divisionWinnersTopSeeds, byPool);
+    return seeds.map((i) => standings[i]!);
+  }
   const n = settings.playoffs.teams;
   const byPoints = settings.playoffs.wildcardsByPoints ?? 0;
   const winners = standings.filter((r) => r.divisionRank === 1 && r.team.division);

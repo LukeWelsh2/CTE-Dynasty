@@ -60,7 +60,8 @@ export async function updateClaimAction(input: z.input<typeof updateSchema>): Pr
     const notes: string[] = [];
     if (parsed.data.bid !== undefined) {
       if (s.waivers.type !== "FAB") return { ok: false, error: "This league doesn't use FAB bids." };
-      const team = await db.team.findUniqueOrThrow({ where: { id: claim.teamId }, select: { faabBalance: true } });
+      const team = await db.team.findUniqueOrThrow({ where: { id: claim.teamId }, select: { faabBalance: true, faabUnknown: true } });
+      if (team.faabUnknown && parsed.data.bid > 0) return { ok: false, error: "Your remaining FAB hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it." };
       const min = waiverMinBid(s);
       if (parsed.data.bid < min) return { ok: false, error: `The minimum bid is $${min}.` };
       if (parsed.data.bid > team.faabBalance) return { ok: false, error: `You only have $${team.faabBalance} of FAB.` };

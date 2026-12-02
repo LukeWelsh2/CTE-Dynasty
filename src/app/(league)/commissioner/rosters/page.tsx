@@ -6,11 +6,12 @@ import { Alert, Badge, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStr
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { FaabAdjust, ForceAdd, PickOwnerSelect, RosterEditor, type RosterRow } from "@/components/commissioner/roster-tools";
-import { LUXURY_TAX_PAID_AS, amnestyStatus, capProblem, deadMoneyPreview, effectiveRosterSettings, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
+import { LUXURY_TAX_PAID_AS, amnestyStatus, capStatusNow, deadMoneyPreview, effectiveRosterSettings, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
 import { amnestyUsedCount } from "@/lib/commissioner/roster-data";
 import { forgiveDeadMoney } from "@/lib/commissioner/roster-actions";
 import { fmtDateTime } from "@/lib/commissioner/time";
 import { cn, fmtMoney, timeAgo } from "@/lib/utils";
+import { managerLabel } from "@/lib/manager-label";
 
 export const metadata = { title: "Rosters & Contracts" };
 
@@ -51,7 +52,8 @@ export default async function CommissionerRostersPage({ searchParams }: { search
   const deadThisSeason = deadRows.filter((d) => d.season === season).reduce((a, d) => a + d.amount, 0);
   const committed = spots.reduce((a, s) => a + capHit(s, settings), 0) + deadThisSeason;
   // cap checked separately so a soft cap uses cap + max overage (salaryCap.capType / softCapMaxOverage)
-  const overCap = capProblem(committed, settings);
+  // over the cap is only a problem while the cap blocks it (capStatusNow: not in season with enforceInSeason off)
+  const overCap = capStatusNow(committed, settings, ctx.league.phase).problem;
   const problems = [...validateRoster(spots, rules, { checkCap: false }), ...(overCap ? [overCap] : [])];
   const luxuryTax = luxuryTaxFor(committed, settings);
   const counts = { ACTIVE: 0, IR: 0, TAXI: 0 } as Record<string, number>;
@@ -128,7 +130,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
           <h2 className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em] text-ink" title={team.name}>
             {team.name}
           </h2>
-          <p className="truncate text-[13px] text-muted">{team.owner?.name ?? "No manager"}</p>
+          <p className="truncate text-[13px] text-muted">{managerLabel(team, team.owner)}</p>
         </div>
         <MoreLink href={`/teams/${team.id}`}>Team</MoreLink>
       </div>

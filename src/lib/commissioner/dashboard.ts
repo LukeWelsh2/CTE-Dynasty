@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { capHit, validateRoster } from "@/lib/roster";
 import { getLineup, weekGamesByTeam } from "@/lib/lineup";
-import { capProblem, effectiveRosterSettings, forfeitApplies, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
+import { capStatusNow, effectiveRosterSettings, forfeitApplies, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
 
 export interface TeamAlert {
   teamId: string;
@@ -39,6 +39,8 @@ export interface DashboardData {
   underFloor: { team: string; abbrev: string; committed: number }[];
   /** soft cap: teams over the cap but within the allowed overage (they owe luxury tax) */
   overSoftCap: { teamId: string; team: string; abbrev: string; committed: number; over: number; tax: number }[];
+  /** over the cap while the cap isn't enforced right now (capStatusNow): informational, not an illegal roster */
+  overCapAllowed: { teamId: string; team: string; abbrev: string; committed: number; over: number; ceiling: number; why: string }[];
   lineupAlerts: LineupAlert[];
   unclaimedTeams: { id: string; name: string }[];
   openInvites: number;
@@ -47,6 +49,8 @@ export interface DashboardData {
   teamCount: number;
   memberCount: number;
   pendingClaims: number;
+  /** feedback reports nobody has triaged yet (/commissioner/feedback) */
+  newFeedback: number;
   audit: { id: string; action: string; createdAt: Date; actor: string | null; details: unknown; targetType: string | null }[];
   latestSettings: { version: number; createdAt: Date; by: string | null } | null;
 }
@@ -56,7 +60,7 @@ const OUT_STATUSES = new Set(["out", "ir", "pup", "sus", "doubtful", "injured re
 export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> {
   const { league, settings, season, week } = ctx;
   const since = new Date(Date.now() - 24 * 3600_000);
-  const [teams, spots, states, accepted, failed, invites, members, claims, auditRows, latest] = await Promise.all([
+  const [teams, spots, states, accepted, failed, invites, members, claims, auditRows, latest, newFeedback] = await Promise.all([
     db.team.findMany({ where: { leagueId: league.id }, orderBy: { name: "asc" } }),
     db.rosterSpot.findMany({ where: { leagueId: league.id }, include: { player: true } }),
     db.leaguePlayerState.findMany({ where: { leagueId: league.id }, select: { deadCap: true } }),
@@ -67,6 +71,7 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
     db.waiverClaim.count({ where: { leagueId: league.id, status: "PENDING" } }),
     db.auditLog.findMany({ where: { leagueId: league.id }, orderBy: { createdAt: "desc" }, take: 12, include: { actor: { select: { name: true } } } }),
     db.leagueSettingsHistory.findFirst({ where: { leagueId: league.id }, orderBy: { createdAt: "desc" } }),
+    db.feedback.count({ where: { leagueId: league.id, status: "NEW" } }),
   ]);
 
   // dead money this season by team
@@ -83,6 +88,8 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
   const teamAlerts: TeamAlert[] = [];
   const underFloor: DashboardData["underFloor"] = [];
   const overSoftCap: DashboardData["overSoftCap"] = [];
+  const overCapAllowed: DashboardData["overCapAllowed"] = [];
+  const now = new Date();
   // offseason roster limit applies until the cutdown date
   const rules = effectiveRosterSettings(settings, league.phase);
   const cap = settings.salaryCap.cap;
@@ -92,8 +99,10 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
     const committed = roster.reduce((a, s) => a + capHit(s, settings), 0) + deadMoney;
     // the cap is checked here (not in validateRoster) so soft caps use their real ceiling
     const problems = validateRoster(roster, rules, { checkCap: false });
-    const overCap = capProblem(committed, settings);
-    if (overCap) problems.push(overCap);
+    // an over-cap payroll is only an illegal roster while the cap blocks it (not in season with enforceInSeason off)
+    const capNow = capStatusNow(committed, settings, league.phase, now);
+    if (capNow.problem) problems.push(capNow.problem);
+    else if (capNow.allowed) overCapAllowed.push({ teamId: t.id, team: t.name, abbrev: t.abbrev, committed, ...capNow.allowed });
     else if (settings.salaryCap.enabled && settings.salaryCap.capType === "SOFT" && committed > cap)
       overSoftCap.push({ teamId: t.id, team: t.name, abbrev: t.abbrev, committed, over: committed - cap, tax: luxuryTaxFor(committed, settings) });
     const active = roster.filter((s) => s.status === "ACTIVE").length;
@@ -151,6 +160,7 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
     teamAlerts,
     underFloor,
     overSoftCap,
+    overCapAllowed,
     lineupAlerts,
     unclaimedTeams: teams.filter((t) => !t.ownerId).map((t) => ({ id: t.id, name: t.name })),
     openInvites: invites.filter((i) => !i.teamId || teams.some((t) => t.id === i.teamId && !t.ownerId)).length,
@@ -159,6 +169,7 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
     teamCount: teams.length,
     memberCount: members,
     pendingClaims: claims,
+    newFeedback,
     audit: auditRows.map((a) => ({ id: a.id, action: a.action, createdAt: a.createdAt, actor: a.actor?.name ?? null, details: a.details, targetType: a.targetType })),
     latestSettings: latest ? { version: latest.version, createdAt: latest.createdAt, by: latestBy } : null,
   };

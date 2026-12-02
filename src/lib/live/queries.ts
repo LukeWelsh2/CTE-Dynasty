@@ -243,7 +243,8 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
   const wpHistory: WpPoint[] = wp.map((p) => ({ at: p.at.toISOString(), homeWinProb: p.homeWinProb, homeScore: p.homeScore, awayScore: p.awayScore }));
   const plays = await loadBigPlays(ctx.league.id, matchup.season, matchup.week, { teamIds, take: 30 });
   return {
-    matchup: { id: matchup.id, week: matchup.week, season: matchup.season, status: matchup.status, homeWinProb, label: matchupRoundLabel(matchup, ctx.settings), isPlayoff: matchup.isPlayoff, game },
+    // locked: an imported result (Matchup.locked) — its stored score is official, the lineups weren't imported
+    matchup: { id: matchup.id, week: matchup.week, season: matchup.season, status: matchup.status, homeWinProb, label: matchupRoundLabel(matchup, ctx.settings), isPlayoff: matchup.isPlayoff, game, locked: matchup.locked, source: matchup.source },
     home,
     away,
     games,

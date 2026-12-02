@@ -10,7 +10,7 @@ import { Badge, ButtonLink, Meter, MatchupRow, MoreLink, Panel, SummaryStrip, Te
 import { ShowMore } from "@/components/ui/client";
 import { PosPill } from "@/components/ui/fantasy";
 import { db } from "@/lib/db";
-import { getLeagueContext } from "@/lib/league";
+import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
 import { loadPicks, loadTeamPage, recentTransactions } from "@/lib/team/data";
 import { formatDate } from "@/lib/team/format";
 import { fmtMoney, fmtPts, ordinal, timeAgo } from "@/lib/utils";
@@ -20,7 +20,9 @@ import { TeamTabs } from "@/components/team/team-tabs";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const team = await db.team.findUnique({ where: { id }, select: { name: true } });
+  const ctx = await getLeagueContextOrNull();
+  // scoped to the viewer's league: never reveal another league's team name in the tab title
+  const team = ctx ? await db.team.findFirst({ where: { id, leagueId: ctx.league.id }, select: { name: true } }) : null;
   return { title: team?.name ?? "Team" };
 }
 
@@ -103,7 +105,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                 ? { label: "Room", value: fmtMoney(cap.space), tone: cap.space < 0 ? "bad" : undefined, sub: `of ${fmtMoney(cap.cap)}`, title: "Cap room" }
                 : { label: "Active", value: `${h.limits.active}`, sub: `of ${h.limits.maxActive ?? "—"}` },
               h.faab !== null
-                ? { label: "FAB", value: fmtMoney(h.faab), sub: "left" }
+                ? { label: "FAB", value: h.faabUnknown ? "—" : fmtMoney(h.faab), sub: h.faabUnknown ? "not set" : "left" }
                 : { label: "Roster", value: `${h.limits.active}/${h.limits.maxActive ?? "—"}`, sub: "active" },
             ]}
           />

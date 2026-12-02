@@ -26,7 +26,8 @@ export interface ClinchRules {
   /** effective first-round byes */
   byes: number;
   wildcardsByPoints: number;
-  seeding: "RECORD" | "POINTS_FOR";
+  /** CONFERENCE is checked per conference by the caller (record math, like RECORD) */
+  seeding: "RECORD" | "POINTS_FOR" | "CONFERENCE";
   divisionWinnersTopSeeds: boolean;
   /** division winners are guaranteed a spot but seeded by record */
   divisionWinnersQualify?: boolean;
@@ -60,7 +61,7 @@ export function clinchStatus(teams: ClinchTeam[], rules: ClinchRules): Map<strin
   const divisions = new Set(teams.map((t) => t.division).filter((d): d is string => !!d));
   const D = rules.divisionWinnersTopSeeds || rules.divisionWinnersQualify ? divisions.size : 0;
   const byPoints = Math.max(0, rules.wildcardsByPoints ?? 0);
-  const recordMath = rules.seeding === "RECORD";
+  const recordMath = rules.seeding !== "POINTS_FOR";
   for (const t of teams) {
     const me = b.get(t.id)!;
     const others = teams.filter((o) => o.id !== t.id);

@@ -176,6 +176,7 @@ export function TeamCell({
   myTeamId,
   marker,
   seed,
+  seedLabel,
   byeSeed,
   size = 28,
   compact,
@@ -185,6 +186,8 @@ export function TeamCell({
   myTeamId?: string | null;
   marker?: Marker | null;
   seed?: number | null;
+  /** shown instead of "#seed" (conference playoffs: "N1") */
+  seedLabel?: string | null;
   byeSeed?: boolean;
   size?: number;
   compact?: boolean;
@@ -204,10 +207,10 @@ export function TeamCell({
           <ClinchBadge marker={marker} />
           {seed ? (
             <span
-              title={byeSeed ? `Seed ${seed} (first-round bye) if the season ended today` : `Seed ${seed} if the season ended today`}
+              title={seedLabel ? `Seed ${seedLabel} if the season ended today` : byeSeed ? `Seed ${seed} (first-round bye) if the season ended today` : `Seed ${seed} if the season ended today`}
               className={cn("inline-flex h-4 items-center rounded px-1 text-[11px] font-semibold leading-none", byeSeed ? "bg-ink/[0.08] text-ink" : "bg-ink/[0.05] text-muted")}
             >
-              #{seed}
+              {seedLabel ?? `#${seed}`}
             </span>
           ) : null}
         </span>

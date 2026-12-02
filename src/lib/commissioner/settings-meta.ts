@@ -53,7 +53,7 @@ export type ItemField =
   | { key: string; label: string; kind: "number"; min: number; max: number; step?: number; int?: boolean; nullable?: boolean; prefix?: string; suffix?: string }
   | { key: string; label: string; kind: "toggle" }
   | { key: string; label: string; kind: "team" }
-  | { key: string; label: string; kind: "select"; options: Opt[] };
+  | { key: string; label: string; kind: "select"; options: Opt[]; /** may be missing on older rows ("" = none) */ optional?: boolean };
 
 export type FieldDef =
   | NumberField
@@ -69,6 +69,7 @@ export type FieldDef =
   | (Base & { kind: "numberList"; min: number; max: number; step?: number; maxItems: number; suffix?: string })
   | (Base & { kind: "list"; item: ItemField[]; maxItems: number; addLabel: string; autoId?: string; emptyText: string })
   | (Base & { kind: "rivalries" })
+  | (Base & { kind: "conferences" })
   | (Base & { kind: "players" })
   | (Base & { kind: "slots" })
   | (Base & { kind: "positionLimits" })
@@ -232,6 +233,12 @@ export const SECTIONS: SectionMeta[] = [
             autoId: "id",
             emptyText: "No divisions — every team competes in one table.",
           },
+          {
+            kind: "conferences",
+            path: "conferences",
+            label: "Conferences",
+            help: "Optional: group the divisions into conferences (e.g. two conferences of two divisions). Standings group divisions by conference; with Playoffs › Seed by › Conference, each conference fills half the bracket. A division can be in one conference only.",
+          },
         ],
       },
       {
@@ -248,16 +255,34 @@ export const SECTIONS: SectionMeta[] = [
         title: "Dues & payouts",
         fields: [
           money("leagueDues", "League dues", "Real-money buy-in per team (0 = free league). Tracked here; not collected by the site.", 100_000),
+          money("platformFeePerTeam", "Platform fee per team", "Part of each team's dues that pays for the league's hosting site and is not in the prize pot (e.g. $10 of a $110 entry).", 100_000),
           dt("duesDueDate", "Dues due by", "Date dues must be paid. Shown in the rulebook and on the commissioner dashboard."),
           { kind: "teams", path: "duesPaidTeamIds", label: "Dues paid", help: "Check each team that has paid this season's dues." },
           {
             kind: "list",
             path: "payouts",
             label: "Payouts",
-            help: "Prize for each finishing place or award.",
+            help: "Prize for each finishing place or award. Set “Paid for” so the standings and league pages show who has won or leads each prize; the best record in the other conference needs conferences.",
             item: [
               { key: "place", label: "Place / award", kind: "text", maxLength: 60, minLength: 1, placeholder: "Champion" },
               { key: "amount", label: "Amount", kind: "number", min: 0, max: 100_000, int: true, prefix: "$" },
+              {
+                key: "award",
+                label: "Paid for",
+                kind: "select",
+                optional: true,
+                options: o([
+                  ["", "Display only"],
+                  ["FINISH_1", "1st place (champion)"],
+                  ["FINISH_2", "2nd place"],
+                  ["FINISH_3", "3rd place"],
+                  ["FINISH_4", "4th place"],
+                  ["BEST_RECORD", "Best regular-season record"],
+                  ["BEST_RECORD_OTHER_CONFERENCE", "Best record, other conference"],
+                  ["MOST_POINTS", "Most regular-season points"],
+                  ["CUSTOM", "Other (commissioner decides)"],
+                ]),
+              },
             ],
             maxItems: 12,
             addLabel: "Add payout",
@@ -511,6 +536,11 @@ export const SECTIONS: SectionMeta[] = [
             STANDING_TB,
           ),
           ordered("divisionTiebreakers", "Division tiebreakers", "Applied the same way to rank teams inside each division (division winners); after them, the overall standings order decides.", DIVISION_TB),
+          bool(
+            "divisionRecordSameDivisionOnly",
+            "Division record only within a division",
+            "On: the division-record tiebreaker is used only when every tied team is in the same division (a wildcard tie between divisions skips it). Off: division win % is compared for any tied teams.",
+          ),
           ordered(
             "playoffMatchupTiebreakers",
             "Playoff matchup tiebreakers",
@@ -564,7 +594,12 @@ export const SECTIONS: SectionMeta[] = [
         id: "seeding",
         title: "Seeding",
         fields: [
-          sel("seeding", "Seed by", "Primary seeding order.", o([["RECORD", "Record (then tiebreakers)"], ["POINTS_FOR", "Total points"]])),
+          sel(
+            "seeding",
+            "Seed by",
+            "Primary seeding order. Conference: each conference sends an equal share of the playoff teams (its division winners plus wildcards by record and the tiebreakers among its own teams), seeded inside the conference; each conference fills one half of the bracket, so the conference winners meet in the final. Needs conferences (General › Divisions) and no re-seeding.",
+            o([["RECORD", "Record (then tiebreakers)"], ["POINTS_FOR", "Total points"], ["CONFERENCE", "Conference (division winners + wildcards per conference)"]]),
+          ),
           bool("divisionWinnersQualify", "Division winners qualify", "Every division winner makes the playoffs."),
           num("wildcardsByPoints", "Wildcards by points", "Final playoff spots go to the highest scorers not already in.", 0, 8),
         ],
@@ -577,6 +612,14 @@ export const SECTIONS: SectionMeta[] = [
           bool("thirdPlaceGame", "Third place game", "Semifinal losers play for third."),
           multi("placementGames", "More placement games", "Additional placement games.", o([["FIFTH", "5th place"], ["SEVENTH", "7th place"]])),
           bool("toiletBowl", "Toilet bowl", "Losers advance: the last team standing finishes last."),
+          bool(
+            "rookiePickBrackets",
+            "Consolation brackets decide rookie picks",
+            "Bracket rookie order: the non-playoff teams play two brackets (the worse half for the first picks, the rest for the next ones), seeded worst record first then fewest points, winners advance, with a 3rd place game. The first-round playoff losers' placement games (turn on 5th and 7th place) set the next picks and the final four pick last in reverse finish. Replaces the consolation bracket and toilet bowl format; needs Drafts › Playoff teams by finish.",
+          ),
+          bool("rookieBracketWinnerBestPick", "Bracket winner gets the best pick", "On: each rookie-pick bracket's winner takes the first pick of its range (and 5th place the first pick after the non-playoff teams). Off: the winner takes the last pick of its range.", {
+            enabledWhen: "rookiePickBrackets",
+          }),
           sel(
             "consolationStakes",
             "Consolation stakes",
@@ -867,7 +910,7 @@ export const SECTIONS: SectionMeta[] = [
         title: "Waiver system",
         fields: [
           sel("type", "Waiver type", "How claims are awarded.", o([["FAB", "Free agent budget (blind bids)"], ["PRIORITY", "Waiver priority"], ["FREE_FOR_ALL", "First come, first served"]])),
-          sel("priorityType", "Priority order", "How the waiver priority order changes.", o([["ROLLING", "Rolling (a successful claim goes to the back)"], ["RESET_WEEKLY_BY_RECORD", "Reset weekly by reverse standings"]])),
+          sel("priorityType", "Priority order", "How the waiver priority order changes.", o([["ROLLING", "Rolling (a successful claim goes to the back)"], ["RESET_WEEKLY_BY_RECORD", "Reset weekly by reverse standings (record, then points)"]])),
           sel("tiebreaker", "Claim tiebreaker", "Breaks ties between equal claims.", o([["PRIORITY", "Waiver priority"], ["WORST_RECORD", "Worst record"], ["EARLIEST_CLAIM", "Earliest claim"]])),
           num("waiverPeriodHours", "Waiver period", "Hours a dropped player stays on waivers.", 0, 168, { suffix: "hrs" }),
           bool("continuousFreeAgency", "Continuous free agency", "Players who clear waivers can be added instantly."),
@@ -1421,6 +1464,11 @@ export function formatFieldValue(field: FieldDef, value: unknown, lk: FormatLook
         )
         .join("; ");
     }
+    case "conferences": {
+      const arr = Array.isArray(value) ? (value as { name: string; divisionIds: string[] }[]) : [];
+      if (!arr.length) return "None";
+      return arr.map((c) => `${c.name} (${c.divisionIds.length} division${c.divisionIds.length === 1 ? "" : "s"})`).join("; ");
+    }
     case "rivalries": {
       const arr = Array.isArray(value) ? (value as [string, string][]) : [];
       if (!arr.length) return "None";
@@ -1463,6 +1511,7 @@ const SCORING_LABELS: Record<string, string> = {
   yardsAllowedTiers: "Yards allowed tiers",
   longTdBonuses: "Long touchdown bonuses",
   negativePointsFloor: "Negative points floor",
+  fieldGoalYardBonusMax: "Field goal yardage bonus cap",
   roundToDecimals: "Round to decimal places",
 };
 

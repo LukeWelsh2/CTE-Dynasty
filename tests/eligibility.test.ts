@@ -52,6 +52,8 @@ function row(o: Partial<Matchup> & { week: number }): Matchup {
     homeSeed: null,
     awaySeed: null,
     label: null,
+    locked: false,
+    source: null,
     updatedAt: new Date(0),
     ...o,
   };

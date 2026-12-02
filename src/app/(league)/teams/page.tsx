@@ -11,6 +11,7 @@ import { loadLeagueTeams } from "@/lib/team/data";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
 import { CapMeter, CountPill } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
+import { managerLabel } from "@/lib/manager-label";
 
 export const metadata: Metadata = { title: "All Teams" };
 
@@ -51,9 +52,9 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
               const division = t.team.division ? divisions.get(t.team.division) : null;
               const value =
                 view === "cap"
-                  ? { main: fmtMoney(t.capSpace ?? 0), sub: `of ${fmtMoney(settings.salaryCap.cap)}`, pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, tone: (t.capSpace ?? 0) < 0 ? "text-loss" : "text-ink" }
+                  ? { main: fmtMoney(t.capSpace ?? 0), sub: (t.capSpace ?? 0) < 0 ? "over the cap" : `of ${fmtMoney(settings.salaryCap.cap)}`, pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, tone: (t.capSpace ?? 0) < 0 ? "text-loss" : "text-ink" }
                   : view === "fab"
-                    ? { main: fmtMoney(t.faab ?? 0), sub: "FAB left", pct: ((t.faab ?? 0) / maxOf("faab")) * 100, tone: "text-ink" }
+                    ? { main: t.faabUnknown ? "—" : fmtMoney(t.faab ?? 0), sub: t.faabUnknown ? "FAB not set" : "FAB left", pct: t.faabUnknown ? 0 : ((t.faab ?? 0) / maxOf("faab")) * 100, tone: "text-ink" }
                     : { main: t.record, sub: `${fmtPts(t.pointsFor, 0)} PF`, pct: null, tone: "text-ink" };
               return (
                 <li key={t.team.id}>
@@ -71,7 +72,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                           {t.team.name}
                         </span>
                         <span className="block truncate text-[13px] leading-[18px] text-muted">
-                          {t.owner?.name ?? "No manager"}
+                          {managerLabel(t.team, t.owner)}
                           {/* streak before division: on a 360px phone the line truncates at its least useful end */}
                           {t.streak && view === "standings" ? ` · ${t.streak}` : ""}
                           {view !== "standings" ? ` · ${t.record}` : division ? ` · ${division}` : ""}
@@ -93,14 +94,14 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                         <Mini label="Rank" value={t.rank ? ordinal(t.rank) : "—"} />
                         <Mini label="Record" value={t.record} />
                         <Mini label="PF" value={fmtPts(t.pointsFor, 1)} />
-                        <Mini label="FAB" value={t.faab !== null ? fmtMoney(t.faab) : "—"} />
+                        <Mini label="FAB" value={t.faab !== null && !t.faabUnknown ? fmtMoney(t.faab) : "—"} />
                       </div>
                       {t.capSpace !== null && (
                         <div>
                           <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
                             <span className="text-muted">Cap used{t.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(t.deadMoney)} dead</span>}</span>
                             <span className="numeral shrink-0 text-ink">
-                              <b className="font-semibold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} · <b className={cn("font-semibold", t.capSpace < 0 ? "text-loss" : "text-win")}>{fmtMoney(t.capSpace)}</b>
+                              <b className="font-semibold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} · <b className={cn("font-semibold", t.capSpace < 0 ? "text-loss" : "text-win")}>{t.capSpace < 0 ? `${fmtMoney(-t.capSpace)} over the cap` : fmtMoney(t.capSpace)}</b>
                             </span>
                           </div>
                           <CapMeter committed={t.committed} deadMoney={t.deadMoney} cap={settings.salaryCap.cap} />

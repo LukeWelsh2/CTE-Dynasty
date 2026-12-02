@@ -40,6 +40,22 @@ export interface DistanceRule {
   points: number;
 }
 
+/** What a payout row pays for, so the site can show who leads it (absent / CUSTOM = display only). */
+export type PayoutAward = "FINISH_1" | "FINISH_2" | "FINISH_3" | "FINISH_4" | "BEST_RECORD" | "BEST_RECORD_OTHER_CONFERENCE" | "MOST_POINTS" | "CUSTOM";
+
+export interface PayoutRow {
+  place: string;
+  amount: number;
+  award?: PayoutAward;
+}
+
+/** Two or more divisions that are seeded / scheduled together (e.g. "North" = Division A + Division B). */
+export interface ConferenceDef {
+  id: string;
+  name: string;
+  divisionIds: string[];
+}
+
 export interface CustomRule {
   id: string;
   title: string;
@@ -55,12 +71,16 @@ export interface LeagueSettings {
     shortName: string;
     teamCount: number;
     divisions: { id: string; name: string }[];
+    /** conferences group divisions (default none); see conferenceOf() in @/lib/conferences */
+    conferences: ConferenceDef[];
     timezone: string;
     regularSeasonWeeks: number;
     firstWeek: number;
     commissionerMessage: string;
     leagueDues: number;
-    payouts: { place: string; amount: number }[];
+    payouts: PayoutRow[];
+    /** part of each team's dues that pays the hosting platform and is not in the prize pot */
+    platformFeePerTeam: number;
     showInactiveTeams: boolean;
     allowCoManagers: boolean;
     // ── appended (commissioner settings catalog) ──
@@ -129,6 +149,12 @@ export interface LeagueSettings {
     longTdBonuses: { minYards: number; points: number }[];
     negativePointsFloor: number | null;
     roundToDecimals: boolean;
+    /**
+     * Cap on the per-kick field goal yardage bonus (rules.fgm_yds_over_30 points per yard past 30): e.g. 2 means a
+     * 50+ yard kick earns at most +2. Null = no cap. Exact unless a kicker makes two or more kicks past the cap in
+     * one game (the stat feed gives the longest make only; the others are estimated).
+     */
+    fieldGoalYardBonusMax: number | null;
   };
   lineup: {
     lockType: "PER_GAME" | "FIRST_GAME_OF_WEEK" | "SUNDAY_FIRST_GAME";
@@ -173,6 +199,8 @@ export interface LeagueSettings {
     /** Ties in rookie draft order */
     draftOrderTiebreakers: ("MAX_POTENTIAL_POINTS" | "POINTS_FOR" | "POINTS_AGAINST" | "COIN_FLIP")[];
     showAllPlayRecord: boolean;
+    /** DIVISION_RECORD only compares teams that are all in the same division (skipped for a mixed tie) */
+    divisionRecordSameDivisionOnly: boolean;
   };
   playoffs: {
     teams: number;
@@ -181,7 +209,12 @@ export interface LeagueSettings {
     championshipWeeks: number;
     byes: number;
     reseed: boolean;
-    seeding: "RECORD" | "POINTS_FOR";
+    /**
+     * RECORD / POINTS_FOR: one league-wide field. CONFERENCE: each conference sends teams / conferences teams
+     * (its division winners plus wildcards by the standings order), seeded inside the conference by record, and
+     * the bracket keeps each conference on its own side until the final.
+     */
+    seeding: "RECORD" | "POINTS_FOR" | "CONFERENCE";
     wildcardsByPoints: number;
     consolationBracket: boolean;
     thirdPlaceGame: boolean;
@@ -194,6 +227,15 @@ export interface LeagueSettings {
     eliminatedTeamsCanTransact: boolean;
     consolationStakes: "NONE" | "ROOKIE_PICK" | "PUNISHMENT" | "FAAB_BONUS";
     manualSeedingAllowed: boolean;
+    /**
+     * Consolation brackets decide the rookie draft order (CBS style): the non-playoff teams split into two
+     * brackets (worst half → the first picks, the rest → the next picks), both seeded worst record first and
+     * played winners-advance with a 3rd place game; the first-round playoff losers' placement games decide the
+     * next picks; the final four pick last in reverse finish. Replaces the consolation / toilet bowl format.
+     */
+    rookiePickBrackets: boolean;
+    /** in each rookie-pick bracket the winner takes the best pick of its range (off = the winner picks last in it) */
+    rookieBracketWinnerBestPick: boolean;
   };
   salaryCap: {
     enabled: boolean;
@@ -552,16 +594,18 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
       { id: "east", name: "East" },
       { id: "west", name: "West" },
     ],
+    conferences: [],
     timezone: "America/New_York",
     regularSeasonWeeks: 14,
     firstWeek: 1,
     commissionerMessage: "Welcome to CTE Dynasty. Set your lineups, respect the cap, and may the best GM win.",
     leagueDues: 0,
     payouts: [
-      { place: "Champion", amount: 0 },
-      { place: "Runner-up", amount: 0 },
-      { place: "Regular season points leader", amount: 0 },
+      { place: "Champion", amount: 0, award: "FINISH_1" },
+      { place: "Runner-up", amount: 0, award: "FINISH_2" },
+      { place: "Regular season points leader", amount: 0, award: "MOST_POINTS" },
     ],
+    platformFeePerTeam: 0,
     showInactiveTeams: false,
     allowCoManagers: true,
     leagueType: "DYNASTY",
@@ -665,6 +709,7 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
     longTdBonuses: [{ minYards: 40, points: 1 }],
     negativePointsFloor: null,
     roundToDecimals: true,
+    fieldGoalYardBonusMax: null,
   },
   lineup: {
     lockType: "PER_GAME",
@@ -701,6 +746,7 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
     playoffMatchupTiebreakers: ["BENCH_POINTS", "HIGHER_SEED"],
     draftOrderTiebreakers: ["POINTS_FOR", "COIN_FLIP"],
     showAllPlayRecord: true,
+    divisionRecordSameDivisionOnly: false,
   },
   playoffs: {
     teams: 6,
@@ -721,6 +767,8 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
     eliminatedTeamsCanTransact: true,
     consolationStakes: "NONE",
     manualSeedingAllowed: true,
+    rookiePickBrackets: false,
+    rookieBracketWinnerBestPick: true,
   },
   salaryCap: {
     enabled: true,

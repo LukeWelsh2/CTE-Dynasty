@@ -162,6 +162,8 @@ export interface StandingsSnapshotRow {
   streak: string;
   gamesBack: number;
   seed: number | null;
+  /** conference seed label ("N2") when the playoffs are seeded by conference */
+  seedLabel?: string | null;
   playoffPct: number | null;
   marker: "x" | "y" | "z" | "e" | null;
   isMine: boolean;
@@ -172,6 +174,8 @@ export interface StandingsSnapshotData {
   myRowDetached: boolean;
   cutAfterRank: number | null;
   playoffTeams: number;
+  /** conference playoffs: teams per conference (else null) */
+  perConference?: number | null;
   byes: number;
   hasOdds: boolean;
   oddsAsOf: string | null;

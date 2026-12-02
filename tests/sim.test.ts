@@ -30,6 +30,8 @@ function makeTeams(n = 12): Team[] {
     motto: null,
     waiverPriority: i,
     faabBalance: 0,
+    faabUnknown: false,
+    placeholderManager: null,
     createdAt: new Date(2026, 0, 1, 0, i),
     updatedAt: new Date(),
   }));
@@ -65,7 +67,7 @@ function makeSeason(opts: { finalWeeks: number; totalWeeks?: number; seed?: numb
         id: `m${wi}-${h}`, leagueId: "L", season: 2026, week: wi + 1, homeTeamId: h, awayTeamId: a, homeScore: hs, awayScore: as,
         homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: final ? "FINAL" : "UPCOMING",
         winnerTeamId: final ? (hs > as ? h : as > hs ? a : null) : null, isPlayoff: false, isConsolation: false, isChampionship: false,
-        bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(),
+        bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(),
       });
     }
   });
@@ -176,7 +178,7 @@ test("division ranks use the division tiebreakers; division winners can be guara
   const g = (week: number, h: string, a: string, hs: number, as: number): Matchup => ({
     id: `x${week}${h}`, leagueId: "L", season: 2026, week, homeTeamId: h, awayTeamId: a, homeScore: hs, awayScore: as,
     homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: "FINAL", winnerTeamId: hs > as ? h : as > hs ? a : null,
-    isPlayoff: false, isConsolation: false, isChampionship: false, bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(),
+    isPlayoff: false, isConsolation: false, isChampionship: false, bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(),
   });
   const games = [g(1, A, B, 101, 100), g(1, C, D, 90, 80), g(2, A, C, 100, 90), g(2, B, D, 150, 80), g(3, A, D, 70, 95), g(3, B, C, 150, 80)];
   const base = { standings: { tiebreakers: ["POINTS_FOR", "COIN_FLIP"], divisionTiebreakers: ["DIVISION_RECORD", "COIN_FLIP"] } };
@@ -288,12 +290,12 @@ test("10,000 simulations for 12 teams run well under 5 seconds", () => {
 
 const tm = (id: string, division: string | null = null, i = 0): Team => ({
   id, leagueId: "L", ownerId: null, name: id, abbrev: id, logoUrl: null, primaryColor: "#000", secondaryColor: "#fff", division, motto: null,
-  waiverPriority: i, faabBalance: 0, createdAt: new Date(2026, 0, 1, 0, i), updatedAt: new Date(),
+  waiverPriority: i, faabBalance: 0, faabUnknown: false, placeholderManager: null, createdAt: new Date(2026, 0, 1, 0, i), updatedAt: new Date(),
 });
 const game = (week: number, h: string, a: string, hs: number, as: number): Matchup => ({
   id: `g${week}-${h}-${a}`, leagueId: "L", season: 2026, week, homeTeamId: h, awayTeamId: a, homeScore: hs, awayScore: as,
   homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: "FINAL", winnerTeamId: hs > as ? h : as > hs ? a : null,
-  isPlayoff: false, isConsolation: false, isChampionship: false, bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(),
+  isPlayoff: false, isConsolation: false, isChampionship: false, bracketRound: null, bracketSlot: null, homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(),
 });
 
 /**

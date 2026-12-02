@@ -69,6 +69,8 @@ export const STAT_CATALOG: StatDef[] = [
   { key: "fgm_60p", label: "FG Made 60+", short: "60+", group: "Kicking" },
   { key: "fgm_50p", label: "FG Made 50+", short: "50+", group: "Kicking" },
   { key: "fgm_yds", label: "FG Yards Made", short: "FGYd", group: "Kicking" },
+  { key: "fgm_yds_over_30", label: "FG Yards Past 30 (per make)", short: "FG>30", group: "Kicking" },
+  { key: "fg_blkd", label: "FG Blocked (kicker)", short: "FGBlk", group: "Kicking" },
   { key: "fgmiss", label: "FG Missed", short: "FGMs", group: "Kicking", positions: ["K"] },
   { key: "fgmiss_0_19", label: "FG Missed 0-19", short: "Ms0-19", group: "Kicking" },
   { key: "fgmiss_20_29", label: "FG Missed 20-29", short: "Ms20-29", group: "Kicking" },
@@ -78,6 +80,7 @@ export const STAT_CATALOG: StatDef[] = [
   { key: "xpm", label: "Extra Points Made", short: "XPM", group: "Kicking", positions: ["K"] },
   { key: "xpa", label: "Extra Points Attempted", short: "XPA", group: "Kicking" },
   { key: "xpmiss", label: "Extra Points Missed", short: "XPMs", group: "Kicking" },
+  { key: "xp_blkd", label: "Extra Point Blocked (kicker)", short: "XPBlk", group: "Kicking" },
   // Team defense
   { key: "sack", label: "Sacks", short: "Sack", group: "Team Defense", positions: ["DEF"] },
   { key: "int", label: "Interceptions", short: "Int", group: "Team Defense", positions: ["DEF"] },

@@ -12,11 +12,12 @@ import { setProfileImageAction, setTeamLogoAction } from "@/lib/profiles/actions
 const MAX = 2 * 1024 * 1024;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 
-async function uploadImage(file: File): Promise<string> {
+/** Upload one image (≤ 2 MB PNG / JPEG / WebP / GIF) and return its /api/upload URL. Also used by the feedback form. */
+export async function uploadImage(file: Blob): Promise<string> {
   if (file.size > MAX) throw new Error("Images must be 2 MB or smaller.");
   if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error("Choose a PNG, JPEG, WebP or GIF image.");
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", file, file instanceof File ? file.name : "image");
   const res = await fetch("/api/upload", { method: "POST", body: fd });
   const json = (await res.json().catch(() => null)) as { ok?: boolean; url?: string; error?: string } | null;
   if (!res.ok || !json?.ok || !json.url) throw new Error(json?.error ?? `Upload failed (${res.status})`);

@@ -110,7 +110,8 @@ export async function acquirePlayerAction(input: z.input<typeof acquireSchema>):
           if (blocked) throw new Error(blocked);
         }
         if (usesFab) {
-          const t = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { faabBalance: true } });
+          const t = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { faabBalance: true, faabUnknown: true } });
+          if (t.faabUnknown && bidAmount > 0) throw new Error("Your remaining FAB hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it.");
           const err = validateBid(s, bidAmount, t.faabBalance);
           if (err) throw new Error(err);
         }

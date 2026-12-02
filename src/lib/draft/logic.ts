@@ -213,6 +213,72 @@ export function composeRookieOrder(input: ComposeOrderInput): OrderSlot[] {
   return out;
 }
 
+/** One rookie-pick bracket (settings.playoffs.rookiePickBrackets): its teams by finish, best first. */
+export interface RookieBracketPool {
+  teamIds: string[];
+  /** "Rookie picks 1–4" */
+  title: string;
+  /** every game (incl. the 3rd place game) is final; otherwise `teamIds` is the projection (seed order) */
+  decided: boolean;
+}
+
+export interface BracketOrderInput {
+  teams: OrderTeamInput[];
+  /** non-playoff brackets, the one for the first picks first */
+  pools: RookieBracketPool[];
+  /** the playoff teams knocked out before the semifinals, by finish (5th first) when their placement games are decided */
+  placementDecided: boolean;
+  /** settings.playoffs.rookieBracketWinnerBestPick */
+  winnerBestPick: boolean;
+  /** playoff teams that pick last, in reverse finish (CBS: the final four) */
+  finalTeams?: number;
+  tiebreakers?: readonly DraftOrderTiebreaker[];
+  coinSeed?: string;
+}
+
+/**
+ * Rookie draft order decided by consolation brackets (CBS style): each non-playoff bracket fills its range of picks
+ * in finish order (the winner first, or last when `winnerBestPick` is off), any non-playoff team in no bracket picks
+ * by reverse standings where it falls, then the playoff teams knocked out before the semifinals in finish order
+ * (5th place first, or last), and the final four last in reverse finish (4th place first, the champion last).
+ */
+export function composeBracketRookieOrder(input: BracketOrderInput): OrderSlot[] {
+  const chain = input.tiebreakers ?? [];
+  const sorter = metricSort("REVERSE_STANDINGS", chain, input.coinSeed ?? "");
+  const byId = new Map(input.teams.map((t) => [t.teamId, t]));
+  const out: OrderSlot[] = [];
+  const done = new Set<string>();
+  const push = (t: OrderTeamInput, group: OrderSlot["group"], basis: string) => {
+    if (done.has(t.teamId)) return;
+    done.add(t.teamId);
+    out.push({ teamId: t.teamId, slot: out.length + 1, group, basis });
+  };
+  const poolOf = new Map<string, RookieBracketPool>();
+  for (const p of input.pools) for (const id of p.teamIds) if (byId.has(id) && !byId.get(id)!.madePlayoffs) poolOf.set(id, p);
+  const emitPool = (p: RookieBracketPool) => {
+    const ids = p.teamIds.filter((id) => byId.has(id) && !byId.get(id)!.madePlayoffs);
+    const ordered = input.winnerBestPick ? ids : [...ids].reverse();
+    for (const id of ordered) {
+      const finish = ids.indexOf(id) + 1;
+      push(byId.get(id)!, "NON_PLAYOFF", p.decided ? `${p.title}: ${finish === 1 ? "won the bracket" : `${ordinalRank(finish)} in the bracket`}` : `${p.title}: seed ${finish} (bracket not decided)`);
+    }
+  };
+  const nonPlayoff = input.teams.filter((t) => !t.madePlayoffs).sort(sorter);
+  for (const t of nonPlayoff) {
+    const p = poolOf.get(t.teamId);
+    if (p) emitPool(p);
+    else push(t, "NON_PLAYOFF", metricLabel("REVERSE_STANDINGS", t));
+  }
+  const finalTeams = Math.max(0, input.finalTeams ?? 4);
+  const playoff = input.teams.filter((t) => t.madePlayoffs).sort((a, b) => (a.playoffFinish ?? 99) - (b.playoffFinish ?? 99) || a.rank - b.rank);
+  const early = playoff.filter((t) => (t.playoffFinish ?? 99) > finalTeams);
+  const late = playoff.filter((t) => (t.playoffFinish ?? 99) <= finalTeams);
+  for (const t of input.winnerBestPick ? early : [...early].reverse())
+    push(t, "PLAYOFF", input.placementDecided ? `Knocked out before the semifinals · ${playoffBasis(t)}` : `Knocked out before the semifinals · projected ${t.playoffFinish ? ordinalRank(t.playoffFinish) : "—"}`);
+  for (const t of [...late].reverse()) push(t, "PLAYOFF", playoffBasis(t));
+  return out.map((s, i) => ({ ...s, slot: i + 1 }));
+}
+
 function playoffBasis(t: OrderTeamInput): string {
   if (t.playoffFinish === 1) return "Champion";
   if (t.playoffFinish === 2) return "Runner-up";

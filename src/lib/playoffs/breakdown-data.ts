@@ -27,6 +27,7 @@ function toInput(r: StandingRow): BreakdownTeamRow {
     division: r.team.division,
     rank: r.rank,
     divisionRank: r.divisionRank,
+    conferenceRank: r.conferenceRank ?? 0,
     wins: r.wins,
     losses: r.losses,
     ties: r.ties,

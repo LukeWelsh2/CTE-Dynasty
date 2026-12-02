@@ -7,11 +7,23 @@ import { computeStandings, type StandingRow } from "@/lib/standings";
 import { optimalLineup } from "@/lib/lineup";
 import { calcPoints, type StatMap } from "@/lib/scoring/engine";
 import { leagueSeeds } from "@/lib/playoffs/seeding";
-import { advancersFor, bracketGames, loadStoredBracket, placementEntries, placementShapeFor, resolveTies, type BracketGame, type StoredBracket } from "@/lib/playoffs/bracket";
+import {
+  advancersFor,
+  bracketGames,
+  buildBracketSeeds,
+  loadStoredBracket,
+  placementEntries,
+  placementShapeFor,
+  resolveTies,
+  sideFinishOrder,
+  sideTitle,
+  type BracketGame,
+  type StoredBracket,
+} from "@/lib/playoffs/bracket";
 import { championshipStatusFrom, type ChampionshipStatus } from "@/lib/playoffs/elimination";
 import { bracketPlan, placementOrder } from "@/lib/playoffs/structure";
 import { bracketFinish } from "@/lib/draft/bracket-finish";
-import { composeRookieOrder, type OrderSlot, type OrderTeamInput } from "@/lib/draft/logic";
+import { composeBracketRookieOrder, composeRookieOrder, type OrderSlot, type OrderTeamInput, type RookieBracketPool } from "@/lib/draft/logic";
 
 export interface LotteryRecord {
   season: number;
@@ -142,6 +154,38 @@ async function playoffInfo(leagueId: string, season: number, standings: Standing
   };
 }
 
+/**
+ * Rookie-pick brackets of a season (settings.playoffs.rookiePickBrackets): each side bracket's teams by finish, the
+ * bracket for the first picks first. Before the bracket exists they are projected from the standings (seed order).
+ */
+export async function rookieBracketPools(leagueId: string, season: number, standings: StandingRow[], settings: LeagueSettings): Promise<{ pools: RookieBracketPool[]; placementDecided: boolean; playoffTeams: number }> {
+  const stored = await loadStoredBracket(leagueId, season);
+  if (!stored || !stored.winners.length) {
+    const projected = buildBracketSeeds(standings, settings, season);
+    const pools = projected.sides
+      .filter((sd) => sd.picks)
+      .sort((a, b) => a.picks![0] - b.picks![0])
+      .map((sd) => ({ teamIds: sd.entries.map((e) => e.teamId), title: sideTitle(sd), decided: false }));
+    return { pools, placementDecided: false, playoffTeams: projected.winners.length };
+  }
+  const rows = await db.matchup.findMany({ where: { leagueId, season, isPlayoff: true } });
+  const plan = bracketPlan(stored.winners.length);
+  const raw = bracketGames(rows, stored, plan.rounds);
+  const ties = await resolveTies(raw, leagueId, season, settings);
+  const games = bracketGames(rows, stored, plan.rounds, ties);
+  const pools = stored.sides
+    .filter((sd) => sd.picks)
+    .sort((a, b) => a.picks![0] - b.picks![0])
+    .map((sd) => {
+      const f = sideFinishOrder(sd, games, stored.reseed);
+      return { teamIds: f.order, title: sideTitle(sd), decided: f.decided };
+    });
+  const shape = placementShapeFor(stored);
+  const entries = placementEntries(stored, shape, games.filter((g) => g.kind === "WINNERS"));
+  const placementDecided = !shape || (!!entries && placementOrder(shape, advancersFor(games.filter((g) => g.kind === "PLACEMENT"), entries, false)) !== null);
+  return { pools, placementDecided, playoffTeams: stored.winners.length };
+}
+
 /** Reorder the placement-game pool (teams knocked out before the semifinals) by its decided placement results. */
 export function withPlacementResults(order: string[], stored: StoredBracket, games: BracketGame[]): string[] {
   const shape = placementShapeFor(stored);
@@ -238,12 +282,27 @@ export async function computeRookieOrder(leagueId: string, draftSeason: number, 
     coinSeed: `${leagueId}:${draftSeason}`,
     bonus,
   };
-  const slots = composeRookieOrder({ ...common, method: r.orderMethod, lotteryResult: lottery?.official ? lottery.result : null, lastPlaceSwap: lastPlace });
+  // consolation brackets decide the order (CBS rules): needs playoff teams ordered by finish; not with a lottery
+  const bracketMode = settings.playoffs.rookiePickBrackets && r.playoffTeamsByFinish && r.orderMethod !== "LOTTERY";
+  let slots: OrderSlot[];
+  if (bracketMode) {
+    const b = await rookieBracketPools(leagueId, basisSeason, standings, settings);
+    slots = composeBracketRookieOrder({
+      teams: inputs,
+      pools: b.pools,
+      placementDecided: b.placementDecided && info.final,
+      winnerBestPick: settings.playoffs.rookieBracketWinnerBestPick,
+      finalTeams: Math.min(4, b.playoffTeams),
+      tiebreakers: common.tiebreakers,
+      coinSeed: common.coinSeed,
+    });
+  } else slots = composeRookieOrder({ ...common, method: r.orderMethod, lotteryResult: lottery?.official ? lottery.result : null, lastPlaceSwap: lastPlace });
   const inputBy = new Map(inputs.map((i) => [i.teamId, i]));
   if (!info.final) {
     // the bracket isn't decided: describe playoff teams by seed / projected finish instead of "Champion"
     for (const s of slots) {
       if (s.group !== "PLAYOFF") continue;
+      if (bracketMode && s.basis.startsWith("Knocked out")) continue;
       const f = inputBy.get(s.teamId)?.playoffFinish;
       const st = info.status.get(s.teamId);
       const where = st && !st.alive && st.reason ? st.reason.charAt(0).toLowerCase() + st.reason.slice(1) : "still alive";

@@ -23,9 +23,13 @@ export function roundRobin(ids: (string | null)[]): [string | null, string | nul
   return rounds;
 }
 
-/** Build the regular season schedule for a league season (replaces existing non-playoff matchups). */
+/**
+ * Build the regular season schedule for a league season (replaces existing non-playoff matchups). Weeks that hold
+ * imported (locked) results are left exactly as they are: no rows deleted there and none added.
+ */
 export async function generateSchedule(leagueId: string, season: number, settings: LeagueSettings) {
   const teams = await db.team.findMany({ where: { leagueId }, orderBy: { createdAt: "asc" } });
+  const lockedWeeks = (await db.matchup.findMany({ where: { leagueId, season, isPlayoff: false, locked: true }, select: { week: true }, distinct: ["week"] })).map((r) => r.week);
   const ids = teams.map((t) => t.id);
   const rounds = roundRobin(ids);
   const weeks = settings.general.regularSeasonWeeks;
@@ -33,6 +37,7 @@ export async function generateSchedule(leagueId: string, season: number, setting
   const data: { leagueId: string; season: number; week: number; homeTeamId: string | null; awayTeamId: string | null; label?: string | null }[] = [];
   for (let w = 0; w < weeks; w++) {
     const week = first + w;
+    if (lockedWeeks.includes(week)) continue;
     let pairs = rounds[w % rounds.length];
     if (settings.matchups.rivalryWeek === week && settings.matchups.rivalries.length) {
       const used = new Set(settings.matchups.rivalries.flat());
@@ -46,7 +51,7 @@ export async function generateSchedule(leagueId: string, season: number, setting
     }
   }
   await db.$transaction([
-    db.matchup.deleteMany({ where: { leagueId, season, isPlayoff: false } }),
+    db.matchup.deleteMany({ where: { leagueId, season, isPlayoff: false, locked: false, week: { notIn: lockedWeeks } } }),
     db.matchup.createMany({ data }),
   ]);
   return data.length;

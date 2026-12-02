@@ -55,7 +55,13 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
         <div className="mb-4">
           <SummaryStrip
             items={[
-              ...(ctx.settings.waivers.type === "FAB" ? [{ label: "FAB", value: money(mine.faab), sub: "to bid" }] : []),
+              ...(ctx.settings.waivers.type === "FAB"
+                ? [
+                    mine.faabUnknown
+                      ? { label: "FAB", value: "—", sub: "not set", title: "Remaining FAB not set since the league moved here: only $0 bids until a commissioner sets it" }
+                      : { label: "FAB", value: money(mine.faab), sub: "to bid" },
+                  ]
+                : []),
               ...(ctx.settings.salaryCap.enabled
                 ? [
                     {
@@ -117,7 +123,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
 async function myTeamStrip(ctx: Awaited<ReturnType<typeof getLeagueContext>>) {
   if (!ctx.myTeam) return null;
   const [team, cap, active, claims] = await Promise.all([
-    db.team.findUnique({ where: { id: ctx.myTeam.id }, select: { faabBalance: true } }),
+    db.team.findUnique({ where: { id: ctx.myTeam.id }, select: { faabBalance: true, faabUnknown: true } }),
     capSummary(ctx.league.id, ctx.myTeam.id, ctx.season, ctx.settings),
     db.rosterSpot.count({ where: { teamId: ctx.myTeam.id, status: "ACTIVE" } }),
     db.waiverClaim.count({ where: { teamId: ctx.myTeam.id, status: "PENDING" } }),
@@ -127,6 +133,7 @@ async function myTeamStrip(ctx: Awaited<ReturnType<typeof getLeagueContext>>) {
   const room = bindingCapRoom(cap.committed, ctx.settings, { phase: ctx.league.phase });
   return {
     faab: team?.faabBalance ?? 0,
+    faabUnknown: !!team?.faabUnknown,
     capSpace: room ?? cap.space,
     capOf: room !== null ? room + cap.committed : cap.cap,
     maxActive: activeRosterLimit(ctx.settings, { phase: ctx.league.phase }),

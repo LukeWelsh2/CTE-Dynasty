@@ -4,14 +4,17 @@
 import { ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, EmptyState, PageHeader, Panel, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Badge, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
-import { AddTeamForm, CopyButton, InviteForm, InviteRowActions, LeagueCodeReset, RoleSelect, TeamActions } from "@/components/commissioner/members-tools";
+import { AddTeamForm, CopyButton, InviteForm, InviteRowActions, LeagueCodeReset, ResetLinkButton, RoleSelect, TeamActions } from "@/components/commissioner/members-tools";
 import { hasFullPowers } from "@/lib/commissioner/server";
 import { loadLedger } from "@/lib/commissioner/ledger-data";
 import { LedgerTable } from "@/components/commissioner/ledger-table";
 import { fmtDateTime } from "@/lib/commissioner/time";
 import { cn, fmtMoney, timeAgo } from "@/lib/utils";
+import { appBaseUrl } from "@/lib/site";
+import { resetLinkBlockers } from "@/lib/commissioner/reset-link-data";
+import { managerLabel } from "@/lib/manager-label";
 
 export const metadata = { title: "Members & Invites" };
 
@@ -21,19 +24,24 @@ export default async function MembersPage() {
   const ctx = await requireCommissioner();
   const { league, settings } = ctx;
   const tz = settings.general.timezone;
-  const [teams, members, invites, ledger] = await Promise.all([
+  const [teams, members, invites, ledger, importRun] = await Promise.all([
     db.team.findMany({ where: { leagueId: league.id }, orderBy: { name: "asc" } }),
     db.leagueMember.findMany({ where: { leagueId: league.id }, include: { user: { select: { id: true, name: true, email: true, lastSeenAt: true } } }, orderBy: { joinedAt: "asc" } }),
     db.invite.findMany({ where: { leagueId: league.id }, orderBy: { createdAt: "desc" }, take: 50 }),
     loadLedger(league.id, ctx.season, settings),
+    // an imported league: every team has its own invite link and the league code is refused for its teams
+    db.importRun.findFirst({ where: { leagueId: league.id, status: "IMPORTED" }, select: { id: true } }),
   ]);
+  const imported = !!importRun;
   const canFull = hasFullPowers(ctx);
+  // which rows can get a password reset link (the server refuses the rest; the button shows why)
+  const resetBlocked = canFull ? await resetLinkBlockers(ctx, members.map((m) => m.userId)) : new Map<string, string | null>();
   const memberByTeam = new Map(members.filter((m) => m.teamId).map((m) => [m.teamId!, m]));
   const teamless = members.filter((m) => !m.teamId);
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
   const divisionName = new Map(settings.general.divisions.map((d) => [d.id, d.name]));
   const openTeams = teams.filter((t) => !t.ownerId && !memberByTeam.has(t.id));
-  const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const appUrl = appBaseUrl();
   const paid = new Set(settings.general.duesPaidTeamIds);
   const showDues = settings.general.leagueDues > 0;
   const now = Date.now();
@@ -70,7 +78,9 @@ export default async function MembersPage() {
           { label: "Open", value: openTeams.length, tone: openTeams.length ? "bad" : undefined, sub: `${openInvites} invite${openInvites === 1 ? "" : "s"}`, href: "#invite" },
           showDues
             ? { label: "Dues", value: `${paid.size}/${teams.length}`, sub: "paid", href: "#dues", title: `${paid.size} of ${teams.length} teams paid ${fmtMoney(settings.general.leagueDues)} dues` }
-            : { label: "Code", value: league.inviteCode, sub: "league code", href: "#code" },
+            : imported
+              ? { label: "Links", value: openInvites, sub: "team links open", href: "#invite" }
+              : { label: "Code", value: league.inviteCode, sub: "league code", href: "#code" },
         ]}
       />
 
@@ -105,7 +115,7 @@ export default async function MembersPage() {
                             <span className={cn(stale && "font-semibold text-amber-700 dark:text-amber-300")}>{m.user.lastSeenAt ? `${timeAgo(m.user.lastSeenAt)}${stale ? " · inactive" : ""}` : "never seen"}</span>
                           </>
                         ) : (
-                          <span className="font-semibold text-amber-700 dark:text-amber-300">No manager</span>
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">{managerLabel(t)}</span>
                         )}
                       </span>
                     </span>
@@ -130,7 +140,7 @@ export default async function MembersPage() {
                     </dl>
                     <TeamActions
                       team={teamInfo(t)}
-                      member={m ? { id: m.id, name: m.user.name, role: m.role } : null}
+                      member={m ? { id: m.id, name: m.user.name, role: m.role, resetBlocked: resetBlocked.get(m.userId) ?? null } : null}
                       teamless={teamless.map((x) => ({ id: x.id, name: x.user.name }))}
                       divisions={settings.general.divisions}
                       canFull={canFull}
@@ -201,7 +211,7 @@ export default async function MembersPage() {
                     <td>
                       <TeamActions
                         team={teamInfo(t)}
-                        member={m ? { id: m.id, name: m.user.name, role: m.role } : null}
+                        member={m ? { id: m.id, name: m.user.name, role: m.role, resetBlocked: resetBlocked.get(m.userId) ?? null } : null}
                         teamless={teamless.map((x) => ({ id: x.id, name: x.user.name }))}
                         divisions={settings.general.divisions}
                         canFull={canFull}
@@ -246,7 +256,10 @@ export default async function MembersPage() {
                   <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm">{m.user.name}</span>
                   <span className="block truncate text-[13px] text-muted">{m.user.email}</span>
                 </span>
-                <RoleSelect memberId={m.id} role={m.role} disabled={!canFull || m.userId === ctx.user.id} />
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {canFull && <ResetLinkButton memberId={m.id} name={m.user.name} size="sm" blocked={resetBlocked.get(m.userId) ?? null} />}
+                  <RoleSelect memberId={m.id} role={m.role} disabled={!canFull || m.userId === ctx.user.id} />
+                </span>
               </li>
             ))}
           </ul>
@@ -257,14 +270,23 @@ export default async function MembersPage() {
         <Panel id="invite" title="Invite a manager" className="scroll-mt-4 lg:col-span-3" info={<p>A personal invite can be tied to an unclaimed team and a role, expire after a few days, and be emailed. Safer than the league code for replacing a manager.</p>}>
           <InviteForm openTeams={openTeams.map((t) => ({ id: t.id, name: t.name }))} canInviteCo={canFull} />
         </Panel>
-        <Panel id="code" title="League code" className="scroll-mt-4 lg:col-span-2" info={<p>Anyone with this code can join and claim the first unclaimed team. Personal invites are safer for replacing a manager.</p>}>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="rounded-lg bg-sunken px-3 py-2 font-mono text-[17px] font-bold tracking-wider">{league.inviteCode}</code>
-            <CopyButton text={league.inviteCode} label="Code" />
-            <CopyButton text={`${appUrl}/signup?code=${league.inviteCode}`} label="Link" />
-            {canFull && <LeagueCodeReset />}
-          </div>
-        </Panel>
+        {imported ? (
+          <Panel id="code" title="Team invite links" className="scroll-mt-4 lg:col-span-2" info={<p>This league was imported: each team has its own invite link, so each manager claims the right team. The league code isn&apos;t used here.</p>}>
+            <p className="text-[15px] text-muted sm:text-sm">Send each manager their team&apos;s link from the accuracy report.</p>
+            <div className="mt-3">
+              <MoreLink href="/commissioner/import/accuracy#invites">Team invite links</MoreLink>
+            </div>
+          </Panel>
+        ) : (
+          <Panel id="code" title="League code" className="scroll-mt-4 lg:col-span-2" info={<p>Anyone with this code can join and claim the first unclaimed team. Personal invites are safer for replacing a manager.</p>}>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="rounded-lg bg-sunken px-3 py-2 font-mono text-[17px] font-bold tracking-wider">{league.inviteCode}</code>
+              <CopyButton text={league.inviteCode} label="Code" />
+              <CopyButton text={`${appUrl}/signup?code=${league.inviteCode}`} label="Link" />
+              {canFull && <LeagueCodeReset />}
+            </div>
+          </Panel>
+        )}
       </div>
 
       <Panel title="Invites" subtitle={invites.length ? `${openInvites} open · ${invites.length} total` : undefined} noPad className="mt-4">

@@ -8,6 +8,7 @@ import { ChevronDown } from "lucide-react";
 import { TeamLogo } from "@/components/ui/core";
 import { ordinal } from "@/lib/utils";
 import type { TeamHeaderData } from "@/lib/team/data";
+import { managerLabel } from "@/lib/manager-label";
 
 export function TeamPageHeader({
   data,
@@ -52,7 +53,7 @@ export function TeamPageHeader({
                 {owner.name}
               </Link>
             ) : (
-              "No manager"
+              managerLabel(team)
             )}
             {data.divisionName && <span> · {data.divisionName}</span>}
           </div>

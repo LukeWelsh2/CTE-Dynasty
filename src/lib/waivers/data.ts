@@ -25,12 +25,14 @@ export interface FabRow {
   remaining: number;
   cached: number;
   claimsWon: number;
+  /** imported league: the remaining FAB isn't known yet (shown as "—"; bids above $0 wait for a commissioner) */
+  unknown: boolean;
 }
 
 /** FAB budget table for every team this season (FaabLedger is the source of truth). */
 export async function loadFabTable(leagueId: string, season: number): Promise<FabRow[]> {
   const [teams, ledger, won] = await Promise.all([
-    db.team.findMany({ where: { leagueId }, select: { ...teamSelect, waiverPriority: true, faabBalance: true }, orderBy: [{ waiverPriority: "asc" }, { name: "asc" }] }),
+    db.team.findMany({ where: { leagueId }, select: { ...teamSelect, waiverPriority: true, faabBalance: true, faabUnknown: true }, orderBy: [{ waiverPriority: "asc" }, { name: "asc" }] }),
     db.faabLedger.findMany({ where: { leagueId, season }, select: { teamId: true, amount: true, reason: true } }),
     db.waiverClaim.groupBy({ by: ["teamId"], where: { leagueId, season, status: "WON" }, _count: { _all: true } }),
   ]);
@@ -43,8 +45,8 @@ export async function loadFabTable(leagueId: string, season: number): Promise<Fa
     const tradeIn = sum((l) => l.reason === "TRADE" && l.amount > 0);
     const tradeOut = -sum((l) => l.reason === "TRADE" && l.amount < 0);
     const adjustments = sum((l) => !["SEASON_START", "WAIVER", "TRADE"].includes(l.reason));
-    const { faabBalance, waiverPriority, ...team } = t;
-    return { team, waiverPriority, budget, spent, tradeIn, tradeOut, adjustments, remaining: budget - spent + tradeIn - tradeOut + adjustments, cached: faabBalance, claimsWon: wonBy.get(t.id) ?? 0 };
+    const { faabBalance, waiverPriority, faabUnknown, ...team } = t;
+    return { team, waiverPriority, budget, spent, tradeIn, tradeOut, adjustments, remaining: budget - spent + tradeIn - tradeOut + adjustments, cached: faabBalance, claimsWon: wonBy.get(t.id) ?? 0, unknown: faabUnknown };
   });
 }
 

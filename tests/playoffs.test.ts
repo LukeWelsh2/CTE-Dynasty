@@ -251,7 +251,7 @@ function m(p: Partial<import("@prisma/client").Matchup>): import("@prisma/client
   return {
     id: Math.random().toString(36).slice(2), leagueId: "L", season: 2026, week: 15, homeTeamId: null, awayTeamId: null, homeScore: 0, awayScore: 0,
     homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: "UPCOMING", winnerTeamId: null, isPlayoff: true, isConsolation: false,
-    isChampionship: false, bracketRound: 1, bracketSlot: 1, homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(), ...p,
+    isChampionship: false, bracketRound: 1, bracketSlot: 1, homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(), ...p,
   };
 }
 

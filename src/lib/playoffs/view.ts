@@ -13,6 +13,9 @@ import { finalClinchStatus, markerFor, type ClinchStatus, type Marker } from "@/
 import { simDataFrom, teamWeeklyProjections } from "@/lib/sim/inputs";
 import { powerBlurb } from "@/lib/sim/power";
 import { leagueSeeds } from "./seeding";
+import { conferenceOf, conferencePlayoffs } from "@/lib/conferences";
+import { payoutStatuses, type PayoutStatus } from "@/lib/payouts";
+import { placeholderLabel } from "@/lib/manager-label";
 import {
   advKey,
   bracketPlan,
@@ -37,10 +40,17 @@ import {
   loadStoredBracket,
   placementEntries,
   placementShapeFor,
+  seasonPlacings,
   seedingWindow,
+  SIDE_THIRD_SLOT,
+  sideLoserAdvances,
+  sideRoundLabel,
+  sideTitle,
+  winnersGameLabel,
   type BracketEntry,
   type BracketGame,
   type StoredBracket,
+  type StoredSide,
 } from "./bracket";
 
 export type TeamLite = Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor" | "division">;
@@ -129,6 +139,12 @@ export interface StandingsView {
   markers: Map<string, Marker | null>;
   seeds: string[];
   seedOf: Map<string, number>;
+  /** conference playoffs: "N1"-style seed labels (seed inside the conference); empty otherwise */
+  seedLabel: Map<string, string>;
+  /** conference name per team (settings.general.conferences); empty without conferences */
+  conferenceOf: Map<string, string>;
+  /** prize leaders (settings.general.payouts with an award) */
+  payouts: PayoutStatus[];
   schedule: PlayoffSchedule;
   lastFinalWeek: number;
   remainingWeeks: number;
@@ -149,6 +165,23 @@ function divisionNotes(standings: StandingRow[], h2h: Record<string, H2HRecord>,
   }
   const out = new Map<string, string>();
   for (const g of groups.values()) for (const [k, v] of tiebreakNotes([...g].sort((a, b) => a.divisionRank - b.divisionRank), h2h, chain, { division: true })) out.set(k, v);
+  return out;
+}
+
+/** Conference playoffs: "N1"-style labels (conference initials + seed inside the conference) for seeded teams. */
+export function conferenceSeedLabels(seeds: readonly string[], teams: readonly Pick<Team, "id" | "division">[], settings: LeagueSettings): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!conferencePlayoffs(settings)) return out;
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  const count = new Map<string, number>();
+  for (const id of seeds) {
+    const c = conferenceOf(byId.get(id) ?? null, settings);
+    if (!c) continue;
+    const k = (count.get(c.id) ?? 0) + 1;
+    count.set(c.id, k);
+    const short = c.name.split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase()).join("").slice(0, 3) || c.name.slice(0, 1);
+    out.set(id, `${short}${k}`);
+  }
   return out;
 }
 
@@ -178,13 +211,27 @@ export async function loadStandingsView(ctx: LeagueContext, seasonParam?: number
     season,
     seasons,
     standings: data.standings,
-    owners: new Map(teams.map((t) => [t.id, t.owner?.name ?? null])),
+    owners: new Map(teams.map((t) => [t.id, t.owner?.name ?? placeholderLabel(t)])),
     extras: weeklyExtras(teams, data.final),
     odds,
     clinch,
     markers: new Map(teams.map((t) => [t.id, markerFor(clinch.get(t.id))])),
     seeds,
     seedOf: new Map(seeds.map((id, i) => [id, i + 1])),
+    seedLabel: conferenceSeedLabels(seeds, teams, settings),
+    conferenceOf: new Map(teams.flatMap((t) => {
+      const c = conferenceOf(t, settings);
+      return c ? [[t.id, c.name] as const] : [];
+    })),
+    payouts: payoutStatuses(settings, {
+      standings: data.standings,
+      regularSeasonComplete: regular.length > 0 && !data.remaining.length,
+      placings: await seasonPlacings(leagueId, season),
+      conferenceOf: (id) => {
+        const t = teams.find((x) => x.id === id);
+        return t ? conferenceOf(t, settings)?.id ?? null : null;
+      },
+    }),
     schedule,
     lastFinalWeek: data.lastFinalWeek,
     remainingWeeks: new Set(data.remaining.map((m) => m.week)).size,
@@ -271,7 +318,7 @@ export async function loadPowerView(ctx: LeagueContext): Promise<PowerView> {
   }
 
   const pfOrder = [...data.standings].sort((a, b) => b.pointsFor - a.pointsFor).map((r) => r.team.id);
-  const owners = new Map(teams.map((t) => [t.id, t.owner?.name ?? null]));
+  const owners = new Map(teams.map((t) => [t.id, t.owner?.name ?? placeholderLabel(t)]));
   const schedule = playoffSchedule(settings, teams.length);
   const clinch = regular.length ? clinchFor(data, settings, schedule.plan.byes) : new Map<string, ClinchStatus>();
   const rows: PowerRow[] = [...data.standings]
@@ -371,6 +418,10 @@ export interface BracketRoundView {
 
 export interface BracketView {
   kind: BracketKind;
+  /** heading for the bracket ("Championship bracket", "Rookie picks 1–4", "Toilet Bowl", …) */
+  title: string;
+  /** rookie draft picks a side bracket decides (settings.playoffs.rookiePickBrackets) */
+  picks: [number, number] | null;
   rounds: BracketRoundView[];
   winner: TeamLite | null;
   /** loser-advances bracket (toilet bowl) */
@@ -416,18 +467,21 @@ function weeksOf(schedule: PlayoffSchedule, globalRound: number): number[] {
 }
 
 /** What feeds a bracket position (fixed bracket): a seed, a bye, or the winner/loser of an earlier game. */
-function advancerFeed(plan: BracketPlan, r: number, s: number, adv: ReadonlyMap<string, number>, verb: string, name: (r: number, s: number) => string): Feed {
-  const [a, b] = gameFeeds(plan, r, s, adv, verb, name);
+/** How a seed is named in "Winner of …" placeholders (conference playoffs: "Eastern 1 vs 4"). */
+type SeedNamer = ((a: number, b: number) => string) | undefined;
+
+function advancerFeed(plan: BracketPlan, r: number, s: number, adv: ReadonlyMap<string, number>, verb: string, name: (r: number, s: number) => string, seedName?: SeedNamer): Feed {
+  const [a, b] = gameFeeds(plan, r, s, adv, verb, name, seedName);
   if (a.kind === "bye") return b;
   if (b.kind === "bye") return a;
   if (a.kind === "seed" && b.kind === "seed") {
     const w = adv.get(advKey(r, s));
-    return w !== undefined ? { kind: "seed", seed: w } : { kind: "tbd", text: `${verb} of #${Math.min(a.seed, b.seed)} vs #${Math.max(a.seed, b.seed)}` };
+    return w !== undefined ? { kind: "seed", seed: w } : { kind: "tbd", text: `${verb} of ${seedName ? seedName(Math.min(a.seed, b.seed), Math.max(a.seed, b.seed)) : `#${Math.min(a.seed, b.seed)} vs #${Math.max(a.seed, b.seed)}`}` };
   }
   return { kind: "tbd", text: `${verb} of ${name(r, s)}` };
 }
 
-function gameFeeds(plan: BracketPlan, r: number, s: number, adv: ReadonlyMap<string, number>, verb: string, name: (r: number, s: number) => string): [Feed, Feed] {
+function gameFeeds(plan: BracketPlan, r: number, s: number, adv: ReadonlyMap<string, number>, verb: string, name: (r: number, s: number) => string, seedName?: SeedNamer): [Feed, Feed] {
   if (r === 1) {
     const f = (pos: number): Feed => {
       const seed = plan.positions[pos]!;
@@ -435,7 +489,7 @@ function gameFeeds(plan: BracketPlan, r: number, s: number, adv: ReadonlyMap<str
     };
     return [f(2 * s - 2), f(2 * s - 1)];
   }
-  return [advancerFeed(plan, r - 1, 2 * s - 1, adv, verb, name), advancerFeed(plan, r - 1, 2 * s, adv, verb, name)];
+  return [advancerFeed(plan, r - 1, 2 * s - 1, adv, verb, name, seedName), advancerFeed(plan, r - 1, 2 * s, adv, verb, name, seedName)];
 }
 
 function buildBracketView(
@@ -448,9 +502,13 @@ function buildBracketView(
   teams: Map<string, TeamLite>,
   odds: Map<string, SnapshotTeamOdds>,
   mode: "LIVE" | "PROJECTED",
+  sideDef: StoredSide | null = null,
+  conferenceMode = false,
 ): BracketView {
   const plan = bracketPlan(entries.length);
-  const loserAdvances = kind === "TOILET";
+  const loserAdvances = sideDef ? sideLoserAdvances(sideDef) : kind === "TOILET";
+  const labelOf = (r: number, slot = 1, home?: BracketEntry, away?: BracketEntry) =>
+    sideDef ? sideRoundLabel(sideDef, r, plan.rounds, slot) : kind === "WINNERS" && conferenceMode ? winnersGameLabel(r, plan.rounds, home, away) : roundLabel(kind, r, plan.rounds);
   const adv = advancersFor(games, entries, loserAdvances);
   const bySeed = new Map(entries.map((e) => [e.seed, e]));
   const verb = loserAdvances ? "Loser" : "Winner";
@@ -460,9 +518,18 @@ function buildBracketView(
       const f = gameFeeds(plan, r, x, adv, verb, () => "");
       if (f[0].kind !== "bye" && f[1].kind !== "bye") idx++;
     }
-    return `${roundLabel(kind, r, plan.rounds)} ${idx}`;
+    return `${labelOf(r)} ${idx}`;
   };
   const gameAt = new Map(games.map((g) => [advKey(g.round, g.slot), g]));
+  // conference playoffs: placeholders use the conference seeds the bracket shows ("Winner of Eastern 1 vs 4")
+  const seedName: SeedNamer =
+    kind === "WINNERS" && conferenceMode
+      ? (a, b) => {
+          const ea = bySeed.get(a);
+          const eb = bySeed.get(b);
+          return ea?.conference && ea.conference === eb?.conference ? `${ea.conference} ${ea.displaySeed} vs ${eb.displaySeed}` : `#${a} vs #${b}`;
+        }
+      : undefined;
   const side = (feed: Feed, game: BracketGame | undefined): BracketSide => {
     if (feed.kind !== "seed") return { team: null, seed: null, placeholder: feed.kind === "bye" ? "BYE" : feed.text, score: null, projected: null, winProb: null, won: false, lost: false, champPct: null };
     const e = bySeed.get(feed.seed);
@@ -495,7 +562,7 @@ function buildBracketView(
         feeds = p
           ? [p.home !== null ? { kind: "seed", seed: p.home } : { kind: "bye" }, p.away !== null ? { kind: "seed", seed: p.away } : { kind: "bye" }]
           : [{ kind: "tbd", text: "Reseeded after the previous round" }, { kind: "tbd", text: "Reseeded after the previous round" }];
-      } else feeds = gameFeeds(plan, r, s, adv, verb, gameName);
+      } else feeds = gameFeeds(plan, r, s, adv, verb, gameName, seedName);
       const bye = feeds[0].kind === "bye" || feeds[1].kind === "bye";
       if (bye && r > 1) continue;
       if (feeds[0].kind === "bye" && feeds[1].kind === "bye") continue;
@@ -506,12 +573,13 @@ function buildBracketView(
       const status: BracketGameView["status"] = g ? g.status : mode === "PROJECTED" ? "PROJECTED" : "UPCOMING";
       const weeks = g?.weeks.length ? g.weeks : weeksOf(schedule, globalRound);
       const currentLeg = g?.rows.find((x) => x.status === "LIVE") ?? g?.rows.find((x) => x.status === "UPCOMING") ?? g?.rows[g.rows.length - 1];
+      const seedEntry = (f: Feed) => (f.kind === "seed" ? bySeed.get(f.seed) : undefined);
       out.push({
         key: `${kind}-${r}-${s}`,
         round: r,
         globalRound,
         slot: s,
-        label: roundLabel(kind, r, plan.rounds),
+        label: labelOf(r, 1, seedEntry(feeds[0]), seedEntry(feeds[1])),
         weeks,
         status,
         bye,
@@ -520,11 +588,44 @@ function buildBracketView(
         matchupId: currentLeg?.id ?? null,
       });
     }
-    rounds.push({ round: r, globalRound, heading: kind === "WINNERS" ? roundHeading(r, plan.rounds) : roundLabel(kind, r, plan.rounds), weeks: weeksOf(schedule, globalRound), games: out });
+    // a side bracket's 3rd place game (rookie-pick brackets) sits beside its final
+    if (sideDef?.thirdPlace && r === plan.rounds && plan.rounds >= 2) {
+      const g = gameAt.get(advKey(r, SIDE_THIRD_SLOT));
+      const entry = (id: string | null) => (id ? entries.find((e) => e.teamId === id) : undefined);
+      const home = entry(g?.homeTeamId ?? null);
+      const away = entry(g?.awayTeamId ?? null);
+      const leg = g?.rows.find((x) => x.status === "LIVE") ?? g?.rows.find((x) => x.status === "UPCOMING") ?? g?.rows[g.rows.length - 1];
+      out.push({
+        key: `${kind}-${r}-${SIDE_THIRD_SLOT}`,
+        round: r,
+        globalRound,
+        slot: SIDE_THIRD_SLOT,
+        label: labelOf(r, SIDE_THIRD_SLOT),
+        weeks: g?.weeks.length ? g.weeks : weeksOf(schedule, globalRound),
+        status: g ? g.status : mode === "PROJECTED" ? "PROJECTED" : "UPCOMING",
+        bye: false,
+        home: home ? side3(home, g) : { team: null, seed: null, placeholder: "Semifinal loser", score: null, projected: null, winProb: null, won: false, lost: false, champPct: null },
+        away: away ? side3(away, g) : { team: null, seed: null, placeholder: "Semifinal loser", score: null, projected: null, winProb: null, won: false, lost: false, champPct: null },
+        matchupId: leg?.id ?? null,
+      });
+    }
+    rounds.push({ round: r, globalRound, heading: kind === "WINNERS" ? roundHeading(r, plan.rounds) : sideDef?.picks ? (r === plan.rounds ? (sideDef.thirdPlace && plan.rounds >= 2 ? "Final & 3rd place" : "Final") : labelOf(r).replace(`${sideTitle(sideDef)} `, "").replace(/^./, (c) => c.toUpperCase())) : roundLabel(kind, r, plan.rounds), weeks: weeksOf(schedule, globalRound), games: out });
   }
   const w = bracketWinner(plan, reseed, adv);
   const winnerEntry = w !== null && games.length ? bySeed.get(w) : undefined;
-  return { kind, rounds, winner: winnerEntry ? teams.get(winnerEntry.teamId) ?? null : null, loserAdvances, teamCount: entries.length };
+  return {
+    kind,
+    title: sideDef ? sideTitle(sideDef) : "Championship bracket",
+    picks: sideDef?.picks ?? null,
+    rounds,
+    winner: winnerEntry ? teams.get(winnerEntry.teamId) ?? null : null,
+    loserAdvances,
+    teamCount: entries.length,
+  };
+
+  function side3(e: BracketEntry, g: BracketGame | undefined): BracketSide {
+    return sideFromGame(e, teams, g);
+  }
 }
 
 function emptySide(placeholder: string): BracketSide {
@@ -603,7 +704,7 @@ function buildPlacementView(
     const heading = r === shape.rounds ? (shape.seventh && shape.fifth ? "5th & 7th Place" : shape.seventh && !shape.fifth ? "7th Place" : "5th Place") : placementLabel(shape, r, 1) + "s";
     rounds.push({ round: r, globalRound, heading, weeks, games: out });
   }
-  return { kind: "PLACEMENT", rounds, winner: null, loserAdvances: false, teamCount: shape.size };
+  return { kind: "PLACEMENT", title: "Placement games", picks: null, rounds, winner: null, loserAdvances: false, teamCount: shape.size };
 }
 
 /** Median of a list of scores (mean of the middle two for an even count). */
@@ -677,8 +778,8 @@ export async function loadPlayoffsView(ctx: LeagueContext, odds: OddsState): Pro
   }
   const games = mode === "LIVE" ? bracketGames(playoffRows, stored, schedule.plan.rounds) : [];
   const brackets: BracketView[] = [
-    buildBracketView("WINNERS", stored.winners, 0, stored.reseed, games.filter((g) => g.kind === "WINNERS"), schedule, teams, odds.odds, mode),
-    ...stored.sides.map((s) => buildBracketView(s.kind, s.entries, s.offset, stored!.reseed, games.filter((g) => g.kind === s.kind), schedule, teams, odds.odds, mode)),
+    buildBracketView("WINNERS", stored.winners, 0, stored.reseed, games.filter((g) => g.kind === "WINNERS"), schedule, teams, odds.odds, mode, null, !!stored.conferenceMode),
+    ...stored.sides.map((s) => buildBracketView(s.kind, s.entries, s.offset, stored!.reseed, games.filter((g) => g.kind === s.kind), schedule, teams, odds.odds, mode, s)),
   ];
   let third: BracketGameView | null = null;
   if (stored.thirdPlace && schedule.plan.rounds >= 2) {
@@ -775,8 +876,10 @@ export type OddsHistory = Awaited<ReturnType<typeof loadOddsHistory>>;
 export function settingsSummary(settings: LeagueSettings, schedule: PlayoffSchedule): string {
   const p = settings.playoffs;
   const parts = [`${schedule.plan.teams}-team bracket`];
+  const conf = conferencePlayoffs(settings);
+  if (conf) parts.push(`${conf.perConference} per conference`);
   if (schedule.plan.byes) parts.push(`top ${schedule.plan.byes === 1 ? "seed gets a bye" : `${schedule.plan.byes} seeds get byes`}`);
-  if (settings.standings.divisionWinnersTopSeeds) parts.push("division winners seeded first");
+  if (settings.standings.divisionWinnersTopSeeds) parts.push(conf ? "division winners seeded first in each conference" : "division winners seeded first");
   else if (p.divisionWinnersQualify) parts.push("division winners qualify");
   if (p.wildcardsByPoints) parts.push(`${p.wildcardsByPoints} wildcard${p.wildcardsByPoints === 1 ? "" : "s"} by points`);
   if (p.seeding === "POINTS_FOR") parts.push("seeded by points");

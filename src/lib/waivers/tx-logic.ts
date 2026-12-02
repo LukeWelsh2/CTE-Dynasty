@@ -6,7 +6,7 @@ export const TX_FILTERS = [
   { key: "adds", label: "Adds", types: ["ADD"] },
   { key: "drops", label: "Drops", types: ["DROP"] },
   { key: "waivers", label: "Waivers", types: ["WAIVER"] },
-  { key: "trades", label: "Trades", types: ["TRADE"] },
+  { key: "trades", label: "Trades", types: ["TRADE", "TRADE_HISTORY"] },
   { key: "draft", label: "Draft & auction", types: ["AUCTION", "ROOKIE_DRAFT", "DRAFT"] },
   { key: "keepers", label: "Keepers", types: ["KEEPER"] },
   { key: "contract", label: "Contracts", types: ["CONTRACT"] },
@@ -31,6 +31,7 @@ const TYPE_LABELS: Record<string, string> = {
   DROP: "Drop",
   WAIVER: "Waiver claim",
   TRADE: "Trade",
+  TRADE_HISTORY: "Trade (imported)",
   AUCTION: "Auction",
   ROOKIE_DRAFT: "Rookie draft",
   DRAFT: "Draft",
@@ -56,6 +57,7 @@ export function txTone(type: string): "green" | "red" | "brand" | "gold" | "purp
     case "DROP":
       return "red";
     case "TRADE":
+    case "TRADE_HISTORY":
       return "brand";
     case "AUCTION":
     case "ROOKIE_DRAFT":

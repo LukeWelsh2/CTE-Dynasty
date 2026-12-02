@@ -19,18 +19,26 @@ export async function planSeasonSchedule(leagueId: string, settings: LeagueSetti
 
 /**
  * Replace the regular season matchups from `fromWeek` (default: the first week) through the last regular
- * season week. Playoff matchups are never touched. Returns the number of matchups written.
+ * season week. Playoff matchups are never touched, and neither is any week that holds imported (locked) results:
+ * those weeks keep every row they have and get no new ones. Returns the number of matchups written.
  */
 export async function writeSeasonSchedule(leagueId: string, season: number, settings: LeagueSettings, opts: { fromWeek?: number } = {}): Promise<number> {
   const first = settings.general.firstWeek;
   const last = first + settings.general.regularSeasonWeeks - 1;
   const fromWeek = Math.max(first, opts.fromWeek ?? first);
-  const plan = (await planSeasonSchedule(leagueId, settings)).filter((m) => m.week >= fromWeek && m.week <= last);
+  const lockedWeeks = await lockedRegularWeeks(leagueId, season);
+  const plan = (await planSeasonSchedule(leagueId, settings)).filter((m) => m.week >= fromWeek && m.week <= last && !lockedWeeks.includes(m.week));
   await db.$transaction([
-    db.matchup.deleteMany({ where: { leagueId, season, isPlayoff: false, week: { gte: fromWeek, lte: last } } }),
+    db.matchup.deleteMany({ where: { leagueId, season, isPlayoff: false, locked: false, week: { gte: fromWeek, lte: last, notIn: lockedWeeks } } }),
     db.matchup.createMany({
       data: plan.map((m) => ({ leagueId, season, week: m.week, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, label: m.label === "Bye" ? null : m.label })),
     }),
   ]);
   return plan.length;
+}
+
+/** Regular-season weeks of a league season that hold imported (locked) results, ascending. */
+export async function lockedRegularWeeks(leagueId: string, season: number, tx: Tx = db): Promise<number[]> {
+  const rows = await tx.matchup.findMany({ where: { leagueId, season, isPlayoff: false, locked: true }, select: { week: true }, distinct: ["week"], orderBy: { week: "asc" } });
+  return rows.map((r) => r.week);
 }

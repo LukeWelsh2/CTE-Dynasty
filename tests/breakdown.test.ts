@@ -91,6 +91,32 @@ test("divisionTables: settings order, games back from the division leader, leagu
   assert.deepEqual(league[0]!.rows.map((r) => r.row.teamId), ["w1", "e1", "w2", "e2", "x"]);
 });
 
+test("conferenceTables: the conference rank orders the table (a 3-way tie the conference sweep breaks)", () => {
+  const divs = [...DIVS, { id: "north", name: "North" }];
+  // three teams tied 8-4 in conference A: league-wide e2 is ahead on points, but inside the conference n1 swept both
+  const rows = [
+    { ...row("e2", "east", 1, 2, 8, 4, 1400), conferenceRank: 2 },
+    { ...row("e1", "east", 2, 1, 8, 4, 1350), conferenceRank: 3 },
+    { ...row("n1", "north", 3, 1, 8, 4, 1200), conferenceRank: 1 },
+    { ...row("w1", "west", 4, 1, 7, 5, 1300), conferenceRank: 1 },
+    { ...row("n2", "north", 5, 2, 5, 7, 1100), conferenceRank: 4 },
+  ];
+  const [a, b] = conferenceTables(rows, [
+    { id: "a", name: "A", divisionIds: ["east", "north"] },
+    { id: "b", name: "B", divisionIds: ["west"] },
+  ], divs);
+  assert.deepEqual(a!.rows.map((r) => [r.row.teamId, r.place, r.gb]), [
+    ["n1", 1, 0],
+    ["e2", 2, 0],
+    ["e1", 3, 0],
+    ["n2", 4, 3],
+  ]);
+  assert.deepEqual(b!.rows.map((r) => r.row.teamId), ["w1"]);
+  // without conference ranks (older data) the overall rank still orders it
+  const plain = conferenceTables(rows.map((r) => ({ ...r, conferenceRank: 0 })), [{ id: "a", name: "A", divisionIds: ["east", "north"] }], divs);
+  assert.deepEqual(plain[0]!.rows.map((r) => r.row.teamId), ["e2", "e1", "n1", "n2"]);
+});
+
 test("conferenceTables: overall order inside the conference, its divisions attached", () => {
   const divs = [...DIVS, { id: "north", name: "North" }];
   const rows = [row("e1", "east", 2, 1, 8, 3, 1200), row("w1", "west", 1, 1, 9, 2, 1300), row("n1", "north", 3, 1, 7, 4, 1000), row("e2", "east", 4, 2, 6, 5, 1250)];

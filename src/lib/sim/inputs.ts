@@ -8,6 +8,7 @@ import { calcPoints, type StatMap } from "@/lib/scoring/engine";
 import { optimalLineup } from "@/lib/lineup";
 import { POSITION_SD } from "@/lib/scoreboard";
 import { coinFlipDraw, standingsFromMatchups, type StandingRow } from "@/lib/standings";
+import { conferenceOf, hasConferences } from "@/lib/conferences";
 import type { SimGame, SimTeam } from "./core";
 
 /** Players who won't play for the foreseeable future (excluded from every projected week). */
@@ -136,14 +137,19 @@ export function headToHead(matchups: Matchup[]): Record<string, { w: number; l: 
   return h2h;
 }
 
-/** Simulation teams (league order) from standings rows; `season` seeds the coin flip of a team missing from them. */
-export function toSimTeams(standings: StandingRow[], teams: Team[], season = 0): SimTeam[] {
+/**
+ * Simulation teams (league order) from standings rows; `season` seeds the coin flip of a team missing from them.
+ * With `settings`, each team carries its conference (settings.general.conferences) for conference playoffs.
+ */
+export function toSimTeams(standings: StandingRow[], teams: Team[], season = 0, settings?: Pick<LeagueSettings, "general">): SimTeam[] {
   const by = new Map(standings.map((r) => [r.team.id, r]));
+  const withConf = !!settings && hasConferences(settings);
   return teams.map((t) => {
     const r = by.get(t.id);
     return {
       id: t.id,
       division: t.division,
+      conference: withConf ? conferenceOf(t, settings!)?.id ?? null : null,
       wins: r?.wins ?? 0,
       losses: r?.losses ?? 0,
       ties: r?.ties ?? 0,
@@ -188,7 +194,7 @@ export function simDataFrom(teams: Team[], regular: Matchup[], settings: LeagueS
     final,
     remaining,
     standings,
-    simTeams: toSimTeams(standings, teams, season),
+    simTeams: toSimTeams(standings, teams, season, settings),
     h2h: headToHead(final),
     games: remaining.filter((m) => m.homeTeamId && m.awayTeamId).map((m) => ({ week: m.week, home: m.homeTeamId!, away: m.awayTeamId! })),
     lastFinalWeek,

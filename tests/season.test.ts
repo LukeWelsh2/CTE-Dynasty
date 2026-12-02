@@ -209,7 +209,7 @@ function pm(p: Partial<Matchup>): Matchup {
   return {
     id: Math.random().toString(36).slice(2), leagueId: "L", season: 2026, week: 17, homeTeamId: null, awayTeamId: null, homeScore: 0, awayScore: 0,
     homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: "FINAL", winnerTeamId: null, isPlayoff: true, isConsolation: false,
-    isChampionship: false, bracketRound: 2, bracketSlot: 1, homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(), ...p,
+    isChampionship: false, bracketRound: 2, bracketSlot: 1, homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(), ...p,
   };
 }
 

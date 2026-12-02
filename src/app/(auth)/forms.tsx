@@ -73,8 +73,9 @@ export function SignupForm({ code }: { code?: string }) {
       <SubmitButton className="w-full" size="lg" pendingText="Creating account…">Create account</SubmitButton>
       <p className="flex min-h-10 items-center justify-center gap-1 text-center text-sm">
         Already have an account?{" "}
-        <Link href="/login" className="link inline-flex min-h-10 items-center">
-          Sign in
+        {/* with an invite code, signing in continues to "Join a league" with the code filled in */}
+        <Link href={code ? `/login?next=${encodeURIComponent(`/join?code=${code}`)}` : "/login"} className="link inline-flex min-h-10 items-center">
+          Sign in{code ? " and join" : ""}
         </Link>
       </p>
     </form>
@@ -121,16 +122,16 @@ export function ResetForm({ token }: { token: string }) {
   );
 }
 
-export function JoinForm() {
+export function JoinForm({ code }: { code?: string }) {
   const [state, action] = useActionState(joinLeagueAction, undefined);
   return (
     <form action={action} className="space-y-4">
       <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em]">Join a league</h1>
-      <p className="text-sm text-muted">You&apos;re signed in but not in a league yet. Enter an invite code from your commissioner.</p>
+      <p className="text-sm text-muted">Enter the invite code from your commissioner to join with the account you&apos;re signed in to.</p>
       <Msg state={state} />
       <label className="block">
         <span className="label">Invite code</span>
-        <input name="code" required autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className="input font-mono uppercase" />
+        <input name="code" defaultValue={code} required autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className="input font-mono uppercase" />
       </label>
       <SubmitButton className="w-full" size="lg">Join league</SubmitButton>
     </form>

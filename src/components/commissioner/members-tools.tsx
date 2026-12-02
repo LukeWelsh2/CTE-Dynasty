@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, Mail, Pencil, Plus, RefreshCw, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Mail, Pencil, Plus, RefreshCw, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
 import { Alert, buttonClass, TeamLogo } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import {
   assignTeamOwner,
   changeMemberRole,
   createInvite,
+  createResetLink,
   removeMember,
   replaceManager,
   resendInvite,
@@ -62,6 +63,132 @@ export function CopyButton({ text, label = "Copy", className, size = "sm" }: { t
     >
       {done ? <Check size={12} /> : <Copy size={12} />} {done ? "Copied" : label}
     </button>
+  );
+}
+
+/**
+ * "Copy password reset link" for a member: creates a one-time link (same tokens as Forgot password), copies it and
+ * shows it in a sheet with a Copy button. The clipboard write starts inside the tap (a ClipboardItem whose text is
+ * still loading) so Safari allows it; if the browser refuses, the sheet's Copy button does it.
+ */
+export function ResetLinkButton({
+  memberId,
+  name,
+  size = "xs",
+  className,
+  blocked,
+}: {
+  memberId: string;
+  name: string;
+  size?: "xs" | "sm";
+  className?: string;
+  /** why the server would refuse (worked out per row on the server): the button looks disabled and tapping it explains */
+  blocked?: string | null;
+}) {
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ link: string; expiresLabel: string; copied: boolean } | null>(null);
+  if (blocked) {
+    // aria-disabled rather than disabled, so a tap on a phone (no hover title) still says why
+    return (
+      <button
+        type="button"
+        aria-disabled="true"
+        className={buttonClass("secondary", size, cn("cursor-not-allowed opacity-50", className))}
+        onClick={() => toast.info(blocked)}
+        aria-label={`Password reset link for ${name} unavailable: ${blocked}`}
+        title={blocked}
+      >
+        <KeyRound size={13} /> Reset link
+      </button>
+    );
+  }
+  const run = async () => {
+    if (pending) return;
+    setPending(true);
+    const req = createResetLink({ memberId });
+    let early: Promise<boolean> | null = null;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const blob = req.then((r) => {
+          if (!r.ok || !r.data) throw new Error("no link");
+          return new Blob([r.data.link], { type: "text/plain" });
+        });
+        early = navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).then(
+          () => true,
+          () => false,
+        );
+      }
+    } catch {
+      early = null;
+    }
+    try {
+      const r = await req;
+      if (!r.ok || !r.data) {
+        toast.error(r.ok ? "Couldn't create the link." : r.error);
+        return;
+      }
+      let copied = early ? await early : false;
+      if (!copied) {
+        try {
+          await navigator.clipboard.writeText(r.data.link);
+          copied = true;
+        } catch {}
+      }
+      setResult({ link: r.data.link, expiresLabel: r.data.expiresLabel, copied });
+      if (copied) toast.success(`Reset link for ${name} copied`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonClass("secondary", size, className)}
+        disabled={pending}
+        onClick={run}
+        aria-label={`Copy password reset link for ${name}`}
+        title="Copy a one-time password reset link to send them"
+      >
+        {pending ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} />} Reset link
+      </button>
+      <Modal
+        open={!!result}
+        onClose={() => setResult(null)}
+        title="Password reset link"
+        size="sm"
+        footer={
+          <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} onClick={() => setResult(null)}>
+            Done
+          </button>
+        }
+      >
+        {result && (
+          <div className="space-y-3 text-[15px] sm:text-sm">
+            <p>
+              Text this link to <b>{name}</b>. It works once and expires {result.expiresLabel}. Their password doesn&apos;t change until they pick a new one.
+            </p>
+            <code className="block break-all rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] text-ink" data-testid="reset-link">
+              {result.link}
+            </code>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton text={result.link} label="Copy link" />
+              <span className={cn("inline-flex items-center gap-1 text-[13px]", result.copied ? "text-win" : "text-muted")}>
+                {result.copied ? (
+                  <>
+                    <Check size={13} aria-hidden /> Copied to your clipboard
+                  </>
+                ) : (
+                  "Tap Copy link, then paste it in a text"
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }
 
@@ -236,7 +363,7 @@ export function TeamActions({
   className,
 }: {
   team: TeamInfo;
-  member: { id: string; name: string; role: string } | null;
+  member: { id: string; name: string; role: string; /** why a reset link can't be created for them (null = it can) */ resetBlocked?: string | null } | null;
   teamless: { id: string; name: string }[];
   divisions: { id: string; name: string }[];
   canFull: boolean;
@@ -268,6 +395,7 @@ export function TeamActions({
           <UserPlus size={13} /> Replace
         </button>
       )}
+      {canFull && member && <ResetLinkButton memberId={member.id} name={member.name} size={size} blocked={member.resetBlocked} />}
       {canFull && member && !protectedMember && (
         <button
           type="button"

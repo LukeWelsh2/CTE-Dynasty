@@ -8,7 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronDown, ExternalLink, Mail, Pencil, Phone, Trophy, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
-import { getLeagueContext } from "@/lib/league";
+import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
 import { NFL_TEAM_BY_ABBR } from "@/lib/nfl/teams";
 import { loadLeagueHistory, managerStats } from "@/lib/stats/load";
 import { gameWeekLabel, type GameRow } from "@/lib/stats/manager-stats";
@@ -41,7 +41,11 @@ import { cn, fmtMoney, fmtPct, fmtPts, ordinal } from "@/lib/utils";
 
 export async function generateMetadata({ params }: { params: Promise<{ userId: string }> }): Promise<Metadata> {
   const { userId } = await params;
-  const u = await db.user.findUnique({ where: { id: userId }, select: { name: true, profile: { select: { displayName: true } } } });
+  const ctx = await getLeagueContextOrNull();
+  // only a member or team owner of the viewer's league: never reveal another league's manager in the tab title
+  const u = ctx
+    ? await db.user.findFirst({ where: { id: userId, OR: [{ memberships: { some: { leagueId: ctx.league.id } } }, { teams: { some: { leagueId: ctx.league.id } } }] }, select: { name: true, profile: { select: { displayName: true } } } })
+    : null;
   return { title: u ? `${u.profile?.displayName || u.name} — Manager` : "Manager" };
 }
 

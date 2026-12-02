@@ -5,8 +5,16 @@
 set -e
 cd "${APP_DIR:-/app}"
 
+# On a hosting platform? Railway sets RAILWAY_ENVIRONMENT (older projects) or RAILWAY_ENVIRONMENT_NAME /
+# RAILWAY_PROJECT_ID / RAILWAY_SERVICE_ID (newer ones); RAILWAY_PUBLIC_DOMAIN only once a domain exists.
+# Keep in sync with HOST_ENV_VARS in src/lib/site.ts.
+# HOSTED=1 marks any other public deploy (docker compose on a server); 0 / false / no / off don't count.
 on_host=""
-[ -n "${RAILWAY_ENVIRONMENT:-}${RAILWAY_PUBLIC_DOMAIN:-}${RENDER:-}" ] && on_host=1
+[ -n "${RAILWAY_ENVIRONMENT:-}${RAILWAY_ENVIRONMENT_NAME:-}${RAILWAY_PROJECT_ID:-}${RAILWAY_SERVICE_ID:-}${RAILWAY_PUBLIC_DOMAIN:-}${RENDER:-}" ] && on_host=1
+case "$(printf '%s' "${HOSTED:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+  ""|0|false|no|off) ;;
+  *) on_host=1 ;;
+esac
 
 # DATABASE_URL must name your database. Empty usually means a Railway reference (${{Postgres.DATABASE_URL}}) whose
 # service name doesn't match the database service; localhost on a host is the .env.example placeholder.
@@ -53,6 +61,9 @@ fi
 # First boot: NFL data + the demo league (skipped once a league exists).
 if [ "${SEED_DEMO:-true}" = "true" ]; then
   node_modules/.bin/tsx scripts/bootstrap.ts
+else
+  # no demo league, but demo accounts from an earlier seed still get the public-password check
+  node_modules/.bin/tsx scripts/bootstrap.ts --protect-only || true
 fi
 
 echo "[cte] starting CTE Dynasty on port ${PORT:-3000}${APP_URL:+ ($APP_URL)}"

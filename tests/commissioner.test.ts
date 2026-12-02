@@ -17,7 +17,7 @@ import {
   voteNote,
   voteOutcome,
 } from "@/lib/commissioner/settings-logic";
-import { amnestyStatus, capProblem, changedResults, deadMoneyPreview, effectiveRosterSettings, forfeitApplies, forgiveEntries, LUXURY_TAX_PAID_AS, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
+import { amnestyStatus, capProblem, capStatusNow, changedResults, deadMoneyPreview, effectiveRosterSettings, forfeitApplies, forgiveEntries, LUXURY_TAX_PAID_AS, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
 import { buildLedger, ledgerActive, luxuryTaxInDues, weeklyHighScorers } from "@/lib/commissioner/ledger";
 import { auditDetail, auditLabel } from "@/lib/commissioner/audit-labels";
 import { upcomingDeadlines } from "@/lib/commissioner/deadlines";
@@ -593,6 +593,32 @@ test("soft cap: cap problems and luxury tax", () => {
   assert.equal(luxuryTaxFor(5000, s), 0);
 });
 
+test("capStatusNow: over the cap is an illegal roster only while the cap blocks (CTE-style soft in-season cap)", () => {
+  const s = clone(DEFAULT_SETTINGS); // hard $300 cap
+  s.salaryCap.cap = 200;
+  s.salaryCap.capType = "HARD";
+  s.salaryCap.enforceInSeason = false;
+  // in season with enforceInSeason off: allowed, informational
+  const reg = capStatusNow(254, s, "REGULAR");
+  assert.equal(reg.problem, null);
+  assert.deepEqual(reg.allowed && { over: reg.allowed.over, ceiling: reg.allowed.ceiling }, { over: 54, ceiling: 200 });
+  assert.match(reg.allowed!.why, /isn't enforced during the season/);
+  assert.equal(capStatusNow(254, s, "PLAYOFFS").problem, null);
+  // under the cap: nothing either way
+  assert.deepEqual(capStatusNow(199, s, "REGULAR"), { problem: null, allowed: null });
+  // enforced in season: a real problem
+  s.salaryCap.enforceInSeason = true;
+  assert.match(capStatusNow(254, s, "REGULAR").problem!, /over the \$200 cap by \$54/);
+  // offseason, default rule (block over-cap moves): a problem; warn-only: allowed with the warning note
+  s.salaryCap.enforceInSeason = false;
+  s.salaryCap.offseasonEnforcement = "BLOCK_OVER_CAP_MOVES";
+  assert.ok(capStatusNow(254, s, "OFFSEASON").problem);
+  s.salaryCap.offseasonEnforcement = "WARN_ONLY";
+  const off = capStatusNow(254, s, "OFFSEASON");
+  assert.equal(off.problem, null);
+  assert.equal(off.allowed?.over, 54);
+});
+
 test("money ledger collects luxury tax paid as dues", () => {
   const s = clone(DEFAULT_SETTINGS);
   const teams = [
@@ -992,7 +1018,7 @@ test("rulebook fun prose: reverse scoring and side games", () => {
 const playoffRow = (p: Partial<Matchup>): Matchup => ({
   id: "m1", leagueId: "L", season: 2026, week: 16, homeTeamId: "A", awayTeamId: "B", homeScore: 0, awayScore: 0, homeProjected: 0, awayProjected: 0,
   homeWinProb: 0.5, status: "FINAL", winnerTeamId: null, isPlayoff: true, isConsolation: false, isChampionship: false, bracketRound: 1, bracketSlot: 1,
-  homeSeed: 1, awaySeed: 2, label: null, updatedAt: new Date(), ...p,
+  homeSeed: 1, awaySeed: 2, label: null, locked: false, source: null, updatedAt: new Date(), ...p,
 });
 const twoTeamBracket: StoredBracket = { version: 1, season: 2026, createdAt: "", reseed: false, thirdPlace: false, winners: [{ teamId: "A", seed: 1, displaySeed: 1 }, { teamId: "B", seed: 2, displaySeed: 2 }], sides: [] };
 

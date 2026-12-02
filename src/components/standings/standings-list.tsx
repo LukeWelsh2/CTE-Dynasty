@@ -15,6 +15,8 @@ export interface PhoneStandingsRow {
   mine: boolean;
   marker: { code: string; title: string } | null;
   seed: number | null;
+  /** conference playoffs: "N1" instead of "#1" */
+  seedLabel?: string | null;
   byeSeed: boolean;
   record: string;
   pct: string;
@@ -151,7 +153,7 @@ export function StandingsList({
                       {r.team.name}
                     </span>
                     <span className="block truncate text-[13px] leading-[18px] text-muted">
-                      {r.seed ? <span title={r.byeSeed ? `Seed ${r.seed} (bye)` : `Seed ${r.seed}`}>#{r.seed} · </span> : null}
+                      {r.seed ? <span title={r.seedLabel ? `Seed ${r.seedLabel}` : r.byeSeed ? `Seed ${r.seed} (bye)` : `Seed ${r.seed}`}>{r.seedLabel ?? `#${r.seed}`} · </span> : null}
                       {r.marker ? (
                         <span className="font-semibold" title={r.marker.title}>
                           {r.marker.code} ·{" "}

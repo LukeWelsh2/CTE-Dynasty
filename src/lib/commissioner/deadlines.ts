@@ -10,6 +10,8 @@ export interface Deadline {
   at: string | null;
   /** NFL week for week-based deadlines */
   week: number | null;
+  /** a deadline the rules need that has no date yet (at and week are null; listed last) */
+  unset?: boolean;
   detail: string | null;
   href: string;
   passed: boolean;
@@ -73,6 +75,18 @@ export function upcomingDeadlines(s: LeagueSettings, opts: { now: Date; week: nu
     const limit = capLimit(s);
     const detail = `${OVER_CAP[s.salaryCap.overCapPenalty]}${limit === null ? "" : ` (over the $${limit} ${capLimitLabel(s)})`}`;
     dated("compliance", "Cap compliance deadline", s.salaryCap.complianceDate, "/commissioner/rosters", detail, deadlineShownAt(s.salaryCap.complianceDate, tz));
+    // "Allow until the compliance date" with no date never blocks: remind the commissioner to set it each offseason
+    if (s.salaryCap.offseasonEnforcement === "ALLOW_UNTIL_COMPLIANCE_DATE" && !s.salaryCap.complianceDate?.trim())
+      out.push({
+        key: "compliance-unset",
+        label: "Cap compliance deadline",
+        at: null,
+        week: null,
+        detail: `Offseason cap only warns until it's set${s.keepers.enabled ? " (usually the keeper deadline)" : ""}`,
+        href: "/commissioner/settings?tab=salaryCap",
+        passed: false,
+        unset: true,
+      });
   }
   // the cutdown ends the offseason roster limit (activeRosterLimit) — only meaningful when that limit is larger
   const extra = s.roster.offseasonMaxActiveRoster;
@@ -83,6 +97,6 @@ export function upcomingDeadlines(s: LeagueSettings, opts: { now: Date; week: nu
   if (s.niche.lastPlacePunishment.trim()) dated("punishment", "Last-place punishment due", s.niche.punishmentDeadline, "/rules#fun", s.niche.lastPlaceTrophyName || null);
 
   // order: week items by week; dated items by time; a dated item within 7 days sorts with the current week
-  const rank = (d: Deadline) => (d.week !== null ? (d.week - opts.week) * 7 : (new Date(d.at!).getTime() - now) / 864e5);
+  const rank = (d: Deadline) => (d.unset ? Infinity : d.week !== null ? (d.week - opts.week) * 7 : (new Date(d.at!).getTime() - now) / 864e5);
   return out.sort((a, b) => rank(a) - rank(b));
 }

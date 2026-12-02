@@ -8,6 +8,7 @@ import { lastRegularWeek, playoffEndWeek } from "@/lib/commissioner/settings-val
 import { WEEKDAY_LABELS } from "@/lib/commissioner/settings-meta";
 import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 import { tiebreakChain, type TieBreak } from "@/lib/scoreboard-rules";
+import { conferencePlayoffs, hasConferences } from "@/lib/conferences";
 
 export interface RulebookContext {
   teamNames: Map<string, string>;
@@ -203,6 +204,9 @@ export function scoringProse(s: LeagueSettings): string[] {
   if (sc.longTdBonuses.length) out.push(`Long touchdowns earn extra points: ${list(sc.longTdBonuses.map((b) => `${b.minYards}+ yards +${b.points}`))}.`);
   out.push(sc.useFieldGoalDistance ? "Field goals are scored by distance." : `Every made field goal is worth ${sc.rules.fgm ?? 0} points.`);
   if (sc.negativePointsFloor !== null) out.push(`A player can't score below ${sc.negativePointsFloor} points in a game.`);
+  // scoring/engine.ts calcPoints → fieldGoalExcessYards
+  const fgYd = sc.rules.fgm_yds_over_30 ?? 0;
+  if (fgYd > 0 && sc.fieldGoalYardBonusMax != null) out.push(`Made field goals earn ${fgYd} per yard past 30, at most +${sc.fieldGoalYardBonusMax} per kick (reached at ${30 + Math.round(sc.fieldGoalYardBonusMax / fgYd)} yards).`);
   return out;
 }
 
@@ -218,6 +222,8 @@ export function standingsTiebreakProse(s: LeagueSettings): string {
     "Ties among three or more teams are broken as a group: head-to-head uses the record in games among the tied teams when they all met equally often (otherwise only a clean sweep counts); once a step separates teams, the teams still tied start the list again.",
     tail.length ? `${chain.length ? "Last resort" : "Teams with the same win percentage are ranked by"}: ${chainText(tail.map((t) => STANDINGS_TB[t]))}.` : "",
     s.general.divisions.length ? `Division ranks use ${chainText([...div.map((t) => STANDINGS_TB[t] ?? t), "the overall standings order"])}.` : "",
+    s.standings.divisionRecordSameDivisionOnly && [...chain, ...div].includes("DIVISION_RECORD") ? "Division record only breaks a tie between teams of the same division." : "",
+    hasConferences(s) ? `The divisions form ${plural(s.general.conferences.length, "conference")} (${s.general.conferences.map((c) => `${c.name}: ${c.divisionIds.map((d) => s.general.divisions.find((x) => x.id === d)?.name ?? d).join(" and ")}`).join("; ")}).` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -250,11 +256,19 @@ export function playoffProse(s: LeagueSettings, c: RulebookContext): string[] {
   const p = s.playoffs;
   if (!p.teams) return ["There are no playoffs: the regular season champion wins the league."];
   const end = playoffEndWeek(p);
-  const out = [
-    `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}-${end})${p.byes ? `; the top ${plural(p.byes, "seed")} get a first-round bye` : ""}. Seeds are set by ${p.seeding === "RECORD" ? "record" : "total points"}${
-      p.divisionWinnersQualify ? ", every division winner qualifies" : ""
-    }${s.standings.divisionWinnersTopSeeds ? ", division winners are seeded first" : ""}${p.wildcardsByPoints ? `, and the last ${plural(p.wildcardsByPoints, "spot")} go to the highest scorers not already in` : ""}.`,
-  ];
+  // standings.ts playoffSeeds / conferenceSeedOrder (conference mode) and bracket.ts buildBracketSeeds
+  const conf = conferencePlayoffs(s);
+  const out = conf
+    ? [
+        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}-${end}): ${conf.perConference} from each conference — its division winners plus wildcards by record, then the tiebreakers among the conference's teams. ${
+          s.standings.divisionWinnersTopSeeds ? "Division winners take the top seeds in their conference." : "Each conference's teams are seeded by record."
+        } Each conference plays its own side of the bracket, so the conference champions meet in the final.`,
+      ]
+    : [
+        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}-${end})${p.byes ? `; the top ${plural(p.byes, "seed")} get a first-round bye` : ""}. Seeds are set by ${p.seeding === "POINTS_FOR" ? "total points" : "record"}${
+          p.divisionWinnersQualify ? ", every division winner qualifies" : ""
+        }${s.standings.divisionWinnersTopSeeds ? ", division winners are seeded first" : ""}${p.wildcardsByPoints ? `, and the last ${plural(p.wildcardsByPoints, "spot")} go to the highest scorers not already in` : ""}.`,
+      ];
   // playoffs/bracket.ts resolveTies → structure.ts resolvePlayoffTie (falls back to the higher seed)
   const tb = s.standings.playoffMatchupTiebreakers;
   const multiWeek = p.weeksPerRound === 2 || p.championshipWeeks === 2;
@@ -268,8 +282,12 @@ export function playoffProse(s: LeagueSettings, c: RulebookContext): string[] {
   if (p.thirdPlaceGame) extras.push("a third-place game");
   if (p.placementGames.includes("FIFTH")) extras.push("a fifth-place game");
   if (p.placementGames.includes("SEVENTH")) extras.push("a seventh-place game");
-  if (p.consolationBracket) extras.push("a consolation bracket");
-  if (p.toiletBowl) extras.push("a toilet bowl (the loser advances)");
+  if (p.rookiePickBrackets) {
+    extras.push("two consolation brackets for the teams that missed the playoffs (each seeded worst record first, then fewest points; winners advance and the semifinal losers play for 3rd)");
+  } else {
+    if (p.consolationBracket) extras.push("a consolation bracket");
+    if (p.toiletBowl) extras.push("a toilet bowl (the loser advances)");
+  }
   // bracket.ts bracketGames: the higher (combined) score advances; scoreboard forfeits and reverse scoring don't apply
   const n = s.niche;
   const reverseInPlayoffs = n.reverseScoringWeek !== null && n.reverseScoringWeek >= p.startWeek && n.reverseScoringWeek <= (end ?? p.startWeek);
@@ -443,8 +461,13 @@ export function waiverProse(s: LeagueSettings): string[] {
   const w = s.waivers;
   const days = list(w.processDays.map((d) => WEEKDAY_LABELS[d]));
   const out: string[] = [];
-  if (w.type === "FAB") out.push(`Waivers use a free agent budget (FAB): every team gets ${$(w.faabBudget)} per season and bids blind. Minimum bid ${$(w.allowZeroBids ? w.minBid : Math.max(1, w.minBid))}${w.bidIncrement > 1 ? `, in ${$(w.bidIncrement)} steps` : ""}; ties go to ${w.tiebreaker === "PRIORITY" ? "waiver priority" : w.tiebreaker === "WORST_RECORD" ? "the worse record" : "the earliest claim"}.`);
-  else if (w.type === "PRIORITY") out.push(`Waivers use a ${w.priorityType === "ROLLING" ? "rolling priority order (a successful claim moves you to the back)" : "priority order reset weekly by reverse standings"}.`);
+  if (w.type === "FAB") out.push(`Waivers use a free agent budget (FAB): every team gets ${$(w.faabBudget)} per season and bids blind. Minimum bid ${$(w.allowZeroBids ? w.minBid : Math.max(1, w.minBid))}${w.bidIncrement > 1 ? `, in ${$(w.bidIncrement)} steps` : ""}; ties go to ${w.tiebreaker === "PRIORITY" ? "waiver priority" : w.tiebreaker === "WORST_RECORD" ? "the worse record" : "the earliest claim"}.${
+        w.tiebreaker === "PRIORITY" && w.priorityType === "RESET_WEEKLY_BY_RECORD" ? " Waiver priority resets at the first run of each week: worst record first, then fewer total points." : ""
+      }`);
+  else if (w.type === "PRIORITY")
+    out.push(
+      `Waivers use a ${w.priorityType === "ROLLING" ? "rolling priority order (a successful claim moves you to the back)" : "priority order that resets at the first run of each week: worst record first, then fewer total points"}.`,
+    );
   else out.push("There are no waivers: free agents are first come, first served.");
   if (w.type !== "FREE_FOR_ALL")
     out.push(
@@ -545,6 +568,13 @@ export function draftProse(s: LeagueSettings): string[] {
   if (s.niche.lastPlaceDraftPenalty === "PICK_SWAP")
     extras.push(`Once the season is final, the last-place team (decided by ${lastPlaceBasis(s)}) swaps draft slots with the team right after it, so it picks one spot later.`);
   if (extras.length) out.push(extras.join(" "));
+  // draft/order.ts computeRookieOrder → draft/logic.ts composeBracketRookieOrder
+  if (s.playoffs.rookiePickBrackets && r.playoffTeamsByFinish && r.orderMethod !== "LOTTERY" && s.playoffs.teams) {
+    const best = s.playoffs.rookieBracketWinnerBestPick;
+    out.push(
+      `Consolation brackets set the order: the worse half of the non-playoff teams play for the first picks and the rest for the next ones, the playoff teams knocked out before the semifinals play placement games for the picks after that, and the final four pick last in reverse order of finish (4th place first). In each bracket the winner takes the ${best ? "best" : "last"} pick of its range.`,
+    );
+  }
   out.push(
     `${r.eligibility === "ROOKIES_ONLY" ? "Only rookies are eligible." : "Rookies and free agents are eligible."} The clock is ${plural(r.pickTimerMinutes, "minute")} per pick${
       r.overnightPause ? ` (paused ${hour(r.pauseStartHour)}-${hour(r.pauseEndHour)})` : ""

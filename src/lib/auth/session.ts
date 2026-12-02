@@ -1,10 +1,12 @@
 import "server-only";
+import { clientIpFrom } from "@/lib/auth/client-ip";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
+import { effectiveSiteAdmin } from "@/lib/site";
 
 export const SESSION_COOKIE = "cte_session";
 const SESSION_DAYS = 60;
@@ -31,7 +33,7 @@ export async function createSession(userId: string) {
       userId,
       expiresAt,
       userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
-      ip: (h.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || null,
+      ip: clientIpFrom(h.get("x-forwarded-for"), h.get("x-real-ip")).replace(/^unknown$/, "") || null,
     },
   });
   const jar = await cookies();
@@ -75,7 +77,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!u.lastSeenAt || Date.now() - u.lastSeenAt.getTime() > 5 * 60_000) {
     db.user.update({ where: { id: u.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   }
-  return { id: u.id, email: u.email, name: u.name, avatarUrl: u.avatarUrl, isSiteAdmin: u.isSiteAdmin, timezone: u.timezone };
+  // a demo account is never a site admin on a hosted site (effectiveSiteAdmin), even if its row still has the flag
+  return { id: u.id, email: u.email, name: u.name, avatarUrl: u.avatarUrl, isSiteAdmin: effectiveSiteAdmin(u), timezone: u.timezone };
 });
 
 /** Use in server components / actions that require login */

@@ -113,7 +113,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
             info={
               <>
                 <p>Salary is this season&apos;s contract amount; &quot;hit&quot; is what counts against the cap when it differs (IR / taxi rules).</p>
-                <p>Cut cost is the dead money you&apos;d take if you dropped the player today. Badges: R rookie contract · FT franchise tag · EXP expires after this season.</p>
+                <p>Cut cost is the dead money you&apos;d take if you dropped the player today. Badges: R rookie contract · FT franchise tag · EXT already extended · EXP expires after this season.</p>
                 {actionNote && <p>{actionNote}</p>}
               </>
             }
@@ -167,7 +167,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                                 {r.nflTeam ?? "FA"}
                                 {r.age ? ` · ${r.age}y` : ""}
                                 {r.status !== "ACTIVE" && <Badge tone={r.status === "IR" ? "red" : "neutral"}>{r.status}</Badge>}
-                                <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} />
+                                <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} isExtended={r.isExtended} years={r.contractYears} />
                               </div>
                             </td>
                             <td className="num whitespace-nowrap">
@@ -349,7 +349,7 @@ function ContractListRow({ r, teamId, capSeason, season, showActions }: { r: Con
             {r.age ? ` · ${r.age}y` : ""}
           </span>
           {r.status !== "ACTIVE" && <Badge tone={r.status === "IR" ? "red" : "neutral"}>{r.status}</Badge>}
-          <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} className="shrink-0" />
+          <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} isExtended={r.isExtended} years={r.contractYears} className="shrink-0" />
         </span>
         <span className="mt-0.5 block truncate text-[12px] text-muted">
           thru {r.contractEnd}

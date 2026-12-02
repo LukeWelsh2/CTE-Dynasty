@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
 import { loadMatchupDetail } from "@/lib/live/queries";
 import { getSimState } from "@/lib/live/simulate";
+import { importSourceLabel } from "@/lib/matchup-lock";
+import { cn } from "@/lib/utils";
 import { Alert, ButtonLink, Panel } from "@/components/ui/core";
 import { MatchupView } from "@/components/scoring/matchup-view";
 import { WinProbChart } from "@/components/scoring/wp-chart";
@@ -34,6 +36,8 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
   const teamIds = [home?.team.id, away?.team.id].filter((x): x is string => !!x);
   const teamMap = Object.fromEntries([home, away].filter(Boolean).map((s) => [s!.team.id, { abbrev: s!.team.abbrev, primaryColor: s!.team.primaryColor }]));
   const liveWeek = matchup.week === ctx.week || matchup.week === sim?.week;
+  // an imported (locked) result: final score only — no lineups, so no player rows, odds history or big plays
+  const imported = matchup.locked ? { source: importSourceLabel(matchup.source) } : null;
 
   return (
     <div className="space-y-4">
@@ -51,7 +55,7 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
           <strong>Simulated week</strong> · scores and clocks come from the commissioner&apos;s simulation
         </Alert>
       )}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6">
+      <div className={cn("grid grid-cols-1 gap-4", !imported && "xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6")}>
         <div className="min-w-0">
           <MatchupView
             leagueId={ctx.league.id}
@@ -63,28 +67,31 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
             leftIsHome={leftIsHome}
             games={detail.games}
             myTeamId={myId}
+            imported={imported}
           />
         </div>
-        <aside className="min-w-0 space-y-4">
-          {left && right && (
-            <Panel
-              title="Win probability"
-              info={
-                <p>
-                  {matchup.game
-                    ? `The chance to win the whole ${matchup.game.legs}-week game. `
-                    : ""}
-                  {matchup.status === "UPCOMING" ? "Before kickoff it comes from the two lineups' projections." : "It is recomputed on every scoring change, from live scores and the projections of players still to play."}
-                </p>
-              }
-            >
-              <WinProbChart leagueId={ctx.league.id} matchupId={matchup.id} points={detail.wpHistory} leftIsHome={leftIsHome} leftName={left.team.abbrev} rightName={right.team.abbrev} tz={tz} status={matchup.status} plays={detail.plays} />
+        {!imported && (
+          <aside className="min-w-0 space-y-4">
+            {left && right && (
+              <Panel
+                title="Win probability"
+                info={
+                  <p>
+                    {matchup.game
+                      ? `The chance to win the whole ${matchup.game.legs}-week game. `
+                      : ""}
+                    {matchup.status === "UPCOMING" ? "Before kickoff it comes from the two lineups' projections." : "It is recomputed on every scoring change, from live scores and the projections of players still to play."}
+                  </p>
+                }
+              >
+                <WinProbChart leagueId={ctx.league.id} matchupId={matchup.id} points={detail.wpHistory} leftIsHome={leftIsHome} leftName={left.team.abbrev} rightName={right.team.abbrev} tz={tz} status={matchup.status} plays={detail.plays} />
+              </Panel>
+            )}
+            <Panel title="Big plays" info={<p>Touchdowns and big plays by either team&apos;s players, newest first.</p>} noPad>
+              <BigPlaysFeed leagueId={ctx.league.id} plays={detail.plays} teams={teamMap} teamIds={teamIds} live={liveWeek} emptyText="None yet" />
             </Panel>
-          )}
-          <Panel title="Big plays" info={<p>Touchdowns and big plays by either team&apos;s players, newest first.</p>} noPad>
-            <BigPlaysFeed leagueId={ctx.league.id} plays={detail.plays} teams={teamMap} teamIds={teamIds} live={liveWeek} emptyText="None yet" />
-          </Panel>
-        </aside>
+          </aside>
+        )}
       </div>
     </div>
   );

@@ -23,6 +23,7 @@ export const MAIN_NAV: NavItem[] = [
       { label: "Draft Picks", href: "/team/picks", description: "Your rookie picks (3 years)" },
       { label: "Keepers", href: "/team/keepers", description: "End-of-year keeper designations" },
       { label: "All Teams", href: "/teams", description: "Every roster in the league" },
+      { label: "Roster Grid", href: "/teams/grid", description: "Every roster side by side" },
     ],
   },
   {
@@ -32,8 +33,12 @@ export const MAIN_NAV: NavItem[] = [
     children: [
       { label: "All Players", href: "/players", description: "Search every NFL player" },
       { label: "Free Agents", href: "/players?status=available", description: "Add players & place FAB bids" },
+      { label: "Player Rankings", href: "/players/rankings", description: "Dynasty, rest-of-season and weekly ranks" },
+      { label: "Roster Trends", href: "/players/trends", description: "Most added / dropped, hot & cold" },
+      { label: "Depth Charts", href: "/players/depth-charts", description: "Every NFL team's depth chart" },
       { label: "Player News", href: "/news", description: "Latest headlines and analysis" },
       { label: "Injury Report", href: "/injuries", description: "League-wide injury tracker" },
+      { label: "Ruled Out & Questionable", href: "/players/inactives", description: "This week's injury designations and lineup risk" },
       { label: "Rookie Rankings", href: "/rookies", description: "Updated through the offseason" },
     ],
   },
@@ -44,6 +49,7 @@ export const MAIN_NAV: NavItem[] = [
     children: [
       { label: "Live Scoreboard", href: "/scoring", description: "Every matchup this week" },
       { label: "My Matchup", href: "/scoring/my", description: "Head-to-head live scoring" },
+      { label: "NFL Games", href: "/scoring/nfl", description: "Kickoffs, live scores and finals by week" },
       { label: "Schedule", href: "/schedule", description: "Full season schedule" },
     ],
   },
@@ -53,6 +59,7 @@ export const MAIN_NAV: NavItem[] = [
     match: ["/standings", "/playoffs"],
     children: [
       { label: "Standings", href: "/standings" },
+      { label: "Standings Breakdown", href: "/standings/breakdown", description: "Division tables and the schedule grid" },
       { label: "Power Rankings", href: "/standings/power" },
       { label: "Playoff Bracket & Odds", href: "/playoffs", description: "Updated daily" },
     ],
@@ -114,11 +121,13 @@ export const MAIN_NAV: NavItem[] = [
       { label: "League Settings", href: "/commissioner/settings" },
       { label: "Scoring Rules", href: "/commissioner/settings/scoring" },
       { label: "Members & Invites", href: "/commissioner/members" },
+      { label: "Import League", href: "/commissioner/import", description: "Bring in rosters, scores and picks from a league file" },
       { label: "Rosters & Contracts", href: "/commissioner/rosters" },
       { label: "Trades Review", href: "/commissioner/trades" },
       { label: "Schedule & Scores", href: "/commissioner/schedule" },
       { label: "Season & Phases", href: "/commissioner/season" },
       { label: "Emails & Jobs", href: "/commissioner/system" },
+      { label: "Feedback Inbox", href: "/commissioner/feedback", description: "Reports sent with Send feedback" },
     ],
   },
 ];

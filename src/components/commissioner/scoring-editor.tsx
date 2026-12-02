@@ -272,6 +272,19 @@ export function ScoringEditor({
               </span>
             </div>
             <div className="flex items-start justify-between gap-3">
+              <span className="pt-2 text-[15px] font-semibold text-ink sm:pt-1.5 sm:text-sm">
+                FG yardage bonus cap
+                <span className="block text-[13px] font-normal text-muted">Most a made FG earns from “FG Yards Past 30” (e.g. 2 = +2 at 50+ yards)</span>
+              </span>
+              <div className="w-[9.5rem] shrink-0 space-y-1">
+                <NumberInput ariaLabel="Field goal yardage bonus cap" value={value.fieldGoalYardBonusMax ?? null} min={0} max={50} step={0.5} disabled={!editable || value.fieldGoalYardBonusMax == null} className="w-full" onChange={(n) => set({ fieldGoalYardBonusMax: n })} />
+                <label className="flex min-h-8 items-center gap-2 text-[13px] text-muted">
+                  <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={value.fieldGoalYardBonusMax == null} disabled={!editable} onChange={(e) => set({ fieldGoalYardBonusMax: e.target.checked ? null : 2 })} />
+                  No cap
+                </label>
+              </div>
+            </div>
+            <div className="flex items-start justify-between gap-3">
               <span className="pt-2 text-[15px] font-semibold text-ink sm:pt-1.5 sm:text-sm">Negative points floor</span>
               <div className="w-[9.5rem] shrink-0 space-y-1">
                 <NumberInput ariaLabel="Negative points floor" value={value.negativePointsFloor} min={-100} max={0} step={0.5} disabled={!editable || value.negativePointsFloor === null} className="w-full" onChange={(n) => set({ negativePointsFloor: n })} />

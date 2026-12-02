@@ -15,6 +15,11 @@ import { LeagueTabs } from "@/components/community/bits";
 import { RichText } from "@/components/community/rich-text";
 import { CopyButton } from "@/components/community/copy-button";
 import { fmtMoney, timeAgo } from "@/lib/utils";
+import { computeStandings } from "@/lib/standings";
+import { conferenceOf } from "@/lib/conferences";
+import { payoutStatuses, prizePot } from "@/lib/payouts";
+import { seasonPlacings } from "@/lib/playoffs/bracket";
+import { PayoutRace } from "@/components/standings/payout-race";
 
 export const metadata: Metadata = { title: "League Hub" };
 export const dynamic = "force-dynamic";
@@ -35,7 +40,7 @@ export default async function LeagueHubPage() {
   const ctx = await getLeagueContext();
   const s = ctx.settings;
   const tz = s.general.timezone;
-  const [members, announcements, activeProposals, votingProposals, recaps, trades, txCount] = await Promise.all([
+  const [members, announcements, activeProposals, votingProposals, recaps, trades, importedTrades, txCount] = await Promise.all([
     db.leagueMember.findMany({
       where: { leagueId: ctx.league.id },
       orderBy: { joinedAt: "asc" },
@@ -46,10 +51,33 @@ export default async function LeagueHubPage() {
     db.ruleProposal.count({ where: { leagueId: ctx.league.id, status: "VOTING", OR: [{ votingEndsAt: null }, { votingEndsAt: { gt: new Date() } }] } }),
     db.weeklyRecap.count({ where: { leagueId: ctx.league.id } }),
     db.trade.count({ where: { leagueId: ctx.league.id, season: ctx.season, status: "COMPLETED" } }),
-    db.transaction.count({ where: { leagueId: ctx.league.id, season: ctx.season } }),
+    // an imported league's earlier trades are read-only history rows
+    db.transaction.count({ where: { leagueId: ctx.league.id, season: ctx.season, type: "TRADE_HISTORY" } }),
+    // the row is "Adds, drops & claims": those types only (not contracts, imported history or lineup moves)
+    db.transaction.count({ where: { leagueId: ctx.league.id, season: ctx.season, type: { in: ["ADD", "DROP", "WAIVER"] } } }),
   ]);
-  const teamIds = (await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true } })).map((t) => t.id);
+  // an imported league's teams each wait for their own invite link (the league code fills none of them)
+  const importedLeague = ctx.isCommish ? await db.importRun.findFirst({ where: { leagueId: ctx.league.id, status: "IMPORTED" }, select: { id: true } }) : null;
+  const teamRows = await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true, division: true } });
+  const teamIds = teamRows.map((t) => t.id);
   const teamCount = teamIds.length;
+  const hasAwards = s.general.payouts.some((p) => p.award && p.award !== "CUSTOM");
+  const [standings, placings, regularLeft] = hasAwards
+    ? await Promise.all([
+        computeStandings(ctx.league.id, ctx.season, s),
+        seasonPlacings(ctx.league.id, ctx.season),
+        db.matchup.count({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false, status: { not: "FINAL" } } }),
+      ])
+    : [[], new Map<number, string>(), 0];
+  const regularTotal = hasAwards ? await db.matchup.count({ where: { leagueId: ctx.league.id, season: ctx.season, isPlayoff: false } }) : 0;
+  const payoutRows = hasAwards
+    ? payoutStatuses(s, {
+        standings,
+        regularSeasonComplete: regularTotal > 0 && regularLeft === 0,
+        placings,
+        conferenceOf: (id) => conferenceOf(teamRows.find((t) => t.id === id) ?? null, s)?.id ?? null,
+      })
+    : [];
   const commishes = members.filter((m) => m.role !== "MANAGER");
   const name = (m: (typeof members)[number]) => m.user.profile?.displayName?.trim() || m.user.name;
   const phase = PHASE[ctx.league.phase] ?? { label: ctx.league.phase, tone: "neutral" as const };
@@ -58,7 +86,7 @@ export default async function LeagueHubPage() {
   const paid = new Set(s.general.duesPaidTeamIds);
   const paidCount = teamIds.filter((id) => paid.has(id)).length;
   const payoutTotal = s.general.payouts.reduce((a, p) => a + p.amount, 0);
-  const pot = s.general.leagueDues * teamCount;
+  const pot = prizePot(s.general, teamCount);
   const inSeason = ctx.league.phase === "REGULAR" || ctx.league.phase === "PLAYOFFS";
   const hasDues = s.general.leagueDues > 0 || s.general.payouts.length > 0;
 
@@ -173,8 +201,8 @@ export default async function LeagueHubPage() {
                   </IconTile>
                 }
                 title="Trade history"
-                subtitle="Every completed trade"
-                value={String(trades)}
+                subtitle={importedTrades ? `Every completed trade · ${importedTrades} imported` : "Every completed trade"}
+                value={String(trades + importedTrades)}
                 valueSub={`in ${ctx.season}`}
                 chevron
               />
@@ -244,7 +272,7 @@ export default async function LeagueHubPage() {
                 <StatGrid
                   cols={2}
                   items={[
-                    { label: "Dues / team", value: fmtMoney(s.general.leagueDues) },
+                    { label: "Dues / team", value: fmtMoney(s.general.leagueDues), sub: s.general.platformFeePerTeam > 0 ? `${fmtMoney(s.general.platformFeePerTeam)} to the site host` : undefined },
                     { label: "Total pot", value: fmtMoney(pot) },
                   ]}
                 />
@@ -258,13 +286,18 @@ export default async function LeagueHubPage() {
                     valueText={`${paidCount} of ${teamCount}`}
                   />
                 )}
-                {s.general.payouts.length > 0 && (
-                  <div className="mt-3 divide-y divide-line/70 border-t border-line/70">
-                    {s.general.payouts.map((p) => (
-                      <StatRow key={p.place} label={p.place} value={fmtMoney(p.amount)} />
-                    ))}
-                  </div>
-                )}
+                {s.general.payouts.length > 0 &&
+                  (hasAwards ? (
+                    <div className="mt-3 border-t border-line/70">
+                      <PayoutRace payouts={payoutRows} teams={new Map(teamRows.map((t) => [t.id, t]))} myTeamId={ctx.myTeam?.id ?? null} bare />
+                    </div>
+                  ) : (
+                    <div className="mt-3 divide-y divide-line/70 border-t border-line/70">
+                      {s.general.payouts.map((p) => (
+                        <StatRow key={p.place} label={p.place} value={fmtMoney(p.amount)} />
+                      ))}
+                    </div>
+                  ))}
                 {pot > 0 && payoutTotal !== pot && s.general.payouts.length > 0 && (
                   <p className="mt-2 text-[13px] text-muted">
                     Payouts total {fmtMoney(payoutTotal)} of {fmtMoney(pot)}
@@ -278,7 +311,24 @@ export default async function LeagueHubPage() {
             )}
           </Panel>
 
-          {ctx.isCommish && (
+          {ctx.isCommish && importedLeague && (
+            <Panel
+              title="Invite managers"
+              subtitle="Commissioners only"
+              info={
+                <p>
+                  This league was imported: every team has its own invite link, so each manager claims the right team. The league-wide code only fills a team that has no open link of its own.
+                </p>
+              }
+            >
+              <p className="text-[15px] text-muted sm:text-sm">Send each manager their team&apos;s link.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <MoreLink href="/commissioner/import/accuracy#invites">Team invite links</MoreLink>
+                <MoreLink href="/commissioner/members">Members & invites</MoreLink>
+              </div>
+            </Panel>
+          )}
+          {ctx.isCommish && !importedLeague && (
             <Panel title="Invite managers" subtitle="Commissioners only" info={<p>New managers sign up with this code (or the sign-up link) and land on their profile setup page.</p>}>
               <div className="flex items-center gap-2">
                 <KeyRound size={16} className="shrink-0 text-muted" aria-hidden />

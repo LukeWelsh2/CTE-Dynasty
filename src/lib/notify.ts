@@ -27,6 +27,7 @@ export type NotificationType =
   | "KEEPER_DEADLINE"
   | "PLAYOFFS"
   | "COMMISSIONER"
+  | "FEEDBACK"
   | "SYSTEM";
 
 /** Defaults for each channel when the user has no explicit preference */
@@ -52,6 +53,7 @@ export const NOTIFICATION_DEFAULTS: Record<NotificationType, { push: boolean; em
   KEEPER_DEADLINE: { push: true, email: true, inApp: true, label: "Keeper deadline reminders" },
   PLAYOFFS: { push: true, email: false, inApp: true, label: "Playoff bracket, clinches & champion" },
   COMMISSIONER: { push: true, email: true, inApp: true, label: "Commissioner announcements" },
+  FEEDBACK: { push: true, email: false, inApp: true, label: "Site feedback" },
   SYSTEM: { push: false, email: false, inApp: true, label: "System messages" },
 };
 

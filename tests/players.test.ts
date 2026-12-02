@@ -239,10 +239,39 @@ test("effective injury prefers a recent ESPN report", () => {
   const p = { injuryStatus: "Questionable", injuryBodyPart: "Knee", injuryNotes: null };
   const rep = { status: "Out", bodyPart: "Knee (sprain)", shortComment: "Ruled out", longComment: null, returnDate: null, reportedAt: new Date("2026-11-23T12:00:00Z") };
   assert.equal(effectiveInjury(p, rep, n).status, "Out");
-  assert.equal(effectiveInjury(p, { ...rep, status: "Active" }, n).status, null);
+  // the record's change is known and older than the report: the report wins, even when it clears the player
+  assert.equal(effectiveInjury(p, { ...rep, status: "Active", sleeperAt: new Date("2026-11-20T12:00:00Z") }, n).status, null);
   assert.equal(effectiveInjury(p, { ...rep, reportedAt: new Date("2026-08-01T00:00:00Z") }, n).status, "Questionable");
   assert.equal(effectiveInjury(p, null, n).source, "SLEEPER");
   assert.equal(effectiveInjury({ injuryStatus: null }, null, n).status, null);
+});
+
+test("effective injury: the newer source wins, in both orders", () => {
+  const n = new Date("2026-11-24T12:00:00Z");
+  const out = { injuryStatus: "Out", injuryBodyPart: "Ankle", injuryNotes: null };
+  const espnQ = { status: "Questionable", bodyPart: "Ankle", shortComment: "Limited Thursday", longComment: null, returnDate: null, reportedAt: new Date("2026-11-19T12:00:00Z"), source: "ESPN" };
+  // the record turned Out today, after the 5-day-old report (its SLEEPER row is the newest row)
+  const sleeperRow = { status: "Out", bodyPart: "Ankle", shortComment: null, longComment: null, returnDate: null, reportedAt: new Date("2026-11-24T08:00:00Z"), source: "SLEEPER", sleeperAt: new Date("2026-11-24T08:00:00Z") };
+  assert.deepEqual([effectiveInjury(out, sleeperRow, n).status, effectiveInjury(out, sleeperRow, n).source], ["Out", "SLEEPER"]);
+  // …and the other way round: the report came after the record's last change
+  const q = { injuryStatus: "Questionable", injuryBodyPart: null, injuryNotes: null };
+  const espnOut = { ...espnQ, status: "Out", reportedAt: new Date("2026-11-24T10:00:00Z"), sleeperAt: new Date("2026-11-20T08:00:00Z") };
+  assert.deepEqual([effectiveInjury(q, espnOut, n).status, effectiveInjury(q, espnOut, n).source], ["Out", "ESPN"]);
+  assert.equal(effectiveInjury(out, { ...espnQ, sleeperAt: new Date("2026-11-10T08:00:00Z") }, n).status, "Questionable", "an older record change loses");
+});
+
+test("effective injury: sources that conflict with an unknown record age never hide an out player", () => {
+  const n = new Date("2026-11-24T12:00:00Z");
+  const espn = (status: string) => ({ status, bodyPart: null, shortComment: null, longComment: null, returnDate: null, reportedAt: new Date("2026-11-19T12:00:00Z"), source: "ESPN", sleeperAt: null });
+  // record Out, feed Questionable / Active: Out
+  assert.equal(effectiveInjury({ injuryStatus: "Out" }, espn("Questionable"), n).status, "Out");
+  assert.equal(effectiveInjury({ injuryStatus: "Out" }, espn("Active"), n).status, "Out");
+  // feed Out, record healthy: Out
+  assert.equal(effectiveInjury({ injuryStatus: null }, espn("Out"), n).status, "Out");
+  // same status: the feed (it has the details)
+  assert.equal(effectiveInjury({ injuryStatus: "Q" }, espn("Questionable"), n).source, "ESPN");
+  // IR beats Out
+  assert.equal(effectiveInjury({ injuryStatus: "IR" }, espn("Out"), n).status, "IR");
 });
 
 test("injury text heuristic", () => {

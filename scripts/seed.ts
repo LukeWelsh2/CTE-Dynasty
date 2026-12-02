@@ -385,8 +385,11 @@ async function main() {
 
   console.log(`\n✅ Seeded in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   console.log(`   League invite code: ${league.inviteCode}`);
-  console.log(`   Commissioner login: ${TEAMS[0].email} / ${PASSWORD}`);
-  console.log(`   Other demo managers: <name>@ctedynasty.local / ${PASSWORD}`);
+  // never print SEED_PASSWORD itself: deploy logs are readable by anyone with access to the host project
+  const pwLabel = process.env.SEED_PASSWORD ? "(the SEED_PASSWORD value)" : PASSWORD;
+  console.log(`   Commissioner login: ${TEAMS[0].email} / ${pwLabel}`);
+  console.log(`   Other demo managers: <name>@ctedynasty.local / ${pwLabel}`);
+  if (process.env.SEED_PASSWORD) console.log("   [cte] demo accounts use SEED_PASSWORD");
   void normalizePosition;
 }
 

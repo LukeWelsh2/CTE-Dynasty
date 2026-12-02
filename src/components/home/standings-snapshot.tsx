@@ -22,7 +22,8 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
   const info = data.anyGames ? (
     <>
       <p>
-        Top {data.playoffTeams} make the playoffs{data.byes ? `; the top ${data.byes} get first-round byes` : ""}.
+        {data.perConference ? `${data.perConference} teams from each conference make the playoffs: the division winners plus wildcards.` : `Top ${data.playoffTeams} make the playoffs`}
+        {data.byes ? `; the top ${data.byes} get first-round byes` : ""}{data.perConference ? "" : "."}
       </p>
       {showSeeds && <p>Seeds (#) follow the league&apos;s division-winner and wildcard rules, so the playoff field isn&apos;t simply the top {data.playoffTeams}.</p>}
       {data.hasOdds && (
@@ -51,7 +52,7 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
   return (
     <Panel
       title="Standings"
-      subtitle={data.anyGames ? `Top ${data.playoffTeams} make the playoffs` : "Starts after Week 1"}
+      subtitle={data.anyGames ? (data.perConference ? `${data.perConference} per conference make the playoffs` : `Top ${data.playoffTeams} make the playoffs`) : "Starts after Week 1"}
       info={info}
       infoTitle="How standings work"
       className={className}
@@ -95,8 +96,8 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
                         {r.team.name}
                       </span>
                       {showSeeds && r.seed !== null && (
-                        <span className="shrink-0 text-[12px] font-semibold text-muted" title={`Current #${r.seed} playoff seed`}>
-                          #{r.seed}
+                        <span className="shrink-0 text-[12px] font-semibold text-muted" title={`Current ${r.seedLabel ?? `#${r.seed}`} playoff seed`}>
+                          {r.seedLabel ?? `#${r.seed}`}
                         </span>
                       )}
                       {r.marker && (

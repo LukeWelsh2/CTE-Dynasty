@@ -12,7 +12,7 @@
 // their weeks). @/lib/standings is imported only for its pure ranking helpers.
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { advKey, bracketPlan, roundPairings, type BracketPlan } from "@/lib/playoffs/structure";
-import { coinFlipDraw, rankLeague, type TieTable } from "@/lib/standings";
+import { coinFlipDraw, conferenceSeedOrder, rankLeague, rankTeams, type TieTable } from "@/lib/standings";
 import { createRng } from "./rng";
 
 export type Tiebreaker = LeagueSettings["standings"]["tiebreakers"][number];
@@ -20,6 +20,8 @@ export type Tiebreaker = LeagueSettings["standings"]["tiebreakers"][number];
 export interface SimTeam {
   id: string;
   division: string | null;
+  /** conference id (settings.general.conferences via the team's division); null / absent = none */
+  conference?: string | null;
   wins: number;
   losses: number;
   ties: number;
@@ -43,7 +45,11 @@ export interface SimGame {
 
 export interface SimRules {
   playoffTeams: number;
-  seeding: "RECORD" | "POINTS_FOR";
+  seeding: LeagueSettings["playoffs"]["seeding"];
+  /** conference playoffs (seeding CONFERENCE with usable conferences): teams each conference sends */
+  conference?: { perConference: number } | null;
+  /** settings.standings.divisionRecordSameDivisionOnly */
+  sameDivisionRecordOnly?: boolean;
   wildcardsByPoints: number;
   divisionWinnersTopSeeds: boolean;
   /** division winners are guaranteed a spot (seeded by record) */
@@ -126,6 +132,7 @@ export interface RankState extends TieTable {
   n: number;
   ids: string[];
   div: Int32Array; // division index, -1 = none
+  conf: Int32Array; // conference index, -1 = none
   W: Float64Array;
   L: Float64Array;
   T: Float64Array;
@@ -146,10 +153,12 @@ export function rankStateFrom(teams: readonly SimTeam[], h2h: SimInput["h2h"]): 
   const ids = teams.map((t) => t.id);
   const idx = new Map(ids.map((id, i) => [id, i]));
   const divNames = [...new Set(teams.map((t) => t.division).filter((d): d is string => !!d))];
+  const confNames = [...new Set(teams.map((t) => t.conference).filter((c): c is string => !!c))];
   const s: RankState = {
     n,
     ids,
     div: Int32Array.from(teams, (t) => (t.division ? divNames.indexOf(t.division) : -1)),
+    conf: Int32Array.from(teams, (t) => (t.conference ? confNames.indexOf(t.conference) : -1)),
     W: Float64Array.from(teams, (t) => t.wins),
     L: Float64Array.from(teams, (t) => t.losses),
     T: Float64Array.from(teams, (t) => t.ties),
@@ -178,11 +187,12 @@ export function rankStateFrom(teams: readonly SimTeam[], h2h: SimInput["h2h"]): 
  * Overall order and division winners (team indices, winners in overall order) — exactly the standings' rules:
  * rankLeague() with the overall chain, division ranks with the division chain and then the overall order.
  */
-export function rankSeason(s: RankState, tiebreakers: readonly string[], divisionTiebreakers: readonly string[]): { order: number[]; winners: number[] } {
-  const { order, divisions } = rankLeague(s, s.div, tiebreakers, divisionTiebreakers);
+export function rankSeason(s: RankState, tiebreakers: readonly string[], divisionTiebreakers: readonly string[]): { order: number[]; winners: number[]; conferences: number[][] } {
+  const hasConf = s.conf.some((c) => c >= 0);
+  const { order, divisions, conferences } = rankLeague(s, s.div, tiebreakers, divisionTiebreakers, { conf: hasConf ? s.conf : undefined });
   const winners = new Set<number>();
   for (const d of divisions) if (d.length) winners.add(d[0]!);
-  return { order, winners: winners.size ? order.filter((i) => winners.has(i)) : [] };
+  return { order, winners: winners.size ? order.filter((i) => winners.has(i)) : [], conferences };
 }
 
 /**
@@ -191,10 +201,18 @@ export function rankSeason(s: RankState, tiebreakers: readonly string[], divisio
  */
 export function seedsFromOrder(
   order: readonly number[],
-  s: Pick<RankState, "PF">,
-  rules: Pick<SimRules, "playoffTeams" | "seeding" | "wildcardsByPoints" | "divisionWinnersTopSeeds" | "divisionWinnersQualify">,
+  s: TieTable,
+  rules: Pick<SimRules, "playoffTeams" | "seeding" | "wildcardsByPoints" | "divisionWinnersTopSeeds" | "divisionWinnersQualify" | "conference" | "tiebreakers">,
   winners: readonly number[],
+  conferences?: readonly (readonly number[])[],
 ): number[] {
+  if (rules.seeding === "CONFERENCE" && rules.conference && conferences && conferences.filter((c) => c.length).length >= 2) {
+    const won = new Set(winners);
+    const pos = new Map(order.map((i, k) => [i, k]));
+    // division winners / wildcard candidates ranked within their own pool, as the standings' seedPoolRank
+    const rankPool = (pool: readonly number[]) => rankTeams(s, pool, rules.tiebreakers);
+    return conferenceSeedOrder(conferences, (i) => won.has(i), (i) => pos.get(i) ?? Infinity, rules.conference.perConference, rules.divisionWinnersTopSeeds, rankPool).seeds;
+  }
   const n = rules.playoffTeams;
   const byPoints = rules.wildcardsByPoints ?? 0;
   const byPF = (a: number, b: number) => s.PF[b]! - s.PF[a]!;
@@ -255,6 +273,7 @@ export function simulatePlayoffOdds(input: SimInput): SimResult {
     h2hT: new Int32Array(n * n),
   };
   const divChain = rules.divisionTiebreakers?.length ? rules.divisionTiebreakers : rules.tiebreakers;
+  s.sameDivisionRecordOnly = !!rules.sameDivisionRecordOnly;
 
   // schedule by week
   const weeks = [...new Set(input.games.map((g) => g.week))].sort((a, b) => a - b);
@@ -404,8 +423,8 @@ export function simulatePlayoffOdds(input: SimInput): SimResult {
     let seeds: number[];
     if (fixedSeeds) seeds = fixedSeeds;
     else {
-      const { order, winners } = rankSeason(s, rules.tiebreakers, divChain);
-      seeds = seedsFromOrder(order, s, rules, winners);
+      const { order, winners, conferences } = rankSeason(s, rules.tiebreakers, divChain);
+      seeds = seedsFromOrder(order, s, rules, winners, conferences);
       first[order[0]]++;
       last[order[n - 1]]++;
       for (const i of winners) divWin[i]++;
@@ -512,8 +531,9 @@ export const COMMON_SHOCK_SD = 9.5;
 /** Rank teams and seed them exactly as one simulated season would (used to verify parity with the standings). */
 export function rankAndSeed(teams: SimTeam[], h2h: SimInput["h2h"], rules: Omit<SimRules, "roundWeeks" | "medianGame" | "highScoreBonus" | "reseed">): { order: string[]; seeds: string[]; divisionWinners: string[] } {
   const s = rankStateFrom(teams, h2h);
+  s.sameDivisionRecordOnly = !!rules.sameDivisionRecordOnly;
   const divChain = rules.divisionTiebreakers?.length ? rules.divisionTiebreakers : rules.tiebreakers;
-  const { order, winners } = rankSeason(s, rules.tiebreakers, divChain);
-  const seeds = seedsFromOrder(order, s, { ...rules, playoffTeams: Math.min(rules.playoffTeams, s.n) }, winners);
+  const { order, winners, conferences } = rankSeason(s, rules.tiebreakers, divChain);
+  const seeds = seedsFromOrder(order, s, { ...rules, playoffTeams: Math.min(rules.playoffTeams, s.n) }, winners, conferences);
   return { order: order.map((i) => s.ids[i]!), seeds: seeds.map((i) => s.ids[i]!), divisionWinners: winners.map((i) => s.ids[i]!) };
 }

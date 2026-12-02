@@ -13,6 +13,7 @@ import { FilterSelect } from "@/components/trades/filter-select";
 import { loadTradeViews, tradeViewInclude } from "@/lib/trades/views";
 import { tradeResults } from "@/lib/trades/results";
 import { fmtPts } from "@/lib/utils";
+import { ImportedTradeHistory } from "@/components/trades/imported-history";
 
 export const metadata = { title: "Trade history" };
 
@@ -45,6 +46,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
     db.trade.findMany({ where, include: tradeViewInclude, orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     db.trade.findMany({ where: { leagueId: league.id, status: "COMPLETED", ...(seasonFilter ? { season: seasonFilter } : {}) }, select: { id: true, teams: { select: { teamId: true } }, assets: { select: { type: true, fromTeamId: true, toTeamId: true, faabAmount: true } } } }),
   ]);
+  const importedCount = await db.transaction.count({ where: { leagueId: league.id, type: "TRADE_HISTORY", ...(seasonFilter ? { season: seasonFilter } : {}) } });
   const [views, results] = await Promise.all([
     loadTradeViews(league.id, rows, { settings, season: ctx.season, viewerTeamId: myTeam?.id }),
     tradeResults(league.id, rows.filter((r) => r.status === "COMPLETED").map((r) => ({ id: r.id, season: r.season, week: r.week, assets: r.assets })), settings),
@@ -104,10 +106,10 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
       <SummaryStrip
         className="mb-4"
         items={[
-          { label: "Trades", value: allCompleted.length, sub: seasonFilter ? `in ${seasonFilter}` : "all seasons" },
-          { label: "Players", value: moved.players, sub: "moved" },
-          { label: "Picks", value: moved.picks, sub: "moved" },
-          { label: "FAB", value: `$${moved.faab}`, sub: "moved" },
+          { label: "Trades", value: allCompleted.length + importedCount, sub: importedCount ? `${importedCount} imported` : seasonFilter ? `in ${seasonFilter}` : "all seasons" },
+          { label: "Players", value: moved.players, sub: importedCount ? "moved here" : "moved" },
+          { label: "Picks", value: moved.picks, sub: importedCount ? "moved here" : "moved" },
+          { label: "FAB", value: `$${moved.faab}`, sub: importedCount ? "moved here" : "moved" },
         ]}
       />
 
@@ -214,9 +216,10 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
               }
               return <TradeCard key={t.id} trade={t} tz={tz} viewerTeamId={myTeam?.id} results={perTeam} />;
             })
-          ) : (
-            <EmptyState title="No trades match">{total === 0 && !teamFilter && !seasonFilter && !assetFilter && !statusFilter ? "This league hasn't completed a trade yet." : "Try different filters."}</EmptyState>
+          ) : total === 0 && importedCount > 0 && !teamFilter && !seasonFilter && !assetFilter && !statusFilter ? null : (
+            <EmptyState title="No trades match">{total === 0 && !teamFilter && !seasonFilter && !assetFilter && !statusFilter ? "No trades completed here yet." : "Try different filters."}</EmptyState>
           )}
+          {!assetFilter && (!statusFilter || statusFilter === "COMPLETED") && page === 1 && <ImportedTradeHistory leagueId={league.id} teamId={teamFilter || null} tz={tz} season={seasonFilter} />}
           {pages > 1 && (
             <nav className="flex items-center justify-center gap-2" aria-label="Pages">
               {page > 1 && (
@@ -236,7 +239,9 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
           )}
         </div>
 
-        <aside className="min-w-0">
+        {/* only imported trades so far: every team would read 0 here, so the panel waits for trades made on this site */}
+        {allCompleted.length > 0 || !importedCount ? (
+          <aside className="min-w-0">
           <Panel
             title="By team"
             subtitle={seasonFilter ? `${seasonFilter} completed trades` : "All completed trades"}
@@ -267,7 +272,8 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
               })}
             </ShowMore>
           </Panel>
-        </aside>
+          </aside>
+        ) : null}
       </div>
     </div>
   );

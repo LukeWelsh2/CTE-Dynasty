@@ -399,7 +399,7 @@ test("draft order: decided 5th / 7th place games order the teams knocked out bef
   const m = (round: number, slot: number, home: string, away: string, hs: number, as: number, status = "FINAL", consolation = false) => ({
     id: `m${++n}`, leagueId: "L", season: 2026, week: 14 + round, homeTeamId: home, awayTeamId: away, homeScore: hs, awayScore: as, homeProjected: 0, awayProjected: 0,
     homeWinProb: 0.5, status, winnerTeamId: null, isPlayoff: true, isConsolation: consolation, isChampionship: false, bracketRound: round, bracketSlot: slot,
-    homeSeed: null, awaySeed: null, label: null, updatedAt: new Date(0),
+    homeSeed: null, awaySeed: null, label: null, locked: false, source: null, updatedAt: new Date(0),
   });
   // quarterfinals: 5 upsets 4 and 6 upsets 3 → the placement pool is S3, S4, S7, S8 (by seed)
   const qf = [m(1, 1, "S1", "S8", 120, 90), m(1, 2, "S4", "S5", 100, 110), m(1, 3, "S2", "S7", 130, 80), m(1, 4, "S3", "S6", 95, 105)];

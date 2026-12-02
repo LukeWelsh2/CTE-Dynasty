@@ -7,6 +7,7 @@ import type { LeagueSettings } from "@/lib/settings/schema";
 import { ALL_FANTASY_POSITIONS, IDP_POSITIONS, STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 import { isValidTimezone } from "@/lib/commissioner/time";
 import { SECTION_BY_KEY, sectionFields, type EditableSection, type FieldDef, type ItemField } from "@/lib/commissioner/settings-meta";
+import { conferenceIssues, hasConferences } from "@/lib/conferences";
 
 export interface Issue {
   path: string;
@@ -54,9 +55,26 @@ function itemSchema(i: ItemField): z.ZodType {
     case "team":
       return z.string().min(1, { message: `${i.label}: choose a team` }).max(64);
     case "select":
-      return enumOf(i.options.map((x) => x.value), i.label);
+      return i.optional
+        ? enumOf(i.options.map((x) => x.value), i.label)
+            .optional()
+            .transform((v) => v || undefined)
+        : enumOf(i.options.map((x) => x.value), i.label);
   }
 }
+
+const conferenceSchema = z
+  .array(
+    z.object({
+      id: z.string().trim().min(1).max(64),
+      name: z.string().trim().min(1, { message: "Every conference needs a name" }).max(40, { message: "Conference names are at most 40 characters" }),
+      divisionIds: z.array(z.string().trim().min(1).max(64)).max(8).refine(unique, { message: "A division is listed twice in one conference" }),
+    }),
+  )
+  .max(4, { message: "At most 4 conferences" })
+  .refine((rows) => unique(rows.map((r) => r.id)), { message: "Conferences: duplicate id" })
+  .refine((rows) => unique(rows.map((r) => r.name.trim().toLowerCase())), { message: "Conference names must be unique" })
+  .refine((rows) => unique(rows.flatMap((r) => r.divisionIds)), { message: "A division can be in one conference only" });
 
 const slotSchema = z.object({
   key: z
@@ -122,6 +140,8 @@ export function zodForField(f: FieldDef): z.ZodType {
     }
     case "rivalries":
       return z.array(z.tuple([z.string().min(1).max(64), z.string().min(1).max(64)])).max(16);
+    case "conferences":
+      return conferenceSchema;
     case "slots":
       return z
         .array(slotSchema)
@@ -215,9 +235,14 @@ export function crossFieldIssues(section: EditableSection, full: LeagueSettings,
       const names = g.divisions.map((d) => d.name.trim().toLowerCase());
       if (!unique(names)) err("divisions", "Division names must be unique.");
       if (ctx.teamIds.length && g.teamCount !== ctx.teamIds.length) warnings.push(`Number of teams is ${g.teamCount} but the league has ${ctx.teamIds.length} teams.`);
-      const pot = g.leagueDues * teamCount;
+      const pot = Math.max(0, g.leagueDues - g.platformFeePerTeam) * teamCount;
       const paid = g.payouts.reduce((a, p) => a + p.amount, 0);
-      if (g.leagueDues > 0 && paid > pot) warnings.push(`Payouts total $${paid} but dues only collect $${pot}.`);
+      if (g.leagueDues > 0 && paid > pot) warnings.push(`Payouts total $${paid} but dues only collect $${pot}${g.platformFeePerTeam > 0 ? " after the platform fee" : ""}.`);
+      if (g.platformFeePerTeam > g.leagueDues) err("platformFeePerTeam", "The platform fee is more than the dues.");
+      for (const issue of conferenceIssues(full)) warnings.push(`Conferences: ${issue}`);
+      if (g.payouts.some((p) => p.award === "BEST_RECORD_OTHER_CONFERENCE") && !hasConferences(full)) warnings.push("A payout goes to the best record in the other conference, but the league has no conferences.");
+      const awards = g.payouts.map((p) => p.award).filter((a) => a && a !== "CUSTOM");
+      if (!unique(awards)) warnings.push("Two payouts are tied to the same result.");
       if (lastRegularWeek(full) >= full.playoffs.startWeek && full.playoffs.teams > 0)
         warnings.push(`The regular season ends in Week ${lastRegularWeek(full)} but the playoffs start in Week ${full.playoffs.startWeek}.`);
       if (lastRegularWeek(full) > 18) err("regularSeasonWeeks", "The regular season would run past Week 18.");
@@ -285,6 +310,20 @@ export function crossFieldIssues(section: EditableSection, full: LeagueSettings,
       if (p.toiletBowl && consolation < 2) warnings.push("A toilet bowl needs at least two non-playoff teams.");
       if (p.placementGames.includes("SEVENTH") && p.teams < 8) warnings.push("A 7th place game needs at least 8 playoff teams.");
       if (p.placementGames.includes("FIFTH") && p.teams < 6) warnings.push("A 5th place game needs at least 6 playoff teams.");
+      // conference playoffs (standings.ts playoffSeeds / bracket.ts buildBracketSeeds)
+      if (p.seeding === "CONFERENCE") {
+        const confs = full.general.conferences.filter((c) => c.divisionIds.length > 0);
+        if (confs.length < 2) warnings.push("Conference seeding needs at least two conferences (General › Divisions); until then the playoffs are seeded by record.");
+        else {
+          const per = p.teams / confs.length;
+          if (!Number.isInteger(per)) warnings.push(`${p.teams} playoff teams don't split evenly between ${confs.length} conferences.`);
+          else if (confs.length !== 2 || (per & (per - 1)) !== 0) warnings.push("Each conference keeps its own half of the bracket only with two conferences of 1, 2, 4 or 8 playoff teams each; other setups are seeded in tiers (both #1 seeds, then both #2 seeds, …).");
+          if (p.byes > 0) warnings.push("First-round byes go to the top overall seeds, which can put two teams from one conference on the same side.");
+        }
+        if (p.reseed) warnings.push("Re-seeding is ignored with conference seeding: each conference keeps its half of the bracket.");
+      }
+      if (p.rookiePickBrackets && !full.draft.rookie.playoffTeamsByFinish) warnings.push("Rookie-pick brackets only set the draft order with Drafts › Playoff teams by finish turned on.");
+      if (p.rookiePickBrackets && full.draft.rookie.orderMethod === "LOTTERY") warnings.push("Rookie-pick brackets don't apply while the rookie order is a lottery.");
       break;
     }
     case "salaryCap": {
@@ -416,6 +455,7 @@ export const scoringSchema = z.object({
   longTdBonuses: z.array(z.object({ minYards: z.union([z.literal(40), z.literal(50)]), points: pts("Long TD bonus") })).max(2),
   negativePointsFloor: z.number().min(-100).max(0).nullable(),
   roundToDecimals: z.boolean(),
+  fieldGoalYardBonusMax: z.number().min(0).max(50).nullable().optional().transform((v) => v ?? null),
 });
 
 /**

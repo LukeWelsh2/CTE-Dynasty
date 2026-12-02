@@ -13,6 +13,7 @@ import {
   ChevronRight,
   DollarSign,
   Megaphone,
+  MessageSquarePlus,
   PlayCircle,
   Settings2,
   ShieldAlert,
@@ -98,7 +99,8 @@ export default async function CommissionerHomePage() {
     d.failedJobs.length +
     (d.unpaidDues.length ? 1 : 0) +
     (d.lineupAlerts.some((l) => l.empty) ? 1 : 0) +
-    (forfeits.length ? 1 : 0);
+    (forfeits.length ? 1 : 0) +
+    (d.newFeedback ? 1 : 0);
   const deadlines = upcomingDeadlines(settings, { now: new Date(), week });
   const phase = PHASE_LABEL[league.phase] ?? league.phase;
   const inSeason = league.phase === "REGULAR" || league.phase === "PLAYOFFS";
@@ -191,12 +193,30 @@ export default async function CommissionerHomePage() {
               {j.message ? `: ${j.message.slice(0, 160)}` : ""}
             </AlertItem>
           ))}
+          {d.newFeedback > 0 && (
+            <AlertItem tone="blue" icon={<MessageSquarePlus size={16} />} title={`${d.newFeedback} new feedback report${d.newFeedback === 1 ? "" : "s"}`} href="/commissioner/feedback?status=new" cta="Triage">
+              Sent with Send feedback; mark each Planned, Fixed or Won&apos;t fix.
+            </AlertItem>
+          )}
           {d.unpaidDues.length > 0 && (
             <AlertItem tone="blue" icon={<DollarSign size={16} />} title={`${d.unpaidDues.length} team${d.unpaidDues.length === 1 ? "" : "s"} owe ${fmtMoney(settings.general.leagueDues)} dues`} href="/commissioner/members#dues" cta="Dues">
               {settings.general.duesDueDate ? `Due ${fmtDateTime(settings.general.duesDueDate, tz, { dateOnly: true })} · ` : ""}
               {d.unpaidDues.map((t) => t.name).join(", ")}
             </AlertItem>
           )}
+        </ul>
+      )}
+      {d.overCapAllowed.length > 0 && (
+        <ul className="border-t border-line/70">
+          <AlertItem
+            tone="blue"
+            icon={<DollarSign size={16} />}
+            title={`${d.overCapAllowed.length} team${d.overCapAllowed.length === 1 ? " is" : "s are"} over the ${fmtMoney(d.overCapAllowed[0]!.ceiling)} cap (allowed now)`}
+            href="/commissioner/rosters"
+            cta="Rosters"
+          >
+            {d.overCapAllowed.map((t) => `${t.abbrev} +${fmtMoney(t.over)}`).join(", ")}. {d.overCapAllowed[0]!.why}
+          </AlertItem>
         </ul>
       )}
     </Panel>
@@ -338,7 +358,7 @@ export default async function CommissionerHomePage() {
                   {x.detail && <span className="block truncate text-[13px] leading-[18px] text-muted">{x.detail}</span>}
                 </span>
                 <span className={cn("numeral shrink-0 text-[13px] font-semibold", x.passed ? "text-muted line-through" : x.week === week ? "text-loss" : "text-ink")}>
-                  {x.week !== null ? (x.week === week ? `This week` : `Week ${x.week}`) : fmtDateTime(x.at, tz, { dateOnly: true })}
+                  {x.unset ? "Not set" : x.week !== null ? (x.week === week ? `This week` : `Week ${x.week}`) : fmtDateTime(x.at, tz, { dateOnly: true })}
                 </span>
               </Link>
             </li>

@@ -31,6 +31,12 @@ export interface MatchupViewProps {
    * with the home team's chance to win the whole game (shown instead of the week's odds)
    */
   matchup: { id: string; week: number; status: string; homeWinProb: number; label: string | null; game?: (PlayoffGameContext & { homeWinProb: number }) | null };
+  /**
+   * An imported result (Matchup.locked): the stored final score is the official one, but the week's lineups weren't
+   * imported, so the player rows (recomputed from this site's stats and current lineups) are left out.
+   * `source`: where it came from ("CBS"), null = not recorded.
+   */
+  imported?: { source: string | null } | null;
   left: MatchupSide | null;
   right: MatchupSide | null;
   /** left side is the home team */
@@ -106,12 +112,14 @@ export function MatchupView(props: MatchupViewProps) {
     }
   });
 
-  const { left, right } = props;
+  const { left, right, imported } = props;
   const final = m.status === "FINAL";
   const live = m.status === "LIVE";
   const decided = m.game ? m.game.status === "FINAL" : final;
   const homeWp = m.game ? m.game.homeWinProb : m.homeWinProb;
-  const leftWp = leftIsHome ? homeWp : 1 - homeWp;
+  // an imported final has no stored odds history: the result itself decides the bar
+  const leftWp = imported && final && !m.game ? (totals.left.score > totals.right.score ? 1 : totals.left.score < totals.right.score ? 0 : 0.5) : leftIsHome ? homeWp : 1 - homeWp;
+  const players = !imported;
   const toggle = (k: string) =>
     setOpen((s) => {
       const n = new Set(s);
@@ -166,13 +174,16 @@ export function MatchupView(props: MatchupViewProps) {
         <div ref={headerRef} className="mx-auto mt-4 max-w-[560px]">
           {left && right ? (
             <MatchupHeader
-              className={headerFit(totals.left.score, totals.right.score)}
+              className={headerFit(totals.left.score, totals.right.score, !players)}
               left={headerSide(left, totals.left)}
               right={headerSide(right, totals.right)}
               leftWinProb={leftWp}
               status={m.status}
               decided={decided}
               winLabel={m.game ? "Game win" : "Win"}
+              showProjected={players}
+              // the segmented control (which names the teams) is left out for an imported score
+              showNames={!players}
             />
           ) : (
             <p className="py-6 text-center text-[15px] font-semibold text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
@@ -185,7 +196,16 @@ export function MatchupView(props: MatchupViewProps) {
             className="mx-auto mt-3 max-w-[560px] rounded-lg bg-sunken px-3 py-2 text-center text-[13px]"
           />
         )}
-        {adjustments.length > 0 && (
+        {imported && (
+          <div className="mx-auto mt-4 flex max-w-[560px] items-start gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-5 text-muted">
+            <Info size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
+            <p>
+              <span className="font-semibold text-ink">Imported result: final score only.</span> This week&apos;s lineups weren&apos;t
+              imported, so there&apos;s no player-by-player breakdown. The score above is the official result.
+            </p>
+          </div>
+        )}
+        {players && adjustments.length > 0 && (
           <p className="mt-2 text-center text-[12px] text-muted">
             Includes commissioner adjustments:{" "}
             {adjustments.map((s, i) => (
@@ -198,7 +218,7 @@ export function MatchupView(props: MatchupViewProps) {
           </p>
         )}
 
-        {left && right && (
+        {players && left && right && (
           <SegmentedControl<"left" | "matchup" | "right">
             full
             ariaLabel="View"
@@ -214,7 +234,9 @@ export function MatchupView(props: MatchupViewProps) {
           />
         )}
 
-        {view === "matchup" || !left || !right ? (
+        {!players ? (
+          <div className="h-3" aria-hidden />
+        ) : view === "matchup" || !left || !right ? (
           <div role="list" aria-label="Starting lineups" className="mt-1">
             {Array.from({ length: rowCount }, (_, i) => {
               const l = left?.starters[i];
@@ -230,7 +252,7 @@ export function MatchupView(props: MatchupViewProps) {
       </section>
 
       {/* ── Bench and reserve (Matchup view): grey section bars, open on tap; their totals stay on the bar */}
-      {view === "matchup" && left && right && benchCount > 0 && (
+      {players && view === "matchup" && left && right && benchCount > 0 && (
         <section aria-label="Bench" className="-mx-3 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
           <button type="button" onClick={() => setShowBench((v) => !v)} aria-expanded={showBench} className="block w-full text-left">
             <SectionBar
@@ -314,10 +336,17 @@ export function MatchupView(props: MatchupViewProps) {
 
 /**
  * Phones: the two header scores shrink with the screen so a long score ("154.64") never runs into a logo — sized so
- * the longer of the two fits its column with a few px to spare (40px again from ~420px; capped at 40 everywhere).
+ * the longer of the two fits its column with a few px to spare (40px again from ~420px; capped at 40 everywhere). With
+ * team names under the logos (an imported score) each side is 16px wider.
  */
-function headerFit(a: number, b: number): string | undefined {
+function headerFit(a: number, b: number, names = false): string | undefined {
   const len = Math.max(fmtPoints(a).length, fmtPoints(b).length);
+  // team names under the logos widen each side by 16px
+  if (names) {
+    if (len >= 6) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_234px)/5.5))]";
+    if (len === 5) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_234px)/4.5))]";
+    return undefined;
+  }
   if (len >= 6) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_202px)/5.5))]";
   if (len === 5) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_202px)/4.5))]";
   return undefined;

@@ -53,6 +53,8 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/src ./src
 COPY --from=build /app/scripts ./scripts
+# new-design prototype bundle for /preview (only README.md unless the bundle files were added; see preview/README.md)
+COPY --from=build /app/preview ./preview
 # … except what the server writes at runtime: the Next.js cache, uploaded images and email previews.
 COPY --from=build --chown=node:node /app/.next ./.next
 RUN mkdir -p .next/cache public/uploads .emails \

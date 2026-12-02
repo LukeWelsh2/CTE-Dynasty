@@ -166,6 +166,15 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[15px] font-semibold text-ink sm:text-sm">{ordinal(p.round)} round</span>
           {via && <Badge tone="brand">via {p.originalTeam.abbrev}</Badge>}
+          {p.conditional ? (
+            <Badge tone="amber" title={p.note ?? undefined}>
+              Conditional
+            </Badge>
+          ) : p.needsReview ? (
+            <Badge tone="amber" title={p.note ?? "A commissioner is confirming this pick's owner"}>
+              To confirm
+            </Badge>
+          ) : null}
         </span>
         <span className="block truncate text-[13px] text-muted">
           {p.pickInRound ? (
@@ -184,6 +193,7 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
             {p.acquiredAt && <> · {formatDate(p.acquiredAt, tz)}</>}
           </span>
         )}
+        {(p.conditional || p.needsReview) && p.note && <span className="mt-0.5 block text-[12px] leading-4 text-muted">{p.note}</span>}
       </span>
     </li>
   );
@@ -195,7 +205,10 @@ function TradedItem({ p }: { p: PickRow }) {
       <Link href={`/teams/${p.owner.id}`} className="flex min-h-[64px] items-center gap-3 px-4 py-2 text-muted transition-colors hover:bg-sunken/70">
         <PickSquare p={p} dim />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold sm:text-sm">{ordinal(p.round)} round</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold sm:text-sm">{ordinal(p.round)} round</span>
+            {p.conditional ? <Badge tone="amber">Conditional</Badge> : p.needsReview ? <Badge tone="amber">To confirm</Badge> : null}
+          </span>
           <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
             <span className="shrink-0">Owned by</span>
             <TeamLogo team={p.owner} size={16} />

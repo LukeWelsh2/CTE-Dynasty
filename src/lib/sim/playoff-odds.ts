@@ -7,6 +7,7 @@ import { getNflState } from "@/lib/nfl/state";
 import { leagueWeekFor } from "@/lib/league-week";
 import { leagueSeeds, divisionWinnersGetIn } from "@/lib/playoffs/seeding";
 import { divisionTiebreakChain } from "@/lib/standings";
+import { conferenceOf, conferencePlayoffs } from "@/lib/conferences";
 import { publish, topics } from "@/lib/realtime/bus";
 import { notify } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
@@ -152,18 +153,28 @@ export function clinchFor(data: LeagueSimData, settings: LeagueSettings, byes: n
     if (m.awayTeamId) left.set(m.awayTeamId, (left.get(m.awayTeamId) ?? 0) + 1);
   }
   const median = settings.niche.medianGameEachWeek || settings.matchups.format === "H2H_PLUS_MEDIAN";
-  return clinchStatus(
-    data.standings.map((r) => ({
-      id: r.team.id,
-      division: r.team.division,
-      wins: r.wins,
-      losses: r.losses,
-      ties: r.ties,
-      remaining: (left.get(r.team.id) ?? 0) + (median ? remainingWeeks : 0),
-      bonusWeeks: settings.niche.weeklyHighScoreBonusWin ? remainingWeeks : 0,
-    })),
-    { playoffTeams: settings.playoffs.teams, byes, wildcardsByPoints: settings.playoffs.wildcardsByPoints, seeding: settings.playoffs.seeding, divisionWinnersTopSeeds: settings.standings.divisionWinnersTopSeeds, divisionWinnersQualify: divisionWinnersGetIn(settings) && !settings.standings.divisionWinnersTopSeeds },
-  );
+  const rows = data.standings.map((r) => ({
+    id: r.team.id,
+    division: r.team.division,
+    wins: r.wins,
+    losses: r.losses,
+    ties: r.ties,
+    remaining: (left.get(r.team.id) ?? 0) + (median ? remainingWeeks : 0),
+    bonusWeeks: settings.niche.weeklyHighScoreBonusWin ? remainingWeeks : 0,
+  }));
+  const rules = { playoffTeams: settings.playoffs.teams, byes, wildcardsByPoints: settings.playoffs.wildcardsByPoints, seeding: settings.playoffs.seeding, divisionWinnersTopSeeds: settings.standings.divisionWinnersTopSeeds, divisionWinnersQualify: divisionWinnersGetIn(settings) && !settings.standings.divisionWinnersTopSeeds };
+  const conf = conferencePlayoffs(settings);
+  if (!conf) return clinchStatus(rows, rules);
+  // conference playoffs: each conference is its own race for its spots (division winners guaranteed); teams outside
+  // every conference can't make it
+  const out = new Map<string, ClinchStatus>();
+  const confOf = new Map(data.teams.map((t) => [t.id, conferenceOf(t, settings)?.id ?? null]));
+  for (const c of conf.conferences) {
+    const members = rows.filter((r) => confOf.get(r.id) === c.id);
+    for (const [id, st] of clinchStatus(members, { ...rules, playoffTeams: conf.perConference, byes: 0, wildcardsByPoints: 0, divisionWinnersQualify: true, divisionWinnersTopSeeds: false })) out.set(id, { ...st, bye: byes > 0 ? null : st.bye });
+  }
+  for (const r of rows) if (!out.has(r.id)) out.set(r.id, { playoffs: "eliminated", division: null, bye: null });
+  return out;
 }
 
 function finishOdds(raw: TeamOdds[], data: LeagueSimData, settings: LeagueSettings, clinch: Map<string, ClinchStatus>, nextMean: Record<string, number>, bracket: StoredBracket | null): SnapshotTeamOdds[] {
@@ -206,6 +217,8 @@ function rulesFor(settings: LeagueSettings, sched: PlayoffSchedule): SimInput["r
   return {
     playoffTeams: settings.playoffs.teams,
     seeding: settings.playoffs.seeding,
+    conference: conferencePlayoffs(settings) ? { perConference: conferencePlayoffs(settings)!.perConference } : null,
+    sameDivisionRecordOnly: !!settings.standings.divisionRecordSameDivisionOnly,
     wildcardsByPoints: settings.playoffs.wildcardsByPoints ?? 0,
     divisionWinnersTopSeeds: settings.standings.divisionWinnersTopSeeds,
     divisionWinnersQualify: !!settings.playoffs.divisionWinnersQualify,

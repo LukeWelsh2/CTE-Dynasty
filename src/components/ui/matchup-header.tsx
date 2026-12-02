@@ -38,6 +38,7 @@ export function MatchupHeader({
   winLabel = "Win",
   size = "lg",
   showNames,
+  showProjected = true,
   className,
 }: {
   left: MatchupHeaderSide;
@@ -51,6 +52,8 @@ export function MatchupHeader({
   size?: "lg" | "md";
   /** team names under the logos (Home; the Matchup page shows them in its segmented control) */
   showNames?: boolean;
+  /** the grey projections under the scores (off for an imported final score, which has none) */
+  showProjected?: boolean;
   className?: string;
 }) {
   const lg = size === "lg";
@@ -86,18 +89,22 @@ export function MatchupHeader({
         <Side side={left} logo={logo} showNames={showNames} align="left" />
         <div className={cn("flex min-w-0 flex-col items-end", lg ? "pt-1.5" : "pt-1")}>
           <LiveNumber value={left.score} decimals={2} format={(n) => fmtPoints(n)} className={cn(scoreCls, upcoming ? "text-faint" : dimL ? "text-muted" : "text-ink")} />
-          <span className="numeral mt-1 text-[14px] text-muted" title="Projected">
-            {left.projected.toFixed(1)}
-          </span>
+          {showProjected && (
+            <span className="numeral mt-1 text-[14px] text-muted" title="Projected">
+              {left.projected.toFixed(1)}
+            </span>
+          )}
         </div>
         <div className={cn("flex justify-center", lg ? "pt-2" : "pt-1.5")}>
           <VsBadge size={lg ? 34 : 30} />
         </div>
         <div className={cn("flex min-w-0 flex-col items-start", lg ? "pt-1.5" : "pt-1")}>
           <LiveNumber value={right.score} decimals={2} format={(n) => fmtPoints(n)} className={cn(scoreCls, upcoming ? "text-faint" : dimR ? "text-muted" : "text-ink")} />
-          <span className="numeral mt-1 text-[14px] text-muted" title="Projected">
-            {right.projected.toFixed(1)}
-          </span>
+          {showProjected && (
+            <span className="numeral mt-1 text-[14px] text-muted" title="Projected">
+              {right.projected.toFixed(1)}
+            </span>
+          )}
         </div>
         <Side side={right} logo={logo} showNames={showNames} align="right" />
       </div>

@@ -52,6 +52,38 @@ export function seedPositions(size: number): number[] {
   return pos;
 }
 
+const isPow2 = (n: number) => n >= 1 && (n & (n - 1)) === 0;
+
+/**
+ * Global seed order for a conference playoff field (each field = one conference's teams by conference seed, the
+ * conference with the better #1 seed first). Two equal power-of-two fields are placed so each conference fills one
+ * half of the standard bracket and the conference winners meet in the final: 2×4 → [A1, B1, B2, A2, A3, B3, B4, A4]
+ * (quarterfinals A1–A4, A2–A3, B1–B4, B2–B3). Any other shape is ordered by tier (A1, B1, A2, B2, …).
+ */
+export function interleaveConferenceSeeds<T>(fields: readonly (readonly T[])[]): T[] {
+  const live = fields.filter((f) => f.length > 0);
+  if (live.length === 2 && live[0]!.length === live[1]!.length && isPow2(live[0]!.length)) {
+    const p = live[0]!.length;
+    const positions = seedPositions(2 * p);
+    const top = positions.slice(0, p).sort((a, b) => a - b);
+    const bottom = positions.slice(p).sort((a, b) => a - b);
+    const out = new Array<T>(2 * p);
+    top.forEach((seed, k) => (out[seed - 1] = live[0]![k]!));
+    bottom.forEach((seed, k) => (out[seed - 1] = live[1]![k]!));
+    return out;
+  }
+  const out: T[] = [];
+  const depth = Math.max(0, ...live.map((f) => f.length));
+  for (let k = 0; k < depth; k++) for (const f of live) if (k < f.length) out.push(f[k]!);
+  return out;
+}
+
+/** True when `interleaveConferenceSeeds` keeps the conferences on separate bracket halves for these field sizes. */
+export function conferenceHalves(sizes: readonly number[]): boolean {
+  const live = sizes.filter((n) => n > 0);
+  return live.length === 2 && live[0] === live[1] && isPow2(live[0]!);
+}
+
 export function bracketPlan(teams: number): BracketPlan {
   const n = Math.max(0, Math.floor(teams));
   if (n < 2) return { teams: n, size: n, rounds: 0, byes: 0, positions: n === 1 ? [1] : [] };

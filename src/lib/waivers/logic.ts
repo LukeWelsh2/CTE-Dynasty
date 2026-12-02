@@ -546,6 +546,52 @@ export function reverseStandingsOrder(standingsBestFirst: string[], allTeamIds: 
   return [...new Set([...rev.filter((id) => allTeamIds.includes(id)), ...allTeamIds])];
 }
 
+export interface RecordRow {
+  teamId: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+}
+
+/**
+ * The weekly waiver reset (waivers.priorityType RESET_WEEKLY_BY_RECORD): reverse standings by record, then total
+ * points — worst winning percentage first (a tie counts half a win), then fewer points for. Head-to-head and
+ * division tiebreakers don't apply here. Teams still level keep their current order (`currentOrder`, first =
+ * highest priority); teams without a row go last, in their current order.
+ */
+export function recordResetOrder(rows: readonly RecordRow[], currentOrder: readonly string[]): string[] {
+  const rank = new Map(currentOrder.map((id, i) => [id, i]));
+  const pct = (r: RecordRow) => {
+    const g = r.wins + r.losses + r.ties;
+    return g ? (r.wins + r.ties / 2) / g : 0;
+  };
+  const pf = (r: RecordRow) => Math.round(r.pointsFor * 100);
+  const sorted = [...rows].sort((a, b) => pct(a) - pct(b) || pf(a) - pf(b) || (rank.get(a.teamId) ?? 1e9) - (rank.get(b.teamId) ?? 1e9));
+  return [...new Set([...sorted.map((r) => r.teamId), ...currentOrder])];
+}
+
+/** KeyValue key of a league's last weekly waiver reset (or, after an import, the week whose order to keep). */
+export const WAIVER_ORDER_KEY = (leagueId: string) => `waivers:order-reset:${leagueId}`;
+
+/** The weekly reset has been done (or is waived) for every league week up to `week` of `season`. */
+export interface WaiverOrderMark {
+  season: number;
+  week: number;
+  /** "reset" by a waiver run; "import" = the file's order holds for the imported week */
+  source: "reset" | "import";
+}
+
+/**
+ * Is the weekly waiver reset due at a run in `season` / `week`? Once per league week: the first run of a week
+ * resets, later runs that week keep the rolling order. A mark from an import keeps the file's order for that week.
+ */
+export function weeklyResetDue(mark: Pick<WaiverOrderMark, "season" | "week"> | null | undefined, season: number, week: number): boolean {
+  if (!mark || typeof mark.season !== "number" || typeof mark.week !== "number") return true;
+  if (mark.season !== season) return true;
+  return week > mark.week;
+}
+
 /** Swap a claim with its neighbour in the team's ordering. Returns the new ordered id list. */
 export function moveInOrder(ids: string[], id: string, dir: "up" | "down"): string[] {
   const i = ids.indexOf(id);

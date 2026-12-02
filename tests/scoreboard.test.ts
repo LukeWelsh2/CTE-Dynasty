@@ -33,6 +33,8 @@ const row = (p: Partial<Matchup> & Pick<Matchup, "id" | "week">): Matchup => ({
   homeSeed: 1,
   awaySeed: 4,
   label: null,
+  locked: false,
+  source: null,
   updatedAt: new Date(0),
   ...p,
 });

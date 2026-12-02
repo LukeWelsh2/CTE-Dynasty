@@ -54,6 +54,12 @@ services:
       LIVE_POLL_SECONDS: ${LIVE_POLL_SECONDS:-20}
       SIMULATED_LIVE: ${SIMULATED_LIVE:-false}
       SEED_DEMO: ${SEED_DEMO:-true}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      SITE_ADMIN_EMAIL: ${SITE_ADMIN_EMAIL:-}
+      # 1 on a public server: demo accounts need SEED_PASSWORD and are never site admins (Railway / Render are detected)
+      HOSTED: ${HOSTED:-}
+      # "test" shows the test-site banner + Send feedback on every signed-in page
+      SITE_MODE: ${SITE_MODE:-}
       # --- Email (SMTP); with SMTP_HOST empty, emails are saved as previews in the "emails" volume ---
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

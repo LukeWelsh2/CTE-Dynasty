@@ -361,7 +361,7 @@ function row(p: Partial<Matchup>): Matchup {
   return {
     id: Math.random().toString(36).slice(2), leagueId: "L", season: 2026, week: 15, homeTeamId: "A", awayTeamId: "B", homeScore: 0, awayScore: 0,
     homeProjected: 0, awayProjected: 0, homeWinProb: 0.5, status: "UPCOMING", winnerTeamId: null, isPlayoff: true, isConsolation: false,
-    isChampionship: false, bracketRound: 1, bracketSlot: 1, homeSeed: 1, awaySeed: 4, label: null, updatedAt: new Date(), ...p,
+    isChampionship: false, bracketRound: 1, bracketSlot: 1, homeSeed: 1, awaySeed: 4, label: null, locked: false, source: null, updatedAt: new Date(), ...p,
   };
 }
 

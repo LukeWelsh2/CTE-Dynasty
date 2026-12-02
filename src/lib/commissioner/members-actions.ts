@@ -1,6 +1,6 @@
 "use server";
 // Commissioner tools for teams & managers: invites, roles, owner reassignment / replacement,
-// member removal, team identity edits, expansion teams. Every action writes an AuditLog row.
+// member removal, password reset links, team identity edits, expansion teams. Every action writes an AuditLog row.
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -10,6 +10,10 @@ import { adjustFaab } from "@/lib/roster-ops";
 import { ensureDraftPicks, firstOpenDraftSeason } from "@/lib/picks";
 import { audit, fail, idSchema, leagueTeam, requireCommish, requireFullPowers, type ActionResult } from "@/lib/commissioner/server";
 import type { LeagueContext } from "@/lib/league";
+import { appBaseUrl } from "@/lib/site";
+import { fmtDateTime } from "@/lib/commissioner/time";
+import { createPasswordResetLink, revokeResetLinks } from "@/lib/auth/reset";
+import { resetLinkBlockers } from "@/lib/commissioner/reset-link-data";
 
 function revalidateMembers() {
   revalidatePath("/commissioner/members");
@@ -17,9 +21,9 @@ function revalidateMembers() {
   revalidatePath("/", "layout");
 }
 
-const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+const appUrl = () => appBaseUrl();
 const inviteLink = (code: string) => `${appUrl()}/signup?code=${encodeURIComponent(code)}`;
-const newCode = () => `CTE-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+const newCode = () => `CTE-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -148,6 +152,8 @@ export async function changeMemberRole(raw: { memberId: string; role: "MANAGER" 
     if (m.role === input.role) return { ok: true, message: "No change." };
     await db.$transaction(async (tx) => {
       await tx.leagueMember.update({ where: { id: m.id }, data: { role: input.role } });
+      // a reset link made before the role change must not sign anyone in with the new role
+      await revokeResetLinks(tx, m.userId);
       await audit(tx, ctx, "member.role", { targetType: "member", targetId: m.id, details: { summary: `${m.user.name}: ${m.role} → ${input.role}` } });
     });
     revalidateMembers();
@@ -237,6 +243,30 @@ export async function replaceManager(raw: z.input<typeof replaceSchema>): Promis
     }
     revalidateMembers();
     return { ok: true, message: `${team.name} is ready for a new manager (invite ${invite.code}).${emailNote}`, data: { code: invite.code, link: inviteLink(invite.code) } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * A one-time password reset link for a member, to copy and send them yourself (no email needed). Uses the same
+ * tokens as "Forgot password": works once, expires in an hour, and never reveals or changes the password until the
+ * member picks a new one. Accounts the actor doesn't fully control are refused (see resetLinkBlocker): commissioner
+ * powers here or elsewhere, site admins, and members of another league the actor doesn't run.
+ */
+export async function createResetLink(raw: { memberId: string }): Promise<ActionResult<{ link: string; expiresAt: string; expiresLabel: string }>> {
+  try {
+    const ctx = await requireCommish();
+    const { memberId } = z.object({ memberId: idSchema }).parse(raw);
+    const m = await loadMember(ctx, memberId);
+    const blocked = (await resetLinkBlockers(ctx, [m.userId])).get(m.userId);
+    if (blocked) return { ok: false, error: blocked };
+    const target = m.user;
+    const { url, expiresAt } = await createPasswordResetLink(target.id, { createdById: ctx.user.id, leagueId: ctx.league.id });
+    // the link itself is a secret: the log records who and when, never the token
+    await audit(db, ctx, "member.reset_link", { targetType: "member", targetId: m.id, details: { summary: target.name, userId: target.id, expiresAt: expiresAt.toISOString() } });
+    revalidatePath("/commissioner");
+    return { ok: true, message: `Reset link for ${target.name} is ready. It works once and expires in 1 hour.`, data: { link: url, expiresAt: expiresAt.toISOString(), expiresLabel: fmtDateTime(expiresAt, ctx.settings.general.timezone) } };
   } catch (e) {
     return fail(e);
   }

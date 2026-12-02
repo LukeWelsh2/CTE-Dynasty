@@ -544,40 +544,63 @@ export interface EffectiveInjury {
   source: "ESPN" | "SLEEPER" | null;
 }
 
+/** The newest injury report row of a player, any source (see latestInjuryReports). */
+export interface InjuryReportLike {
+  status: string;
+  bodyPart: string | null;
+  shortComment: string | null;
+  longComment: string | null;
+  returnDate: Date | null;
+  reportedAt: Date;
+  /** "ESPN" (the injury feed) or "SLEEPER" (a change of the player record's status, written by the players sync) */
+  source?: string | null;
+  /** when the player record's (Sleeper) status last changed, if that was ever recorded */
+  sleeperAt?: Date | null;
+}
+
 /**
- * Current injury designation. The ESPN report (synced every few minutes) wins when it is recent;
- * otherwise fall back to the Sleeper player record (synced daily).
+ * Current injury designation: the one resolver every page uses (rosters, lineup warnings, the grid, inactives,
+ * injuries, player cards). Two sources: the ESPN injury feed (InjuryReport rows, every few minutes) and the player
+ * record's status (Player.injuryStatus, from the daily players sync, whose changes are recorded as SLEEPER rows).
+ *  - the newer of the two wins: a SLEEPER row newer than the last ESPN report means the record changed after it;
+ *  - an ESPN report older than `maxAgeDays` is ignored;
+ *  - when the record's status was never seen changing (no SLEEPER row yet, so its age is unknown) and the two
+ *    disagree, the more severe one is shown, so a player one source lists as out is never shown as healthy.
  */
 export function effectiveInjury(
   player: { injuryStatus: string | null; injuryBodyPart?: string | null; injuryNotes?: string | null },
-  latest: { status: string; bodyPart: string | null; shortComment: string | null; longComment: string | null; returnDate: Date | null; reportedAt: Date } | null | undefined,
+  latest: InjuryReportLike | null | undefined,
   now = new Date(),
   maxAgeDays = 45,
 ): EffectiveInjury {
-  if (latest && now.getTime() - latest.reportedAt.getTime() <= maxAgeDays * 86_400_000) {
-    const s = normalizeInjuryStatus(latest.status);
-    if (s === "Active")
-      return { status: null, bodyPart: null, note: latest.shortComment, detail: latest.longComment, returnDate: null, updatedAt: latest.reportedAt, source: "ESPN" };
-    return {
-      status: s,
-      bodyPart: latest.bodyPart ?? player.injuryBodyPart ?? null,
-      note: latest.shortComment,
-      detail: latest.longComment,
-      returnDate: latest.returnDate,
-      updatedAt: latest.reportedAt,
-      source: "ESPN",
-    };
-  }
-  if (!player.injuryStatus) return { status: null, bodyPart: null, note: null, detail: null, returnDate: null, updatedAt: null, source: null };
-  return {
-    status: normalizeInjuryStatus(player.injuryStatus),
-    bodyPart: player.injuryBodyPart ?? null,
-    note: player.injuryNotes ?? null,
-    detail: null,
-    returnDate: null,
-    updatedAt: null,
-    source: "SLEEPER",
+  const record = (updatedAt: Date | null): EffectiveInjury => {
+    const s = normalizeInjuryStatus(player.injuryStatus);
+    if (s === "Active") return { status: null, bodyPart: null, note: null, detail: null, returnDate: null, updatedAt, source: player.injuryStatus ? "SLEEPER" : null };
+    return { status: s, bodyPart: player.injuryBodyPart ?? null, note: player.injuryNotes ?? null, detail: null, returnDate: null, updatedAt, source: "SLEEPER" };
   };
+  if (!latest) return record(null);
+  // the record changed after every ESPN report
+  if (latest.source === "SLEEPER") return record(latest.reportedAt);
+  if (now.getTime() - latest.reportedAt.getTime() > maxAgeDays * 86_400_000) return record(latest.sleeperAt ?? null);
+  const espnStatus = normalizeInjuryStatus(latest.status);
+  const espn: EffectiveInjury =
+    espnStatus === "Active"
+      ? { status: null, bodyPart: null, note: latest.shortComment, detail: latest.longComment, returnDate: null, updatedAt: latest.reportedAt, source: "ESPN" }
+      : {
+          status: espnStatus,
+          bodyPart: latest.bodyPart ?? player.injuryBodyPart ?? null,
+          note: latest.shortComment,
+          detail: latest.longComment,
+          returnDate: latest.returnDate,
+          updatedAt: latest.reportedAt,
+          source: "ESPN",
+        };
+  const recordStatus = normalizeInjuryStatus(player.injuryStatus);
+  if (recordStatus === espnStatus) return espn;
+  // the record's last change is known and older than this report: the report is newer
+  if (latest.sleeperAt) return espn;
+  // unknown age: don't hide a player either source lists as more severely hurt
+  return injurySeverity(recordStatus) > injurySeverity(espnStatus) ? record(null) : espn;
 }
 
 // Unambiguous injury vocabulary

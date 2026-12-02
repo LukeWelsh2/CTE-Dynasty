@@ -5,6 +5,8 @@
 import type { Metadata } from "next";
 import { Collapsible, EmptyState, InfoButton, PageHeader, Panel, SummaryStrip, type SummaryItem } from "@/components/ui/core";
 import { getLeagueContext } from "@/lib/league";
+import { db } from "@/lib/db";
+import { IMPORT_SOURCE } from "@/lib/import/bundle";
 import { divisionTiebreakChain, overallTiebreakChain } from "@/lib/standings";
 import { loadStandingsView, settingsSummary } from "@/lib/playoffs/view";
 import { fmtProb, fmtWhen, MarkerLegend, SegmentLinks, StandingsTabs, TIEBREAKER_LABELS } from "@/components/standings/bits";
@@ -12,6 +14,8 @@ import { AllPlayTable, DivisionTables, OverallTable, phoneAllPlayRows, phoneDivi
 import { AllPlayList, StandingsList } from "@/components/standings/standings-list";
 import { fmtPts, ordinal, record } from "@/lib/utils";
 import { PlayoffPicture } from "@/components/standings/playoff-picture";
+import { PayoutRace } from "@/components/standings/payout-race";
+import { prizePot } from "@/lib/payouts";
 import { LiveRefresh } from "@/components/standings/live-refresh";
 
 export const metadata: Metadata = { title: "Standings" };
@@ -27,6 +31,8 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
   const requested = (sp.view as View) ?? "overall";
   const viewKey: View = requested === "division" && hasDivisions ? "division" : requested === "allplay" && showAllPlay ? "allplay" : "overall";
   const view = await loadStandingsView(ctx, sp.season ? Number(sp.season) : undefined);
+  // weeks whose scores came over from CBS (one decimal per game): PF / PA can sit a few tenths off CBS's totals
+  const importedThrough = (await db.matchup.aggregate({ where: { leagueId: ctx.league.id, season: view.season, source: IMPORT_SOURCE }, _max: { week: true } }))._max.week;
   const myTeamId = ctx.myTeam?.id ?? null;
   const tz = settings.general.timezone;
   const qs = (v: View, season = view.season) => {
@@ -76,7 +82,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
               },
             ]
           : [{ label: "PF", value: fmtPts(mine.pointsFor, 0), sub: "points for" }]),
-        { label: "Seed", value: mySeed ? `#${mySeed}` : "—", sub: mySeed ? (mySeed <= view.schedule.plan.byes ? "bye" : "in") : "out" },
+        { label: "Seed", value: mySeed ? view.seedLabel.get(mine.team.id) ?? `#${mySeed}` : "—", sub: mySeed ? (mySeed <= view.schedule.plan.byes ? "bye" : view.conferenceOf.get(mine.team.id) && view.seedLabel.size ? view.conferenceOf.get(mine.team.id)! : "in") : "out" },
       ]
     : [];
   const cuts = standingsCuts(view);
@@ -123,7 +129,10 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 {/* phones: one ranked list per division (tap a row for every column); md+: the division tables */}
                 <div className="space-y-4 md:hidden">
                   {phoneDivisionGroups(view, settings, myTeamId).map((g) => (
-                    <StandingsList key={g.key} title={g.title} subtitle={`${g.rows.length} teams`} label={g.title} rows={g.rows} playoffAfter={null} byeAfter={null} hasOdds={view.odds.odds.size > 0} />
+                    <div key={g.key} className="space-y-2">
+                      {g.conferenceHeading && <h2 className="px-1 pt-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted">{g.conferenceHeading}</h2>}
+                      <StandingsList title={g.title} subtitle={`${g.rows.length} teams`} label={g.title} rows={g.rows} playoffAfter={null} byeAfter={null} hasOdds={view.odds.odds.size > 0} />
+                    </div>
                   ))}
                 </div>
                 <div className="hidden md:block">
@@ -144,6 +153,9 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
           </div>
           <aside className="min-w-0 space-y-4">
             <PlayoffPicture view={view} myTeamId={myTeamId} />
+            {view.payouts.some((p) => p.award && p.award !== "CUSTOM") && (
+              <PayoutRace payouts={view.payouts} teams={new Map(view.standings.map((r) => [r.team.id, r.team]))} myTeamId={myTeamId} pot={prizePot(settings.general, view.standings.length) || undefined} />
+            )}
             {/* explanations live behind taps, not in the flow */}
             <Panel title="About these standings" noPad>
               <div className="divide-y divide-line/70 border-t border-line/70 px-4">
@@ -157,6 +169,14 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 <Collapsible summary="Legend">
                   <MarkerLegend />
                 </Collapsible>
+                {importedThrough ? (
+                  <Collapsible summary="Imported points" meta={`Wk 1–${importedThrough}`}>
+                    <p className="text-[13px] leading-5 text-muted">
+                      Weeks 1–{importedThrough} were imported from the old site, which shows each score to one decimal. Points for and against can differ from the old site&apos;s totals by a few tenths; records and
+                      the standings order are exact.
+                    </p>
+                  </Collapsible>
+                ) : null}
                 <Collapsible summary="Tiebreakers" meta={`${tiebreakers.length} steps`}>
                   <div className="space-y-2 text-[13px] leading-5">
                     <p className="text-muted">Win percentage first, then:</p>

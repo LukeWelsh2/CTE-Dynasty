@@ -25,8 +25,12 @@ import {
   currentSeasonDeadMoney,
   isRunDue,
   nextDecision,
-  reverseStandingsOrder,
+  priorityValues,
+  recordResetOrder,
   rulesFromSettings,
+  WAIVER_ORDER_KEY,
+  weeklyResetDue,
+  type WaiverOrderMark,
   waiverContractYears,
   type AwardDecision,
   type EngineClaim,
@@ -137,7 +141,11 @@ async function runLeague(leagueId: string, opts: ProcessOptions): Promise<Waiver
     orderBy: [{ teamId: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
   });
 
-  const teams = await db.team.findMany({ where: { leagueId }, orderBy: [{ waiverPriority: "asc" }, { createdAt: "asc" }] });
+  let teams = await db.team.findMany({ where: { leagueId }, orderBy: [{ waiverPriority: "asc" }, { createdAt: "asc" }] });
+  // the weekly reset by record (not in the playoffs unless the league plays them like the regular season; a frozen
+  // playoff order never changes) happens before the claims of the week's first run are decided
+  const resetWeekly = !frozenOrder && settings.waivers.priorityType === "RESET_WEEKLY_BY_RECORD" && (!playoffs || playoffMode === "SAME_AS_REGULAR");
+  if (resetWeekly) teams = await weeklyReset(leagueId, season, week, settings, teams);
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
   const summaryLines: string[] = [];
   const perTeam = new Map<string, string[]>();
@@ -210,12 +218,8 @@ async function runLeague(leagueId: string, opts: ProcessOptions): Promise<Waiver
       finalOrder = state.order;
     }
   }
-  // waiver order after the run: rolling moves, then the weekly reset by record (not in the playoffs unless
-  // the league plays the playoffs like the regular season; a frozen playoff order never changes)
-  if (!frozenOrder) {
-    const reset = settings.waivers.priorityType === "RESET_WEEKLY_BY_RECORD" && (!playoffs || playoffMode === "SAME_AS_REGULAR");
-    await saveOrder(teams, finalOrder, reset, settings, leagueId, season);
-  }
+  // waiver order after the run: the run's rolling moves (they last until next week's reset)
+  if (!frozenOrder) await saveOrder(teams, finalOrder);
   const allowance = await creditWeeklyAllowance(leagueId, league.phase, season, week, settings, teams.map((t) => t.id));
 
   for (const t of createdTx) broadcastTransaction(leagueId, t);
@@ -450,12 +454,31 @@ async function writeAward(
   );
 }
 
-async function saveOrder(teams: { id: string; waiverPriority: number }[], rollingOrder: string[], reset: boolean, settings: LeagueSettings, leagueId: string, season: number) {
-  let order = rollingOrder;
-  if (reset) {
-    const standings = await computeStandings(leagueId, season, settings);
-    order = reverseStandingsOrder(standings.map((r) => r.team.id), teams.map((t) => t.id));
-  }
+/**
+ * waivers.priorityType RESET_WEEKLY_BY_RECORD: at the first run of each league week, the order resets to reverse
+ * standings by record, then total points (recordResetOrder; the constitution's "Record then total points", not the
+ * standings tiebreakers). Later runs that week keep the rolling order. After an import the file's order holds for the
+ * imported week (the importer writes the mark). Returns the teams in their new order.
+ */
+async function weeklyReset<T extends { id: string; waiverPriority: number }>(leagueId: string, season: number, week: number, settings: LeagueSettings, teams: T[]): Promise<T[]> {
+  const key = WAIVER_ORDER_KEY(leagueId);
+  const row = await db.keyValue.findUnique({ where: { key } });
+  if (!weeklyResetDue(row?.value as unknown as WaiverOrderMark | null, season, week)) return teams;
+  const standings = await computeStandings(leagueId, season, settings);
+  const order = recordResetOrder(
+    standings.map((r) => ({ teamId: r.team.id, wins: r.wins, losses: r.losses, ties: r.ties, pointsFor: r.pointsFor })),
+    teams.map((t) => t.id),
+  );
+  const next = priorityValues(order);
+  const mark: WaiverOrderMark = { season, week, source: "reset" };
+  await db.$transaction([
+    ...teams.filter((t) => next.get(t.id) !== t.waiverPriority).map((t) => db.team.update({ where: { id: t.id }, data: { waiverPriority: next.get(t.id)! } })),
+    db.keyValue.upsert({ where: { key }, create: { key, value: mark as unknown as Prisma.InputJsonValue }, update: { value: mark as unknown as Prisma.InputJsonValue } }),
+  ]);
+  return teams.map((t) => ({ ...t, waiverPriority: next.get(t.id) ?? t.waiverPriority })).sort((a, b) => a.waiverPriority - b.waiverPriority);
+}
+
+async function saveOrder(teams: { id: string; waiverPriority: number }[], order: string[]) {
   const current = new Map(teams.map((t) => [t.id, t.waiverPriority]));
   const updates = order.map((id, i) => ({ id, priority: i + 1 })).filter((u) => current.get(u.id) !== u.priority);
   if (updates.length) await db.$transaction(updates.map((u) => db.team.update({ where: { id: u.id }, data: { waiverPriority: u.priority } })));

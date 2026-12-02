@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { resolveSettings, type LeagueSettings } from "@/lib/settings/schema";
 import { standingsFromMatchups, type StandingRow } from "@/lib/standings";
 import { leagueSeeds } from "./seeding";
+import { conferenceOf, conferencePlayoffs } from "@/lib/conferences";
 import { notify, leagueUserIds } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
 import { publish, topics } from "@/lib/realtime/bus";
@@ -17,6 +18,7 @@ import {
   bracketKindOf,
   bracketPlan,
   bracketWinner,
+  conferenceHalves,
   finalPlacement,
   applyLastPlaceRule,
   localSlot,
@@ -42,8 +44,10 @@ export interface BracketEntry {
   teamId: string;
   /** seed inside this bracket (1 = top seed; in the toilet bowl 1 = worst team) */
   seed: number;
-  /** number shown next to the team: playoff seed, or regular-season rank for side brackets */
+  /** number shown next to the team: playoff seed (conference seed in conference playoffs), or regular-season rank for side brackets */
   displaySeed: number;
+  /** conference name (conference playoffs only) */
+  conference?: string | null;
 }
 
 export interface StoredSide {
@@ -51,7 +55,28 @@ export interface StoredSide {
   /** championship-bracket rounds played before this bracket starts */
   offset: number;
   entries: BracketEntry[];
+  /** losers advance (toilet bowl). Absent on brackets stored before this flag: TOILET = losers advance */
+  loserAdvances?: boolean;
+  /** the semifinal losers play a 3rd place game in the final round (rookie-pick brackets) */
+  thirdPlace?: boolean;
+  /** rookie draft picks this bracket decides, e.g. [1, 4] (settings.playoffs.rookiePickBrackets) */
+  picks?: [number, number] | null;
+  /** heading shown for this bracket */
+  title?: string;
 }
+
+/** Whether a side bracket advances its losers (toilet bowl). */
+export const sideLoserAdvances = (side: Pick<StoredSide, "kind" | "loserAdvances">) => side.loserAdvances ?? side.kind === "TOILET";
+
+/** Heading for a side bracket. */
+export function sideTitle(side: Pick<StoredSide, "kind" | "title" | "picks">): string {
+  if (side.title) return side.title;
+  if (side.picks) return `Rookie picks ${side.picks[0]}–${side.picks[1]}`;
+  return side.kind === "CONSOLATION" ? "Consolation bracket" : "Toilet Bowl";
+}
+
+/** Local slot of a side bracket's 3rd place game: slot 2 of its final round (the final itself is slot 1). */
+export const SIDE_THIRD_SLOT = 2;
 
 export interface StoredBracket {
   version: 1;
@@ -65,6 +90,8 @@ export interface StoredBracket {
   placementGames?: PlacementGame[];
   /** seeds were set by the commissioner (settings.playoffs.manualSeedingAllowed) */
   manual?: boolean;
+  /** conference playoffs: each conference keeps one half of the bracket until the final */
+  conferenceMode?: boolean;
 }
 
 export const bracketKey = (leagueId: string, season: number) => `playoff-bracket:${leagueId}:${season}`;
@@ -99,26 +126,75 @@ export async function loadStoredBracket(leagueId: string, season: number, client
   return v && v.version === 1 && v.season === season ? v : null;
 }
 
+/**
+ * Rookie-pick brackets (settings.playoffs.rookiePickBrackets): the non-playoff teams (standings order, best first)
+ * split into a bottom bracket (the worse half: the first picks) and a middle bracket (the rest: the next picks).
+ * Each is seeded worst record first, then fewest points for (seed 1 = the worst team), plays winners-advance with a
+ * 3rd place game, and finishes with the championship. Pools are capped at 2^rounds teams; teams left over pick by
+ * reverse standings between the two ranges.
+ */
+export function rookiePickSides(nonPlayoff: readonly StandingRow[], mainRounds: number): StoredSide[] {
+  if (mainRounds < 1 || nonPlayoff.length < 2) return [];
+  const cap = 2 ** mainRounds;
+  const n = nonPlayoff.length;
+  const bottomSize = Math.min(cap, Math.floor(n / 2));
+  const middleSize = Math.min(cap, n - bottomSize);
+  const worstFirst = (rows: readonly StandingRow[]) => [...rows].sort((a, b) => a.pct - b.pct || a.pointsFor - b.pointsFor || b.rank - a.rank);
+  const bottom = worstFirst(nonPlayoff.slice(n - bottomSize));
+  const middle = worstFirst(nonPlayoff.slice(0, middleSize));
+  const leftover = n - bottomSize - middleSize;
+  const out: StoredSide[] = [];
+  const add = (kind: StoredSide["kind"], rows: StandingRow[], firstPick: number) => {
+    if (rows.length < 2) return;
+    const plan = bracketPlan(rows.length);
+    out.push({
+      kind,
+      offset: mainRounds - plan.rounds,
+      entries: rows.map((r, i) => ({ teamId: r.team.id, seed: i + 1, displaySeed: r.rank })),
+      loserAdvances: false,
+      thirdPlace: plan.rounds >= 2 && rows.length >= 4,
+      picks: [firstPick, firstPick + rows.length - 1],
+      title: `Rookie picks ${firstPick}–${firstPick + rows.length - 1}`,
+    });
+  };
+  // a pool of one (or none) has no games: its team simply takes its pick
+  add("TOILET", bottom, 1);
+  add("CONSOLATION", middle, bottomSize + leftover + 1);
+  return out;
+}
+
 /** Seeds for every bracket from final regular-season standings (or the commissioner's manual seed order). */
 export function buildBracketSeeds(standings: StandingRow[], settings: LeagueSettings, season: number, manual?: readonly string[] | null): StoredBracket {
   const byId = new Map(standings.map((r) => [r.team.id, r]));
   const useManual = !!settings.playoffs.manualSeedingAllowed && validManualSeeds(manual, standings.map((r) => r.team.id), settings.playoffs.teams);
   const seeds = useManual ? manual!.map((id) => byId.get(id)!) : leagueSeeds(standings, settings);
-  const winners: BracketEntry[] = seeds.map((r, i) => ({ teamId: r.team.id, seed: i + 1, displaySeed: i + 1 }));
+  const conf = conferencePlayoffs(settings);
+  // conference playoffs: the number shown is the seed inside the conference (order within it in the global seeds)
+  const confSeen = new Map<string, number>();
+  const winners: BracketEntry[] = seeds.map((r, i) => {
+    const c = conf ? conferenceOf(r.team, settings) : null;
+    const k = c ? (confSeen.get(c.id) ?? 0) + 1 : i + 1;
+    if (c) confSeen.set(c.id, k);
+    return { teamId: r.team.id, seed: i + 1, displaySeed: k, ...(c ? { conference: c.name } : {}) };
+  });
+  const conferenceMode = !!conf && conferenceHalves(conf.conferences.map((c) => winners.filter((w) => w.conference === c.name).length));
   const inPlayoffs = new Set(winners.map((w) => w.teamId));
   const nonPlayoff = standings.filter((r) => !inPlayoffs.has(r.team.id));
   const rankOf = new Map(standings.map((r) => [r.team.id, r.rank]));
   const wPlan = bracketPlan(winners.length);
   const mainRounds = wPlan.rounds;
-  const sides: StoredSide[] = sideBrackets(
-    nonPlayoff.map((r) => r.team.id),
-    mainRounds,
-    { consolation: settings.playoffs.consolationBracket, toilet: settings.playoffs.toiletBowl },
-  ).map((sb) => ({
-    kind: sb.kind,
-    offset: sb.offset,
-    entries: sb.teamIds.map((id, i) => ({ teamId: id, seed: i + 1, displaySeed: rankOf.get(id) ?? i + 1 })),
-  }));
+  const sides: StoredSide[] = settings.playoffs.rookiePickBrackets
+    ? rookiePickSides(nonPlayoff, mainRounds)
+    : sideBrackets(
+        nonPlayoff.map((r) => r.team.id),
+        mainRounds,
+        { consolation: settings.playoffs.consolationBracket, toilet: settings.playoffs.toiletBowl },
+      ).map((sb) => ({
+        kind: sb.kind,
+        offset: sb.offset,
+        entries: sb.teamIds.map((id, i) => ({ teamId: id, seed: i + 1, displaySeed: rankOf.get(id) ?? i + 1 })),
+        loserAdvances: sb.kind === "TOILET",
+      }));
   const placementGames = placementShape(wPlan, settings.playoffs.placementGames) ? [...(settings.playoffs.placementGames ?? [])] : [];
   return {
     version: 1,
@@ -127,10 +203,19 @@ export function buildBracketSeeds(standings: StandingRow[], settings: LeagueSett
     winners,
     sides,
     thirdPlace: settings.playoffs.thirdPlaceGame && mainRounds >= 2,
-    reseed: settings.playoffs.reseed,
+    // conference halves only hold without reseeding
+    reseed: conferenceMode ? false : settings.playoffs.reseed,
     placementGames,
     manual: useManual,
+    ...(conferenceMode ? { conferenceMode: true } : {}),
   };
+}
+
+/** Round label for a championship-bracket game: "North quarterfinal" when both teams are in one conference. */
+export function winnersGameLabel(round: number, rounds: number, home: Pick<BracketEntry, "conference"> | undefined, away: Pick<BracketEntry, "conference"> | undefined): string {
+  const base = roundLabel("WINNERS", round, rounds);
+  if (round < rounds && home?.conference && home.conference === away?.conference) return `${home.conference} ${base.toLowerCase()}`;
+  return base;
 }
 
 /** Placement-game shape for a stored bracket (null when the league plays none). */
@@ -371,6 +456,50 @@ export function advancersFor(games: BracketGame[], entries: BracketEntry[], lose
   return out;
 }
 
+/** Round label for a side-bracket game ("Rookie picks 1–4 semifinal", "Consolation Final", "Toilet Bowl"). */
+export function sideRoundLabel(side: Pick<StoredSide, "kind" | "picks" | "title">, round: number, rounds: number, slot = 1): string {
+  if (!side.picks) return roundLabel(side.kind, round, rounds);
+  const base = sideTitle(side);
+  if (round === rounds && slot === SIDE_THIRD_SLOT) return `${base} 3rd place`;
+  const fromEnd = rounds - round;
+  return `${base} ${fromEnd === 0 ? "final" : fromEnd === 1 ? "semifinal" : `round ${round}`}`;
+}
+
+/**
+ * A winners-advance side bracket's teams by finish, best first: the winner, the runner-up, the 3rd place game's
+ * winner and loser, then later eliminations ahead of earlier ones and the better (lower) seed first. Teams still
+ * playing sort by seed, so before any game the order is the seed order. `decided` once the final (and the 3rd
+ * place game, when there is one) is over.
+ */
+export function sideFinishOrder(side: StoredSide, games: readonly BracketGame[], reseed: boolean): { order: string[]; decided: boolean } {
+  const plan = bracketPlan(side.entries.length);
+  const sGames = games.filter((g) => g.kind === side.kind);
+  const isThird = (g: BracketGame) => g.round === plan.rounds && g.slot === SIDE_THIRD_SLOT;
+  const main = sGames.filter((g) => !isThird(g));
+  const third = sGames.find((g) => isThird(g) && g.status === "FINAL" && g.winnerTeamId && g.loserTeamId) ?? null;
+  const adv = advancersFor(main, side.entries, false);
+  const winSeed = bracketWinner(plan, reseed, adv);
+  const champion = winSeed !== null ? side.entries.find((e) => e.seed === winSeed)?.teamId ?? null : null;
+  const seedOf = new Map(side.entries.map((e) => [e.teamId, e.seed]));
+  const eliminated = new Map<string, number>();
+  for (const g of main) if (g.status === "FINAL" && g.loserTeamId) eliminated.set(g.loserTeamId, Math.max(eliminated.get(g.loserTeamId) ?? 0, g.round));
+  const order = side.entries.map((e) => e.teamId);
+  order.sort((a, b) => {
+    if (a === champion) return -1;
+    if (b === champion) return 1;
+    const ea = eliminated.get(a) ?? Infinity;
+    const eb = eliminated.get(b) ?? Infinity;
+    if (ea !== eb) return eb - ea;
+    if (third) {
+      if (a === third.winnerTeamId && b === third.loserTeamId) return -1;
+      if (b === third.winnerTeamId && a === third.loserTeamId) return 1;
+    }
+    return (seedOf.get(a) ?? 99) - (seedOf.get(b) ?? 99);
+  });
+  const needsThird = !!side.thirdPlace && plan.rounds >= 2;
+  return { order, decided: champion !== null && (!needsThird || !!third) };
+}
+
 // ───────── Advancement ─────────
 
 interface Effects {
@@ -469,13 +598,19 @@ export async function advancePlayoffs(leagueId: string, opts: AdvanceOptions = {
         }
       };
 
-      // championship bracket
+      // championship bracket (conference playoffs name the conference in each game before the final)
       const wGames = games.filter((g) => g.kind === "WINNERS");
       const wAdv = advancersFor(wGames, stored.winners, false);
+      const wBySeed = new Map(stored.winners.map((e) => [e.seed, e]));
       for (let r = 1; r <= wPlan.rounds; r++) {
         const pairs = roundPairings(wPlan, r, stored.reseed, wAdv);
         if (!pairs) break;
-        queue("WINNERS", wPlan, stored.winners, 0, r, pairs);
+        if (stored.conferenceMode) {
+          for (const p of pairs) {
+            const label = winnersGameLabel(r, wPlan.rounds, p.home !== null ? wBySeed.get(p.home) : undefined, p.away !== null ? wBySeed.get(p.away) : undefined);
+            queue("WINNERS", wPlan, stored.winners, 0, r, [p], () => label);
+          }
+        } else queue("WINNERS", wPlan, stored.winners, 0, r, pairs);
       }
       // 3rd place game: semifinal losers
       let thirdDone = !stored.thirdPlace;
@@ -508,17 +643,29 @@ export async function advancePlayoffs(leagueId: string, opts: AdvanceOptions = {
         placementTeams = order ? order.map((seed) => pEntries[seed - 1]!.teamId) : null;
       }
       // side brackets
-      const sideResults: { side: StoredSide; plan: BracketPlan; adv: Map<string, number>; games: BracketGame[] }[] = [];
+      const sideResults: { side: StoredSide; plan: BracketPlan; adv: Map<string, number>; games: BracketGame[]; thirdOk: boolean }[] = [];
       for (const side of stored.sides) {
         const plan = bracketPlan(side.entries.length);
         const sGames = games.filter((g) => g.kind === side.kind);
-        const adv = advancersFor(sGames, side.entries, side.kind === "TOILET");
+        const adv = advancersFor(sGames, side.entries, sideLoserAdvances(side));
         for (let r = 1; r <= plan.rounds; r++) {
           const pairs = roundPairings(plan, r, stored.reseed, adv);
           if (!pairs) break;
-          queue(side.kind, plan, side.entries, side.offset, r, pairs);
+          queue(side.kind, plan, side.entries, side.offset, r, pairs, (rr, slot) => sideRoundLabel(side, rr, plan.rounds, slot));
         }
-        sideResults.push({ side, plan, adv, games: sGames });
+        // rookie-pick brackets: the semifinal losers play for 3rd place alongside the bracket's final
+        let thirdOk = true;
+        if (side.thirdPlace && plan.rounds >= 2) {
+          const semis = roundPairings(plan, plan.rounds - 1, stored.reseed, adv);
+          const real = semis?.filter((p) => p.home !== null && p.away !== null) ?? [];
+          const decided = real.length === 2 && real.every((p) => adv.has(advKey(plan.rounds - 1, p.slot)));
+          if (decided) {
+            const losers = real.map((p) => (adv.get(advKey(plan.rounds - 1, p.slot)) === p.home ? p.away! : p.home!)).sort((a, b) => a - b);
+            queue(side.kind, plan, side.entries, side.offset, plan.rounds, [{ slot: SIDE_THIRD_SLOT, home: losers[0]!, away: losers[1]! }], (rr, slot) => sideRoundLabel(side, rr, plan.rounds, slot));
+          }
+          thirdOk = real.length < 2 || sGames.some((g) => g.round === plan.rounds && g.slot === SIDE_THIRD_SLOT && !!g.winnerTeamId);
+        }
+        sideResults.push({ side, plan, adv, games: sGames, thirdOk });
       }
 
       const notes: string[] = [];
@@ -555,7 +702,7 @@ export async function advancePlayoffs(leagueId: string, opts: AdvanceOptions = {
 
       // finished?
       const champSeed = bracketWinner(wPlan, stored.reseed, wAdv);
-      const sidesDone = sideResults.every((s) => bracketWinner(s.plan, stored!.reseed, s.adv) !== null);
+      const sidesDone = sideResults.every((s) => bracketWinner(s.plan, stored!.reseed, s.adv) !== null && s.thirdOk);
       const allFinal = playoffRows.every((m) => m.status === "FINAL");
       if (wPlan.rounds > 0 && champSeed !== null && thirdDone && placementDone && sidesDone && allFinal && !toCreate.length) {
         await finalizeSeason(tx, { leagueId, season, teamsList, standings, stored, wPlan, wGames, games, sideResults, champSeed, placement: placementTeams, settings });
@@ -646,7 +793,7 @@ export async function setManualSeeds(leagueId: string, teamIds: string[] | null,
         await tx.keyValue.deleteMany({ where: { key: manualSeedsKey(leagueId, season) } });
       }
       // nothing has been played: drop the unplayed bracket so advancePlayoffs rebuilds it with the new seeds
-      if (playoffRows.length) await tx.matchup.deleteMany({ where: { id: { in: playoffRows.map((m) => m.id) }, status: "UPCOMING" } });
+      if (playoffRows.length) await tx.matchup.deleteMany({ where: { id: { in: playoffRows.map((m) => m.id) }, status: "UPCOMING", locked: false } });
       await tx.keyValue.deleteMany({ where: { key: bracketKey(leagueId, season) } });
       return { ok: true as const, before };
     },
@@ -724,6 +871,22 @@ export function playoffPlacings(playoffs: Matchup[]): { champion: string | null;
   return { champion, runnerUp, third: third?.winnerTeamId ?? null, fourth: third?.loserTeamId ?? null };
 }
 
+/** Final places 1-4 of a season once decided: the archived TeamSeason ranks, else the finished playoff games. */
+export async function seasonPlacings(leagueId: string, season: number): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  const archived = await db.teamSeason.findMany({ where: { leagueId, season, finalRank: { not: null, lte: 4 } }, select: { teamId: true, finalRank: true } });
+  for (const t of archived) out.set(t.finalRank!, t.teamId);
+  if (out.size) return out;
+  const rows = await db.matchup.findMany({ where: { leagueId, season, isPlayoff: true } });
+  if (!rows.length) return out;
+  const p = playoffPlacings(rows);
+  if (p.champion) out.set(1, p.champion);
+  if (p.runnerUp) out.set(2, p.runnerUp);
+  if (p.third) out.set(3, p.third);
+  if (p.fourth) out.set(4, p.fourth);
+  return out;
+}
+
 /**
  * TeamSeason history rows for a finished season from its standings and playoff rows: the season rollover writes them
  * for teams the bracket's own archive (finalizeSeason) didn't cover. Final ranks 1–4 from playoffPlacings.
@@ -771,7 +934,7 @@ async function finalizeSeason(
     wPlan: BracketPlan;
     wGames: BracketGame[];
     games: BracketGame[];
-    sideResults: { side: StoredSide; plan: BracketPlan; adv: Map<string, number>; games: BracketGame[] }[];
+    sideResults: { side: StoredSide; plan: BracketPlan; adv: Map<string, number>; games: BracketGame[]; thirdOk?: boolean }[];
     champSeed: number | null;
     /** finishing order of the placement-game pool (5th, 6th, ...) */
     placement: string[] | null;
@@ -785,8 +948,9 @@ async function finalizeSeason(
   const eliminatedRound = new Map<string, number>();
   for (const g of a.wGames) if (g.loserTeamId) eliminatedRound.set(g.loserTeamId, Math.max(eliminatedRound.get(g.loserTeamId) ?? 0, g.round));
   const third = a.games.find((g) => g.kind === "THIRD");
-  const cons = a.sideResults.find((s) => s.side.kind === "CONSOLATION");
-  const toilet = a.sideResults.find((s) => s.side.kind === "TOILET");
+  const rookieSides = a.sideResults.some((s) => !!s.side.picks);
+  const cons = rookieSides ? undefined : a.sideResults.find((s) => s.side.kind === "CONSOLATION");
+  const toilet = rookieSides ? undefined : a.sideResults.find((s) => s.side.kind === "TOILET");
   const sideWinner = (s: (typeof a.sideResults)[number]) => {
     const seed = bracketWinner(s.plan, stored.reseed, s.adv);
     return s.side.entries.find((e) => e.seed === seed)?.teamId ?? null;
@@ -798,7 +962,7 @@ async function finalizeSeason(
   const toiletEscaped = new Map<string, number>();
   for (const g of toilet?.games ?? []) if (g.winnerTeamId) toiletEscaped.set(g.winnerTeamId, g.round);
 
-  const order = champion
+  let order = champion
     ? finalPlacement({
         playoffTeams,
         champion,
@@ -811,6 +975,19 @@ async function finalizeSeason(
         allTeams: a.teamsList.map((t) => t.id),
       })
     : a.standings.map((r) => r.team.id);
+  if (rookieSides && champion) {
+    // rookie-pick brackets: below the playoff teams, the better bracket's finish, any team in neither, then the
+    // bottom bracket's finish (its winner places highest of that group)
+    const sideOrder = (kind: StoredSide["kind"]) => {
+      const sr = a.sideResults.find((s) => s.side.kind === kind);
+      return sr ? sideFinishOrder(sr.side, a.games, stored.reseed).order : [];
+    };
+    const middle = sideOrder("CONSOLATION");
+    const bottom = sideOrder("TOILET");
+    const fixed = new Set([...playoffTeams, ...middle, ...bottom]);
+    const rest = a.standings.map((r) => r.team.id).filter((id) => !fixed.has(id));
+    order = [...order.filter((id) => playoffTeams.includes(id)), ...middle, ...rest, ...bottom];
+  }
   const ordered = applyLastPlaceRule(order, a.settings.niche.lastPlaceDeterminedBy, {
     rankOf,
     pointsFor: new Map(a.standings.map((r) => [r.team.id, r.pointsFor])),

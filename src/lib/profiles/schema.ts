@@ -271,7 +271,7 @@ const TYPE_GROUPS: { key: string; label: string; types: string[] }[] = [
   { key: "trades", label: "Trades", types: ["TRADE_PROPOSED", "TRADE_ACCEPTED", "TRADE_REJECTED", "TRADE_CANCELLED", "TRADE_COMPLETED", "TRADE_VETOED", "TRADE_REVIEW"] },
   { key: "moves", label: "Waivers, drafts & keepers", types: ["WAIVER_RESULT", "DRAFT_ON_CLOCK", "DRAFT_PICK", "AUCTION_OUTBID", "KEEPER_DEADLINE"] },
   { key: "community", label: "Chat & community", types: ["CHAT_MENTION", "CHAT_MESSAGE", "RULE_PROPOSAL", "RECAP"] },
-  { key: "league", label: "League office", types: ["PLAYOFFS", "COMMISSIONER", "SYSTEM"] },
+  { key: "league", label: "League office", types: ["PLAYOFFS", "COMMISSIONER", "FEEDBACK", "SYSTEM"] },
 ];
 
 export function groupNotificationTypes(types: string[]): { key: string; label: string; types: string[] }[] {
@@ -310,5 +310,6 @@ export const NOTIFICATION_HINTS: Record<string, string> = {
   KEEPER_DEADLINE: "Keeper designation reminders",
   PLAYOFFS: "Clinches, eliminations, bracket and champion",
   COMMISSIONER: "Announcements and rule changes from the commissioner",
+  FEEDBACK: "New feedback for commissioners; a fix to feedback you sent",
   SYSTEM: "Account and site messages",
 };

@@ -8,6 +8,9 @@ import { MainNav } from "./main-nav";
 import { ScoreTicker, type TickerMatchup } from "./score-ticker";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { PushPrompt } from "./push-prompt";
+import { TestSiteBanner } from "./test-site-banner";
+import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
+import { isTestSite } from "@/lib/site";
 
 export async function AppShell({ ctx, children }: { ctx: LeagueContext; children: React.ReactNode }) {
   const { league, settings, season, week, user, myTeam } = ctx;
@@ -45,6 +48,7 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
       />
       <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
       <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+      {isTestSite() && <TestSiteBanner />}
       <PushPrompt />
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-4 md:pb-8">{children}</main>
       <footer className="hidden border-t border-line/70 py-5 text-center text-xs text-muted md:block">
@@ -58,6 +62,7 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
         </Link>
       </footer>
       <MobileTabBar />
+      <FeedbackDialog />
     </div>
   );
 }

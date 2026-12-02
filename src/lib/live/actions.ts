@@ -6,15 +6,17 @@ import { db } from "@/lib/db";
 import { assertCommissioner } from "@/lib/league";
 import type { LeagueContext } from "@/lib/league";
 import { getSimState, resetSimulation, startSimulation, SIM_SPEEDS } from "@/lib/live/simulate";
+import { isDemoEmail } from "@/lib/site";
 
 type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
 /**
  * Simulated stats are NFL-wide (PlayerWeekStat), so they show up in every league of the season.
  * A league's commissioner may only drive them when theirs is the only league that season (or they're a site admin).
+ * A demo account never gets the site admin pass: its password is shared, and the simulation would rescore real leagues.
  */
 async function canDriveSharedSim(ctx: LeagueContext): Promise<boolean> {
-  if (ctx.user.isSiteAdmin) return true;
+  if (ctx.user.isSiteAdmin && !isDemoEmail(ctx.user.email)) return true;
   const others = await db.league.count({ where: { season: ctx.season, id: { not: ctx.league.id } } });
   return others === 0;
 }

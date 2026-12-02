@@ -12,6 +12,7 @@ import { Stat, TeamLogo } from "@/components/ui/core";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
 import type { TeamHeaderData } from "@/lib/team/data";
 import { CapMeter, CountPill } from "./bits";
+import { managerLabel } from "@/lib/manager-label";
 
 export interface RosterHeaderLinks {
   insights: string;
@@ -90,7 +91,7 @@ export function RosterHeader({
                 {owner.name}
               </Link>
             ) : (
-              "No manager"
+              managerLabel(data.team)
             )}
           </div>
           <div className="numeral mt-0.5 truncate text-[15px] text-muted">
@@ -119,7 +120,7 @@ export function RosterHeader({
           <div className="grid grid-cols-3 gap-x-3 gap-y-3">
             <Stat size="sm" label="Record" value={data.record} sub={data.streak ? `Streak ${data.streak}` : undefined} />
             <Stat size="sm" label="Rank" value={data.rank ? ordinal(data.rank) : "—"} sub={`of ${data.teamCount}`} />
-            {data.faab !== null ? <Stat size="sm" label="FAB" value={fmtMoney(data.faab)} sub="left" /> : <Stat size="sm" label="Division" value={data.divisionName ?? "—"} />}
+            {data.faab !== null ? <Stat size="sm" label="FAB" value={data.faabUnknown ? "—" : fmtMoney(data.faab)} sub={data.faabUnknown ? "not set" : "left"} /> : <Stat size="sm" label="Division" value={data.divisionName ?? "—"} />}
             <Stat size="sm" label="PF" value={fmtPts(data.pointsFor, 1)} />
             <Stat size="sm" label="PA" value={fmtPts(data.pointsAgainst, 1)} />
             {data.faab !== null && data.divisionName && <Stat size="sm" label="Division" value={data.divisionName} />}
@@ -133,7 +134,7 @@ export function RosterHeader({
                 <span className="numeral text-[13px] text-muted">
                   <b className="font-semibold text-ink">{fmtMoney(data.cap.committed)}</b> / {fmtMoney(data.cap.cap)}
                   {data.cap.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(data.cap.deadMoney)} dead</span>}
-                  <span className={cn("font-semibold", data.cap.space < 0 ? "text-loss" : "text-win")}> · {fmtMoney(data.cap.space)} room</span>
+                  <span className={cn("font-semibold", data.cap.space < 0 ? "text-loss" : "text-win")}> · {data.cap.space < 0 ? `${fmtMoney(-data.cap.space)} over the cap` : `${fmtMoney(data.cap.space)} room`}</span>
                 </span>
               </div>
               <CapMeter committed={data.cap.committed} deadMoney={data.cap.deadMoney} cap={data.cap.cap} />

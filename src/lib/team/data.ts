@@ -12,6 +12,7 @@ import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { computeStandings, type StandingRow } from "@/lib/standings";
 import { record } from "@/lib/utils";
+import { applyResolvedInjuries } from "@/lib/players/injury-data";
 import { getDefenseVsPosition, seasonByeWeeks } from "@/lib/insights/data";
 import { difficultyFor } from "@/lib/insights/engine";
 import {
@@ -77,7 +78,7 @@ export interface MatchupCardData {
 }
 
 export interface TeamHeaderData {
-  team: Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor" | "motto" | "division">;
+  team: Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor" | "motto" | "division"> & { placeholderManager?: string | null };
   owner: { id: string; name: string } | null;
   divisionName: string | null;
   record: string;
@@ -89,6 +90,8 @@ export interface TeamHeaderData {
   cap: CapSummary | null;
   limits: RosterLimits;
   faab: number | null;
+  /** imported league: the remaining FAB isn't known yet (show "—") */
+  faabUnknown?: boolean;
   matchup: MatchupCardData | null;
 }
 
@@ -136,7 +139,7 @@ function headerFrom(
     };
   }
   return {
-    team: { id: team.id, name: team.name, abbrev: team.abbrev, logoUrl: team.logoUrl, primaryColor: team.primaryColor, secondaryColor: team.secondaryColor, motto: team.motto, division: team.division },
+    team: { id: team.id, name: team.name, abbrev: team.abbrev, logoUrl: team.logoUrl, primaryColor: team.primaryColor, secondaryColor: team.secondaryColor, motto: team.motto, division: team.division, placeholderManager: team.placeholderManager },
     owner: team.owner ? { id: team.owner.id, name: team.owner.name } : null,
     divisionName: settings.general.divisions.find((d) => d.id === team.division)?.name ?? null,
     record: st ? record(st.wins, st.losses, st.ties) : "0-0",
@@ -148,6 +151,7 @@ function headerFrom(
     cap: settings.salaryCap.enabled ? cap : null,
     limits: { maxActive: effectiveRosterSettings(settings, ctx.league.phase).roster.maxActiveRoster, irSlots: settings.roster.irSlots, taxiSlots: settings.roster.taxiSlots, active: counts.active, ir: counts.ir, taxi: counts.taxi },
     faab: settings.waivers.type === "FAB" ? team.faabBalance : null,
+    faabUnknown: team.faabUnknown,
     matchup: mc,
   };
 }
@@ -285,6 +289,8 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
     getDefenseVsPosition(season, Math.min(ctx.week, week) - 1, settings),
     leagueDeadCap(league.id),
   ]);
+  // one injury status everywhere (effectiveInjury): roster rows and lineup warnings match /players/inactives
+  await applyResolvedInjuries([...roster.map((r) => r.player), ...[...score.starters, ...score.bench].map((l) => l.player)]);
   const cap = await capSummary(league.id, teamId, season, settings, roster);
   const header = headerFrom(ctx, team, roster, standings, cap, matchup);
   const spotById = new Map(roster.map((r) => [r.playerId, r]));
@@ -449,7 +455,7 @@ export async function loadTeamHeader(ctx: LeagueContext, teamId: string): Promis
 // ───────────────────────────── All teams ─────────────────────────────
 
 export interface TeamCardData {
-  team: Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor" | "division" | "motto">;
+  team: Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor" | "division" | "motto" | "placeholderManager">;
   owner: { id: string; name: string } | null;
   record: string;
   rank: number | null;
@@ -459,6 +465,8 @@ export interface TeamCardData {
   committed: number;
   deadMoney: number;
   faab: number | null;
+  /** imported league: the remaining FAB isn't known yet (show "—") */
+  faabUnknown?: boolean;
   limits: RosterLimits;
   top: { id: string; name: string; position: string; team: string | null; salary: number; contractYears: number; injuryStatus: string | null }[];
 }
@@ -471,6 +479,7 @@ export async function loadLeagueTeams(ctx: LeagueContext): Promise<TeamCardData[
     db.rosterSpot.findMany({ where: { leagueId: league.id }, include: { player: true } }),
     leagueDeadCap(league.id),
   ]);
+  await applyResolvedInjuries(spots.map((s) => s.player));
   const byTeam = new Map<string, typeof spots>();
   for (const s of spots) {
     if (!byTeam.has(s.teamId)) byTeam.set(s.teamId, []);
@@ -485,7 +494,7 @@ export async function loadLeagueTeams(ctx: LeagueContext): Promise<TeamCardData[
       const committed = list.reduce((a, s) => a + capHit(s, settings), 0) + deadMoney;
       const row = st.get(t.id);
       return {
-        team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto },
+        team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto, placeholderManager: t.placeholderManager },
         owner: t.owner ? { id: t.owner.id, name: t.owner.name } : null,
         record: row ? record(row.wins, row.losses, row.ties) : "0-0",
         rank: row?.rank ?? null,
@@ -495,6 +504,7 @@ export async function loadLeagueTeams(ctx: LeagueContext): Promise<TeamCardData[
         committed,
         deadMoney,
         faab: settings.waivers.type === "FAB" ? t.faabBalance : null,
+        faabUnknown: t.faabUnknown,
         limits: { maxActive: effectiveRosterSettings(settings, ctx.league.phase).roster.maxActiveRoster, irSlots: settings.roster.irSlots, taxiSlots: settings.roster.taxiSlots, active: counts.active, ir: counts.ir, taxi: counts.taxi },
         top: [...list]
           .sort((a, b) => b.salary - a.salary)
@@ -522,6 +532,8 @@ export interface ContractRow {
   contractStart: number | null;
   isRookie: boolean;
   isTagged: boolean;
+  /** already extended (this season, or an extended contract imported from CBS) */
+  isExtended: boolean;
   acquiredVia: string;
   acquiredAt: string;
   bySeason: (number | null)[];
@@ -620,6 +632,7 @@ export async function loadContracts(ctx: LeagueContext, teamId: string, opts: { 
   const { league, settings, season } = ctx;
   const cc = await loadContractContext(ctx, teamId);
   const { roster } = cc;
+  await applyResolvedInjuries(roster.map((r) => r.player));
   const cap = await capSummary(league.id, teamId, season, settings, roster);
   const years = Math.max(1, settings.contracts.maxYears);
   const seasons = Array.from({ length: years }, (_, i) => season + i);
@@ -644,6 +657,7 @@ export async function loadContracts(ctx: LeagueContext, teamId: string, opts: { 
         contractStart: r.contractStart,
         isRookie: r.isRookieContract,
         isTagged: r.isFranchiseTagged,
+        isExtended: cc.extended.has(r.playerId) || /\bExtended\b/.test(r.notes ?? ""),
         acquiredVia: r.acquiredVia,
         acquiredAt: r.acquiredAt.toISOString(),
         bySeason: seasons.map((_, i) => (i < r.contractYears ? salaryInYear(r.salary, i, settings, r) : null)),
@@ -683,6 +697,11 @@ export interface PickRow {
   tier: string;
   salary: number | null;
   acquiredAt: string | null;
+  /** ownership note (e.g. an imported condition) */
+  note: string | null;
+  conditional: boolean;
+  /** a commissioner still has to confirm the owner */
+  needsReview: boolean;
 }
 
 export interface PicksData {
@@ -734,6 +753,9 @@ export async function loadPicks(ctx: LeagueContext, teamId: string): Promise<Pic
       tier: pickTier(p.round, slot, teamCount),
       salary: rookieScaleSalary(settings, p.round, slot),
       acquiredAt: trades.length ? new Date(Math.max(...trades)).toISOString() : null,
+      note: p.note,
+      conditional: p.conditional,
+      needsReview: p.needsReview,
     };
   };
   const sortRows = (a: PickRow, b: PickRow) => a.season - b.season || a.round - b.round || (a.pickInRound ?? 99) - (b.pickInRound ?? 99);

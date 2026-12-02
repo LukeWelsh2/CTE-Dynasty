@@ -90,7 +90,8 @@ export function buildLedger(s: LeagueSettings, input: LedgerInput): Ledger {
     winnings: sum((r) => r.winnings),
     tax: sum((r) => r.luxuryTax),
     owed: sum((r) => r.owed),
-    pot: (show.dues ? s.general.leagueDues * rows.length : 0) + sum((r) => r.fines) + sum((r) => r.fees) + sum((r) => r.luxuryTax),
+    // the platform's share of each team's dues never reaches the prize pot
+    pot: (show.dues ? Math.max(0, s.general.leagueDues - Math.max(0, s.general.platformFeePerTeam ?? 0)) * rows.length : 0) + sum((r) => r.fines) + sum((r) => r.fees) + sum((r) => r.luxuryTax),
   };
   return { rows, show, totals, active: ledgerActive(s) };
 }

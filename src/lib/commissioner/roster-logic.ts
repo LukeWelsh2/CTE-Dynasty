@@ -1,5 +1,5 @@
 // Pure helpers for commissioner roster tools. Client-safe.
-import { activeRosterLimit, capLimit, deadMoneyCharges, isPreseasonPhase } from "@/lib/roster-rules";
+import { activeRosterLimit, capEnforcement, capLimit, capWarningNote, deadMoneyCharges, isPreseasonPhase } from "@/lib/roster-rules";
 import { playoffGameKey } from "@/lib/stats/manager-stats";
 import type { LeagueSettings } from "@/lib/settings/schema";
 
@@ -98,6 +98,27 @@ export const LUXURY_TAX_PAID_AS: Record<LeagueSettings["salaryCap"]["luxuryTaxPa
   FAAB: "paid in FAB (charged by the commissioner)",
   DUES: "added to the team's league dues",
 };
+
+/**
+ * The cap as the league enforces it right now (capEnforcement: phase, salaryCap.enforceInSeason, the offseason rule).
+ * `problem` is capProblem only while over-cap rosters are blocked (BLOCK): that's an illegal roster. While the cap is
+ * off (in season with enforceInSeason false) or only a warning, an over-cap payroll is allowed: `allowed` carries the
+ * overage and why, for an informational list instead of an "illegal roster" alert.
+ */
+export function capStatusNow(
+  committed: number,
+  settings: LeagueSettings,
+  phase: string | null | undefined,
+  now: Date = new Date(),
+): { problem: string | null; allowed: { over: number; ceiling: number; why: string } | null } {
+  const msg = capProblem(committed, settings);
+  if (!msg) return { problem: null, allowed: null };
+  const mode = capEnforcement(settings, phase, now);
+  if (mode === "BLOCK") return { problem: msg, allowed: null };
+  const ceiling = capLimit(settings) ?? settings.salaryCap.cap;
+  const why = mode === "WARN" ? capWarningNote(settings) : "The cap isn't enforced during the season (Settings › Salary cap).";
+  return { problem: null, allowed: { over: committed - ceiling, ceiling, why } };
+}
 
 /**
  * niche.minimumStartersOrForfeit: a team below the minimum loses its regular season matchup whatever the score.

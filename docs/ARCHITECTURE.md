@@ -32,11 +32,13 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | `db.ts` | Prisma client `db` |
 | `auth/session.ts` | `getCurrentUser`, `requireUser`, `createSession`, `destroySession`, `hashPassword` |
 | `auth/actions.ts` | login/signup(invite code)/forgot/reset/change password, `switchLeagueAction` |
+| `auth/reset.ts` | `createPasswordResetLink(userId)` (the token store behind Forgot password and the commissioner's "Reset link"; 1-hour, single-use) |
+| `site.ts` | Pure deployment facts: `onHostingPlatform` (Railway / Render variables, kept in sync with `scripts/docker-start.sh`), `isTestSite` (`SITE_MODE=test`), `appBaseUrl` (APP_URL, else the host's domain), `resetUrl`, `isDemoEmail`, `demoSignInRefused` (the sign-in guard for the public demo password on a hosted site) |
 | `league.ts` | `getLeagueContext()`, `requireCommissioner()`, `assertLeagueMember()`, `assertTeamManager()`, `assertCommissioner()` |
 | `league-week.ts` | `leagueWeekFor()`, `lastFantasyWeek()` |
 | `settings/schema.ts` | `LeagueSettings` type, `DEFAULT_SETTINGS`, `resolveSettings`, `diffSettings`, `expandSlots` |
 | `settings/stat-catalog.ts` | `STAT_CATALOG`, `DEFAULT_STAT_COLUMNS`, `normalizePosition` |
-| `scoring/engine.ts` | `calcPoints(stats, position, scoring)` → `{points, breakdown}`; `TOUCHDOWN_KEYS` |
+| `scoring/engine.ts` | `calcPoints(stats, position, scoring)` → `{points, breakdown}` (`idp_*` rules apply to DL / LB / DB only); `TOUCHDOWN_KEYS` |
 | `points.ts` | `weekPoints`, `seasonPoints`, `restOfSeasonProjection` |
 | `roster.ts` | `getTeamRoster`, `capSummary`, `capHit`, `salaryInYear` (raises), `validateRoster` (soft caps, offseason roster limit), `rosterLimitProblems`, `activeRosterLimit`, `isIrEligible`, `isTaxiEligible`, `rosterCounts` |
 | `roster-rules.ts` | Pure + client-safe, the one source of cap / roster legality used by every transaction path: `deadMoneyCharges` (incl. preseason cut %), `capLimit` (hard cap or soft-cap ceiling), `capEnforcement(settings, phase)` → BLOCK / WARN / OFF (`enforceInSeason`, `offseasonEnforcement`, `complianceDate`), `capCheck`, `bindingCapRoom`, `activeRosterLimit` (offseason limit until the cutdown), `rosterCheck` / `rosterChangeProblems`, `deadlineInstant` (date-only values end in the league timezone), `isOffseasonPhase`, `isPreseasonPhase` |
@@ -69,6 +71,7 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | Commissioner & rules | `commissioner/**` (except trades/season), `rules/page` | `lib/commissioner/**`, `components/commissioner/**` |
 | Community | `chat/**`, `managers/**`, `settings/**`, `notifications/**`, `rules/suggestions/**`, `history/**`, `league/**` | `lib/chat/**`, `lib/profiles/**`, `lib/stats/**`, `lib/proposals/**`, `components/community/**`, `app/api/chat/**`, `app/api/upload/**` |
 | Weekly recaps | `recaps/**` | `lib/recap/**` |
+| Test site & feedback | `commissioner/feedback`, `/preview` (`src/app/preview/**`, outside the league shell) | `lib/feedback/**` (`logic.ts` pure: statuses, schema, filters; `actions.ts`: `sendFeedback`, `setFeedbackStatus`), `lib/preview/**` (bundle wrapper + file access, see `preview/README.md`), `lib/commissioner/reset-link.ts` (who may create reset links), `components/feedback/feedback-dialog.tsx` (`openFeedback()`), `components/layout/test-site-banner.tsx` |
 | League home | `page.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx` | `components/home/**`, Docker files |
 
 ## Multi-week playoff games
@@ -87,3 +90,60 @@ Client-side cap checks mirror the server: `acquireCapVerdict` (`lib/players/logi
 - **FAB**: `FaabLedger` is the source of truth; `Team.faabBalance` is a cached sum. FAB can be traded.
 - **Keepers**: designated in the `KEEPER` phase (`KeeperDesignation`), salary escalates per `settings.keepers.escalation`.
 - **Phases**: `League.phase` ∈ PRESEASON → REGULAR → PLAYOFFS → OFFSEASON → KEEPER → (rollover) PRESEASON.
+
+## Conferences, CBS-style playoffs and imported results
+- **Conferences**: `settings.general.conferences` (`{id, name, divisionIds[]}`; default none) group divisions. Helpers in
+  `lib/conferences.ts` (`conferenceOf`, `conferencePlayoffs`, `divisionsByConference`, `conferenceIssues`). Standings
+  rank each conference with the overall chain among its own teams (`StandingRow.conferenceRank`); the division views
+  group divisions by conference.
+- **Tiebreakers**: `standings.divisionRecordSameDivisionOnly` skips DIVISION_RECORD for a tie that spans divisions.
+- **Conference playoffs**: `playoffs.seeding = "CONFERENCE"`: each conference sends `teams / conferences` teams
+  (division winners guaranteed, top seeds with `divisionWinnersTopSeeds`), seeded by `conferenceSeedOrder`
+  (`lib/standings.ts`, shared with `sim/core.ts seedsFromOrder`; division winners and wildcard candidates are each
+  ranked among their own pool, `StandingRow.seedPoolRank`, as the NFL breaks wildcard ties) and interleaved by `interleaveConferenceSeeds`
+  (`lib/playoffs/structure.ts`) so each conference fills one bracket half; the bracket stores `conferenceMode` and shows
+  conference seeds; reseeding is forced off. Clinch math runs per conference (`clinchFor`).
+- **Rookie-pick brackets**: `playoffs.rookiePickBrackets` replaces the consolation / toilet bowl with two winners-advance
+  brackets of the non-playoff teams (worse half → first picks), seeded worst record then fewest points, each with a 3rd
+  place game (slot 2 of its final round, `SIDE_THIRD_SLOT`). `draft/order.ts rookieBracketPools` +
+  `draft/logic.ts composeBracketRookieOrder` turn the results (or the projection) into the rookie order: brackets, then
+  the teams knocked out before the semifinals (placement games), then the final four in reverse finish.
+- **Payouts**: `general.payouts[].award` ties a prize to a result; `lib/payouts.ts payoutStatuses` names the leader /
+  winner (standings + league hub; the other-conference prize goes to that conference's `conferenceRank` 1),
+  `prizePot` subtracts `general.platformFeePerTeam`.
+- **Imported results**: `Matchup.locked` (+ `source`) marks official imported scores. `refreshWeekMatchups` never
+  touches locked rows (so no job, lineup change, recalculation, score adjustment or scoring change rewrites them);
+  schedule edits / regeneration refuse locked weeks, and the season schedule writers skip them (`lib/matchup-lock.ts`).
+  Everything else reads stored scores; the matchup page shows a locked game's final score only (no player rows).
+- **Preset**: `lib/settings/presets/cte-cbs.ts` (`CTE_CBS_RULES`, `ctePresetSettings()`) is the league's CBS rules as
+  a settings patch; store it with `withTombstones`.
+
+## League import (moving a league from CBS)
+- **Input**: a league bundle (`format: "cte-league-bundle"`, version 1; zod schema + cross-checks in
+  `lib/import/bundle.ts`): league (name, season, current week, conferences / divisions, commissioners), teams with
+  their CBS standings, rosters (ACTIVE / BENCH / IR, slot, salary, contract years incl. this season, extended),
+  the schedule (final scores as `[away, home]`, upcoming pairs, playoff weeks), picks with statuses and notes,
+  trade-history lines and FAB. `lib/import/csv.ts` reads CBS's "Roster Overview (all teams)" CSV into bundle rosters.
+- **Planning (pure)**: `lib/import/plan.ts` builds the dry run — settings (the CTE preset + the file's teams,
+  divisions, conferences and FAB budget), team plans, roster rows with player matches (`lib/import/match.ts`:
+  normalized name / nickname alias + position + NFL team → Sure; team changed, last name only or a two-way player →
+  Probably; else Needs you with candidates; defenses by team code), FLEX resolution (`resolveLineup`: most restrictive
+  slots first, so the extra RB / WR / TE becomes FLEX), the standings check (W-L-T exact, PF / PA within 0.6), the
+  pick ledger, waiver order (known values kept, the rest reverse standings) and `importBlockers`.
+- **Writing**: `lib/import/server.ts` stores an `ImportRun` draft (bundle + the commissioner's resolutions), then
+  `executeImport` creates a NEW league in one transaction: teams (with `placeholderManager` until each manager joins),
+  the importer as manager + COMMISSIONER, one invite per other team (the file's other commissioners as
+  CO_COMMISSIONER), roster spots + contracts (extended → note + a CONTRACT/EXTENSION transaction), this week's lineup
+  slots, locked FINAL matchups (`source: "CBS_IMPORT"`) + upcoming ones, picks (`note`, `conditional`,
+  `needsReview`), trade history (`Transaction.type = "TRADE_HISTORY"`, read-only text), the FAB ledger (unknown FAB →
+  `Team.faabUnknown`, held at $0 and shown as "—"), an AuditLog row; then projections and playoff odds. A second
+  import of the same file / league name is blocked until `deleteImportedLeague` removes the first (that league only).
+- **UI**: `commissioner/import` (upload, runs), `commissioner/import/[id]` (review → import; result, invite links,
+  delete), `commissioner/import/accuracy` (standings / rosters vs the file, picks to confirm, remaining FAB).
+  CLI: `npm run import:league -- <bundle.json> [--dry-run] [--user email] [--team key] [--resolve row=id] [--csv file]`.
+- **Who can import**: never a demo account (`isDemoEmail`, public password). A demo commissioner instead gets
+  "Create your own account to import with" (`lib/import/owner-invite.ts`, `createOwnerSignupLinkAction`): a one-use
+  CO_COMMISSIONER invite with no team, valid 24 hours (an open one is shown again; at most 3 a day; AuditLog
+  `league.owner_invite`). Signing up or joining with a co-commissioner invite that names no team creates a member with
+  no team (`lib/auth/join-plan.ts`). On a hosting platform `loginAction` refuses a demo account still on the default
+  password (`demoSignInRefused` in `lib/site.ts`) until SEED_PASSWORD replaces it.

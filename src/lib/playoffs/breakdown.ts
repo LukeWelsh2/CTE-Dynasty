@@ -44,6 +44,11 @@ export interface BreakdownInput {
   rank: number;
   /** rank inside the division (division tiebreakers applied) */
   divisionRank: number;
+  /**
+   * rank inside the conference (standings conferenceRank: the tiebreakers applied among the conference's teams only,
+   * the order /standings, the playoff seeds and the payouts use); 0 / absent = no conferences
+   */
+  conferenceRank?: number;
   wins: number;
   losses: number;
   ties: number;
@@ -116,9 +121,15 @@ export function divisionTables<T extends BreakdownInput>(rows: T[], divisions: r
   return out;
 }
 
+/** Conference order: the standings' conference rank (conference tiebreakers), then the overall rank. */
+export function sortConference<T extends BreakdownInput>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => (a.conferenceRank || 99) - (b.conferenceRank || 99) || a.rank - b.rank);
+}
+
 /**
- * Conference tables: every team of the conference's divisions in overall-rank order, games back from the
- * conference leader, and the conference's own division tables.
+ * Conference tables: every team of the conference's divisions in conference-rank order (ties broken among the
+ * conference's teams, like the seeds and payouts), games back from the conference leader, and the conference's own
+ * division tables.
  */
 export function conferenceTables<T extends BreakdownInput>(
   rows: T[],
@@ -129,7 +140,7 @@ export function conferenceTables<T extends BreakdownInput>(
   const divTables = divisionTables(rows, divisions);
   return conferences
     .map((c) => {
-      const members = rows.filter((r) => r.division && c.divisionIds.includes(r.division)).sort((a, b) => a.rank - b.rank);
+      const members = sortConference(rows.filter((r) => r.division && c.divisionIds.includes(r.division)));
       return { ...group(c.id, c.name, members, pf), divisions: c.divisionIds.map((id) => divTables.find((d) => d.id === id)).filter((d): d is BreakdownGroup<T> => !!d) };
     })
     .filter((c) => c.rows.length > 0);

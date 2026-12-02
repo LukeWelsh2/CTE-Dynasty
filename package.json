@@ -16,6 +16,7 @@
     "sync:players": "tsx scripts/sync.ts players",
     "sync:all": "tsx scripts/sync.ts all",
     "job": "tsx scripts/run-job.ts",
+    "import:league": "tsx scripts/import-league.ts",
     "vapid": "tsx scripts/generate-vapid.ts"
   },
   "dependencies": {

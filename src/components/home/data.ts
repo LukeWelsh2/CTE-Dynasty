@@ -4,6 +4,7 @@
 import "server-only";
 import type { Matchup, NflGame, Player, Team } from "@prisma/client";
 import { db } from "@/lib/db";
+import { applyResolvedInjuries } from "@/lib/players/injury-data";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { getLineup, isLocked, weekGamesByTeam } from "@/lib/lineup";
@@ -13,6 +14,8 @@ import { playoffGameOdds, playoffGamesFor } from "@/lib/live/board";
 import type { PlayoffGameContext } from "@/lib/playoffs/bracket";
 import { computeStandings, playoffSeeds, type StandingRow } from "@/lib/standings";
 import { nextWaiverRun } from "@/lib/waiver-schedule";
+import { conferenceSeedLabels } from "@/lib/playoffs/view";
+import { conferencePlayoffs } from "@/lib/conferences";
 import {
   buildKeyDates,
   checkLineup,
@@ -153,7 +156,14 @@ export function createShared(ctx: LeagueContext): HomeShared {
   const now = new Date();
   const { league, settings, season, week, myTeam } = ctx;
   const games = shared(weekGamesByTeam(season, week));
-  const myWeekScore = shared(myTeam ? games.then((g) => teamWeekScore(myTeam.id, league.id, season, week, settings, { games: g })) : Promise.resolve(null));
+  const myWeekScore = shared(
+    myTeam
+      ? games
+          .then((g) => teamWeekScore(myTeam.id, league.id, season, week, settings, { games: g }))
+          // one injury status everywhere (effectiveInjury), as on /team and /players/inactives
+          .then(async (sc) => (await applyResolvedInjuries([...sc.starters, ...sc.bench].map((l) => l.player)), sc))
+      : Promise.resolve(null),
+  );
 
   const myLineup = shared(
     (async (): Promise<MyLineup | null> => {
@@ -168,6 +178,7 @@ export function createShared(ctx: LeagueContext): HomeShared {
       const [nextGames, lineup] = await Promise.all([weekGamesByTeam(season, lineupWeek), getLineup(myTeam.id, league.id, season, lineupWeek, settings)]);
       const ids = lineup.map((l) => l.playerId).filter((x): x is string => !!x);
       const players = ids.length ? await db.player.findMany({ where: { id: { in: ids } }, select: PLAYER_SELECT }) : [];
+      await applyResolvedInjuries(players);
       const byId = new Map(players.map((p) => [p.id, p]));
       const slots: LineupSlotInput[] = lineup.map((l) => {
         const p = l.playerId ? byId.get(l.playerId) ?? null : null;
@@ -493,6 +504,8 @@ export async function loadStandings(sh: HomeShared): Promise<StandingsSnapshotDa
   const anyGames = standings.some((r) => r.wins + r.losses + r.ties > 0);
   const seeds = anyGames ? playoffSeeds(standings, settings) : [];
   const seedOf = new Map(seeds.map((r, i) => [r.team.id, i + 1]));
+  const seedLabels = conferenceSeedLabels(seeds.map((r) => r.team.id), standings.map((r) => r.team), settings);
+  const conf = conferencePlayoffs(settings);
   const odds = parseOdds(snapshot?.data);
   const limit = Math.min(8, Math.max(6, settings.playoffs.teams + 2));
   const picked = pickStandingsRows(
@@ -511,6 +524,7 @@ export async function loadStandings(sh: HomeShared): Promise<StandingsSnapshotDa
         streak: r.streak,
         gamesBack: r.gamesBack,
         seed: seedOf.get(r.team.id) ?? null,
+        seedLabel: seedLabels.get(r.team.id) ?? null,
         playoffPct: o?.playoffPct ?? null,
         marker: o?.marker ?? null,
         isMine: r.team.id === myTeam?.id,
@@ -519,6 +533,7 @@ export async function loadStandings(sh: HomeShared): Promise<StandingsSnapshotDa
     myRowDetached: picked.myRowDetached,
     cutAfterRank: anyGames ? playoffCutRank(standings.map((r) => ({ teamId: r.team.id, rank: r.rank })), seeds.map((r) => r.team.id)) : null,
     playoffTeams: settings.playoffs.teams,
+    perConference: conf?.perConference ?? null,
     byes: settings.playoffs.byes,
     hasOdds: odds.size > 0,
     oddsAsOf: snapshot && odds.size ? snapshot.computedAt.toISOString() : null,
@@ -627,6 +642,7 @@ export async function loadNews(sh: HomeShared): Promise<NewsModule> {
     where: { teamId: myTeam.id },
     include: { player: { select: { ...PLAYER_SELECT, injuryBodyPart: true, injuryNotes: true, practiceParticipation: true } } },
   });
+  await applyResolvedInjuries(roster.map((r) => r.player));
   const ids = roster.map((r) => r.playerId);
   const [news, lineup] = await Promise.all([
     ids.length

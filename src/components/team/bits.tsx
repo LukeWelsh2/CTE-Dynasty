@@ -76,9 +76,14 @@ export function CountPill({ label, value, max, money, className }: { label: stri
 
 const TAG = "inline-flex h-[18px] items-center rounded px-1 text-[11px] font-bold uppercase leading-none";
 
-export function ContractBadges({ isRookie, isTagged, years, className }: { isRookie: boolean; isTagged: boolean; years: number | null; className?: string }) {
+export function ContractBadges({ isRookie, isTagged, isExtended, years, className }: { isRookie: boolean; isTagged: boolean; isExtended?: boolean; years: number | null; className?: string }) {
   return (
     <span className={cn("inline-flex gap-0.5", className)}>
+      {isExtended && (
+        <span title="Contract already extended" className={cn(TAG, "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300")}>
+          EXT
+        </span>
+      )}
       {isRookie && (
         <span title="Rookie contract" className={cn(TAG, "bg-sky-500/10 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300")}>
           R

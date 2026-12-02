@@ -6,6 +6,7 @@ import { Badge, GameStatus, ScoreNumber, TeamLogo, WinProbBar } from "@/componen
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
 import type { MatchupCardData, TeamHeaderData } from "@/lib/team/data";
 import { CapMeter, CountPill } from "./bits";
+import { managerLabel } from "@/lib/manager-label";
 
 export function TeamHeader({ data, actions, commishNote }: { data: TeamHeaderData; actions?: React.ReactNode; commishNote?: React.ReactNode }) {
   const { team, owner, cap, limits } = data;
@@ -38,7 +39,7 @@ export function TeamHeader({ data, actions, commishNote }: { data: TeamHeaderDat
                     {owner.name}
                   </Link>
                 ) : (
-                  <span>No manager</span>
+                  <span>{managerLabel(team)}</span>
                 )}
                 {data.divisionName && <span>· {data.divisionName} Division</span>}
                 {team.motto && <span className="hidden italic sm:inline">· “{team.motto}”</span>}
@@ -51,7 +52,7 @@ export function TeamHeader({ data, actions, commishNote }: { data: TeamHeaderDat
             <Stat label="Record" value={data.record} sub={data.streak ? `Streak ${data.streak}` : undefined} />
             <Stat label="PF" value={fmtPts(data.pointsFor, 1)} />
             <Stat label="PA" value={fmtPts(data.pointsAgainst, 1)} />
-            <Stat label={data.faab !== null ? "FAB" : "Rank"} value={data.faab !== null ? fmtMoney(data.faab) : data.rank ? ordinal(data.rank) : "—"} />
+            <Stat label={data.faab !== null ? "FAB" : "Rank"} value={data.faab !== null ? (data.faabUnknown ? "—" : fmtMoney(data.faab)) : data.rank ? ordinal(data.rank) : "—"} />
           </dl>
 
           {cap && (
@@ -61,7 +62,7 @@ export function TeamHeader({ data, actions, commishNote }: { data: TeamHeaderDat
                 <span className="numeral text-xs text-muted">
                   <b className="font-semibold text-ink">{fmtMoney(cap.committed)}</b> / {fmtMoney(cap.cap)}
                   {cap.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(cap.deadMoney)} dead</span>}
-                  <span className={cn("font-semibold", cap.space < 0 ? "text-loss" : "text-win")}> · {fmtMoney(cap.space)} space</span>
+                  <span className={cn("font-semibold", cap.space < 0 ? "text-loss" : "text-win")}> · {cap.space < 0 ? `${fmtMoney(-cap.space)} over the cap` : `${fmtMoney(cap.space)} space`}</span>
                 </span>
               </div>
               <CapMeter committed={cap.committed} deadMoney={cap.deadMoney} cap={cap.cap} />

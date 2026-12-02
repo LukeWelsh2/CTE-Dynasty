@@ -12,6 +12,16 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
   const team = (seed: number) => byId.get(view.seeds[seed - 1] ?? "");
   const byes = r1.filter((p) => p.away === null && p.home !== null).map((p) => p.home!);
   const games = r1.filter((p) => p.home !== null && p.away !== null);
+  // conference playoffs: each conference's opening games under its own heading
+  const roundName = plan.rounds === 1 ? "Final" : "Opening round";
+  const gameGroups: { label: string; games: typeof games }[] = [];
+  for (const g of games) {
+    const conf = view.seedLabel.size ? view.conferenceOf.get(view.seeds[g.home! - 1] ?? "") : undefined;
+    const label = conf ? `${conf} · ${roundName.toLowerCase()}` : roundName;
+    const grp = gameGroups.find((x) => x.label === label);
+    if (grp) grp.games.push(g);
+    else gameGroups.push({ label, games: [g] });
+  }
   const hasOdds = view.odds.odds.size > 0;
   // a group label with the meaning of its number column on the right ("Title" / "Playoffs") — labels, not footnotes
   const Group = ({ label, col }: { label: string; col: string }) => (
@@ -27,7 +37,7 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
     const o = view.odds.odds.get(r.team.id);
     return (
       <div className="flex min-h-8 items-center gap-2.5 py-1">
-        <span className="numeral w-4 text-right text-[13px] font-semibold text-muted">{seed}</span>
+        <span className={cn("numeral text-right text-[13px] font-semibold text-muted", view.seedLabel.size ? "w-6" : "w-4")}>{view.seedLabel.get(r.team.id) ?? seed}</span>
         <TeamLogo team={r.team} size={22} />
         <span className={cn("min-w-0 flex-1 truncate text-[15px] sm:text-sm", r.team.id === myTeamId ? "font-semibold text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
         <span className="numeral text-[13px] text-muted">{record(r.wins, r.losses, r.ties)}</span>
@@ -55,11 +65,11 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
               ))}
             </div>
           )}
-          {games.length > 0 && (
-            <div>
-              <Group label={plan.rounds === 1 ? "Final" : "Opening round"} col="Title" />
+          {gameGroups.map((grp) => (
+            <div key={grp.label}>
+              <Group label={grp.label} col="Title" />
               <ul className="divide-y divide-line/70">
-                {games.map((g) => (
+                {grp.games.map((g) => (
                   <li key={g.slot} className="py-1">
                     <Line seed={g.home!} />
                     <Line seed={g.away!} />
@@ -67,7 +77,7 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
                 ))}
               </ul>
             </div>
-          )}
+          ))}
           {bubble.length > 0 && !view.playoffsStarted && (
             <div>
               <Group label="In the hunt" col="Playoffs" />

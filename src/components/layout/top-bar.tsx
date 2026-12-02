@@ -14,6 +14,8 @@ import {
   ListOrdered,
   LogOut,
   Menu,
+  MessageSquarePlus,
+  Monitor,
   Receipt,
   Search,
   Settings,
@@ -31,6 +33,7 @@ import { useLiveEvents } from "@/lib/realtime/client";
 import { cn, timeAgo } from "@/lib/utils";
 import { logoutAction, switchLeagueAction } from "@/lib/auth/actions";
 import { activeChildHref, navItemActive, visibleNav } from "./nav-config";
+import { openFeedback } from "@/components/feedback/feedback-dialog";
 
 interface TopBarTeam {
   id: string;
@@ -546,6 +549,20 @@ function MobileMenu({
                 <Link href="/settings/notifications" onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-lg px-1 hover:text-ink">
                   <Bell size={16} aria-hidden /> Notifications &amp; phone alerts
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    openFeedback();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-1 text-left hover:text-ink"
+                >
+                  <MessageSquarePlus size={16} aria-hidden /> Send feedback
+                </button>
+                {/* a plain link: /preview is a static page outside the app (opens in a new tab) */}
+                <a href="/preview" target="_blank" rel="noopener" onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-lg px-1 hover:text-ink">
+                  <Monitor size={16} aria-hidden /> New design preview
+                </a>
               </div>
             </nav>
           </div>
@@ -619,6 +636,12 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
           <Link href="/settings/notifications" className={menuItemClass}>
             <Bell size={15} aria-hidden /> Notifications &amp; phone alerts
           </Link>
+          <button type="button" className={menuItemClass} onClick={openFeedback}>
+            <MessageSquarePlus size={15} aria-hidden /> Send feedback
+          </button>
+          <a href="/preview" target="_blank" rel="noopener" className={menuItemClass}>
+            <Monitor size={15} aria-hidden /> New design preview
+          </a>
           <form action={logoutAction}>
             <button className={cn(menuItemClass, "text-loss [&>svg]:text-loss")}>
               <LogOut size={15} aria-hidden /> Sign out

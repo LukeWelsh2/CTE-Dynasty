@@ -5,6 +5,21 @@ import type { StandingRow } from "@/lib/standings";
 import type { StandingsView } from "@/lib/playoffs/view";
 import { MARKER_INFO } from "@/lib/sim/clinch";
 import { cn, fmtPts, record } from "@/lib/utils";
+import { divisionsByConference } from "@/lib/conferences";
+
+/**
+ * Division ids in display order (grouped by conference when the league has conferences; "" = no division last) and
+ * the conference heading to show before the first division of each conference.
+ */
+export function divisionDisplayOrder(settings: LeagueSettings, present: Iterable<string>): { order: string[]; headings: Map<string, string> } {
+  const ids = [...present];
+  const groups = divisionsByConference(settings, ids.filter((k) => k));
+  const order = groups.flatMap((g) => g.divisionIds);
+  if (ids.includes("")) order.push("");
+  const headings = new Map<string, string>();
+  for (const g of groups) if (g.conference && g.divisionIds[0]) headings.set(g.divisionIds[0], `${g.conference.name} conference`);
+  return { order, headings };
+}
 import { fmtProb, LastFive, OddsCell, Streak, TeamCell } from "./bits";
 import type { PhoneAllPlayRow, PhoneStandingsRow } from "./standings-list";
 
@@ -62,6 +77,7 @@ export function phoneStandingsRows(view: StandingsView, settings: LeagueSettings
       mine: r.team.id === myTeamId,
       marker: mk ? { code: mk, title: MARKER_INFO[mk].description } : null,
       seed,
+      seedLabel: view.seedLabel.get(r.team.id) ?? null,
       byeSeed: !!seed && seed <= B,
       record: record(r.wins, r.losses, r.ties),
       pct: r.pct.toFixed(3).replace(/^0/, ""),
@@ -86,7 +102,7 @@ export function phoneStandingsRows(view: StandingsView, settings: LeagueSettings
 }
 
 /** Phone division view: one StandingsList per division, ranked by division rank with games back from its leader. */
-export function phoneDivisionGroups(view: StandingsView, settings: LeagueSettings, myTeamId: string | null): { key: string; title: string; rows: PhoneStandingsRow[] }[] {
+export function phoneDivisionGroups(view: StandingsView, settings: LeagueSettings, myTeamId: string | null): { key: string; title: string; conferenceHeading: string | null; rows: PhoneStandingsRow[] }[] {
   const names = new Map(settings.general.divisions.map((d) => [d.id, d.name]));
   const all = new Map(phoneStandingsRows(view, settings, myTeamId).map((r) => [r.team.id, r]));
   const groups = new Map<string, StandingRow[]>();
@@ -95,7 +111,7 @@ export function phoneDivisionGroups(view: StandingsView, settings: LeagueSetting
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(r);
   }
-  const order = [...settings.general.divisions.map((d) => d.id).filter((id) => groups.has(id)), ...[...groups.keys()].filter((k) => !names.has(k))];
+  const { order, headings } = divisionDisplayOrder(settings, groups.keys());
   const hasOdds = view.odds.odds.size > 0;
   return order.map((k) => {
     const rows = [...groups.get(k)!].sort((a, b) => a.divisionRank - b.divisionRank);
@@ -103,6 +119,7 @@ export function phoneDivisionGroups(view: StandingsView, settings: LeagueSetting
     return {
       key: k || "none",
       title: k ? `${names.get(k) ?? k} Division` : "No division",
+      conferenceHeading: headings.get(k) ?? null,
       rows: rows.map((r) => {
         const base = all.get(r.team.id)!;
         const st = view.clinch.get(r.team.id);
@@ -159,7 +176,9 @@ export function standingsCuts(view: StandingsView): { playoffAfter: number | nul
   const N = view.schedule.plan.teams;
   const B = view.schedule.plan.byes;
   const byesAreTop = rows.slice(0, B).every((r) => (view.seedOf.get(r.team.id) ?? 99) <= B);
-  return { playoffAfter: N > 0 && N < rows.length ? N : null, byeAfter: B > 0 && byesAreTop && B < N ? B : null };
+  // a cut line only when the top N are the seeded teams (not with conference playoffs or division-winner spots)
+  const seedsAreTop = rows.slice(0, N).every((r) => view.seedOf.has(r.team.id));
+  return { playoffAfter: N > 0 && N < rows.length && seedsAreTop ? N : null, byeAfter: B > 0 && byesAreTop && B < N ? B : null };
 }
 
 /** Rank number; when the team is tied in win pct with the next team, a dotted underline + tooltip says why it ranks higher. */
@@ -233,7 +252,7 @@ export function OverallTable({ view, settings, myTeamId }: TableProps) {
                   <td className={cn(stickyFirstTd, mine && mineTd)}>
                     <span className="flex items-center gap-2">
                       <RankNum rank={r.rank} note={view.tieNotes.get(r.team.id)} />
-                      <TeamCell team={r.team} owner={view.owners.get(r.team.id) ?? null} myTeamId={myTeamId} marker={view.markers.get(r.team.id)} seed={seed} byeSeed={!!seed && seed <= B} />
+                      <TeamCell team={r.team} owner={view.owners.get(r.team.id) ?? null} myTeamId={myTeamId} marker={view.markers.get(r.team.id)} seed={seed} seedLabel={view.seedLabel.get(r.team.id) ?? null} byeSeed={!!seed && seed <= B} />
                     </span>
                   </td>
                   <td className={cn("num font-semibold", mine && mineTd)}>{record(r.wins, r.losses, r.ties)}</td>
@@ -277,7 +296,7 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(r);
   }
-  const order = [...settings.general.divisions.map((d) => d.id).filter((id) => groups.has(id)), ...[...groups.keys()].filter((k) => !names.has(k))];
+  const { order, headings } = divisionDisplayOrder(settings, groups.keys());
   const hasOdds = view.odds.odds.size > 0;
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -285,8 +304,11 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
         const rows = [...groups.get(k)!].sort((a, b) => a.divisionRank - b.divisionRank);
         const leader = rows[0]!;
         const title = k ? `${names.get(k) ?? k} Division` : "No division";
+        const heading = headings.get(k);
         return (
-          <section key={k || "none"} className="card overflow-hidden" aria-label={title}>
+          <Fragment key={k || "none"}>
+          {heading && <h2 className="-mb-1 mt-2 px-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted first:mt-0">{heading}</h2>}
+          <section className="card overflow-hidden" aria-label={title}>
             <header className="flex items-baseline justify-between gap-3 px-4 pb-2.5 pt-3.5">
               <h2 className="text-[17px] font-bold tracking-[-0.01em] text-ink">{title}</h2>
               <span className="text-[13px] text-muted">{rows.length} teams</span>
@@ -351,6 +373,7 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
               </table>
             </div>
           </section>
+          </Fragment>
         );
       })}
     </div>

@@ -43,7 +43,7 @@ export default async function WaiversPage() {
   const [claims, roster, myTeamRow, fabRows, onWaivers, runs, lastRun] = await Promise.all([
     myTeam ? loadMyClaims(myTeam.id) : Promise.resolve([]),
     myTeam ? db.rosterSpot.findMany({ where: { teamId: myTeam.id }, include: { player: { select: { fullName: true, position: true, team: true } } }, orderBy: [{ salary: "desc" }] }) : Promise.resolve([]),
-    myTeam ? db.team.findUnique({ where: { id: myTeam.id }, select: { faabBalance: true, waiverPriority: true } }) : Promise.resolve(null),
+    myTeam ? db.team.findUnique({ where: { id: myTeam.id }, select: { faabBalance: true, waiverPriority: true, faabUnknown: true } }) : Promise.resolve(null),
     loadFabTable(league.id, season),
     loadPlayersOnWaivers(league.id, now),
     loadRecentResults(league.id, { runs: 6 }),
@@ -114,7 +114,7 @@ export default async function WaiversPage() {
             title: nextRun ? `Waivers run ${daysLabel(w.processDays)} at ${hourLabel(w.processHour)} ${tzAbbrev(tz)}` : undefined,
           },
           fab
-            ? { label: "My FAB", value: myTeam ? fmtMoney(balance) : "—", sub: `of $${w.faabBudget}`, tone: myTeam && balance <= 0 ? "bad" : undefined, href: myTeam ? `/waivers/fab/${myTeam.id}` : undefined, title: w.faabRollover ? "Unused FAB rolls over" : undefined }
+            ? { label: "My FAB", value: myTeam && !myTeamRow?.faabUnknown ? fmtMoney(balance) : "—", sub: myTeamRow?.faabUnknown ? "not set yet" : `of $${w.faabBudget}`, tone: myTeam && !myTeamRow?.faabUnknown && balance <= 0 ? "bad" : undefined, href: myTeam ? `/waivers/fab/${myTeam.id}` : undefined, title: w.faabRollover ? "Unused FAB rolls over" : undefined }
             : { label: "Type", value: w.type === "PRIORITY" ? "Priority" : "FFA", sub: w.priorityType === "ROLLING" ? "rolling" : "resets weekly" },
           {
             label: "Priority",
@@ -296,7 +296,7 @@ export default async function WaiversPage() {
             >
               <ShowMore as="ul" initial={5} moreLabel="Show all teams" className="divide-y divide-line/70 border-t border-line/70">
                 {[...fabRows]
-                  .sort((a, b) => b.remaining - a.remaining || a.team.name.localeCompare(b.team.name))
+                  .sort((a, b) => Number(a.unknown) - Number(b.unknown) || b.remaining - a.remaining || a.team.name.localeCompare(b.team.name))
                   .map((r, i) => {
                     const net = r.tradeIn - r.tradeOut;
                     const bits = [r.spent ? `$${r.spent} spent` : null, r.claimsWon ? `${r.claimsWon} won` : null, net ? `trades ${net > 0 ? "+" : "−"}$${Math.abs(net)}` : null, r.adjustments ? `adj. ${r.adjustments > 0 ? "+" : "−"}$${Math.abs(r.adjustments)}` : null].filter(Boolean);
@@ -307,15 +307,19 @@ export default async function WaiversPage() {
                         leading={<TeamLogo team={r.team} size={28} />}
                         title={r.team.name}
                         titleText={bits.length ? `${r.team.name} · ${bits.join(" · ")}` : r.team.name}
-                        value={Math.max(0, r.remaining)}
+                        value={r.unknown ? 0 : Math.max(0, r.remaining)}
                         max={maxBudget}
                         display={
-                          <span className={r.remaining <= 0 ? "text-loss" : undefined} title={r.remaining !== r.cached ? `Cached balance $${r.cached} differs from the ledger` : undefined}>
-                            ${r.remaining}
-                            {r.remaining !== r.cached && <span className="text-amber-700 dark:text-amber-300">*</span>}
-                          </span>
+                          r.unknown ? (
+                            <span title="Remaining FAB not set since the league moved here">—</span>
+                          ) : (
+                            <span className={r.remaining <= 0 ? "text-loss" : undefined} title={r.remaining !== r.cached ? `Cached balance $${r.cached} differs from the ledger` : undefined}>
+                              ${r.remaining}
+                              {r.remaining !== r.cached && <span className="text-amber-700 dark:text-amber-300">*</span>}
+                            </span>
+                          )
                         }
-                        valueSub={r.spent ? `$${r.spent} spent` : `of $${r.budget}`}
+                        valueSub={r.unknown ? "not set" : r.spent ? `$${r.spent} spent` : `of $${r.budget}`}
                         mine={r.team.id === myTeam?.id}
                         href={`/waivers/fab/${r.team.id}`}
                       />

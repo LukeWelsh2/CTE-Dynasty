@@ -2,7 +2,7 @@
 // Used for live scoring, projections, player tables, recaps, simulations and trade values.
 
 import type { LeagueSettings } from "@/lib/settings/schema";
-import { STAT_BY_KEY, normalizePosition } from "@/lib/settings/stat-catalog";
+import { IDP_POSITIONS, STAT_BY_KEY, normalizePosition } from "@/lib/settings/stat-catalog";
 
 export type StatMap = Record<string, number>;
 
@@ -54,6 +54,31 @@ export function statValue(stats: StatMap, key: string): number {
   }
 }
 
+/**
+ * Yards past the per-kick cap of the field goal yardage bonus: a kick of d yards earns perYard × (d − 30), capped at
+ * `max` points, so every yard past 30 + max / perYard is unpaid. The feed gives the made-FG yards past 30 summed
+ * (fgm_yds_over_30), the longest make (fgm_lng), the total made yards (fgm_yds) and counts by distance, so:
+ *   - no make past the threshold → 0 (exact);
+ *   - one make past it (the longest) → fgm_lng − threshold (exact);
+ *   - every make past it (fgm = count) → fgm_yds − count × threshold (exact);
+ *   - two or more past it alongside shorter makes → the longest is exact, each other one is estimated at
+ *     min(longest, threshold + 3) yards (at most a few tenths of a point off; rare).
+ * Counts past the threshold come from fgm_50p (or fgm_50_59 + fgm_60p) when the threshold is 50, else from fgm_lng.
+ */
+export function fieldGoalExcessYards(s: StatMap, threshold: number): number {
+  const lng = num(s.fgm_lng);
+  const made = num(s.fgm);
+  if (!made || lng <= threshold) return 0;
+  let count = 1;
+  if (threshold === 50) {
+    const c = "fgm_50p" in s ? num(s.fgm_50p) : num(s.fgm_50_59) + num(s.fgm_60p);
+    if (c > 0) count = c;
+  }
+  if (made === 1 || count === 1) return lng - threshold;
+  if (count >= made && num(s.fgm_yds) > 0) return Math.max(lng - threshold, num(s.fgm_yds) - count * threshold);
+  return lng - threshold + (count - 1) * Math.max(0, Math.min(lng, threshold + 3) - threshold);
+}
+
 function round(n: number, decimals: number) {
   const f = Math.pow(10, decimals);
   return Math.round(n * f) / f;
@@ -65,9 +90,18 @@ function tierPoints(value: number, tiers: { max: number; points: number }[]): nu
   return sorted.length ? sorted[sorted.length - 1].points : 0;
 }
 
+const IDP_POSITION_SET: ReadonlySet<string> = new Set(IDP_POSITIONS);
+
+/**
+ * The per-stat rules that apply to a position: the league rules with the position's overrides on top. Individual
+ * defensive (idp_*) rules apply to IDP positions (DL / LB / DB) only: the stat feed also credits offensive players
+ * and kickers with tackles and forced fumbles after a turnover, which no league scores for them.
+ */
 export function effectiveRules(scoring: LeagueSettings["scoring"], position: string): Record<string, number> {
   const pos = normalizePosition(position);
-  return { ...scoring.rules, ...(scoring.positionOverrides?.[pos] ?? {}) };
+  const rules = { ...scoring.rules, ...(scoring.positionOverrides?.[pos] ?? {}) };
+  if (!IDP_POSITION_SET.has(pos)) for (const key of Object.keys(rules)) if (key.startsWith("idp_")) delete rules[key];
+  return rules;
 }
 
 /** Did the player record any game activity? (Used to decide whether DEF tiers apply.) */
@@ -110,12 +144,19 @@ export function calcPoints(
     }
   }
 
+  const fgCap = scoring.fieldGoalYardBonusMax;
   for (const [key, per] of Object.entries(rules)) {
     if (!per) continue;
     if (SPECIAL_KEYS.has(key)) continue;
     if (useDistance && key === "fgm") continue;
     const value = statValue(s, key);
     if (!value) continue;
+    if (key === "fgm_yds_over_30" && fgCap !== null && fgCap !== undefined && per > 0) {
+      // per-kick cap on the yardage bonus (CBS: +0.1 per yard from 31 to 49, +2 at 50+)
+      const paid = Math.max(0, value - fieldGoalExcessYards(s, 30 + fgCap / per));
+      add(key, STAT_BY_KEY[key]?.label ?? key, paid, paid * per);
+      continue;
+    }
     add(key, STAT_BY_KEY[key]?.label ?? key, value, value * per);
   }
 

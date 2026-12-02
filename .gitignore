@@ -14,3 +14,7 @@ npm-debug.log*
 
 # third-party reference screenshots (not redistributed)
 /docs/research/shots/
+
+# new-design prototype bundle (copied in locally; not approved for the public repo, see preview/README.md)
+/preview/index.html
+/preview/*.json

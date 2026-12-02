@@ -85,9 +85,12 @@ export default async function PlayoffsPage() {
             sub: d ? <span className={d > 0 ? "text-win" : "text-loss"}>{`${d > 0 ? "▲" : "▼"} ${Math.abs(d)} wk`}</span> : "playoffs",
           };
         })(),
-        { label: "Bye", value: fmtProb(myRow.odds.byePct, myRow.clinch?.bye), sub: "odds", title: "Chance of a first-round bye" },
+        // no first-round byes (e.g. conference brackets): the chance to reach the final instead
+        view.schedule.plan.byes > 0
+          ? { label: "Bye", value: fmtProb(myRow.odds.byePct, myRow.clinch?.bye), sub: "odds", title: "Chance of a first-round bye" }
+          : { label: "Final", value: fmtProb(myRow.odds.finalsPct, myRow.clinch?.playoffs === "eliminated" ? "eliminated" : null), sub: "odds", title: "Chance to reach the championship game" },
         { label: "Title", value: fmtProb(myRow.odds.champPct, myRow.clinch?.playoffs === "eliminated" ? "eliminated" : null), sub: "odds", title: "Chance to win the title" },
-        { label: "Seed", value: mySeed ? `#${mySeed}` : "—", sub: view.mode === "LIVE" ? "locked" : "today" },
+        { label: "Seed", value: mySeed ? (standings.seedLabel.get(myTeamId!) ?? `#${mySeed}`) : "—", sub: view.mode === "LIVE" ? "locked" : "today" },
       ]
     : [];
   const showDivision = settings.general.divisions.length > 0 && rows.some((r) => r.team.division);
@@ -198,7 +201,12 @@ export default async function PlayoffsPage() {
           </Panel>
 
           {view.placement && (
-            <Panel title="Placement games" subtitle={view.placementNote ?? undefined} noPad>
+            <Panel
+              title={settings.playoffs.rookiePickBrackets ? `Placement games · rookie picks ${view.teams.size - playoffTeams + 1}–${view.teams.size - playoffTeams + view.placement.teamCount}` : "Placement games"}
+              subtitle={view.placementNote ?? undefined}
+              info={settings.playoffs.rookiePickBrackets ? <p>The first-round losers play for these rookie picks{settings.playoffs.rookieBracketWinnerBestPick ? ": 5th place gets the first of them" : ": 5th place gets the last of them"}. The final four pick last, in reverse order of finish.</p> : undefined}
+              noPad
+            >
               <div className="md:hidden">
                 <BracketList bracket={view.placement} myTeamId={myTeamId} />
               </div>
@@ -211,16 +219,21 @@ export default async function PlayoffsPage() {
           {sides.length > 0 && (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {sides.map((b) => {
-                const subtitle =
-                  b.kind === "CONSOLATION"
+                const subtitle = b.picks
+                  ? `${b.teamCount} teams · worst record is the top seed · ${settings.playoffs.rookieBracketWinnerBestPick ? `winner gets pick ${b.picks[0]}` : `winner gets pick ${b.picks[1]}`}`
+                  : b.kind === "CONSOLATION"
                     ? `${b.teamCount} teams · winner finishes ${ordinal(playoffTeams + 1)}`
                     : `${b.teamCount} teams · the loser advances`;
-                const info =
-                  b.kind === "CONSOLATION" ? undefined : (
-                    <p>The loser of each game advances{lastPlace && settings.niche.tacoTrophy ? `; the last one standing takes ${lastPlace}` : "; the last one standing finishes last"}.</p>
-                  );
+                const info = b.picks ? (
+                  <p>
+                    These teams play for rookie draft picks {b.picks[0]}–{b.picks[1]}. Seeds go to the worst regular-season record first, then the fewest points for. Winners advance; the semifinal losers play for 3rd place. The final order sets the picks
+                    {settings.playoffs.rookieBracketWinnerBestPick ? ", best finish first" : ", best finish last"}.
+                  </p>
+                ) : b.kind === "CONSOLATION" ? undefined : (
+                  <p>The loser of each game advances{lastPlace && settings.niche.tacoTrophy ? `; the last one standing takes ${lastPlace}` : "; the last one standing finishes last"}.</p>
+                );
                 return (
-                  <Panel key={b.kind} title={b.kind === "CONSOLATION" ? "Consolation bracket" : "Toilet Bowl"} subtitle={subtitle} info={info} noPad className={sides.length === 1 ? "xl:col-span-2" : undefined}>
+                  <Panel key={b.kind} title={b.title} subtitle={subtitle} info={info} noPad className={sides.length === 1 ? "xl:col-span-2" : undefined}>
                     <div className="md:hidden">
                       <BracketList bracket={b} myTeamId={myTeamId} />
                     </div>

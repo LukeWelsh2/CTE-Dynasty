@@ -318,8 +318,10 @@ export async function multiWeekGameOdds(
  * score ticker, live events and the win-probability history show the same odds as the home / scoring / schedule views.
  */
 export async function refreshWeekMatchups(leagueId: string, season: number, week: number, settings: LeagueSettings) {
+  // imported results (Matchup.locked) are the official scores: never recomputed or rewritten here
+  const matchups = await db.matchup.findMany({ where: { leagueId, season, week, locked: false } });
+  if (!matchups.length) return [];
   const games = await weekGamesByTeam(season, week);
-  const matchups = await db.matchup.findMany({ where: { leagueId, season, week } });
   const allGames = [...new Set(games.values())];
   const anyStarted = allGames.some((g) => g.state !== "pre");
   const allFinal = allGames.length > 0 && allGames.every((g) => g.state === "post");
@@ -381,7 +383,7 @@ export async function refreshWeekMatchups(leagueId: string, season: number, week
     const thisWeek = new Set(playoff.map((s) => s.row.id));
     for (const [id, r] of results) {
       const prev = before.get(id);
-      if (!prev || thisWeek.has(id)) continue;
+      if (!prev || thisWeek.has(id) || prev.locked) continue;
       // (the whole-game odds move with every live stat: skip rewriting another week's row for a negligible change)
       if (prev.winnerTeamId !== r.winnerTeamId || Math.abs(prev.homeWinProb - r.homeWinProb) >= 1e-4) await db.matchup.update({ where: { id }, data: { winnerTeamId: r.winnerTeamId, homeWinProb: r.homeWinProb } });
     }

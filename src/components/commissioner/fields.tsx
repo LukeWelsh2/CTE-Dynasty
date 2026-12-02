@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Toggle } from "@/components/ui/client";
 import { chipClass } from "@/components/ui/core";
-import type { LeagueSettings, RosterSlotDef } from "@/lib/settings/schema";
+import type { ConferenceDef, LeagueSettings, RosterSlotDef } from "@/lib/settings/schema";
 import { POSITION_OPTIONS, TIMEZONES, WEEKDAY_OPTIONS, type FieldDef, type ItemField, type Opt } from "@/lib/commissioner/settings-meta";
 import { SLOT_TEMPLATES, uniqueId } from "@/lib/commissioner/settings-logic";
 import { isoToLocalInput, localInputToIso } from "@/lib/commissioner/time";
@@ -311,6 +311,8 @@ export function FieldControl({
       return <ListEditor field={field} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} disabled={disabled} teams={lookups.teams} />;
     case "rivalries":
       return <RivalryEditor value={(value as [string, string][]) ?? []} onChange={onChange} teams={lookups.teams} disabled={disabled} />;
+    case "conferences":
+      return <ConferenceEditor value={(value as ConferenceDef[]) ?? []} onChange={onChange} divisions={lookups.full.general.divisions} disabled={disabled} />;
     case "players":
       return <PlayerPicker value={(value as string[]) ?? []} onChange={onChange} names={lookups.players} disabled={disabled} />;
     case "slots":
@@ -399,6 +401,59 @@ function NumberListEditor({ field, value, onChange, disabled, full }: { field: E
           <span className={cn("font-semibold tabular-nums", isLottery && Math.abs(sum - 100) > 0.01 ? "text-loss" : "text-muted")}>Total {Math.round(sum * 100) / 100}%</span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Conferences: a name and the divisions in it (each division in one conference only). */
+function ConferenceEditor({ value, onChange, divisions, disabled }: { value: ConferenceDef[]; onChange: (v: ConferenceDef[]) => void; divisions: { id: string; name: string }[]; disabled?: boolean }) {
+  const set = (i: number, patch: Partial<ConferenceDef>) => onChange(value.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const takenElsewhere = (i: number) => new Set(value.flatMap((c, j) => (j === i ? [] : c.divisionIds)));
+  const unassigned = divisions.filter((d) => !value.some((c) => c.divisionIds.includes(d.id)));
+  return (
+    <div className="space-y-2">
+      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-muted">No conferences: divisions stand on their own.</p>}
+      {value.map((c, i) => {
+        const taken = takenElsewhere(i);
+        const options = divisions.filter((d) => !taken.has(d.id)).map((d) => ({ value: d.id, label: d.name }));
+        const stale = c.divisionIds.filter((id) => !divisions.some((d) => d.id === id));
+        return (
+          <div key={c.id + i} className="rounded-lg bg-sunken p-2.5">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1 space-y-2">
+                <label className="block">
+                  <span className="eyebrow mb-1 block">Conference name</span>
+                  <input className="input py-1.5" maxLength={40} value={c.name} placeholder="e.g. North" disabled={disabled} onChange={(e) => set(i, { name: e.target.value })} />
+                </label>
+                <div>
+                  <span className="eyebrow mb-1 block">Divisions</span>
+                  {options.length ? (
+                    <Chips ariaLabel={`Divisions in ${c.name || "this conference"}`} options={options} value={c.divisionIds} disabled={disabled} onChange={(v) => set(i, { divisionIds: divisions.map((d) => d.id).filter((id) => v.includes(id)) })} />
+                  ) : (
+                    <p className="text-[13px] text-muted">Every division is already in another conference.</p>
+                  )}
+                  {stale.length > 0 && (
+                    <button type="button" className="mt-1 text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400" disabled={disabled} onClick={() => set(i, { divisionIds: c.divisionIds.filter((id) => !stale.includes(id)) })}>
+                      Remove {stale.length} deleted division{stale.length === 1 ? "" : "s"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {!disabled && <RowActions index={i} count={value.length} label={`conference ${c.name || i + 1}`} onMove={(a, b) => onChange(move(value, a, b))} onRemove={() => onChange(value.filter((_, j) => j !== i))} />}
+            </div>
+          </div>
+        );
+      })}
+      {unassigned.length > 0 && value.length > 0 && <p className="text-[13px] text-muted">Not in a conference: {unassigned.map((d) => d.name).join(", ")}</p>}
+      {value.length < 4 && !disabled && (
+        <button
+          type="button"
+          className={addBtnClass}
+          onClick={() => onChange([...value, { id: uniqueId("conference", value.map((c) => c.id)), name: "", divisionIds: [] }])}
+        >
+          <Plus size={14} aria-hidden /> Add conference
+        </button>
+      )}
     </div>
   );
 }
