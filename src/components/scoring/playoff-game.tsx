@@ -105,7 +105,7 @@ export function gameStateShort(g: PlayoffGameContext, sides: { homeId: string | 
 export function PlayoffGameLine({ game, sides, decimals = 2, className }: { game: PlayoffGameContext; sides: GameSides; decimals?: number; className?: string }) {
   const decided = game.status === "FINAL" && !!game.winnerTeamId;
   return (
-    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-[11px] leading-snug", className)}>
+    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-badge leading-snug", className)}>
       <span className={cn("shrink-0 rounded px-1 py-px text-[9px] font-extrabold uppercase tracking-wider", decided ? "bg-gold-300/40 text-gold-700 dark:text-gold-300" : "bg-sunken text-muted")}>
         {decided ? `${game.legs}-wk total` : legLabel(game)}
       </span>

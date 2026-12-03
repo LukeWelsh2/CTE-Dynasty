@@ -42,7 +42,7 @@ export default function LeagueError({ error, reset }: { error: Error & { digest?
           <h1 id="league-error-title" className="mt-4 text-[24px] font-bold tracking-[-0.02em] text-ink">
             Something went wrong
           </h1>
-          <p className="mx-auto mt-1.5 max-w-md text-[15px] leading-relaxed text-muted">Your lineup, roster and pending moves are safe. Try again, or go back home.</p>
+          <p className="mx-auto mt-1.5 max-w-md text-callout leading-relaxed text-muted">Your lineup, roster and pending moves are safe. Try again, or go back home.</p>
           {attempts > 1 && !pending && (
             <p className="mx-auto mt-2 max-w-md text-xs text-muted">Still failing? Data syncs may be catching up — wait a minute and try again, or let the commissioner know.</p>
           )}
@@ -64,7 +64,7 @@ export default function LeagueError({ error, reset }: { error: Error & { digest?
                   Error reference: <code className="kbd select-all">{error.digest}</code>
                 </p>
               )}
-              {devDetail && <pre className="scroll-thin max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-sunken p-2.5 text-[11px] text-ink/80">{devDetail}</pre>}
+              {devDetail && <pre className="scroll-thin max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-sunken p-2.5 text-badge text-ink/80">{devDetail}</pre>}
             </div>
           )}
         </div>

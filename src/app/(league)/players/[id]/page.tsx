@@ -57,7 +57,7 @@ export default async function PlayerProfilePage({ params, searchParams }: { para
 
   return (
     <div className="space-y-4">
-      <Link href="/players" className="-my-1 inline-flex min-h-8 items-center gap-0.5 text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+      <Link href="/players" className="-my-1 inline-flex min-h-8 items-center gap-0.5 text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
         <ChevronLeft size={15} aria-hidden /> Players
       </Link>
 
@@ -85,7 +85,7 @@ export default async function PlayerProfilePage({ params, searchParams }: { para
           ]}
         />
         {/* the week is the strip's last tile ("Wk 12"), so the line is just the game */}
-        <p className="mt-1.5 line-clamp-2 px-1 text-[13px] text-muted" title={`Week ${tw.week}`}>
+        <p className="mt-1.5 line-clamp-2 px-1 text-footnote text-muted" title={`Week ${tw.week}`}>
           <b className="font-semibold text-ink">{twGame}</b>
           {tw.game?.spread ? ` · spread ${tw.game.spread}` : ""}
           {tw.game?.overUnder ? ` · O/U ${tw.game.overUnder}` : ""}
@@ -108,7 +108,7 @@ export default async function PlayerProfilePage({ params, searchParams }: { para
         <NewsTab ctx={ctx} playerId={p.id} teamNews={p.position === "DEF" ? p.team : null} page={Number(Array.isArray(sp.page) ? sp.page[0] : sp.page) || 1} tz={tz} />
       )}
       {tab === "transactions" && <TransactionsTab ctx={ctx} playerId={p.id} tz={tz} />}
-      {!f.owner && f.action === null && !ctx.myTeam && <p className="text-[13px] text-muted">You don&apos;t manage a team in this league, so roster actions are unavailable.</p>}
+      {!f.owner && f.action === null && !ctx.myTeam && <p className="text-footnote text-muted">You don&apos;t manage a team in this league, so roster actions are unavailable.</p>}
     </div>
   );
 }
@@ -133,9 +133,9 @@ function ProfileHeader({ data }: { data: ProfileData }) {
             <h1 className="truncate text-[26px] font-bold leading-8 tracking-[-0.02em] text-ink sm:text-[30px] sm:leading-9" title={p.fullName}>
               {p.fullName}
             </h1>
-            <InjuryLetter status={inj.status} className="text-[17px]" />
+            <InjuryLetter status={inj.status} className="text-title-2" />
           </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-callout text-muted">
             <PosPill pos={p.position} />
             {p.number !== null && <span className="font-semibold text-ink">#{p.number}</span>}
             {/* a defense's name is the title already: show its division instead */}
@@ -159,8 +159,8 @@ function ProfileHeader({ data }: { data: ProfileData }) {
         <div className="min-w-0 flex-1">
           {f.owner ? (
             <>
-              <OwnerTag owner={f.owner} full className="text-[15px]" />
-              <div className="mt-0.5 line-clamp-2 text-[13px] text-muted">
+              <OwnerTag owner={f.owner} full className="text-callout" />
+              <div className="mt-0.5 line-clamp-2 text-footnote text-muted">
                 <b className="font-semibold text-ink">${f.owner.salary}</b> · {f.owner.contractYears} yr{f.owner.contractYears === 1 ? "" : "s"} (thru {f.owner.thru})
                 {f.owner.isRookieContract && " · rookie deal"}
                 {f.owner.status !== "ACTIVE" && ` · ${f.owner.status}`} · {f.owner.acquiredVia.replace("_", " ").toLowerCase()} {fmtDate(f.owner.acquiredAt, data.timezone, { year: true })}
@@ -169,12 +169,12 @@ function ProfileHeader({ data }: { data: ProfileData }) {
           ) : f.waiver ? (
             <>
               <Badge tone="amber">On waivers</Badge>
-              <div className="mt-0.5 truncate text-[13px] text-muted">{f.waiver.processAtLabel ? `Claims process ${f.waiver.processAtLabel}` : f.waiver.reason}</div>
+              <div className="mt-0.5 truncate text-footnote text-muted">{f.waiver.processAtLabel ? `Claims process ${f.waiver.processAtLabel}` : f.waiver.reason}</div>
             </>
           ) : (
             <>
               <Badge tone="green">Free agent</Badge>
-              <div className="mt-0.5 text-[13px] text-muted">Available to add now</div>
+              <div className="mt-0.5 text-footnote text-muted">Available to add now</div>
             </>
           )}
         </div>
@@ -182,20 +182,20 @@ function ProfileHeader({ data }: { data: ProfileData }) {
           <PlayerActionButton playerId={p.id} playerName={p.fullName} action={f.action} blockedReason={f.blockedReason} pendingClaim={f.pendingClaim} ownerTeamId={f.owner?.teamId} size="sm" className="h-10 px-4 text-sm sm:h-9" />
           <WatchStar playerId={p.id} watched={f.watched} playerName={p.fullName} className="h-10 w-10 rounded-full bg-panel shadow-[inset_0_0_0_1px_rgb(var(--c-line))] sm:h-9 sm:w-9" />
         </div>
-        {f.tradeClosedReason && <p className="w-full text-[13px] text-muted">{f.tradeClosedReason}</p>}
+        {f.tradeClosedReason && <p className="w-full text-footnote text-muted">{f.tradeClosedReason}</p>}
       </div>
 
       {inj.status && (
-        <div className="rounded-card bg-red-500/[0.07] px-4 py-3 text-[15px] dark:bg-red-400/10 sm:text-sm">
+        <div className="rounded-card bg-red-500/[0.07] px-4 py-3 text-callout dark:bg-red-400/10 sm:text-sm">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <b className="text-loss">{inj.status}</b>
             {inj.bodyPart && <span className="text-ink">{inj.bodyPart}</span>}
             {inj.returnDate && <span className="text-muted">· est. return {fmtCalendarDate(inj.returnDate)}</span>}
             {practice && <PracticeTag value={practice} />}
-            {inj.updatedAt && <span className="text-[12px] text-muted">· {timeAgo(inj.updatedAt)}</span>}
+            {inj.updatedAt && <span className="text-footnote text-muted">· {timeAgo(inj.updatedAt)}</span>}
           </div>
-          {inj.note && <p className="mt-1 line-clamp-3 text-[13px] text-muted">{inj.note}</p>}
-          {p.practiceDescription && <p className="mt-1 text-[13px] text-muted">Practice: {p.practiceDescription}</p>}
+          {inj.note && <p className="mt-1 line-clamp-3 text-footnote text-muted">{inj.note}</p>}
+          {p.practiceDescription && <p className="mt-1 text-footnote text-muted">Practice: {p.practiceDescription}</p>}
         </div>
       )}
 
@@ -216,10 +216,10 @@ function ProfileHeader({ data }: { data: ProfileData }) {
               items={[
                 { label: "Age", value: p.age ?? "—", sub: p.birthDate ? fmtCalendarDate(p.birthDate, { year: true }) : undefined },
                 { label: "Ht / Wt", value: heightDisplay(p.height), sub: p.weight ? `${p.weight} lbs` : undefined },
-                { label: "College", value: <span className="text-[15px]">{p.college ?? "—"}</span> },
-                { label: "Experience", value: <span className="text-[15px]">{exp}</span>, sub: p.rookieYear ? `drafted ${p.rookieYear}` : undefined },
+                { label: "College", value: <span className="text-headline">{p.college ?? "—"}</span> },
+                { label: "Experience", value: <span className="text-headline">{exp}</span>, sub: p.rookieYear ? `drafted ${p.rookieYear}` : undefined },
                 { label: "Bye", value: f.byeWeek ?? "—" },
-                { label: "Status", value: <span className="text-[15px]">{p.status ?? "—"}</span> },
+                { label: "Status", value: <span className="text-headline">{p.status ?? "—"}</span> },
               ]}
             />
           )}
@@ -244,7 +244,7 @@ async function OverviewTab({ ctx, data }: { ctx: Awaited<ReturnType<typeof getLe
           {data.chart.some((c) => c.pts !== null || c.proj !== null) ? (
             <PointsChart data={data.chart} currentWeek={ctx.week} />
           ) : (
-            <p className="text-[13px] text-muted">No points or projections yet this season.</p>
+            <p className="text-footnote text-muted">No points or projections yet this season.</p>
           )}
         </Panel>
         <Panel title="Latest news" noPad actions={news.total > 3 ? <MoreLink href={`/players/${p.id}?tab=news`}>All {news.total}</MoreLink> : undefined}>
@@ -255,7 +255,7 @@ async function OverviewTab({ ctx, data }: { ctx: Awaited<ReturnType<typeof getLe
               ))}
             </div>
           ) : (
-            <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No news for {p.fullName} yet.</p>
+            <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No news for {p.fullName} yet.</p>
           )}
         </Panel>
       </div>
@@ -263,19 +263,19 @@ async function OverviewTab({ ctx, data }: { ctx: Awaited<ReturnType<typeof getLe
         {p.position !== "DEF" && (
           <Panel title="Injury report" actions={<MoreLink href={`/players/${p.id}?tab=news`}>History</MoreLink>}>
             {data.injury.status ? (
-              <div className="space-y-1 text-[15px] sm:text-sm">
+              <div className="space-y-1 text-callout sm:text-sm">
                 <div className="flex items-center gap-2">
                   <b className="text-loss">{data.injury.status}</b>
                   {data.injury.bodyPart && <span className="text-muted">· {data.injury.bodyPart}</span>}
                 </div>
-                {data.injury.returnDate && <p className="text-[13px] text-muted">Estimated return: {fmtCalendarDate(data.injury.returnDate, { year: true })}</p>}
-                {data.injury.detail && <p className="text-[13px] leading-5 text-muted">{data.injury.detail}</p>}
+                {data.injury.returnDate && <p className="text-footnote text-muted">Estimated return: {fmtCalendarDate(data.injury.returnDate, { year: true })}</p>}
+                {data.injury.detail && <p className="text-footnote leading-5 text-muted">{data.injury.detail}</p>}
               </div>
             ) : (
-              <p className="text-[15px] font-semibold text-win sm:text-sm">Healthy · no designation</p>
+              <p className="text-headline text-win sm:text-sm">Healthy · no designation</p>
             )}
             {reports.length > 0 && (
-              <ul className="mt-3 divide-y divide-line/70 border-t border-line/70 text-[13px]">
+              <ul className="mt-3 divide-y divide-line/70 border-t border-line/70 text-footnote">
                 {reports.map((r) => (
                   <li key={r.id} className="py-2">
                     <span className="font-semibold">{normalizeInjuryStatus(r.status) === "Active" ? "Active" : normalizeInjuryStatus(r.status)}</span>
@@ -291,25 +291,25 @@ async function OverviewTab({ ctx, data }: { ctx: Awaited<ReturnType<typeof getLe
           {data.seasonLine.length ? (
             <StatGrid cols={3} items={data.seasonLine.map((s) => ({ key: s.key, label: <span title={s.label}>{s.short}</span>, value: fmtStat(s.value) }))} />
           ) : (
-            <p className="text-[13px] text-muted">No stats yet.</p>
+            <p className="text-footnote text-muted">No stats yet.</p>
           )}
         </Panel>
         <Panel title="Upcoming" noPad actions={<MoreLink href={`/players/${p.id}?tab=projections`}>All</MoreLink>}>
           {data.projections.length ? (
             <ul className="divide-y divide-line/70 border-t border-line/70">
               {data.projections.slice(0, 4).map((r) => (
-                <li key={r.week} className="flex min-h-11 items-center gap-3 px-4 text-[15px] sm:text-sm">
+                <li key={r.week} className="flex min-h-11 items-center gap-3 px-4 text-callout sm:text-sm">
                   <span className="w-12 shrink-0 font-semibold text-muted">Wk {r.week}</span>
                   <span className="min-w-0 flex-1 truncate">
                     {r.bye ? <b>BYE</b> : <span className="font-semibold text-ink">{r.opp ?? "—"}</span>}
-                    {r.kickoffLabel && <span className="text-[13px] text-muted"> · {r.kickoffLabel}</span>}
+                    {r.kickoffLabel && <span className="text-footnote text-muted"> · {r.kickoffLabel}</span>}
                   </span>
                   <span className="numeral shrink-0 font-semibold text-ink">{fmtPts(r.pts, 1)}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No remaining games this season.</p>
+            <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No remaining games this season.</p>
           )}
         </Panel>
       </div>
@@ -374,7 +374,7 @@ function StatsTab({ data }: { data: ProfileData }) {
                   </tbody>
                 </table>
               ) : (
-                <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No {group.toLowerCase()} stats recorded.</p>
+                <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No {group.toLowerCase()} stats recorded.</p>
               )}
             </Panel>
           );
@@ -401,7 +401,7 @@ function ProjectionsTab({ data }: { data: ProfileData }) {
       />
       <Panel title="Rest-of-season projections" subtitle="League scoring · weeks after the fantasy season in grey" noPad>
         <div className="scroll-thin overflow-x-auto border-t border-line/70">
-          <table className="tbl text-[13px]">
+          <table className="tbl text-footnote">
             <thead>
               <tr>
                 <th className="tbl-sticky">Wk</th>
@@ -420,7 +420,7 @@ function ProjectionsTab({ data }: { data: ProfileData }) {
                 <tr key={r.week} className={cn(!r.inFantasySeason && "text-muted")}>
                   <td className="tbl-sticky font-semibold" title={!r.inFantasySeason ? "After the fantasy season" : undefined}>
                     {r.week}
-                    {!r.inFantasySeason && <span className="ml-0.5 text-[12px] font-normal">*</span>}
+                    {!r.inFantasySeason && <span className="ml-0.5 text-footnote font-normal">*</span>}
                   </td>
                   <td className="whitespace-nowrap">{r.bye ? <b>BYE</b> : (r.opp ?? "—")}</td>
                   <td className="num font-semibold">{fmtPts(r.pts, 2)}</td>
@@ -435,7 +435,7 @@ function ProjectionsTab({ data }: { data: ProfileData }) {
             </tbody>
           </table>
         </div>
-        {data.projections.some((r) => !r.inFantasySeason) && <p className="border-t border-line/70 px-4 py-2.5 text-[12px] text-muted">* After the fantasy season (not counted in ROS points)</p>}
+        {data.projections.some((r) => !r.inFantasySeason) && <p className="border-t border-line/70 px-4 py-2.5 text-footnote text-muted">* After the fantasy season (not counted in ROS points)</p>}
       </Panel>
     </div>
   );
@@ -485,7 +485,7 @@ async function NewsTab({
               const st = normalizeInjuryStatus(r.status);
               const grp = injuryGroup(st);
               return (
-                <li key={r.id} className="relative text-[15px] sm:text-sm">
+                <li key={r.id} className="relative text-callout sm:text-sm">
                   <span
                     className={cn(
                       "absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-panel",
@@ -497,18 +497,18 @@ async function NewsTab({
                     <b>{st === "Active" ? "Active / healthy" : st}</b>
                     {r.bodyPart && <span className="text-muted">· {r.bodyPart}</span>}
                   </div>
-                  <div className="text-[12px] text-muted">
+                  <div className="text-footnote text-muted">
                     {fmtDateTime(r.reportedAt, tz)}
                     {r.returnDate && ` · est. return ${fmtCalendarDate(r.returnDate)}`}
                   </div>
-                  {r.shortComment && <p className="mt-0.5 text-[13px]">{r.shortComment}</p>}
-                  {r.longComment && <p className="mt-0.5 text-[13px] text-muted">{r.longComment}</p>}
+                  {r.shortComment && <p className="mt-0.5 text-footnote">{r.shortComment}</p>}
+                  {r.longComment && <p className="mt-0.5 text-footnote text-muted">{r.longComment}</p>}
                 </li>
               );
             })}
           </ol>
         ) : (
-          <p className="text-[13px] text-muted">No injury reports on file.</p>
+          <p className="text-footnote text-muted">No injury reports on file.</p>
         )}
       </Panel>
     </div>
@@ -552,12 +552,12 @@ async function TransactionsTab({ ctx, playerId, tz }: { ctx: Awaited<ReturnType<
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Badge tone={TX_TONES[t.type] ?? "neutral"}>{t.type.replace("_", " ")}</Badge>
                     {t.team ? (
-                      <Link href={`/teams/${t.team.id}`} className="truncate text-[15px] font-semibold text-ink hover:underline sm:text-sm">
+                      <Link href={`/teams/${t.team.id}`} className="truncate text-headline text-ink hover:underline sm:text-sm">
                         {t.team.name}
                       </Link>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-[15px] leading-5 text-ink/90 sm:text-sm">
+                  <p className="mt-1 text-callout leading-5 text-ink/90 sm:text-sm">
                     {t.description}
                     {t.tradeId && (
                       <Link href={`/trades/${t.tradeId}`} className="ml-1.5 font-semibold text-brand-600 hover:underline dark:text-brand-400">
@@ -565,21 +565,21 @@ async function TransactionsTab({ ctx, playerId, tz }: { ctx: Awaited<ReturnType<
                       </Link>
                     )}
                   </p>
-                  <p className="mt-0.5 text-[12px] text-muted">
+                  <p className="mt-0.5 text-footnote text-muted">
                     {fmtDate(t.at, tz, { year: true })} · {t.week > 0 ? `Week ${t.week}` : "Preseason"}
                   </p>
                 </div>
                 {(t.salary !== null || t.faab !== null) && (
                   <div className="shrink-0 text-right">
-                    {t.salary !== null && <div className="numeral text-[15px] font-semibold text-ink">${t.salary}</div>}
-                    {t.faab !== null && <div className="numeral text-[12px] text-muted">FAB {t.faab}</div>}
+                    {t.salary !== null && <div className="numeral text-headline text-ink">${t.salary}</div>}
+                    {t.faab !== null && <div className="numeral text-footnote text-muted">FAB {t.faab}</div>}
                   </div>
                 )}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">This player has never been on a roster in {ctx.league.name}.</p>
+          <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">This player has never been on a roster in {ctx.league.name}.</p>
         )}
       </Panel>
     </div>

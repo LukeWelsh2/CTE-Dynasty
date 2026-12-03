@@ -67,7 +67,7 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
       />
 
       {/* week picker: scrolls sideways, the selected week stays in view; a dot marks the league's week */}
-      <ScrollRow as="nav" aria-label="Week" className="-mx-3 mb-4 gap-1.5 px-3 pb-0.5 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="Week" className="-mx-4 mb-4 gap-1.5 px-4 pb-0.5 sm:mx-0 sm:px-0">
         {Array.from({ length: maxWeek }, (_, i) => i + 1).map((w) => (
           <Link
             key={w}
@@ -131,23 +131,23 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                   {playoff.map((m) => (
                     <li key={m.id} className="flex min-h-[52px] items-center justify-between gap-3 px-3 py-2">
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm">
+                        <span className="block truncate text-headline text-ink sm:text-sm">
                           {m.awayTeamId ? abbrev.get(m.awayTeamId) : "TBD"} @ {m.homeTeamId ? abbrev.get(m.homeTeamId) : "TBD"}
                         </span>
-                        {m.label && <span className="block truncate text-[13px] text-muted">{m.label}</span>}
+                        {m.label && <span className="block truncate text-footnote text-muted">{m.label}</span>}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="numeral block text-[15px] font-semibold text-ink sm:text-sm">
+                        <span className="numeral block text-headline text-ink sm:text-sm">
                           {m.awayScore.toFixed(2)}–{m.homeScore.toFixed(2)}
                         </span>
-                        <span className="block text-[12px] text-muted">{m.status === "FINAL" ? "Final" : m.status === "LIVE" ? "Live" : "Upcoming"}</span>
+                        <span className="block text-footnote text-muted">{m.status === "FINAL" ? "Final" : m.status === "LIVE" ? "Live" : "Upcoming"}</span>
                       </span>
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-            {!weekMatchups.length && week > lastReg && <p className="text-[15px] text-muted sm:text-sm">The Week {week} bracket isn&apos;t set yet (Season › Playoffs).</p>}
+            {!weekMatchups.length && week > lastReg && <p className="text-callout text-muted sm:text-sm">The Week {week} bracket isn&apos;t set yet (Season › Playoffs).</p>}
           </Panel>
 
           <Panel
@@ -167,12 +167,12 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                   {adjustments.map((a) => (
                     <li key={a.id} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold leading-5 text-ink">{a.team.name}</span>
-                        <span className="block truncate text-[13px] leading-[18px] text-muted">
+                        <span className="block truncate text-headline leading-5 text-ink">{a.team.name}</span>
+                        <span className="block truncate text-footnote leading-[18px] text-muted">
                           Wk {a.week} · {a.reason}
                         </span>
                       </span>
-                      <span className={cn("numeral shrink-0 text-[15px] font-semibold", a.points > 0 ? "text-win" : "text-loss")}>
+                      <span className={cn("numeral shrink-0 text-headline", a.points > 0 ? "text-win" : "text-loss")}>
                         {a.points > 0 ? "+" : ""}
                         {a.points.toFixed(2)}
                       </span>
@@ -205,8 +205,8 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                             {a.points > 0 ? "+" : ""}
                             {a.points.toFixed(2)}
                           </td>
-                          <td className="text-[13px]">{a.reason}</td>
-                          <td className="whitespace-nowrap text-[13px] text-muted">{fmtDateTime(a.createdAt, tz, { dateOnly: true })}</td>
+                          <td className="text-footnote">{a.reason}</td>
+                          <td className="whitespace-nowrap text-footnote text-muted">{fmtDateTime(a.createdAt, tz, { dateOnly: true })}</td>
                           <td className="text-right">
                             {(settings.commissioner.canEditPastScores || a.week >= ctx.week) && (
                               <ActionButton action={deleteScoreAdjustment.bind(null, { id: a.id })} confirm={`Remove this ${a.points > 0 ? "+" : ""}${a.points} adjustment and recalculate Week ${a.week}?`} size="xs" variant="ghost">
@@ -221,7 +221,7 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                 </div>
               </>
             ) : (
-              <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No score adjustments this season.</p>
+              <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No score adjustments this season.</p>
             )}
           </Panel>
         </div>
@@ -251,7 +251,7 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
 
       <Panel title="Season grid" subtitle="Regular season opponents · @ = away" noPad className="mt-4">
         <div className="scroll-thin overflow-x-auto border-t border-line/70">
-          <table className="tbl tbl-compact text-[13px]">
+          <table className="tbl tbl-compact text-footnote">
             <thead>
               <tr>
                 <th className="tbl-sticky">Team</th>

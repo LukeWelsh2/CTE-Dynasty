@@ -103,7 +103,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
         </section>
       )}
 
-      <ScrollRow className="-mx-3 mb-3 gap-2 px-3 scroll-px-3 sm:mx-0 sm:px-0 sm:scroll-px-0" aria-label="Filter by position">
+      <ScrollRow className="-mx-4 mb-3 gap-2 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0" aria-label="Filter by position">
         <Chip href={chipHref("")} active={!posFilter} scroll={false}>
           All
         </Chip>
@@ -129,10 +129,10 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                 <header className="flex items-center gap-3 px-4 pb-2 pt-3">
                   <TeamLogo team={t} size={36} />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/teams/${t.id}`} title={t.name} className={`block truncate text-[15px] font-semibold leading-5 hover:underline ${isMe ? "text-brand-600 dark:text-brand-400" : "text-ink"}`}>
+                    <Link href={`/teams/${t.id}`} title={t.name} className={`block truncate text-headline leading-5 hover:underline ${isMe ? "text-brand-600 dark:text-brand-400" : "text-ink"}`}>
                       {t.name}
                     </Link>
-                    <div className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                    <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
                       <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
                       <span className="truncate">
@@ -161,12 +161,12 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                             {pl ? (
                               <>
                                 <div className="flex min-w-0 items-center gap-1.5">
-                                  <Link href={`/players/${pl.id}`} title={pl.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+                                  <Link href={`/players/${pl.id}`} title={pl.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                                     {pl.fullName}
                                   </Link>
-                                  <InjuryLetter status={pl.injuryStatus} className="text-[13px]" />
+                                  <InjuryLetter status={pl.injuryStatus} className="text-footnote" />
                                 </div>
-                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                                   <PosPill pos={pl.position} />
                                   <span className="min-w-0 truncate">
                                     {pl.nflTeam ?? "FA"} · <span className="numeral font-medium text-ink">${pl.salary} · {pl.contractYears} yr{pl.contractYears === 1 ? "" : "s"}</span>
@@ -176,20 +176,20 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                               </>
                             ) : (
                               <>
-                                <div className="truncate text-[15px] font-semibold leading-5 text-ink" title={pk?.label}>
+                                <div className="truncate text-headline leading-5 text-ink" title={pk?.label}>
                                   {pk?.label}
                                 </div>
-                                <div className="text-[13px] leading-[18px] text-muted">{pk?.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk?.slotLabel}`}</div>
+                                <div className="text-footnote leading-[18px] text-muted">{pk?.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk?.slotLabel}`}</div>
                               </>
                             )}
-                            <div className="mt-0.5 truncate text-[12px] leading-4 text-muted" title={e.note ?? undefined}>
+                            <div className="mt-0.5 truncate text-footnote leading-4 text-muted" title={e.note ?? undefined}>
                               {e.note ? <span className="italic text-ink">“{e.note}” · </span> : null}
                               listed {timeAgo(e.createdAt)}
                             </div>
                           </div>
                           <div className="shrink-0 text-right">
-                            <div className="numeral text-[15px] font-semibold leading-5 text-ink">{fmtValue(pl?.value ?? pk?.value ?? 0)}</div>
-                            <div className="text-[12px] leading-4 text-muted">value</div>
+                            <div className="numeral text-headline leading-5 text-ink">{fmtValue(pl?.value ?? pk?.value ?? 0)}</div>
+                            <div className="text-footnote leading-4 text-muted">value</div>
                           </div>
                           {isMe ? (
                             <RemoveBlockEntry id={e.id} label={label} />
@@ -210,7 +210,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                     <div className="eyebrow mb-2">Looking for</div>
                     <ul className="flex flex-wrap gap-2">
                       {seeking.map((e) => (
-                        <li key={e.id} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken py-1 pl-1.5 pr-2.5 text-[13px]">
+                        <li key={e.id} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken py-1 pl-1.5 pr-2.5 text-footnote">
                           {e.position === "PICKS" ? <Badge tone="brand">Picks</Badge> : <PosBadge pos={e.position} />}
                           {e.note && (
                             <span className="min-w-0 truncate text-ink" title={e.note}>
@@ -234,7 +234,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
       )}
 
       {quiet.length > 0 && byTeam.length > 0 && !posFilter && (
-        <p className="mt-4 px-1 text-[13px] text-muted">
+        <p className="mt-4 px-1 text-footnote text-muted">
           Nothing listed: {quiet.map((t) => t.name).join(", ")}.{" "}
           <Link href="/trades/new" className="link">
             Send an offer

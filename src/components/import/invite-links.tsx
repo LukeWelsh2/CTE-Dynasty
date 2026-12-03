@@ -43,8 +43,8 @@ export async function InviteLinksPanel({ leagueId, id }: { leagueId: string; id?
           <li key={t.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
             <TeamLogo team={t} size={32} round />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{t.name}</span>
-              <span className="block truncate text-[13px] text-muted" title={open && !m ? `Invite code ${open.code}` : undefined}>
+              <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{t.name}</span>
+              <span className="block truncate text-footnote text-muted" title={open && !m ? `Invite code ${open.code}` : undefined}>
                 {(() => {
                   const role = m?.role ?? open?.role ?? "MANAGER";
                   return role === "MANAGER" ? null : <span className="font-semibold text-brand-600 dark:text-brand-400">{role === "COMMISSIONER" ? "Commissioner" : "Co-commish"} · </span>;

@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeftRight, CheckCircle2, ChevronDown, Loader2, Lock, Newspaper, RotateCcw, Save, Sparkles, X } from "lucide-react";
-import { Button, InfoButton } from "@/components/ui/core";
+import { Alert, Button, InfoButton } from "@/components/ui/core";
 import { BarTotal, fmtPoints, OppLine, RosterRow as RosterRowView, RosterStat, SectionBar, SlotPill } from "@/components/ui/fantasy";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
@@ -332,7 +332,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
     // phones get columns sized to their content (and 15px numerals under 375px) so the name and the kickoff line keep
     // their room at 360–390; lg keeps the even desktop grid
     const make = (phone: boolean) => {
-      const w = (p: string, d: string) => (phone ? cn(p, "max-[374px]:[&>span:last-child]:text-[15px]") : d);
+      const w = (p: string, d: string) => (phone ? cn(p, "max-[374px]:[&>span:last-child]:text-headline") : d);
       return {
         pts: <RosterStat key="pts" label="Pts" value={started ? fmtPoints(r.points) : "—"} tone={!started ? "muted" : undefined} className={cn(w("w-11 max-[374px]:w-10", "w-11"), r.game.state === "in" && "[&>span:last-child]:text-live")} />,
         proj: <RosterStat key="proj" label="Proj" value={projText} className={w("w-10 max-[374px]:w-9", "w-11")} />,
@@ -409,8 +409,8 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
               </Link>
             )}
             {data.showContracts && <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} className={cn("shrink-0", view !== "contracts" && "hidden lg:inline-flex")} />}
-            {isTarget && <span className="shrink-0 rounded bg-brand-600 px-1 text-[11px] font-bold uppercase leading-4 text-white">{benchLike ? "Swap" : "Here"}</span>}
-            {r.irIneligible && <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[11px] font-bold uppercase leading-4 text-amber-800 dark:text-amber-200">Healthy</span>}
+            {isTarget && <span className="shrink-0 rounded bg-brand-600 px-1 text-badge font-bold uppercase leading-4 text-white">{benchLike ? "Swap" : "Here"}</span>}
+            {r.irIneligible && <span className="shrink-0 rounded bg-amber-500/15 px-1 text-badge font-bold uppercase leading-4 text-amber-800 dark:text-amber-200">Healthy</span>}
           </>
         }
         opp={
@@ -459,11 +459,11 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
       <div key={`empty-${id}`} className={cn("flex min-h-[76px] items-center gap-2.5 border-b border-line/70 py-2.5 last:border-b-0 sm:gap-3", isTarget && "bg-brand-600/[0.04] dark:bg-brand-400/10", isSel && "bg-brand-600/[0.08] dark:bg-brand-400/15", dim && "opacity-55")}>
         <SlotButton slotKey={s.key} label={s.label} onClick={() => onSlotTap(id)} interactive={editable} selected={isSel} target={isTarget} ariaLabel={`${s.label} slot (empty)`} />
         {editable ? (
-          <button type="button" onClick={() => onSlotTap(id)} className="min-h-[44px] flex-1 text-left text-[15px] font-semibold text-loss hover:underline">
+          <button type="button" onClick={() => onSlotTap(id)} className="min-h-[44px] flex-1 text-left text-headline text-loss hover:underline">
             {isTarget ? `Move ${byId.get(selectedPlayer!)?.name ?? "player"} here` : isSel ? "Now tap an eligible bench player…" : `Empty ${s.label} — tap to fill`}
           </button>
         ) : (
-          <span className="text-[15px] font-semibold text-muted">Empty</span>
+          <span className="text-headline text-muted">Empty</span>
         )}
       </div>
     );
@@ -492,7 +492,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
           <label className="relative lg:hidden">
             <span className="sr-only">Columns</span>
             <select
-              className="h-10 appearance-none rounded-full border border-line bg-panel pl-3 pr-7 text-[15px] font-medium text-ink sm:pl-3.5 focus:border-brand-600 focus:outline-none"
+              className="h-10 appearance-none rounded-full border border-line bg-panel pl-3 pr-7 text-callout font-medium text-ink sm:pl-3.5 focus:border-brand-600 focus:outline-none"
               value={view}
               onChange={(e) => setView(e.target.value as View)}
             >
@@ -508,7 +508,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
               onClick={optimize}
               disabled={saving || !optimal}
               title="Best lineup by projection (keeps locked players, skips Out/IR/bye)"
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full border border-brand-600/40 bg-panel px-3 text-[15px] sm:gap-1.5 sm:px-4 font-semibold text-brand-600 transition-colors hover:bg-brand-600/[0.06] disabled:opacity-50 dark:border-brand-400/40 dark:text-brand-400"
+              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full border border-brand-600/40 bg-panel px-3 text-headline sm:gap-1.5 sm:px-4 text-brand-600 transition-colors hover:bg-brand-600/[0.06] disabled:opacity-50 dark:border-brand-400/40 dark:text-brand-400"
             >
               <Sparkles size={16} aria-hidden /> Optimize
             </button>
@@ -527,7 +527,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
       </div>
 
       {/* one quiet status line */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote">
         {editable ? (
           errors.length ? (
             <span className="inline-flex items-center gap-1 font-semibold text-loss">
@@ -561,7 +561,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
       {editable && issues.length > 0 && <IssueBanner issues={issues} onFix={fixIssue} saving={saving} />}
 
       {manage && healthyIr.length > 0 && data.irPolicy !== "NONE" && (
-        <div className="flex items-start gap-2 rounded-card bg-amber-400/10 px-4 py-3 text-[13px] text-ink" role="status">
+        <div className="flex items-start gap-2 rounded-card bg-amber-400/10 px-4 py-3 text-footnote text-ink" role="status">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <span>
             <b>{healthyIr.map((r) => r.name).join(", ")}</b> {healthyIr.length === 1 ? "is" : "are"} no longer IR-eligible.{" "}
@@ -598,7 +598,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
       )}
 
       {/* the roster: one white sheet (edge to edge on phones), grey section bars, hairline rows */}
-      <div className="-mx-3 space-y-3 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
+      <div className="-mx-4 space-y-3 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
         <SectionBar
           title="Active players"
           right={
@@ -628,7 +628,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
           }
           right={
             selectedPlayer && targets?.bench ? (
-              <button type="button" onClick={() => doMove(selectedPlayer, { kind: "bench" })} className="inline-flex h-8 items-center rounded-full bg-brand-600 px-3 text-[13px] font-semibold text-white hover:bg-brand-700">
+              <button type="button" onClick={() => doMove(selectedPlayer, { kind: "bench" })} className="inline-flex h-8 items-center rounded-full bg-brand-600 px-3 text-footnote font-semibold text-white hover:bg-brand-700">
                 Move {shortName(byId.get(selectedPlayer)?.name ?? "")} here
               </button>
             ) : weekStarted ? (
@@ -639,7 +639,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
           }
         />
         <div role="list" aria-label="Bench">
-          {bench.length ? bench.map((r) => <Fragment key={`b-${r.playerId}`}>{renderRow(r, { group: "bench" })}</Fragment>) : <p className="py-3 text-[13px] text-muted">No bench players.</p>}
+          {bench.length ? bench.map((r) => <Fragment key={`b-${r.playerId}`}>{renderRow(r, { group: "bench" })}</Fragment>) : <p className="py-3 text-footnote text-muted">No bench players.</p>}
         </div>
 
         {(data.limits.irSlots > 0 || ir.length > 0) && (
@@ -664,7 +664,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
                 <Fragment key={`ir-${r.playerId}`}>{renderRow(r, { group: "ir" })}</Fragment>
               ))}
               {/* how to put a player on IR is in the ⓘ above */}
-              {!ir.length && <p className="py-3 text-[13px] text-muted">No players on IR</p>}
+              {!ir.length && <p className="py-3 text-footnote text-muted">No players on IR</p>}
             </div>
           </>
         )}
@@ -685,7 +685,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
               {taxi.map((r) => (
                 <Fragment key={`tx-${r.playerId}`}>{renderRow(r, { group: "taxi" })}</Fragment>
               ))}
-              {!taxi.length && <p className="py-3 text-[13px] text-muted">Taxi squad is empty</p>}
+              {!taxi.length && <p className="py-3 text-footnote text-muted">Taxi squad is empty</p>}
             </div>
           </>
         )}
@@ -700,16 +700,16 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
                   <div key={`dc-${d.playerId}`} role="listitem" className="flex min-h-[60px] items-center gap-2.5 border-b border-line/70 py-2 last:border-b-0 sm:gap-3">
                     <SlotPill slot="DC" label="DC" className="border-dashed text-loss" />
                     <div className="min-w-0 flex-1">
-                      <Link href={`/players/${d.playerId}`} className="block truncate text-[15px] font-bold text-ink hover:underline">
+                      <Link href={`/players/${d.playerId}`} className="block truncate text-headline text-ink hover:underline">
                         {d.name}
                       </Link>
-                      <div className="truncate text-[13px] text-muted">
+                      <div className="truncate text-footnote text-muted">
                         {d.position} · {d.nflTeam ?? "FA"} · dead cap
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="numeral text-[17px] font-semibold text-loss">{fmtMoney(d.current)}</div>
-                      {later.length > 0 && <div className="numeral text-[12px] text-muted">+{later.map((x) => `${fmtMoney(x.amount)} '${String(x.season).slice(2)}`).join(", ")}</div>}
+                      <div className="numeral text-title-2 font-semibold text-loss">{fmtMoney(d.current)}</div>
+                      {later.length > 0 && <div className="numeral text-footnote text-muted">+{later.map((x) => `${fmtMoney(x.amount)} '${String(x.season).slice(2)}`).join(", ")}</div>}
                     </div>
                   </div>
                 );
@@ -749,7 +749,7 @@ export function LineupEditor({ data, deadCap = [], weekNav }: { data: LineupEdit
                   key={o.key}
                   type="button"
                   onClick={o.onPick}
-                  className="inline-flex min-h-[40px] max-w-full items-center gap-1 rounded-full bg-brand-600/[0.08] px-3 text-left text-[13px] font-semibold text-brand-700 hover:bg-brand-600/[0.14] dark:bg-brand-400/15 dark:text-brand-300 md:min-h-[32px] md:text-xs"
+                  className="inline-flex min-h-[40px] max-w-full items-center gap-1 rounded-full bg-brand-600/[0.08] px-3 text-left text-footnote font-semibold text-brand-700 hover:bg-brand-600/[0.14] dark:bg-brand-400/15 dark:text-brand-300 md:min-h-[32px] md:text-xs"
                 >
                   {o.label}
                 </button>
@@ -885,27 +885,28 @@ function IssueBanner({ issues, onFix, saving }: { issues: LineupIssue[]; onFix: 
     return <><b>{i.playerName}</b> ({i.slotLabel}) is {i.status === "IR" ? "on IR" : `listed ${i.status}`}</>;
   };
   const errors = issues.filter((i) => i.severity === "error").length;
+  // the kit Alert (a bordered card, the tone in its glyph only): red for an error, amber for a warning
   return (
-    <div className={cn("rounded-card px-4 py-3 text-[15px] text-ink sm:text-sm", errors ? "bg-red-500/[0.07] dark:bg-red-400/10" : "bg-amber-400/10 dark:bg-amber-400/10")} role="alert">
-      <div className={cn("mb-1 flex items-center gap-1.5 font-semibold", errors ? "text-loss" : "text-amber-800 dark:text-amber-300")}>
-        <AlertTriangle size={15} aria-hidden /> {errors ? "Fix your lineup before kickoff" : "Heads up"}
-      </div>
-      <ul className="divide-y divide-line/70">
-        {issues.map((i) => (
-          <li key={i.slot} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5">
-            <span className="min-w-0">{text(i)}</span>
-            {i.fix ? (
-              <Button size="xs" variant={i.severity === "error" ? "primary" : "secondary"} className="h-10 px-3 text-[13px] sm:h-7 sm:px-2.5 sm:text-xs" onClick={() => onFix(i)} disabled={saving}>
-                Start {shortName(i.fix.name)} ({fmtPts(i.fix.projected, 1)})
-              </Button>
-            ) : (
-              <Link href="/players?status=available" className="inline-flex min-h-10 items-center text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                No bench option · find a free agent ›
-              </Link>
-            )}
-          </li>
-        ))}
-      </ul>
+    <div role="alert">
+      <Alert tone={errors ? "error" : "warn"}>
+        <div className="mb-1 font-semibold text-ink">{errors ? "Fix your lineup before kickoff" : "Heads up"}</div>
+        <ul className="divide-y divide-line">
+          {issues.map((i) => (
+            <li key={i.slot} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5">
+              <span className="min-w-0">{text(i)}</span>
+              {i.fix ? (
+                <Button size="xs" variant={i.severity === "error" ? "primary" : "secondary"} className="h-10 px-3 text-footnote sm:h-7 sm:px-2.5 sm:text-xs" onClick={() => onFix(i)} disabled={saving}>
+                  Start {shortName(i.fix.name)} ({fmtPts(i.fix.projected, 1)})
+                </Button>
+              ) : (
+                <Link href="/players?status=available" className="inline-flex min-h-10 items-center text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                  No bench option · find a free agent ›
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Alert>
     </div>
   );
 }

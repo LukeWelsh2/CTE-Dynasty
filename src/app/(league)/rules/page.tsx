@@ -43,7 +43,7 @@ const HIDDEN_FIELDS: Partial<Record<EditableSection, string[]>> = {
 
 function Prose({ lines }: { lines: string[] }) {
   return (
-    <div className="max-w-[70ch] space-y-2 text-[15px] leading-relaxed text-ink">
+    <div className="max-w-[70ch] space-y-2 text-callout leading-relaxed text-ink">
       {lines.map((l, i) => (
         <p key={i}>{l}</p>
       ))}
@@ -57,7 +57,7 @@ function AllSettings({ section, value, lk, only }: { section: EditableSection; v
   const groups = meta.groups.filter((g) => !only || only.includes(g.id));
   return (
     <details className="group/set mt-3 overflow-hidden rounded-card bg-sunken/60">
-      <summary className="flex min-h-11 cursor-pointer select-none list-none items-center gap-2 px-3 text-[14px] font-semibold text-brand-600 hover:bg-sunken dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer select-none list-none items-center gap-2 px-3 text-callout font-semibold text-brand-600 hover:bg-sunken dark:text-brand-400 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 truncate">Every {meta.label.toLowerCase()} setting</span>
         <ChevronDown size={16} className="shrink-0 transition-transform duration-200 group-open/set:rotate-180" aria-hidden />
       </summary>
@@ -103,8 +103,8 @@ function Section({ id, title, meta, children }: { id: string; title: string; met
   return (
     <details id={id} className="group/ch scroll-mt-4 border-t border-line/70 first:border-t-0">
       <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink sm:text-sm">{title}</span>
-        {meta != null && <span className="numeral max-w-[45%] shrink-0 truncate text-[13px] text-muted">{meta}</span>}
+        <span className="min-w-0 flex-1 truncate text-headline text-ink sm:text-sm">{title}</span>
+        {meta != null && <span className="numeral max-w-[45%] shrink-0 truncate text-footnote text-muted">{meta}</span>}
         <ChevronDown size={18} className="-mr-1 shrink-0 text-faint transition-transform duration-200 group-open/ch:rotate-180" aria-hidden />
       </summary>
       <div className="px-4 pb-5 pt-1">{children}</div>
@@ -206,11 +206,11 @@ export default async function RulesPage() {
       <div className="mt-4 space-y-4">
         {(s.general.commissionerMessage || constitution.length > 0) && (
           <Panel title="From the commissioner">
-            {s.general.commissionerMessage && <p className="max-w-[70ch] whitespace-pre-line text-[15px] leading-relaxed text-ink">{s.general.commissionerMessage}</p>}
+            {s.general.commissionerMessage && <p className="max-w-[70ch] whitespace-pre-line text-post leading-relaxed text-ink">{s.general.commissionerMessage}</p>}
             {constitution.length > 0 && (
               <div className={s.general.commissionerMessage ? "mt-2 border-t border-line/70" : ""}>
                 <Collapsible summary="League constitution" meta={`${constitution.length} part${constitution.length === 1 ? "" : "s"}`}>
-                  <div className="max-w-[70ch] space-y-2 text-[15px] leading-relaxed">
+                  <div className="max-w-[70ch] space-y-2 text-callout leading-relaxed">
                     {constitution.map((p, i) => (
                       <p key={i} className="whitespace-pre-line">
                         {p}
@@ -326,11 +326,11 @@ export default async function RulesPage() {
                           <tr key={st.key}>
                             <td>
                               {st.label}
-                              {g === "Kicking" && st.key === "fgm" && s.scoring.useFieldGoalDistance && <span className="ml-1 text-[12px] text-muted">(no distance recorded)</span>}
+                              {g === "Kicking" && st.key === "fgm" && s.scoring.useFieldGoalDistance && <span className="ml-1 text-footnote text-muted">(no distance recorded)</span>}
                               {ov.length > 0 && (
                                 <span className="ml-1.5 inline-flex flex-wrap gap-1">
                                   {ov.map((o) => (
-                                    <span key={o.pos} className="rounded-[4px] bg-brand-600/[0.08] px-1 text-[12px] font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
+                                    <span key={o.pos} className="rounded-[4px] bg-brand-600/[0.08] px-1 text-footnote font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
                                       {o.pos === "DEF" ? "DST" : o.pos} {o.v}
                                     </span>
                                   ))}
@@ -340,7 +340,7 @@ export default async function RulesPage() {
                             <td className="num whitespace-nowrap font-semibold">
                               {per > 0 ? "+" : ""}
                               {per}
-                              {yardish && <span className="ml-1 text-[12px] font-normal text-muted">(1 per {Math.round(1 / Math.abs(per))})</span>}
+                              {yardish && <span className="ml-1 text-footnote font-normal text-muted">(1 per {Math.round(1 / Math.abs(per))})</span>}
                             </td>
                           </tr>
                         );
@@ -351,7 +351,7 @@ export default async function RulesPage() {
               );
             })}
           </div>
-          <p className="mt-2 text-[13px] text-muted">Stats not listed score 0. Blue tags are position-specific values that replace the base value.</p>
+          <p className="mt-2 text-footnote text-muted">Stats not listed score 0. Blue tags are position-specific values that replace the base value.</p>
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {s.scoring.bonuses.length > 0 && (
@@ -370,7 +370,7 @@ export default async function RulesPage() {
                       <tr key={b.id}>
                         <td>
                           {b.label}
-                          {b.positions && b.positions.length > 0 && <span className="ml-1 text-[12px] text-muted">({b.positions.map((p) => (p === "DEF" ? "DST" : p)).join(", ")})</span>}
+                          {b.positions && b.positions.length > 0 && <span className="ml-1 text-footnote text-muted">({b.positions.map((p) => (p === "DEF" ? "DST" : p)).join(", ")})</span>}
                         </td>
                         <td className="text-xs text-muted">
                           {statLabel(b.stat)} ≥ {b.threshold}
@@ -453,7 +453,7 @@ export default async function RulesPage() {
 
         <Section id="playoffs" title="Playoffs" meta={s.playoffs.teams ? `${s.playoffs.teams} teams` : "None"}>
           <Prose lines={playoffProse(s, rc)} />
-          <p className="mt-2 text-[13px] text-muted">Fantasy season ends in Week {lastFantasyWeek(s)}.</p>
+          <p className="mt-2 text-footnote text-muted">Fantasy season ends in Week {lastFantasyWeek(s)}.</p>
           <AllSettings section="playoffs" value={s.playoffs} lk={lk} />
         </Section>
 
@@ -570,26 +570,26 @@ export default async function RulesPage() {
                 <li key={r.id} className="rounded-card bg-sunken/60 px-3 py-2.5">
                   <div className="font-semibold">
                     {i + 1}. {r.title}
-                    {r.since ? <span className="ml-2 text-[13px] font-normal text-muted">since {r.since}</span> : null}
+                    {r.since ? <span className="ml-2 text-footnote font-normal text-muted">since {r.since}</span> : null}
                   </div>
-                  <p className="mt-0.5 max-w-[70ch] whitespace-pre-line text-[15px] text-muted sm:text-sm">{r.description}</p>
+                  <p className="mt-0.5 max-w-[70ch] whitespace-pre-line text-callout text-muted sm:text-sm">{r.description}</p>
                 </li>
               ))}
             </ol>
           ) : (
             <p className="text-sm text-muted">No custom rules yet.</p>
           )}
-          {retiredRules.length > 0 && <p className="mt-2 text-[13px] text-muted">Retired rules: {retiredRules.map((r) => r.title).join(", ")}.</p>}
+          {retiredRules.length > 0 && <p className="mt-2 text-footnote text-muted">Retired rules: {retiredRules.map((r) => r.title).join(", ")}.</p>}
           <AllSettings section="niche" value={s.niche} lk={lk} />
         </Section>
 
         <Section id="dues" title="Dues & payouts" meta={s.general.leagueDues > 0 ? `$${s.general.leagueDues}` : "Free"}>
           {s.general.leagueDues > 0 ? (
-            <p className="text-[15px]">
+            <p className="text-callout">
               Dues are <b>${s.general.leagueDues}</b> per team{s.general.duesDueDate ? `, due ${fmtDateTime(s.general.duesDueDate, tz, { withYear: true, dateOnly: true })}` : ""} ({paidCount} of {rc.teamCount} paid). The pot is ${(s.general.leagueDues * rc.teamCount).toLocaleString()}.
             </p>
           ) : (
-            <p className="text-[15px]">This is a free league.</p>
+            <p className="text-callout">This is a free league.</p>
           )}
           {s.general.payouts.length > 0 && (
             <table className="tbl tbl-compact mt-3 max-w-md">
@@ -643,11 +643,11 @@ export default async function RulesPage() {
               {audit.length ? (
                 <ul className="divide-y divide-line/70 overflow-hidden rounded-card bg-sunken/60">
                   {audit.map((a) => (
-                    <li key={a.id} className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 px-3 py-1.5 text-[15px] sm:text-sm">
+                    <li key={a.id} className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 px-3 py-1.5 text-callout sm:text-sm">
                       <span>
-                        <span className="font-medium">{auditLabel(a.action)}</span> <span className="text-[13px] text-muted">· {a.actor?.name ?? "System"}</span>
+                        <span className="font-medium">{auditLabel(a.action)}</span> <span className="text-footnote text-muted">· {a.actor?.name ?? "System"}</span>
                       </span>
-                      <span className="text-[13px] text-muted">{fmtDateTime(a.createdAt, tz, { dateOnly: true })}</span>
+                      <span className="text-footnote text-muted">{fmtDateTime(a.createdAt, tz, { dateOnly: true })}</span>
                     </li>
                   ))}
                 </ul>
@@ -656,7 +656,7 @@ export default async function RulesPage() {
               )}
             </div>
           )}
-          <p className="mt-3 text-[13px] text-muted">
+          <p className="mt-3 text-footnote text-muted">
             {latest ? `Last updated ${updated}${latestBy ? ` by ${latestBy.name}` : ""} · version ${league.settingsVersion}` : `Original league settings · version ${league.settingsVersion}`}
             {latest?.note ? ` · “${latest.note}”` : ""}
           </p>

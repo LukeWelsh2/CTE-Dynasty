@@ -83,7 +83,7 @@ export function ClaimList({
       {fab && (
         <div
           className={cn(
-            "mx-4 mb-2 rounded-xl px-3 py-2 text-[13px] leading-[18px]",
+            "mx-4 mb-2 rounded-xl px-3 py-2 text-footnote leading-[18px]",
             over ? "bg-amber-400/15 text-amber-900 dark:text-amber-200" : "bg-sunken text-muted",
           )}
         >
@@ -140,7 +140,7 @@ function ClaimRow({
         <button type="button" aria-label={`Move ${p.fullName} up`} disabled={pending || index === 0} onClick={() => run(() => moveClaimAction({ claimId: claim.id, dir: "up" }))} className={arrow}>
           <ArrowUp size={16} />
         </button>
-        <span className="numeral py-0.5 text-[17px] font-semibold leading-6 text-ink" title="Your claim order">
+        <span className="numeral py-0.5 text-title-2 font-semibold leading-6 text-ink" title="Your claim order">
           {index + 1}
         </span>
         <button type="button" aria-label={`Move ${p.fullName} down`} disabled={pending || index === count - 1} onClick={() => run(() => moveClaimAction({ claimId: claim.id, dir: "down" }))} className={arrow}>
@@ -152,18 +152,18 @@ function ClaimRow({
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
-              <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+              <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                 {p.fullName}
               </Link>
-              <InjuryLetter status={p.injuryStatus} className="text-[13px]" />
+              <InjuryLetter status={p.injuryStatus} className="text-footnote" />
             </div>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
               <PosPill pos={p.position} />
               <span className="numeral min-w-0 truncate">
                 {p.position === "DEF" ? "" : `${p.team ?? "FA"} · `}signs ${salary} / {contractYears} yr{contractYears === 1 ? "" : "s"}
               </span>
             </div>
-            {claim.processAtLabel && <div className="mt-0.5 truncate text-[12px] leading-4 text-muted">Processes {claim.processAtLabel}</div>}
+            {claim.processAtLabel && <div className="mt-0.5 truncate text-footnote leading-4 text-muted">Processes {claim.processAtLabel}</div>}
           </div>
           {pending && <Loader2 size={16} className="mt-2 shrink-0 animate-spin text-muted" aria-hidden />}
           <button
@@ -191,7 +191,7 @@ function ClaimRow({
               }}
             >
               <label className="flex items-center gap-2">
-                <span className="w-9 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted sm:w-auto">Bid</span>
+                <span className="w-9 text-footnote font-semibold uppercase tracking-[0.04em] text-muted sm:w-auto">Bid</span>
                 <span className="relative">
                   <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden>
                     $
@@ -215,11 +215,11 @@ function ClaimRow({
                   Save
                 </button>
               )}
-              {!valid && bid !== "" && <span className="numeral text-[13px] text-loss">${minBid}–${balance}</span>}
+              {!valid && bid !== "" && <span className="numeral text-footnote text-loss">${minBid}–${balance}</span>}
             </form>
           )}
           <label className="flex min-w-0 items-center gap-2">
-            <span className="w-9 shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted sm:w-auto">Drop</span>
+            <span className="w-9 shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted sm:w-auto">Drop</span>
             <select
               value={claim.dropPlayerId ?? ""}
               disabled={pending}

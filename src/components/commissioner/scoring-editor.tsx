@@ -73,7 +73,7 @@ function TierEditor({
           const lo = idx === 0 ? 0 : sorted[idx - 1].max + 1;
           return (
             <li key={t.i} className="grid grid-cols-[4.25rem_minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[5rem_8rem_7rem_1.75rem]">
-              <span className="numeral truncate text-[13px] text-muted">{idx === sorted.length - 1 && t.max >= 999 ? `${lo}+` : `${lo}–${t.max}`}</span>
+              <span className="numeral truncate text-footnote text-muted">{idx === sorted.length - 1 && t.max >= 999 ? `${lo}+` : `${lo}–${t.max}`}</span>
               <NumberInput ariaLabel={`${unit} up to`} value={t.max} min={0} max={99999} int disabled={disabled} onChange={(n) => onChange(tiers.map((x, j) => (j === t.i ? { ...x, max: n } : x)))} />
               <NumberInput ariaLabel={`${unit} tier points`} value={t.points} min={-100} max={100} step={0.5} disabled={disabled} onChange={(n) => onChange(tiers.map((x, j) => (j === t.i ? { ...x, points: n } : x)))} />
               {!disabled ? (
@@ -262,33 +262,33 @@ export function ScoringEditor({
           </div>
           <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[15px] font-semibold text-ink sm:text-sm">Decimal places</span>
+              <span className="text-headline text-ink sm:text-sm">Decimal places</span>
               <NumberInput ariaLabel="Decimal places" value={value.decimals} min={0} max={3} int disabled={!editable} className="w-[9.5rem] shrink-0" onChange={(n) => set({ decimals: n })} />
             </div>
             <div className="flex min-h-11 items-center justify-between gap-3">
-              <span className="text-[15px] font-semibold text-ink sm:text-sm">Round player totals</span>
+              <span className="text-headline text-ink sm:text-sm">Round player totals</span>
               <span className={cn(!editable && "pointer-events-none opacity-50")}>
                 <Toggle checked={value.roundToDecimals} onChange={(v) => set({ roundToDecimals: v })} label={<span className="sr-only">Round player totals to {value.decimals} decimals</span>} />
               </span>
             </div>
             <div className="flex items-start justify-between gap-3">
-              <span className="pt-2 text-[15px] font-semibold text-ink sm:pt-1.5 sm:text-sm">
+              <span className="pt-2 text-headline text-ink sm:pt-1.5 sm:text-sm">
                 FG yardage bonus cap
-                <span className="block text-[13px] font-normal text-muted">Most a made FG earns from “FG Yards Past 30” (e.g. 2 = +2 at 50+ yards)</span>
+                <span className="block text-footnote font-normal text-muted">Most a made FG earns from “FG Yards Past 30” (e.g. 2 = +2 at 50+ yards)</span>
               </span>
               <div className="w-[9.5rem] shrink-0 space-y-1">
                 <NumberInput ariaLabel="Field goal yardage bonus cap" value={value.fieldGoalYardBonusMax ?? null} min={0} max={50} step={0.5} disabled={!editable || value.fieldGoalYardBonusMax == null} className="w-full" onChange={(n) => set({ fieldGoalYardBonusMax: n })} />
-                <label className="flex min-h-8 items-center gap-2 text-[13px] text-muted">
+                <label className="flex min-h-8 items-center gap-2 text-footnote text-muted">
                   <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={value.fieldGoalYardBonusMax == null} disabled={!editable} onChange={(e) => set({ fieldGoalYardBonusMax: e.target.checked ? null : 2 })} />
                   No cap
                 </label>
               </div>
             </div>
             <div className="flex items-start justify-between gap-3">
-              <span className="pt-2 text-[15px] font-semibold text-ink sm:pt-1.5 sm:text-sm">Negative points floor</span>
+              <span className="pt-2 text-headline text-ink sm:pt-1.5 sm:text-sm">Negative points floor</span>
               <div className="w-[9.5rem] shrink-0 space-y-1">
                 <NumberInput ariaLabel="Negative points floor" value={value.negativePointsFloor} min={-100} max={0} step={0.5} disabled={!editable || value.negativePointsFloor === null} className="w-full" onChange={(n) => set({ negativePointsFloor: n })} />
-                <label className="flex min-h-8 items-center gap-2 text-[13px] text-muted">
+                <label className="flex min-h-8 items-center gap-2 text-footnote text-muted">
                   <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={value.negativePointsFloor === null} disabled={!editable} onChange={(e) => set({ negativePointsFloor: e.target.checked ? null : 0 })} />
                   No floor
                 </label>
@@ -307,16 +307,16 @@ export function ScoringEditor({
           {groups.map((g) => (
             <button key={g} type="button" onClick={() => setGroup(g)} className={chipClass(g === group, "sm")} aria-pressed={g === group}>
               {g}
-              <span className={cn("numeral rounded-full px-1.5 text-[11px] font-bold leading-4", g === group ? "bg-white/20" : "bg-ink/[0.07] text-muted dark:bg-white/10")}>{nonZero(g)}</span>
+              <span className={cn("numeral rounded-full px-1.5 text-badge font-bold leading-4", g === group ? "bg-white/20" : "bg-ink/[0.07] text-muted dark:bg-white/10")}>{nonZero(g)}</span>
             </button>
           ))}
         </div>
         {group === "Kicking" && (
-          <p className="mb-2 text-[13px] text-muted">
+          <p className="mb-2 text-footnote text-muted">
             {value.useFieldGoalDistance ? "Field goals are scored by distance (table below); the flat “Field Goals Made” value only applies without a distance." : "Distance scoring is off: every made field goal earns the flat “Field Goals Made” value plus any distance-bucket values."}
           </p>
         )}
-        {group === "Team Defense" && <p className="mb-2 text-[13px] text-muted">Points and yards allowed are scored with the tier tables below.</p>}
+        {group === "Team Defense" && <p className="mb-2 text-footnote text-muted">Points and yards allowed are scored with the tier tables below.</p>}
 
         {/* phones: one value column at a time */}
         <div className="md:hidden">
@@ -339,13 +339,13 @@ export function ScoringEditor({
               return (
                 <li key={s.key} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold leading-5 text-ink">{s.label}</span>
-                    <span className="block truncate text-[12px] leading-4 text-muted">
+                    <span className="block text-headline leading-5 text-ink">{s.label}</span>
+                    <span className="block truncate text-footnote leading-4 text-muted">
                       {phoneCol === "base" ? (overrides.length ? `${overrides.map(posLabel).join(", ")} override` : s.key) : `Base ${base}`}
                     </span>
                   </span>
                   {isTier ? (
-                    <a href="#def-tiers" className="link shrink-0 text-[13px]">
+                    <a href="#def-tiers" className="link shrink-0 text-footnote font-medium">
                       Tiers ↓
                     </a>
                   ) : phoneCol === "base" ? (
@@ -389,11 +389,11 @@ export function ScoringEditor({
                 return (
                   <tr key={s.key}>
                     <td className="tbl-sticky">
-                      <div className="text-[13px] font-semibold text-ink">{s.label}</div>
-                      <div className="font-mono text-[12px] text-muted">{s.key}</div>
+                      <div className="text-footnote font-semibold text-ink">{s.label}</div>
+                      <div className="font-mono text-footnote text-muted">{s.key}</div>
                     </td>
                     {isTier ? (
-                      <td colSpan={1 + groupPositions.length} className="text-[13px] text-muted">
+                      <td colSpan={1 + groupPositions.length} className="text-footnote text-muted">
                         <a href="#def-tiers" className="link">
                           Scored by tiers ↓
                         </a>
@@ -435,7 +435,7 @@ export function ScoringEditor({
         {overrideList.length ? (
           <div className="mb-3 flex flex-wrap gap-2">
             {overrideList.map((o) => (
-              <span key={`${o.pos}-${o.k}`} className="chip max-w-full py-1 text-[13px]">
+              <span key={`${o.pos}-${o.k}`} className="chip max-w-full py-1 text-footnote font-medium">
                 <span className="min-w-0 truncate">
                   <b>{posLabel(o.pos)}</b> {STAT_CATALOG.find((s) => s.key === o.k)?.label ?? o.k}: <span className="numeral">{o.v}</span> <span className="numeral text-muted">(base {value.rules[o.k] ?? 0})</span>
                 </span>
@@ -448,7 +448,7 @@ export function ScoringEditor({
             ))}
           </div>
         ) : (
-          <p className="mb-3 text-[15px] text-muted sm:text-sm">None: every position scores the base values.</p>
+          <p className="mb-3 text-callout text-muted sm:text-sm">None: every position scores the base values.</p>
         )}
         {editable && (
           <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap sm:items-end">
@@ -483,7 +483,7 @@ export function ScoringEditor({
         )}
       </Section>
 
-      <Section title="Milestone bonuses" actions={value.bonuses.length ? <span className="text-[13px] text-muted">Tap one to edit</span> : undefined} info="One-time (or repeating) bonuses for reaching a stat threshold in a game. Combined stats like rushing + receiving yards are supported. With no positions selected a bonus applies to every position.">
+      <Section title="Milestone bonuses" actions={value.bonuses.length ? <span className="text-footnote text-muted">Tap one to edit</span> : undefined} info="One-time (or repeating) bonuses for reaching a stat threshold in a game. Combined stats like rushing + receiving yards are supported. With no positions selected a bonus applies to every position.">
         {value.bonuses.length ? (
           <div className="space-y-2">
             {value.bonuses.map((b, i) => (
@@ -491,13 +491,13 @@ export function ScoringEditor({
               <details key={b.id} className="group rounded-lg bg-sunken" open={b.id === justAdded || undefined}>
                 <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{b.label || "Untitled bonus"}</span>
-                    <span className="block truncate text-[13px] leading-[18px] text-muted">
+                    <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{b.label || "Untitled bonus"}</span>
+                    <span className="block truncate text-footnote leading-[18px] text-muted">
                       {bonusStatOptions.find((o) => o.value === b.stat)?.label.replace(/^[^:]+: /, "") ?? b.stat} ≥ {b.threshold}
                       {b.repeatEvery ? ` · every ${b.repeatEvery}` : ""} · {b.positions?.length ? b.positions.map(posLabel).join(", ") : "all positions"}
                     </span>
                   </span>
-                  <span className="numeral shrink-0 text-[15px] font-semibold text-ink">
+                  <span className="numeral shrink-0 text-headline text-ink">
                     {b.points > 0 ? "+" : ""}
                     {b.points}
                   </span>
@@ -548,7 +548,7 @@ export function ScoringEditor({
             ))}
           </div>
         ) : (
-          <p className="text-[15px] text-muted sm:text-sm">No milestone bonuses.</p>
+          <p className="text-callout text-muted sm:text-sm">No milestone bonuses.</p>
         )}
         {editable && value.bonuses.length < 60 && (
           <button
@@ -573,7 +573,7 @@ export function ScoringEditor({
               return (
                 <div key={y} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5">
                   <span className={cn("flex items-center gap-3", !editable && "pointer-events-none opacity-60")}>
-                    <Toggle checked={!!lt} onChange={(v) => setLongTd(y, v ? 1 : null)} label={<span className="text-[15px] font-semibold text-ink sm:text-sm">{y}+ yard TD</span>} />
+                    <Toggle checked={!!lt} onChange={(v) => setLongTd(y, v ? 1 : null)} label={<span className="text-headline text-ink sm:text-sm">{y}+ yard TD</span>} />
                   </span>
                   {lt && <NumberInput ariaLabel={`${y}+ yard TD bonus`} value={lt.points} min={-100} max={100} step={0.5} suffix="pts" className="w-32 shrink-0" disabled={!editable} onChange={(n) => setLongTd(y, n)} />}
                 </div>
@@ -584,7 +584,7 @@ export function ScoringEditor({
 
         <Section title="Field goal distance" info="Points for made field goals by distance. When off, every made field goal earns the flat “Field Goals Made” value.">
           <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-60")}>
-            <Toggle checked={value.useFieldGoalDistance} onChange={(v) => set({ useFieldGoalDistance: v })} label={<span className="text-[15px] font-semibold text-ink sm:text-sm">Score field goals by distance</span>} />
+            <Toggle checked={value.useFieldGoalDistance} onChange={(v) => set({ useFieldGoalDistance: v })} label={<span className="text-headline text-ink sm:text-sm">Score field goals by distance</span>} />
           </div>
           {value.useFieldGoalDistance && (
             <div className="space-y-2">
@@ -647,7 +647,7 @@ export function ScoringEditor({
           </button>
         }
       >
-        {!preview ? <p className="text-[15px] text-muted sm:text-sm">{dirty ? "See how your changes move players and results before saving." : "Change a value to compare against the current rules."}</p> : <PreviewResults p={preview} />}
+        {!preview ? <p className="text-callout text-muted sm:text-sm">{dirty ? "See how your changes move players and results before saving." : "Change a value to compare against the current rules."}</p> : <PreviewResults p={preview} />}
       </Section>
 
       {(errors.length > 0 || warnings.length > 0) && (
@@ -693,7 +693,7 @@ export function ScoringEditor({
                 { value: "WHOLE_SEASON", label: "Re-score season" },
               ]}
             />
-            <p className="mt-1.5 text-[13px] text-muted">
+            <p className="mt-1.5 text-footnote text-muted">
               {applyMode === "WHOLE_SEASON" ? "Every completed week is re-scored: final scores, results and standings can change." : `Week ${week} and later use the new rules; completed weeks keep their results.`}
             </p>
           </fieldset>
@@ -734,12 +734,12 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
               {p.positions.map((r) => (
                 <tr key={r.position}>
                   <td className="font-semibold">
-                    {posLabel(r.position)} <span className="text-[12px] font-normal text-muted">top {r.depth}</span>
+                    {posLabel(r.position)} <span className="text-footnote font-normal text-muted">top {r.depth}</span>
                   </td>
                   <td className="num">{r.current.toFixed(2)}</td>
                   <td className="num">{r.proposed.toFixed(2)}</td>
                   <td className={cn("num whitespace-nowrap font-semibold", r.delta > 0 ? "text-win" : r.delta < 0 ? "text-loss" : "text-muted")}>
-                    {signed(r.delta)} <span className="text-[12px] font-normal">({r.pct > 0 ? "+" : ""}{r.pct}%)</span>
+                    {signed(r.delta)} <span className="text-footnote font-normal">({r.pct > 0 ? "+" : ""}{r.pct}%)</span>
                   </td>
                 </tr>
               ))}
@@ -753,12 +753,12 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
         <ol className="max-h-[480px] divide-y divide-line/70 overflow-auto rounded-lg ring-1 ring-inset ring-line/80">
           {p.players.map((r) => (
             <li key={r.playerId} className="flex min-h-[52px] items-center gap-3 px-3 py-2">
-              <span className="numeral w-6 shrink-0 text-center text-[13px] font-semibold text-muted">{r.proposedRank}</span>
+              <span className="numeral w-6 shrink-0 text-center text-footnote font-semibold text-muted">{r.proposedRank}</span>
               <span className="min-w-0 flex-1">
-                <a href={`/players/${r.playerId}`} className="block truncate text-[15px] font-semibold text-ink hover:text-brand-600 hover:underline sm:text-sm dark:hover:text-brand-400">
+                <a href={`/players/${r.playerId}`} className="block truncate text-headline text-ink hover:text-brand-600 hover:underline sm:text-sm dark:hover:text-brand-400">
                   {r.name}
                 </a>
-                <span className="block truncate text-[12px] text-muted">
+                <span className="block truncate text-footnote text-muted">
                   {posLabel(r.position)} · {r.nflTeam ?? "FA"} · {r.fantasyTeam ?? "Free agent"}
                   {r.currentRank !== r.proposedRank && (
                     <span className={r.proposedRank < r.currentRank ? "text-win" : "text-loss"}>
@@ -769,8 +769,8 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                <span className="numeral block text-[15px] font-semibold leading-5 text-ink">{r.proposed.toFixed(2)}</span>
-                <span className={cn("numeral block text-[12px] leading-4", r.delta > 0 ? "text-win" : r.delta < 0 ? "text-loss" : "text-muted")} title={`Now ${r.current.toFixed(2)}`}>
+                <span className="numeral block text-headline leading-5 text-ink">{r.proposed.toFixed(2)}</span>
+                <span className={cn("numeral block text-footnote leading-4", r.delta > 0 ? "text-win" : r.delta < 0 ? "text-loss" : "text-muted")} title={`Now ${r.current.toFixed(2)}`}>
                   {signed(r.delta)}
                 </span>
               </span>
@@ -786,8 +786,8 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
             <ul className="divide-y divide-line/70">
               {p.flips.map((f, i) => (
                 <Fragment key={i}>
-                  <li className="flex min-h-[52px] items-center gap-3 px-3 py-2 text-[14px]">
-                    <span className="numeral w-10 shrink-0 text-[13px] text-muted">Wk {f.week}</span>
+                  <li className="flex min-h-[52px] items-center gap-3 px-3 py-2 text-callout">
+                    <span className="numeral w-10 shrink-0 text-footnote text-muted">Wk {f.week}</span>
                     <span className="min-w-0 flex-1 truncate font-semibold text-ink">
                       {f.away} @ {f.home}
                     </span>
@@ -795,7 +795,7 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
                       <span className="numeral block font-semibold">
                         {f.proposedAway.toFixed(2)}–{f.proposedHome.toFixed(2)}
                       </span>
-                      <span className="numeral block text-[12px] text-muted">
+                      <span className="numeral block text-footnote text-muted">
                         now {f.currentAway.toFixed(2)}–{f.currentHome.toFixed(2)}
                       </span>
                     </span>
@@ -803,10 +803,10 @@ function PreviewResults({ p }: { p: ScoringPreview }) {
                 </Fragment>
               ))}
             </ul>
-            <p className="border-t border-line/70 px-3 py-2 text-[13px] text-muted">Results only change if you save with “Re-score season”.</p>
+            <p className="border-t border-line/70 px-3 py-2 text-footnote text-muted">Results only change if you save with “Re-score season”.</p>
           </div>
         ) : (
-          <p className="text-[15px] text-muted sm:text-sm">No completed game would change winner.</p>
+          <p className="text-callout text-muted sm:text-sm">No completed game would change winner.</p>
         )}
       </div>
     </div>

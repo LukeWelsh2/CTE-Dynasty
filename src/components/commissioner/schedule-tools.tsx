@@ -76,9 +76,9 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
             <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="eyebrow shrink-0">Game {i + 1}</span>
-                {r.label && <span className="truncate text-[12px] font-semibold uppercase tracking-[0.04em] text-ink">{r.label}</span>}
+                {r.label && <span className="truncate text-footnote font-semibold uppercase tracking-[0.04em] text-ink">{r.label}</span>}
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-[13px] text-muted">
+              <span className="flex shrink-0 items-center gap-2 text-footnote text-muted">
                 {r.status && r.status !== "UPCOMING" ? (
                   <>
                     <span className="numeral">
@@ -111,9 +111,9 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
                   <TeamPick label={`Game ${i + 1} away team`} value={r.awayTeamId} teams={teams} disabled={!editable} onChange={(id) => set(i, { awayTeamId: id })} />
                 </span>
               </span>
-              <span className="hidden text-[13px] font-bold text-muted sm:block">@</span>
+              <span className="hidden text-footnote font-bold text-muted sm:block">@</span>
               <span className="flex items-center gap-2">
-                <span className="w-4 shrink-0 text-center text-[13px] font-bold text-muted sm:hidden" aria-hidden>
+                <span className="w-4 shrink-0 text-center text-footnote font-bold text-muted sm:hidden" aria-hidden>
                   @
                 </span>
                 <span className="min-w-0 flex-1">
@@ -123,10 +123,10 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
             </div>
           </li>
         ))}
-        {!v.length && <li className="text-[15px] text-muted sm:text-sm">No regular season games this week.</li>}
+        {!v.length && <li className="text-callout text-muted sm:text-sm">No regular season games this week.</li>}
       </ol>
-      {idle.length > 0 && <p className="text-[13px] text-muted">Not scheduled: {idle.map((t) => t.abbrev).join(", ")}</p>}
-      {errors.length > 0 && dirty && <p className="text-[13px] font-semibold text-loss">{errors[0]}</p>}
+      {idle.length > 0 && <p className="text-footnote text-muted">Not scheduled: {idle.map((t) => t.abbrev).join(", ")}</p>}
+      {errors.length > 0 && dirty && <p className="text-footnote font-semibold text-loss">{errors[0]}</p>}
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -237,7 +237,7 @@ export function RegenerateForm({ firstWeek, lastWeek, defaultFrom, playedThrough
           {pending && <Loader2 size={13} className="animate-spin" />} Regenerate Weeks {from}-{lastWeek}
         </button>
       </div>
-      {overwrite && <p className="text-[13px] font-semibold text-loss">This includes weeks that were already played.</p>}
+      {overwrite && <p className="text-footnote font-semibold text-loss">This includes weeks that were already played.</p>}
     </div>
   );
 }
@@ -247,7 +247,7 @@ export function WeekOverrideForm({ override, nflWeek, maxWeek, current }: { over
   const [w, setW] = useState(override ?? current);
   return (
     <div className="space-y-2">
-      <p className="text-[15px] sm:text-sm">
+      <p className="text-callout sm:text-sm">
         The league is on <b>Week {current}</b> {override ? <Badge tone="brand">Pinned</Badge> : <span className="text-muted">(NFL week {nflWeek})</span>}
       </p>
       <div className="flex flex-wrap items-end gap-2">

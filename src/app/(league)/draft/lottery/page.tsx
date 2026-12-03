@@ -122,19 +122,19 @@ export default async function LotteryPage({ searchParams }: { searchParams: Prom
                         <tr key={t.id} className={cn(mine && "row-mine")}>
                           <td className="tbl-sticky">
                             <span className="flex min-w-0 items-center gap-2" title={t.name}>
-                              <span className="numeral w-4 text-right text-[13px] font-semibold text-muted">{i + 1}</span>
+                              <span className="numeral w-4 text-right text-footnote font-semibold text-muted">{i + 1}</span>
                               <TeamLogo team={t} size={22} />
                               <span className="min-w-0 leading-tight">
                                 <span className={cn("block font-semibold sm:hidden", mine && "text-brand-600 dark:text-brand-400")}>{t.abbrev}</span>
                                 <span className={cn("hidden max-w-[150px] truncate font-semibold sm:block", mine && "text-brand-600 dark:text-brand-400")}>{t.name}</span>
-                                {r && <span className="block text-[12px] text-muted">{`${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`}</span>}
+                                {r && <span className="block text-footnote text-muted">{`${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`}</span>}
                               </span>
                             </span>
                           </td>
                           <td className="num font-semibold">{(odds[i] * 100).toFixed(1)}%</td>
                           {matrix[i].map((p, k) => (
-                            <td key={k} className="num text-[13px]" style={p >= 0.0005 ? { backgroundColor: `rgb(var(--c-accent) / ${Math.min(0.32, 0.04 + p * 0.5).toFixed(3)})` } : undefined}>
-                              {p >= 0.0005 ? (p * 100).toFixed(1) : <span className="text-faint">—</span>}
+                            <td key={k} className="num text-footnote" style={p >= 0.0005 ? { backgroundColor: `rgb(var(--c-accent) / ${Math.min(0.32, 0.04 + p * 0.5).toFixed(3)})` } : undefined}>
+                              {p >= 0.0005 ? (p * 100).toFixed(1) : <span className="text-muted">—</span>}
                             </td>
                           ))}
                         </tr>

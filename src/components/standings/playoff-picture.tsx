@@ -37,11 +37,11 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
     const o = view.odds.odds.get(r.team.id);
     return (
       <div className="flex min-h-8 items-center gap-2.5 py-1">
-        <span className={cn("numeral text-right text-[13px] font-semibold text-muted", view.seedLabel.size ? "w-6" : "w-4")}>{view.seedLabel.get(r.team.id) ?? seed}</span>
+        <span className={cn("numeral text-right text-footnote font-semibold text-muted", view.seedLabel.size ? "w-6" : "w-4")}>{view.seedLabel.get(r.team.id) ?? seed}</span>
         <TeamLogo team={r.team} size={22} />
-        <span className={cn("min-w-0 flex-1 truncate text-[15px] sm:text-sm", r.team.id === myTeamId ? "font-semibold text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
-        <span className="numeral text-[13px] text-muted">{record(r.wins, r.losses, r.ties)}</span>
-        {o && <span className="numeral w-10 text-right text-[13px] font-semibold text-ink" title="Title odds">{fmtProb(o.champPct)}</span>}
+        <span className={cn("min-w-0 flex-1 truncate text-callout sm:text-sm", r.team.id === myTeamId ? "font-semibold text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
+        <span className="numeral text-footnote text-muted">{record(r.wins, r.losses, r.ties)}</span>
+        {o && <span className="numeral w-10 text-right text-footnote font-semibold text-ink" title="Title odds">{fmtProb(o.champPct)}</span>}
       </div>
     );
   };
@@ -54,7 +54,7 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
       actions={<MoreLink href="/playoffs">Bracket</MoreLink>}
     >
       {!view.seeds.length ? (
-        <p className="text-[13px] text-muted">Seeds appear once games have been played.</p>
+        <p className="text-footnote text-muted">Seeds appear once games have been played.</p>
       ) : (
         <div className="space-y-3">
           {byes.length > 0 && (
@@ -84,12 +84,12 @@ export function PlayoffPicture({ view, myTeamId, title = "Playoff picture" }: { 
               {bubble.map((r) => {
                 const o = view.odds.odds.get(r.team.id);
                 return (
-                  <div key={r.team.id} className="flex min-h-8 items-center gap-2.5 py-1 text-[15px] sm:text-sm">
+                  <div key={r.team.id} className="flex min-h-8 items-center gap-2.5 py-1 text-callout sm:text-sm">
                     <span className="w-4" />
                     <TeamLogo team={r.team} size={22} />
                     <span className={cn("min-w-0 flex-1 truncate", r.team.id === myTeamId ? "font-semibold text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
-                    <span className="numeral text-[13px] text-muted">{record(r.wins, r.losses, r.ties)}</span>
-                    {o && <span className="numeral w-10 text-right text-[13px] font-semibold text-muted" title="Playoff odds">{fmtProb(o.playoffPct)}</span>}
+                    <span className="numeral text-footnote text-muted">{record(r.wins, r.losses, r.ties)}</span>
+                    {o && <span className="numeral w-10 text-right text-footnote font-semibold text-muted" title="Playoff odds">{fmtProb(o.playoffPct)}</span>}
                   </div>
                 );
               })}

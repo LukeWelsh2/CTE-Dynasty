@@ -20,15 +20,15 @@ export const metadata: Metadata = { title: "Draft Results" };
 
 // position colours for the spending bars (same hues as PosPill, written out for Tailwind's JIT)
 const POS_BAR: Record<string, string> = {
-  QB: "bg-pink-700",
-  RB: "bg-emerald-700",
-  WR: "bg-sky-700",
-  TE: "bg-violet-600",
-  K: "bg-amber-800",
-  DEF: "bg-slate-600",
-  DL: "bg-stone-600",
-  LB: "bg-stone-500",
-  DB: "bg-stone-400",
+  QB: "bg-posfill-qb",
+  RB: "bg-posfill-rb",
+  WR: "bg-posfill-wr",
+  TE: "bg-posfill-te",
+  K: "bg-posfill-k",
+  DEF: "bg-posfill-def",
+  DL: "bg-posfill-flex",
+  LB: "bg-posfill-flex/70",
+  DB: "bg-posfill-flex/45",
 };
 
 export default async function DraftResultsPage({ searchParams }: { searchParams: Promise<{ id?: string; view?: string }> }) {
@@ -58,7 +58,7 @@ export default async function DraftResultsPage({ searchParams }: { searchParams:
         title={draft.name}
         className="!mb-0"
         subtitle={
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px]">
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-callout">
             <StatusBadge status={draft.status} />
             <span>
               {typeLabel(draft.type, kind)}
@@ -77,7 +77,7 @@ export default async function DraftResultsPage({ searchParams }: { searchParams:
   );
 }
 
-const mineRow = (mine: boolean) => cn(mine && "-mx-3 bg-brand-600/[0.04] px-3 shadow-[inset_3px_0_0_rgb(var(--c-accent))] sm:mx-0 dark:bg-brand-400/[0.07]");
+const mineRow = (mine: boolean) => cn(mine && "-mx-4 bg-brand-600/[0.04] px-4 shadow-[inset_3px_0_0_rgb(var(--c-accent))] sm:mx-0 dark:bg-brand-400/[0.07]");
 
 function RookieResults({ rows, view, base, myTeamId }: { rows: RookieResultRow[]; view: string; base: string; myTeamId: string | null }) {
   if (!rows.length) return <EmptyState title="No picks yet">Picks show up here live as they&apos;re made.</EmptyState>;
@@ -123,13 +123,13 @@ function RookieResults({ rows, view, base, myTeamId }: { rows: RookieResultRow[]
                 <ShowMore as="ul" initial={5} className="divide-y divide-line/70 border-t border-line/70">
                   {mine.map((r) => (
                     <li key={r.overall} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
-                      <span className="numeral w-10 shrink-0 text-[15px] font-semibold text-ink">{roundPickLabel(r.round, r.pickInRound)}</span>
+                      <span className="numeral w-10 shrink-0 text-headline text-ink">{roundPickLabel(r.round, r.pickInRound)}</span>
                       <span className="min-w-0 flex-1">
                         <PlayerCell player={r.player} size={32} short />
                       </span>
-                      <span className="numeral shrink-0 text-[15px] font-semibold text-ink">
+                      <span className="numeral shrink-0 text-headline text-ink">
                         ${r.salary}
-                        <span className="text-[13px] font-normal text-muted"> ×{r.contractYears}</span>
+                        <span className="text-footnote font-normal text-muted"> ×{r.contractYears}</span>
                       </span>
                     </li>
                   ))}
@@ -145,7 +145,7 @@ function RookieResults({ rows, view, base, myTeamId }: { rows: RookieResultRow[]
             {rounds.map((round) => (
               <section key={round}>
                 <h2 className="eyebrow mb-1.5 px-1">Round {round}</h2>
-                <ul className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card">
+                <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card">
                   {rows
                     .filter((r) => r.round === round)
                     .map((r) => {
@@ -153,17 +153,17 @@ function RookieResults({ rows, view, base, myTeamId }: { rows: RookieResultRow[]
                       return (
                         <li key={r.overall} className={cn("flex min-h-[68px] items-center gap-2.5 border-b border-line/70 py-2 last:border-b-0", mineRow(mine))}>
                           <span className="w-9 shrink-0 leading-tight">
-                            <span className="numeral block text-[15px] font-semibold text-ink">{roundPickLabel(r.round, r.pickInRound)}</span>
-                            <span className="block text-[12px] text-muted">#{r.overall}</span>
+                            <span className="numeral block text-headline text-ink">{roundPickLabel(r.round, r.pickInRound)}</span>
+                            <span className="block text-footnote text-muted">#{r.overall}</span>
                           </span>
                           <span className="min-w-0 flex-1">
                             <PlayerCell player={r.player} size={40} short sub={r.isAutopick ? <Badge>Auto</Badge> : null} />
                           </span>
                           <span className="w-[64px] shrink-0 text-right leading-tight">
-                            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink" title={r.team.name}>
+                            <span className="inline-flex items-center gap-1 text-footnote font-semibold text-ink" title={r.team.name}>
                               <TeamLogo team={r.team} size={18} /> {r.team.abbrev}
                             </span>
-                            <span className="numeral block text-[13px] text-muted">
+                            <span className="numeral block text-footnote text-muted">
                               ${r.salary} ×{r.contractYears}
                             </span>
                           </span>
@@ -221,7 +221,7 @@ function RoundRows({ round, rows, myTeamId }: { round: number; rows: RookieResul
                 <span className="block truncate font-semibold" title={r.team.name}>
                   {r.team.name}
                 </span>
-                {r.via && <span className="block text-[12px] text-muted">via {r.via.name}</span>}
+                {r.via && <span className="block text-footnote text-muted">via {r.via.name}</span>}
               </span>
             </span>
           </td>
@@ -292,8 +292,8 @@ function AuctionResults({ rows: data, view, base, myTeamId }: { rows: Awaited<Re
                         <PlayerCell player={{ ...r.player, position: r.position }} size={32} short />
                       </span>
                       <span className="w-14 shrink-0 text-right leading-tight">
-                        <span className="numeral block text-[15px] font-semibold text-ink">${r.price}</span>
-                        <span className="block text-[12px] text-muted">{r.years ? `${r.years} yr` : "—"}</span>
+                        <span className="numeral block text-headline text-ink">${r.price}</span>
+                        <span className="block text-footnote text-muted">{r.years ? `${r.years} yr` : "—"}</span>
                       </span>
                     </li>
                   ))}
@@ -319,21 +319,21 @@ function SalesList({ rows, byNomination, myTeamId }: { rows: AuctionResultRow[];
   return (
     <>
       {/* phones: rows — # · player · team · price */}
-      <ShowMore as="ul" initial={30} moreLabel={`Show all ${rows.length}`} className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden" buttonClassName="-mx-3 w-[calc(100%+1.5rem)] bg-panel sm:mx-0 sm:w-full sm:rounded-b-card md:hidden">
+      <ShowMore as="ul" initial={30} moreLabel={`Show all ${rows.length}`} className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden" buttonClassName="-mx-4 w-[calc(100%+2rem)] bg-panel sm:mx-0 sm:w-full sm:rounded-b-card md:hidden">
         {rows.map((r, i) => {
           const mine = r.team.id === myTeamId;
           return (
             <li key={r.key} className={cn("flex min-h-[64px] items-center gap-2.5 border-b border-line/70 py-2 last:border-b-0", mineRow(mine))}>
-              <span className="numeral w-7 shrink-0 text-center text-[13px] font-semibold text-muted">{byNomination ? r.sequence : i + 1}</span>
+              <span className="numeral w-7 shrink-0 text-center text-footnote font-semibold text-muted">{byNomination ? r.sequence : i + 1}</span>
               <span className="min-w-0 flex-1">
                 <PlayerCell player={{ ...r.player, position: r.position }} size={40} short />
               </span>
-              <span className="inline-flex w-[58px] shrink-0 items-center gap-1 text-[13px] font-semibold text-ink" title={r.team.name}>
+              <span className="inline-flex w-[58px] shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={r.team.name}>
                 <TeamLogo team={r.team} size={18} /> <span className="truncate">{r.team.abbrev}</span>
               </span>
               <span className="w-11 shrink-0 text-right leading-tight">
-                <span className="numeral block text-[17px] font-semibold text-ink">${r.price}</span>
-                <span className="block text-[12px] text-muted">{r.years ? `${r.years} yr` : "—"}</span>
+                <span className="numeral block text-title-2 font-semibold text-ink">${r.price}</span>
+                <span className="block text-footnote text-muted">{r.years ? `${r.years} yr` : "—"}</span>
               </span>
             </li>
           );
@@ -403,10 +403,10 @@ function SalesList({ rows, byNomination, myTeamId }: { rows: AuctionResultRow[];
 function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: ReturnType<typeof spendingByPosition>; rows: AuctionResultRow[]; positions: string[]; total: number; myTeamId: string | null }) {
   const top = Math.max(1, ...spend.map((s) => s.total));
   const legend = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted" aria-hidden>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-footnote text-muted" aria-hidden>
       {positions.map((p) => (
         <span key={p} className="inline-flex items-center gap-1.5">
-          <span className={cn("h-2.5 w-2.5 rounded-sm", POS_BAR[p] ?? "bg-zinc-500")} /> {p}
+          <span className={cn("h-2.5 w-2.5 rounded-sm", POS_BAR[p] ?? "bg-muted")} /> {p}
         </span>
       ))}
     </div>
@@ -425,14 +425,14 @@ function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: Retu
                   <TeamLogo team={s.team} size={28} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className={cn("truncate text-[15px] font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={s.team.name}>
+                      <span className={cn("truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={s.team.name}>
                         {s.team.name}
                       </span>
-                      <span className="numeral shrink-0 text-[15px] font-semibold text-ink">${s.total}</span>
+                      <span className="numeral shrink-0 text-headline text-ink">${s.total}</span>
                     </span>
                     <span className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-white/[0.08]" style={{ width: `${Math.max(8, (s.total / top) * 100)}%` }} role="img" aria-label={positions.map((p) => `${p} $${s.byPos[p]?.amount ?? 0}`).join(", ")}>
                       {positions.map((p) =>
-                        s.byPos[p] ? <span key={p} className={cn("h-full border-r border-panel last:border-r-0", POS_BAR[p] ?? "bg-zinc-500")} style={{ width: `${(s.byPos[p].amount / s.total) * 100}%` }} /> : null,
+                        s.byPos[p] ? <span key={p} className={cn("h-full border-r border-panel last:border-r-0", POS_BAR[p] ?? "bg-muted")} style={{ width: `${(s.byPos[p].amount / s.total) * 100}%` }} /> : null,
                       )}
                     </span>
                   </span>
@@ -441,14 +441,14 @@ function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: Retu
                   {positions.map((p) => (
                     <div key={p} className="min-w-0">
                       <PosPill pos={p} />
-                      <div className="numeral mt-1 text-[15px] font-semibold text-ink">{s.byPos[p] ? `$${s.byPos[p].amount}` : "—"}</div>
-                      <div className="text-[12px] text-muted">{s.byPos[p] ? `${s.byPos[p].count} player${s.byPos[p].count === 1 ? "" : "s"}` : "none"}</div>
+                      <div className="numeral mt-1 text-headline text-ink">{s.byPos[p] ? `$${s.byPos[p].amount}` : "—"}</div>
+                      <div className="text-footnote text-muted">{s.byPos[p] ? `${s.byPos[p].count} player${s.byPos[p].count === 1 ? "" : "s"}` : "none"}</div>
                     </div>
                   ))}
                   <div className="min-w-0">
                     <span className="eyebrow">Total</span>
-                    <div className="numeral mt-1 text-[15px] font-semibold text-ink">${s.total}</div>
-                    <div className="text-[12px] text-muted">{s.count} players</div>
+                    <div className="numeral mt-1 text-headline text-ink">${s.total}</div>
+                    <div className="text-footnote text-muted">{s.count} players</div>
                   </div>
                 </div>
               </details>
@@ -484,10 +484,10 @@ function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: Retu
                     {s.byPos[p] ? (
                       <>
                         ${s.byPos[p].amount}
-                        <span className="text-[12px] text-muted"> ({s.byPos[p].count})</span>
+                        <span className="text-footnote text-muted"> ({s.byPos[p].count})</span>
                       </>
                     ) : (
-                      <span className="text-faint">—</span>
+                      <span className="text-muted">—</span>
                     )}
                   </td>
                 ))}
@@ -502,7 +502,7 @@ function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: Retu
                 return (
                   <td key={p} className="num">
                     ${v.reduce((a, r) => a + r.price, 0)}
-                    <span className="text-[12px] text-muted"> ({v.length})</span>
+                    <span className="text-footnote font-semibold text-muted"> ({v.length})</span>
                   </td>
                 );
               })}
@@ -512,7 +512,7 @@ function SpendingView({ spend, rows, positions, total, myTeamId }: { spend: Retu
           </tbody>
         </table>
       </div>
-      <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted md:hidden">
+      <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted md:hidden">
         League:{" "}
         {positions
           .map((p) => {

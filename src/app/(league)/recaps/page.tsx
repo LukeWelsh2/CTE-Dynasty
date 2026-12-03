@@ -36,11 +36,11 @@ function AwardList({ card, limit }: { card: ArchiveCard; limit: number }) {
               <span className="eyebrow block truncate" title={a.title}>
                 {AWARD_SHORT[a.key] ?? a.title}
               </span>
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm" title={t.name}>
+              <span className="block truncate text-headline leading-5 text-ink sm:text-sm" title={t.name}>
                 {t.name}
               </span>
             </span>
-            <span className="numeral shrink-0 text-[15px] font-semibold text-ink">{a.value}</span>
+            <span className="numeral shrink-0 text-headline text-ink">{a.value}</span>
           </li>
         );
       })}
@@ -60,15 +60,15 @@ function WeekResults({ card, decimals, limit = 3 }: { card: ArchiveCard; decimal
           <li key={r.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
             <RecapLogo team={w} size={28} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{w.name}</span>
-              <span className="block truncate text-[13px] text-muted">
+              <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{w.name}</span>
+              <span className="block truncate text-footnote text-muted">
                 {r.leading ? (r.tie ? "level with" : "leads") : r.tie ? "tied" : "def."} {l.name}
                 {r.leading ? ` · wk ${r.leading.leg} of ${r.leading.legs}` : r.weeks ? ` · ${r.weeks} wks${r.winnerScore === r.loserScore ? ", tiebreaker" : ""}` : ""}
               </span>
             </span>
-            <span className="numeral shrink-0 text-right text-[15px] font-semibold text-ink sm:text-sm">
+            <span className="numeral shrink-0 text-right text-headline text-ink sm:text-sm">
               {pts(r.winnerScore, decimals)}
-              <span className="block text-[12px] font-normal text-muted">{pts(r.loserScore, decimals)}</span>
+              <span className="block text-footnote font-normal text-muted">{pts(r.loserScore, decimals)}</span>
             </span>
           </li>
         );
@@ -167,7 +167,7 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
               <div className="flex flex-wrap items-center gap-2">
                 <span className="eyebrow">Latest · {feature.weekLabel}</span>
                 {feature.sentAt && (
-                  <span className="inline-flex items-center gap-1 text-[12px] text-muted">
+                  <span className="inline-flex items-center gap-1 text-footnote text-muted">
                     <Mail size={12} aria-hidden /> Emailed {fmtWhen(feature.sentAt, tz, false)}
                   </span>
                 )}
@@ -178,9 +178,9 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
                 </Link>
               </h2>
               {feature.intro ? (
-                <p className="mt-2 line-clamp-3 max-w-[70ch] text-[15px] leading-relaxed text-muted sm:text-sm">{feature.intro}</p>
+                <p className="mt-2 line-clamp-3 max-w-[70ch] text-callout leading-relaxed text-muted sm:text-sm">{feature.intro}</p>
               ) : (
-                <p className="mt-2 text-[15px] text-muted sm:text-sm">
+                <p className="mt-2 text-callout text-muted sm:text-sm">
                   Every Week {feature.week} game is final.{feature.high ? ` ${teamOf(feature.teams, feature.high.teamId).name} led the league with ${pts(feature.high.score, d)}.` : ""}
                 </p>
               )}
@@ -203,12 +203,12 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
                     <li key={card.week}>
                       <Link href={recapHref(card.week, season, ctx.season)} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-sunken/70 active:bg-sunken">
                         <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-sunken leading-none">
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
-                          <span className="numeral text-[17px] font-bold text-ink">{card.week}</span>
+                          <span className="text-badge font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
+                          <span className="numeral text-title-2 font-bold text-ink">{card.week}</span>
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink sm:text-sm">{card.headline ?? `Week ${card.week} final`}</span>
-                          <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-muted">
+                          <span className="line-clamp-2 text-headline leading-5 text-ink sm:text-sm">{card.headline ?? `Week ${card.week} final`}</span>
+                          <span className="mt-0.5 block truncate text-footnote leading-[18px] text-muted">
                             <span className={cn("font-semibold", card.status === "PENDING" ? "text-amber-700 dark:text-amber-300" : card.sentAt ? "text-ink" : "text-muted")}>
                               {card.status === "PENDING" ? "Not written" : card.sentAt ? "Emailed" : "Web only"}
                             </span>

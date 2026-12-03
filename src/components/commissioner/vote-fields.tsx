@@ -26,7 +26,7 @@ export function VoteFields({ value, onChange, voters, threshold, className }: { 
   const o = voteOutcome({ yes: valid ? value.yes : 0, no: valid ? value.no : 0 }, voters, threshold);
   return (
     <div className={cn("rounded-lg bg-sunken p-3", className)} role="group" aria-label="League vote result">
-      <div className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold text-ink sm:text-sm">
+      <div className="mb-2 flex items-center gap-1.5 text-headline text-ink sm:text-sm">
         <Vote size={15} aria-hidden /> League vote
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -39,7 +39,7 @@ export function VoteFields({ value, onChange, voters, threshold, className }: { 
           <NumberInput ariaLabel="No votes" value={value.no} min={0} max={voters} int onChange={(n) => onChange({ ...value, no: n })} />
         </label>
       </div>
-      <p className={cn("mt-2 text-[13px] font-semibold", o.error ? "text-loss" : "text-win")}>
+      <p className={cn("mt-2 text-footnote font-semibold", o.error ? "text-loss" : "text-win")}>
         {o.error ? `${o.needed} of ${voters} yes votes needed (${threshold}%)` : `Passes: ${o.yes} of ${voters} (${o.pct}%)`}
       </p>
     </div>

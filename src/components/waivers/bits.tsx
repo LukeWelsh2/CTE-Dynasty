@@ -23,9 +23,9 @@ export function MoneyChip({ amount, kind, className }: { amount: number; kind: "
         ? "bg-red-500/10 text-red-700 dark:bg-red-400/15 dark:text-red-300"
         : "bg-ink/[0.05] text-ink dark:bg-white/[0.08]";
   return (
-    <span className={cn("numeral inline-flex shrink-0 items-center rounded-full px-2 py-px text-[12px] font-semibold leading-[18px]", tone, className)}>
+    <span className={cn("numeral inline-flex shrink-0 items-center rounded-full px-2 py-px text-footnote font-semibold leading-[18px]", tone, className)}>
       ${amount}
-      <span className="ml-1 text-[11px] font-semibold uppercase tracking-[0.04em] opacity-75">{kind === "fab" ? "FAB" : kind === "dead" ? "dead" : "sal"}</span>
+      <span className="ml-1 text-badge font-semibold uppercase tracking-[0.04em] opacity-75">{kind === "fab" ? "FAB" : kind === "dead" ? "dead" : "sal"}</span>
     </span>
   );
 }
@@ -46,7 +46,7 @@ export function PayrollMeter({ committed, cap, dead = 0, className }: { committe
 /** Label + value line for rule summaries (a StatRow-style key / value line). */
 export function RuleLine({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-10 items-baseline justify-between gap-4 border-b border-line/70 py-2 text-[15px] last:border-0 sm:text-sm">
+    <div className="flex min-h-10 items-baseline justify-between gap-4 border-b border-line/70 py-2 text-callout last:border-0 sm:text-sm">
       <dt className="shrink-0 text-muted">{label}</dt>
       <dd className="min-w-0 text-right font-medium text-ink">{children}</dd>
     </div>

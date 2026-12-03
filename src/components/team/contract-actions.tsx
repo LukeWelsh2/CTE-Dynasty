@@ -42,7 +42,7 @@ export function ContractActions({ teamId, row, capSeason, season }: { teamId: st
   const through = (contractYears: number) => season + contractYears - 1;
   const spaceLabel = capSeason === season ? "Cap space after" : `${capSeason} cap space after`;
   // 40px icon buttons on phones (labels in sr-only), compact labelled chips from sm
-  const btn = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-md border px-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 sm:h-7 sm:min-w-0";
+  const btn = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-md border px-2 text-footnote font-semibold disabled:cursor-not-allowed disabled:opacity-45 sm:h-7 sm:min-w-0";
 
   return (
     <>
@@ -93,13 +93,13 @@ export function ContractActions({ teamId, row, capSeason, season }: { teamId: st
                   <input type="radio" name="years" value={o.years} checked={years === o.years} disabled={blocked} onChange={() => setYears(o.years)} />
                   <span className="min-w-0">
                     +{o.years} yr{o.years === 1 ? "" : "s"} <span className="text-muted">(through {through(o.contractYears)})</span>
-                    {o.blocked && <span className="block text-[12px] leading-snug text-loss">{o.blocked}</span>}
-                    {!o.blocked && o.warning && <span className="block text-[12px] leading-snug text-amber-700 dark:text-amber-400">{o.warning}</span>}
+                    {o.blocked && <span className="block text-footnote leading-snug text-loss">{o.blocked}</span>}
+                    {!o.blocked && o.warning && <span className="block text-footnote leading-snug text-amber-700 dark:text-amber-400">{o.warning}</span>}
                   </span>
                 </span>
                 <span className="shrink-0 text-right tabular-nums">
                   <b>{fmtMoney(o.salary)}</b>/yr
-                  <span className={cn("block text-[12px]", o.spaceAfter < 0 ? "text-loss" : "text-muted")}>space after {fmtMoney(o.spaceAfter)}</span>
+                  <span className={cn("block text-footnote", o.spaceAfter < 0 ? "text-loss" : "text-muted")}>space after {fmtMoney(o.spaceAfter)}</span>
                 </span>
               </label>
             );

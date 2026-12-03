@@ -31,19 +31,19 @@ export function PayoutRace({
         return (
           <li key={`${p.place}-${i}`} className="flex min-h-11 items-center gap-2.5 py-1.5">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{p.place}</span>
+              <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{p.place}</span>
               {team && (
-                <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
+                <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px]">
                   <TeamLogo team={team} size={16} />
                   <span className={cn("truncate font-medium", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{team.name}</span>
                 </span>
               )}
-              <span className="block truncate text-[13px] leading-[18px] text-muted" title={p.note}>
+              <span className="block truncate text-footnote leading-[18px] text-muted" title={p.note}>
                 {p.note}
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-0.5">
-              <span className="numeral text-[15px] font-semibold text-ink sm:text-sm">{fmtMoney(p.amount)}</span>
+              <span className="numeral text-headline text-ink sm:text-sm">{fmtMoney(p.amount)}</span>
               {p.state === "WON" ? <Badge tone="green">Won</Badge> : p.state === "LEADS" ? <Badge tone="brand">Leads</Badge> : null}
             </span>
           </li>

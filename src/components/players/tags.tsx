@@ -34,7 +34,7 @@ export function OwnerTag({
     return (
       <Link href={owner.isMine ? "/team" : `/teams/${owner.teamId}`} title={owner.name} className={cn("inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink hover:underline", owner.isMine && "text-brand-600 dark:text-brand-400", className)}>
         <TeamLogo team={{ name: owner.name, abbrev: owner.abbrev, logoUrl: owner.logoUrl, primaryColor: owner.primaryColor, secondaryColor: owner.secondaryColor }} size={18} />
-        <span className="truncate text-[13px]">{full ? owner.name : owner.abbrev}</span>
+        <span className="truncate text-footnote font-semibold">{full ? owner.name : owner.abbrev}</span>
       </Link>
     );
   if (waiver)
@@ -72,15 +72,15 @@ export function shortKickoff(s: string): string {
 
 /** Opponent + kickoff / live status / final result */
 export function GameCell({ game, bye, kickoffLabel }: { game: { label: string; state: string; statusDetail: string | null; result: string | null } | null; bye?: boolean; kickoffLabel?: string | null }) {
-  if (!game) return <span className="text-[13px] font-semibold text-muted">{bye ? "BYE" : "—"}</span>;
+  if (!game) return <span className="text-footnote font-semibold text-muted">{bye ? "BYE" : "—"}</span>;
   const win = game.result?.startsWith("W");
   const loss = game.result?.startsWith("L");
   return (
     <span className="block whitespace-nowrap leading-tight">
-      <span className="text-[13px] font-semibold">{game.label}</span>
+      <span className="text-footnote font-semibold">{game.label}</span>
       <span
         className={cn(
-          "block text-[12px]",
+          "block text-footnote",
           game.state === "in" ? "font-bold text-live" : game.state === "post" ? (win ? "text-win" : loss ? "text-loss" : "text-muted") : "text-muted",
         )}
       >

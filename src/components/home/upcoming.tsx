@@ -34,23 +34,23 @@ function KeyDateRow({ k, timezone, now }: { k: KeyDate; timezone: string; now: D
         <Icon size={15} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <div className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", past ? "text-muted" : "text-ink")}>{k.label}</div>
-        {k.detail && <div className="truncate text-[13px] leading-[18px] text-muted">{k.detail}</div>}
+        <div className={cn("truncate text-headline leading-5 sm:text-sm", past ? "text-muted" : "text-ink")}>{k.label}</div>
+        {k.detail && <div className="truncate text-footnote leading-[18px] text-muted">{k.detail}</div>}
       </div>
       <div className="shrink-0 text-right">
         {when && (
-          <div className={cn("numeral text-[13px] font-semibold leading-[18px]", past ? "text-muted" : "text-ink")} suppressHydrationWarning>
+          <div className={cn("numeral text-footnote font-semibold leading-[18px]", past ? "text-muted" : "text-ink")} suppressHydrationWarning>
             {when}
           </div>
         )}
         {k.status === "live" ? (
-          <div className="text-[12px] font-bold uppercase leading-4 text-live">Now</div>
+          <div className="text-footnote font-bold uppercase leading-4 text-live">Now</div>
         ) : k.status === "upcoming" && k.at ? (
-          <div className={cn("text-[12px] leading-4", soon ? "font-semibold text-brand-600 dark:text-brand-400" : "text-muted")} suppressHydrationWarning>
+          <div className={cn("text-footnote leading-4", soon ? "font-semibold text-brand-600 dark:text-brand-400" : "text-muted")} suppressHydrationWarning>
             {countdownLabel(k.at, now)}
           </div>
         ) : past ? (
-          <div className="text-[12px] leading-4 text-muted">Passed</div>
+          <div className="text-footnote leading-4 text-muted">Passed</div>
         ) : null}
       </div>
     </div>
@@ -78,15 +78,15 @@ export function Upcoming({ data, now, className }: { data: UpcomingData; now: Da
                 <li key={o.matchupId}>
                   <Link href={`/scoring/${o.matchupId}`} className="flex min-h-[52px] items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70">
                     <span className="w-8 shrink-0 text-center leading-none">
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
-                      <span className="numeral text-[17px] font-bold text-ink">{o.week}</span>
+                      <span className="block text-badge font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
+                      <span className="numeral text-title-2 font-bold text-ink">{o.week}</span>
                     </span>
                     {o.team ? (
                       <>
                         <TeamLogo team={o.team} size={28} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{o.team.name}</span>
-                          <span className="numeral block truncate text-[13px] leading-[18px] text-muted">
+                          <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{o.team.name}</span>
+                          <span className="numeral block truncate text-footnote leading-[18px] text-muted">
                             {o.record ?? "0-0"}
                             {o.rank ? ` · ${ordinal(o.rank)}` : ""}
                             {o.pfRank ? ` · ${ordinal(o.pfRank)} in PF` : ""}
@@ -94,7 +94,7 @@ export function Upcoming({ data, now, className }: { data: UpcomingData; now: Da
                         </span>
                       </>
                     ) : (
-                      <span className="flex-1 text-[15px] font-semibold text-muted">{o.isPlayoff ? "Playoff bye" : "Bye week"}</span>
+                      <span className="flex-1 text-headline text-muted">{o.isPlayoff ? "Playoff bye" : "Bye week"}</span>
                     )}
                     {o.label && (
                       <Badge tone="neutral" className="shrink-0">
@@ -106,7 +106,7 @@ export function Upcoming({ data, now, className }: { data: UpcomingData; now: Da
               ))}
             </ul>
           ) : (
-            <p className="px-4 pb-3 text-[13px] text-muted">No more scheduled matchups. Playoff games appear once the bracket is seeded.</p>
+            <p className="px-4 pb-3 text-footnote text-muted">No more scheduled matchups. Playoff games appear once the bracket is seeded.</p>
           )}
         </>
       )}

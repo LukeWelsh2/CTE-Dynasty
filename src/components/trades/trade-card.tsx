@@ -68,10 +68,10 @@ export function AssetLine({
     icon = <HeadshotBadge player={{ id: p.id, fullName: p.fullName, position: p.position }} nflTeam={p.team} size={size} />;
     title = (
       <span className="flex min-w-0 items-center gap-1.5">
-        <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+        <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
           {p.fullName}
         </Link>
-        <InjuryLetter status={p.injuryStatus} className="text-[13px]" />
+        <InjuryLetter status={p.injuryStatus} className="text-footnote" />
       </span>
     );
     meta = (
@@ -92,14 +92,14 @@ export function AssetLine({
     ].filter(Boolean);
     if (bits.length)
       note = (
-        <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted" title={asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined}>
+        <span className="mt-0.5 block truncate text-footnote leading-4 text-muted" title={asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined}>
           {bits.join(" · ")}
         </span>
       );
   } else if (asset.type === "PICK") {
     icon = <PickIcon round={asset.pick?.round} size={size} />;
     title = (
-      <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink" title={asset.label}>
+      <span className="line-clamp-2 text-headline leading-5 text-ink" title={asset.label}>
         {asset.label}
       </span>
     );
@@ -114,19 +114,19 @@ export function AssetLine({
     ) : (
       <span className="min-w-0 truncate">{asset.pick ? (asset.pick.pickInRound ? `Pick ${asset.pick.slotLabel}` : `Projected ${asset.pick.slotLabel}`) : "Rookie draft pick"}</span>
     );
-    if (fromName) note = <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted">from {fromName}</span>;
+    if (fromName) note = <span className="mt-0.5 block truncate text-footnote leading-4 text-muted">from {fromName}</span>;
   } else {
     icon = <FabIcon size={size} />;
-    title = <span className="numeral text-[15px] font-semibold leading-5 text-ink">${asset.faabAmount ?? 0} FAB</span>;
+    title = <span className="numeral text-headline leading-5 text-ink">${asset.faabAmount ?? 0} FAB</span>;
     meta = <span>Free agent budget</span>;
-    if (fromName) note = <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted">from {fromName}</span>;
+    if (fromName) note = <span className="mt-0.5 block truncate text-footnote leading-4 text-muted">from {fromName}</span>;
   }
   return (
     <div className={cn("flex gap-3", extra ? "items-start" : "items-center", dense ? "min-h-[52px] py-2" : "min-h-[60px] py-2.5")}>
       {icon}
       <div className="min-w-0 flex-1">
         {title}
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">{meta}</div>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">{meta}</div>
         {note}
         {extra}
       </div>
@@ -149,7 +149,7 @@ export function TradeTimeline({ trade, tz }: { trade: TradeView; tz: string }) {
   if (s === "REVERSED") steps.push({ label: "Reversed", at: trade.updatedAt, state: "bad" });
   if (!bad && s !== "COMPLETED" && s !== "REVERSED") steps.push({ label: "Processed", at: null, state: "todo" });
   return (
-    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-4">
+    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote leading-4">
       {steps.map((st, i) => (
         <li key={i} className="flex items-center gap-1.5">
           {i > 0 && <span className="h-px w-3 bg-line" aria-hidden />}
@@ -200,7 +200,7 @@ export function TradeCard({
       <header className="flex min-h-12 items-center gap-2 px-4 pt-2">
         <StatusBadge status={trade.status} />
         {trade.parentTradeId && <Badge tone="purple">Counter</Badge>}
-        <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
+        <span className="min-w-0 flex-1 truncate text-footnote text-muted">
           {proposer && (
             <>
               <span className="font-semibold text-ink">{proposer.teamId === viewerTeamId ? "You" : proposer.abbrev || proposer.name}</span> proposed ·{" "}
@@ -212,7 +212,7 @@ export function TradeCard({
         <MoreLink href={`/trades/${trade.id}`}>Details</MoreLink>
       </header>
       {left && left !== "ended" && (
-        <p className="flex items-center gap-1 px-4 text-[13px] font-semibold text-amber-700 dark:text-amber-300">
+        <p className="flex items-center gap-1 px-4 text-footnote font-semibold text-amber-700 dark:text-amber-300">
           <Clock size={13} aria-hidden /> {trade.status === "ACCEPTED" ? "Review" : "Expires"}: {left}
         </p>
       )}
@@ -226,10 +226,10 @@ export function TradeCard({
               <div className="flex items-center gap-3">
                 <TeamLogo team={t} size={32} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/teams/${t.teamId}`} title={t.name} className={cn("block truncate text-[15px] font-semibold leading-5 hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <Link href={`/teams/${t.teamId}`} title={t.name} className={cn("block truncate text-headline leading-5 hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {t.name}
                   </Link>
-                  <div className="truncate text-[13px] leading-[18px] text-muted">
+                  <div className="truncate text-footnote leading-[18px] text-muted">
                     {t.record ? `${t.record} · ` : ""}
                     {mine ? "you receive" : "receives"}
                     {trade.status === "PROPOSED" && (t.accepted ? <span className="font-semibold text-win"> · accepted</span> : <span className="font-semibold text-amber-700 dark:text-amber-300"> · pending</span>)}
@@ -238,7 +238,7 @@ export function TradeCard({
                 {showValues && evT && (
                   <div className="shrink-0 text-right">
                     <div className="numeral text-[20px] font-semibold leading-6 text-ink">{fmtValue(evT.received)}</div>
-                    <div className="text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Value</div>
+                    <div className="text-badge font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Value</div>
                   </div>
                 )}
               </div>
@@ -249,10 +249,10 @@ export function TradeCard({
                   ))}
                 </div>
               ) : (
-                <p className="py-3 text-[13px] text-muted">Nothing — roster relief only.</p>
+                <p className="py-3 text-footnote text-muted">Nothing — roster relief only.</p>
               )}
               {t.drops.length > 0 && (
-                <p className="mb-2 text-[13px] text-muted">
+                <p className="mb-2 text-footnote text-muted">
                   Drops <span className="font-semibold text-ink">{t.drops.map((d) => `${d.fullName} (${d.position})`).join(", ")}</span>
                 </p>
               )}
@@ -272,12 +272,12 @@ export function TradeCard({
             <FairnessMeter compact teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, received: t.received, net: t.net }))} fairness={ev.fairness} verdict={ev.verdict} tone={ev.verdictTone} />
           )}
           {trade.message && (
-            <p className="flex items-start gap-2 text-[13px] leading-5 text-ink">
+            <p className="flex items-start gap-2 text-footnote leading-5 text-ink">
               <MessageSquare size={14} className="mt-[3px] shrink-0 text-muted" aria-hidden />
               <span className="min-w-0 break-words italic">“{trade.message}”</span>
             </p>
           )}
-          {trade.resolutionNote && !["PROPOSED", "ACCEPTED"].includes(trade.status) && <p className="text-[13px] text-muted">{trade.resolutionNote}</p>}
+          {trade.resolutionNote && !["PROPOSED", "ACCEPTED"].includes(trade.status) && <p className="text-footnote text-muted">{trade.resolutionNote}</p>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </footer>
       )}

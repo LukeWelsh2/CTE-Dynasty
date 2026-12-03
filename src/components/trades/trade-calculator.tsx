@@ -170,7 +170,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
             </button>
           </div>
         </div>
-        <p className="text-[13px] text-muted">
+        <p className="text-footnote text-muted">
           {mode === "auto" ? "Each team valued by its own outlook (contender / rebuild from standings)." : mode === "contender" ? "Weights this season's production; picks and youth count less." : mode === "rebuild" ? "Weights youth, long cheap contracts and picks." : "Even weighting of now and later."}
           {free ? " Free mode: any players or picks on either side, no cap checks." : ""}
         </p>
@@ -199,7 +199,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                   return (
                     <div key={side} className={cn("min-w-0 space-y-2", seg !== side && "hidden lg:block")}>
                       <label className="flex items-center gap-3 px-1">
-                        <span className="shrink-0 text-[13px] font-semibold uppercase tracking-[0.04em] text-muted">Team {side}</span>
+                        <span className="shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Team {side}</span>
                         <select
                           className="input h-10 min-w-0 flex-1 font-semibold sm:h-9"
                           value={tid}
@@ -261,7 +261,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                   <Send size={16} /> Propose this trade
                 </Link>
               ) : (
-                <p className="flex items-center gap-2 text-[13px] text-muted">
+                <p className="flex items-center gap-2 text-footnote text-muted">
                   {myTeamId ? (
                     <>
                       <ArrowLeftRight size={14} className="shrink-0" aria-hidden /> Put your team on one side to turn this into an offer.
@@ -274,7 +274,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
             </section>
           )}
           {loading && !preview && (
-            <p className="flex items-center gap-2 text-[13px] text-muted">
+            <p className="flex items-center gap-2 text-footnote text-muted">
               <Loader2 size={14} className="animate-spin" aria-hidden /> Calculating…
             </p>
           )}
@@ -290,10 +290,10 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
           >
             <div className="mx-auto flex max-w-[1400px] items-center gap-2 rounded-2xl bg-raised px-3 py-2.5 shadow-pop">
               <div className="min-w-0 flex-1">
-                <div className={cn("truncate text-[14px] font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
+                <div className={cn("truncate text-callout font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
                   {preview?.evaluation.verdict ?? (loading ? "Calculating…" : "—")}
                 </div>
-                <div className="truncate text-[12px] leading-4 text-muted">
+                <div className="truncate text-footnote leading-4 text-muted">
                   {preview ? `Fairness ${Math.round(preview.evaluation.fairness * 100)}% · ` : ""}
                   {payload.assets.length} asset{payload.assets.length === 1 ? "" : "s"}
                 </div>
@@ -365,7 +365,7 @@ function FreeSide({
   }, [q]);
   return (
     <section className={cn("card flex min-w-0 flex-col", className)}>
-      <header className="px-4 pb-2 pt-3 text-[17px] font-bold tracking-[-0.01em] text-ink">Side {side} receives</header>
+      <header className="px-4 pb-2 pt-3 text-title-2 font-bold tracking-[-0.01em] text-ink">Side {side} receives</header>
       <div className="relative px-4 pb-2">
         <label className="relative block">
           <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
@@ -390,15 +390,15 @@ function FreeSide({
                   >
                     <PosPill pos={h.position} />
                     <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 text-ink">
-                        <span className="truncate">{h.fullName}</span> <InjuryLetter status={h.injuryStatus} className="text-[13px]" />
+                      <span className="flex min-w-0 items-center gap-1.5 text-headline leading-5 text-ink">
+                        <span className="truncate">{h.fullName}</span> <InjuryLetter status={h.injuryStatus} className="text-footnote" />
                       </span>
-                      <span className="block truncate text-[13px] leading-[18px] text-muted">
+                      <span className="block truncate text-footnote leading-[18px] text-muted">
                         {h.team ?? "FA"} · {h.fantasyTeam ? h.fantasyTeam.name : "Free agent"}
                         {h.salary !== null ? ` · $${h.salary} × ${h.contractYears}y` : ""}
                       </span>
                     </span>
-                    <span className="numeral shrink-0 text-[15px] font-semibold text-ink">{fmtValue(h.value)}</span>
+                    <span className="numeral shrink-0 text-headline text-ink">{fmtValue(h.value)}</span>
                   </button>
                 </li>
               );
@@ -448,15 +448,15 @@ function FreeSide({
         {assets.map((a) => (
           <li key={a.key} className="flex min-h-[52px] items-center gap-3 px-4 py-1.5">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink">{a.label}</span>
-              <span className="block truncate text-[13px] leading-[18px] text-muted">{a.sub}</span>
+              <span className="block truncate text-headline leading-5 text-ink">{a.label}</span>
+              <span className="block truncate text-footnote leading-[18px] text-muted">{a.sub}</span>
             </span>
             <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss" aria-label={`Remove ${a.label}`} onClick={() => onRemove(a.key)}>
               <X size={16} />
             </button>
           </li>
         ))}
-        {!assets.length && <li className="px-4 py-6 text-center text-[13px] text-muted">Search players or add picks / FAB.</li>}
+        {!assets.length && <li className="px-4 py-6 text-center text-footnote text-muted">Search players or add picks / FAB.</li>}
       </ul>
     </section>
   );

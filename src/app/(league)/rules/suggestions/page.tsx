@@ -136,7 +136,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
       {needVotes > 0 && (
         <Link
           href="/rules/suggestions?status=VOTING"
-          className="mt-3 flex min-h-12 items-center gap-3 rounded-card bg-brand-600/[0.08] px-4 py-2 text-[15px] font-semibold text-ink transition-colors hover:bg-brand-600/[0.12] sm:text-sm dark:bg-brand-400/15"
+          className="mt-3 flex min-h-12 items-center gap-3 rounded-card bg-brand-600/[0.08] px-4 py-2 text-headline text-ink transition-colors hover:bg-brand-600/[0.12] sm:text-sm dark:bg-brand-400/15"
         >
           <Scale size={18} className="shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
           <span className="min-w-0 flex-1">{needVotes === 1 ? "1 rule needs your vote" : `${needVotes} rules need your vote`}</span>
@@ -149,7 +149,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <div className="mb-3 space-y-2">
-            <ScrollRow as="nav" aria-label="Filter by status" snap={false} className="-mx-3 gap-2 px-3 sm:mx-0 sm:px-0">
+            <ScrollRow as="nav" aria-label="Filter by status" snap={false} className="-mx-4 gap-2 px-4 sm:mx-0 sm:px-0">
               {FILTERS.map((f) => {
                 const n = counts.get(f.key) ?? 0;
                 return (
@@ -204,17 +204,17 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                         ) : null}
                         {p.effectiveSeason ? <Badge tone="neutral">From {p.effectiveSeason}</Badge> : null}
                       </div>
-                      <Link href={`/rules/suggestions/${p.id}`} className="mt-1.5 block text-[17px] font-bold leading-snug tracking-[-0.01em] hover:underline">
+                      <Link href={`/rules/suggestions/${p.id}`} className="mt-1.5 block text-title-2 font-bold leading-snug tracking-[-0.01em] hover:underline">
                         {p.title}
                       </Link>
                       {p.status === "VOTING" && p.votingEndsAt && (
-                        <div className={cn("mt-0.5 inline-flex items-center gap-1 text-[13px] font-semibold", open ? "text-brand-600 dark:text-brand-400" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
+                        <div className={cn("mt-0.5 inline-flex items-center gap-1 text-footnote font-semibold", open ? "text-brand-600 dark:text-brand-400" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
                           <CalendarClock size={13} aria-hidden /> {open ? countdown(p.votingEndsAt, now) : "Awaiting decision"}
                         </div>
                       )}
-                      <p className="mt-0.5 line-clamp-2 max-w-[70ch] text-[15px] text-muted sm:text-sm">{plainText(p.body, 260)}</p>
+                      <p className="mt-0.5 line-clamp-2 max-w-[70ch] text-post text-muted sm:text-sm">{plainText(p.body, 260)}</p>
                       <VoteBar tally={p.tally} thresholdPercent={threshold} className="mt-2 max-w-md" />
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-footnote text-muted">
                         <Link href={`/managers/${p.authorId}`} className="inline-flex min-h-8 min-w-0 items-center gap-1.5 hover:text-ink">
                           <Avatar name={name} src={a?.avatarUrl} size={20} />
                           <span className="truncate font-semibold text-ink">{name}</span>
@@ -259,12 +259,12 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                 ))}
               </ul>
             ) : (
-              <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No adopted proposals yet.</p>
+              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No adopted proposals yet.</p>
             )}
           </Panel>
           <section className="card px-4">
             <Collapsible summary="How it works" meta="4 steps">
-              <ol className="space-y-2.5 text-[15px] sm:text-sm">
+              <ol className="space-y-2.5 text-callout sm:text-sm">
                 {[
                   ["Propose", "Anyone can post an idea. You automatically support your own proposal."],
                   ["Discuss", "Comment and show early support or opposition with the thumbs."],
@@ -272,7 +272,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                   ["Decide", "Adopted rules go into the rulebook; settings changes can be applied in one click."],
                 ].map(([t, d], i) => (
                   <li key={t} className="flex gap-2.5">
-                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600/[0.08] text-[13px] font-bold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">{i + 1}</span>
+                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600/[0.08] text-footnote font-bold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">{i + 1}</span>
                     <span>
                       <b>{t}.</b> <span className="text-muted">{d}</span>
                     </span>

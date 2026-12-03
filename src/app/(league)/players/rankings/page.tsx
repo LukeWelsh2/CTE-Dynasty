@@ -77,7 +77,7 @@ export default async function RankingsPage({ searchParams }: { searchParams: Pro
 
       <div className="space-y-3">
         <SegmentedLinks options={(["dynasty", "ros", "week"] as const).map((v) => ({ key: v, label: VIEW_LABEL[v], href: rankingsHref(f, { view: v }) }))} active={f.view} full ariaLabel="Ranking" scroll={false} />
-        <ScrollRow aria-label="Position" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           {positionFilterOptions(ctx.settings).map((p) => (
             <Chip key={p} href={rankingsHref(f, { pos: p })} active={f.pos === p} scroll={false} className="min-w-[48px]">
               {p === "ALL" ? "All" : p}
@@ -134,13 +134,13 @@ function phoneStats(r: RankRow, f: RankFilters): [string, React.ReactNode, strin
 
 function PhoneList({ rows, f, tz, hasTeam }: { rows: RankRow[]; f: RankFilters; tz: string; hasTeam: boolean }) {
   return (
-    <ul className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
+    <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
       {rows.map((r) => {
         const [l1, v1, l2, v2] = phoneStats(r, f);
         const mine = r.owner?.isMine;
         return (
-          <li key={r.player.id} className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", mine && "-mx-3 bg-brand-600/[0.04] px-3 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
-            <span className="numeral w-6 shrink-0 text-center text-[13px] font-semibold text-muted">{r.rank}</span>
+          <li key={r.player.id} className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", mine && "-mx-4 bg-brand-600/[0.04] px-4 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
+            <span className="numeral w-6 shrink-0 text-center text-footnote font-semibold text-muted">{r.rank}</span>
             <PlayerCell
               player={r.player}
               injury={r.injury}
@@ -190,7 +190,7 @@ function PhoneList({ rows, f, tz, hasTeam }: { rows: RankRow[]; f: RankFilters; 
 function DesktopTable({ rows, f, tz, hasTeam, capOn }: { rows: RankRow[]; f: RankFilters; tz: string; hasTeam: boolean; capOn: boolean }) {
   return (
     <div className="card scroll-thin overflow-x-auto">
-      <table className="tbl text-[13px]">
+      <table className="tbl text-footnote">
         <thead>
           <tr>
             <th className="num w-10">Rk</th>

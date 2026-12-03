@@ -27,7 +27,7 @@ export default function LeagueNotFound() {
           <h1 id="league-404-title" className="mt-3 text-[24px] font-bold tracking-[-0.02em]">
             Page not found
           </h1>
-          <p className="mx-auto mt-1.5 max-w-md text-[15px] text-muted">The player, team, trade or week may have moved or no longer exists.</p>
+          <p className="mx-auto mt-1.5 max-w-md text-callout text-muted">The player, team, trade or week may have moved or no longer exists.</p>
           <Link href="/" className={buttonClass("primary", "lg", "mt-5 sm:h-10 sm:text-sm")}>
             <House size={16} aria-hidden /> League home
           </Link>
@@ -42,8 +42,8 @@ export default function LeagueNotFound() {
                     <d.icon size={16} aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold text-ink sm:text-sm">{d.label}</span>
-                    <span className="block truncate text-[13px] text-muted">{d.hint}</span>
+                    <span className="block text-headline text-ink sm:text-sm">{d.label}</span>
+                    <span className="block truncate text-footnote text-muted">{d.hint}</span>
                   </span>
                   <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
                 </Link>

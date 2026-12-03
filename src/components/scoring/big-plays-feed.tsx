@@ -72,7 +72,7 @@ export function BigPlaysFeed({
 
   if (!plays.length)
     return (
-      <p className="flex items-center gap-2 px-4 pb-4 text-[13px] text-muted">
+      <p className="flex items-center gap-2 px-4 pb-4 text-footnote text-muted">
         <Zap size={15} className="shrink-0" aria-hidden />
         {emptyText}
       </p>
@@ -99,11 +99,11 @@ export function BigPlaysFeed({
                         TD
                       </Badge>
                     )}
-                    <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink" title={p.description}>
+                    <span className="line-clamp-2 text-footnote font-semibold leading-snug text-ink" title={p.description}>
                       {p.description}
                     </span>
                   </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted">
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-footnote text-muted">
                     {p.fantasyTeam && (
                       <span className="inline-flex items-center gap-1 font-semibold text-ink">
                         <span className="h-3 w-1 rounded-sm ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: p.fantasyTeam.primaryColor }} aria-hidden />
@@ -120,7 +120,7 @@ export function BigPlaysFeed({
                     </time>
                   </span>
                 </span>
-                <PointsDelta points={p.points} className="mt-0.5 shrink-0 text-[14px]" />
+                <PointsDelta points={p.points} className="mt-0.5 shrink-0 text-callout" />
               </Link>
             </li>
           );
@@ -131,7 +131,7 @@ export function BigPlaysFeed({
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-[14px] font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
+          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-callout font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
         >
           {all ? "Show less" : `Show ${hidden} more`}
           <ChevronDown size={15} className={cn("transition-transform duration-200", all && "rotate-180")} aria-hidden />

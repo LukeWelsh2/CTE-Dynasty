@@ -21,10 +21,10 @@ export function TeamHeader({ team, isMe, compact }: { team: AssetTeam; isMe?: bo
     <div className="flex min-w-0 items-center gap-3">
       <TeamLogo team={team} size={compact ? 32 : 36} />
       <div className="min-w-0 flex-1">
-        <div title={team.name} className={cn("truncate text-[15px] font-semibold leading-5", isMe ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+        <div title={team.name} className={cn("truncate text-headline leading-5", isMe ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
           {team.name}
         </div>
-        <div className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+        <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
           <span className="numeral">{team.record}</span>
           <Badge tone={team.outlook === "contender" ? "green" : team.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[team.outlook]}</Badge>
           {isMe && <span>· you</span>}
@@ -45,8 +45,8 @@ export function TeamCapChips({ team, capEnabled, faab, className }: { team: Asse
     <dl className={cn("mt-2 grid gap-2", items.length === 3 ? "grid-cols-3" : items.length === 2 ? "grid-cols-2" : "grid-cols-1", className)}>
       {items.map((it) => (
         <div key={it.label} className="min-w-0">
-          <dt className="truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{it.label}</dt>
-          <dd className={cn("numeral text-[15px] font-semibold leading-5", it.tone)}>{it.value}</dd>
+          <dt className="truncate text-badge font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{it.label}</dt>
+          <dd className={cn("numeral text-headline leading-5", it.tone)}>{it.value}</dd>
         </div>
       ))}
     </dl>
@@ -126,10 +126,10 @@ export function TeamAssetsPanel({
   const pickLock = new Map((lockedPickSeasons ?? []).map((l) => [l.season, l.reason]));
   const lockedHere = [...new Set(team.picks.filter((p) => pickLock.has(p.season)).map((p) => p.season))].sort((a, b) => a - b);
   const retainSteps = retainMax > 0 ? [...new Set([...Array.from({ length: Math.floor(retainMax / 5) + 1 }, (_, i) => i * 5), retainMax])].sort((a, b) => a - b) : [];
-  const selectCls = "input h-10 py-1 text-[15px] sm:h-9 sm:text-sm";
+  const selectCls = "input h-10 py-1 text-body sm:h-9 sm:text-sm";
   const retain = (p: { id: string; salary: number; fullName: string }) =>
     retainSteps.length > 1 && onRetain ? (
-      <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+      <label className="flex min-w-0 items-center gap-2 text-footnote text-muted">
         <span className="shrink-0">Keep paying</span>
         <select aria-label={`Salary ${team.name} keeps paying for ${p.fullName}`} className={cn(selectCls, "w-auto min-w-0")} value={retainOf?.(p.id) ?? 0} onChange={(e) => onRetain(p.id, Number(e.target.value))}>
           {retainSteps.map((pct) => (
@@ -142,7 +142,7 @@ export function TeamAssetsPanel({
     ) : null;
   const dest = (key: string) =>
     destinations && destinations.length > 1 && onDestination ? (
-      <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+      <label className="flex min-w-0 items-center gap-2 text-footnote text-muted">
         <span className="shrink-0">Send to</span>
         <select aria-label="Send to" className={cn(selectCls, "w-auto min-w-0")} value={destinationOf?.(key) ?? destinations[0]!.id} onChange={(e) => onDestination(key, e.target.value)}>
           {destinations.map((d) => (
@@ -191,12 +191,12 @@ export function TeamAssetsPanel({
                 <HeadshotBadge player={{ id: p.id, fullName: p.fullName, position: p.position }} nflTeam={p.nflTeam} size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[15px] font-semibold leading-5 text-ink" title={p.fullName}>
+                    <span className="truncate text-headline leading-5 text-ink" title={p.fullName}>
                       {p.fullName}
                     </span>
-                    <InjuryLetter status={p.injuryStatus} className="text-[13px]" />
+                    <InjuryLetter status={p.injuryStatus} className="text-footnote" />
                   </span>
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                     <PosPill pos={p.position} />
                     <span className="min-w-0 truncate">
                       {p.position === "DEF" ? "" : `${p.nflTeam ?? "FA"} · `}
@@ -210,21 +210,21 @@ export function TeamAssetsPanel({
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <span className="numeral block text-[15px] font-semibold leading-5 text-ink">{fmtValue(p.value)}</span>
-                  {!compact && <span className="numeral block text-[12px] leading-4 text-muted">{p.ppg} ppg</span>}
+                  <span className="numeral block text-headline leading-5 text-ink">{fmtValue(p.value)}</span>
+                  {!compact && <span className="numeral block text-footnote leading-4 text-muted">{p.ppg} ppg</span>}
                 </span>
               </button>
               {extra.length > 0 && <div className="flex flex-wrap gap-x-4 gap-y-2 pb-2.5 pl-[3.25rem] pr-4">{extra}</div>}
             </li>
           );
         })}
-        {!players.length && <li className="px-4 py-5 text-center text-[13px] text-muted">No players match.</li>}
+        {!players.length && <li className="px-4 py-5 text-center text-footnote text-muted">No players match.</li>}
       </ul>
       {allowPicks && (
         <div className="border-t border-line/70">
           <div className="eyebrow px-4 pb-1 pt-3">Draft picks</div>
           {lockedHere.map((season) => (
-            <p key={season} className="flex items-start gap-1.5 px-4 pb-1 text-[13px] text-amber-700 dark:text-amber-300">
+            <p key={season} className="flex items-start gap-1.5 px-4 pb-1 text-footnote text-amber-700 dark:text-amber-300">
               <Lock size={13} className="mt-[3px] shrink-0" aria-hidden />
               {pickLock.get(season)}
             </p>
@@ -252,14 +252,14 @@ export function TeamAssetsPanel({
                       <PickIcon round={pk.round} size={36} />
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <span className={cn("truncate text-[15px] font-semibold leading-5", disabled ? "text-muted" : "text-ink")} title={pk.label}>
+                          <span className={cn("truncate text-headline leading-5", disabled ? "text-muted" : "text-ink")} title={pk.label}>
                             {pk.shortLabel}
                           </span>
                           {lock && <Lock size={13} className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />}
                         </span>
-                        <span className="block truncate text-[13px] leading-[18px] text-muted">{lock ? "Locked" : pk.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk.slotLabel}`}</span>
+                        <span className="block truncate text-footnote leading-[18px] text-muted">{lock ? "Locked" : pk.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk.slotLabel}`}</span>
                       </span>
-                      <span className="numeral shrink-0 text-[15px] font-semibold text-ink">{fmtValue(pk.value)}</span>
+                      <span className="numeral shrink-0 text-headline text-ink">{fmtValue(pk.value)}</span>
                     </button>
                     {d && <div className="pb-2.5 pl-[3.25rem] pr-4">{d}</div>}
                   </li>
@@ -267,13 +267,13 @@ export function TeamAssetsPanel({
               })}
             </ul>
           ) : (
-            <p className="px-4 pb-3 text-[13px] text-muted">No tradable picks.</p>
+            <p className="px-4 pb-3 text-footnote text-muted">No tradable picks.</p>
           )}
         </div>
       )}
       {allowFaab && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line/70 px-4 py-3">
-          <label className="flex items-center gap-3 text-[15px]">
+          <label className="flex items-center gap-3 text-callout">
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-green-500/10 text-win dark:bg-green-400/15" aria-hidden>
               <DollarSign size={14} />
             </span>
@@ -289,7 +289,7 @@ export function TeamAssetsPanel({
               onChange={(e) => onFaab(Math.max(0, Math.min(team.faabBalance, Math.floor(Number(e.target.value) || 0))))}
               aria-label={`FAB dollars ${team.name} sends`}
             />
-            <span className="numeral text-[13px] text-muted">of ${team.faabBalance}</span>
+            <span className="numeral text-footnote text-muted">of ${team.faabBalance}</span>
           </label>
           {faabAmount > 0 && dest(`F:${team.id}`)}
         </div>

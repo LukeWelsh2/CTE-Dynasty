@@ -133,7 +133,7 @@ export function SettingsSectionForm({
     const head = (
       <span className="block min-w-0">
         <span className="flex min-w-0 items-center gap-1">
-          <label htmlFor={f.kind === "toggle" ? undefined : id} className="inline-flex min-h-6 min-w-0 items-center text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+          <label htmlFor={f.kind === "toggle" ? undefined : id} className="inline-flex min-h-6 min-w-0 items-center text-headline leading-5 text-ink sm:text-sm">
             {f.label}
           </label>
           {changed && <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600 dark:bg-brand-400" title="Unsaved change" aria-label="changed" />}
@@ -174,13 +174,13 @@ export function SettingsSectionForm({
           </>
         )}
         {f.kind === "slots" && slotsStructureChanged((getAt(initial, f.path) as RosterSlotDef[]) ?? [], (getAt(value, f.path) as RosterSlotDef[]) ?? []) && (
-          <Alert tone="warn" icon className="mt-2 text-[13px]">
+          <Alert tone="warn" icon className="mt-2 text-footnote">
             Saving rebuilds every team&apos;s lineup for Week {week} (or Week {week + 1} if Week {week} games have kicked off) and all later weeks. Each team&apos;s last lineup carries forward into matching slots; new
             slots start empty, so remind managers to check their lineups.
           </Alert>
         )}
         {err && (
-          <p role="alert" className="mt-1 text-[13px] font-semibold text-loss">
+          <p role="alert" className="mt-1 text-footnote font-semibold text-loss">
             {err}
           </p>
         )}

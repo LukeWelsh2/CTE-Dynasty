@@ -116,7 +116,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
       <PageHeader title="Rosters" subtitle="Contracts, adds, drops and picks for any team" />
 
       {/* team picker: scrolls sideways on phones, the current team stays in view */}
-      <ScrollRow as="nav" aria-label="Choose a team" className="-mx-3 mb-4 gap-2 px-3 pb-0.5 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="Choose a team" className="-mx-4 mb-4 gap-2 px-4 pb-0.5 sm:mx-0 sm:px-0">
         {teams.map((t) => (
           <Chip key={t.id} href={`/commissioner/rosters?team=${t.id}`} active={t.id === team.id} scroll={false} icon={<TeamLogo team={t} size={22} round />} count={countByTeam.get(t.id) ?? 0} title={t.name} className="pl-1.5">
             {t.abbrev}
@@ -130,7 +130,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
           <h2 className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em] text-ink" title={team.name}>
             {team.name}
           </h2>
-          <p className="truncate text-[13px] text-muted">{managerLabel(team, team.owner)}</p>
+          <p className="truncate text-footnote text-muted">{managerLabel(team, team.owner)}</p>
         </div>
         <MoreLink href={`/teams/${team.id}`}>Team</MoreLink>
       </div>
@@ -162,7 +162,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                 limits={{ ACTIVE: `${counts.ACTIVE}/${maxActive}`, IR: `${counts.IR}/${settings.roster.irSlots}`, TAXI: `${counts.TAXI}/${settings.roster.taxiSlots}` }}
               />
             ) : (
-              <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">This roster is empty. Use Force add below.</p>
+              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">This roster is empty. Use Force add below.</p>
             )}
           </Panel>
 
@@ -174,11 +174,11 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                   return (
                     <li key={p.id} className={cn("flex min-h-[56px] items-center gap-3 px-4 py-2", p.ownerTeamId !== team.id && "opacity-75")}>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+                        <span className="block text-headline leading-5 text-ink sm:text-sm">
                           {pickShortLabel(p)}
-                          {p.overall ? <span className="ml-1 text-[13px] font-normal text-muted">#{p.overall}</span> : null}
+                          {p.overall ? <span className="ml-1 text-footnote font-normal text-muted">#{p.overall}</span> : null}
                         </span>
-                        <span className="block truncate text-[13px] leading-[18px] text-muted">
+                        <span className="block truncate text-footnote leading-[18px] text-muted">
                           {p.originalTeam.name}
                           {p.ownerTeamId !== team.id ? " · traded away" : ""}
                         </span>
@@ -189,7 +189,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                 })}
               </ul>
             ) : (
-              <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No unused picks.</p>
+              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No unused picks.</p>
             )}
           </Panel>
         </div>
@@ -202,7 +202,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
           <Panel id="fab" title="FAB balance" subtitle={`${season} ledger`} className="scroll-mt-4">
             <FaabAdjust teamId={team.id} balance={faab} />
             {ledger.length > 0 && (
-              <ul className="-mx-4 mt-3 divide-y divide-line/70 border-t border-line/70 text-[13px]">
+              <ul className="-mx-4 mt-3 divide-y divide-line/70 border-t border-line/70 text-footnote">
                 {ledger.slice(0, 20).map((l) => (
                   <li key={l.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-1.5">
                     <span className="min-w-0 truncate text-muted">
@@ -232,8 +232,8 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                   {deadRows.map((d) => (
                     <li key={`${d.playerId}-${d.season}`} className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 px-4 py-2">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{d.name}</span>
-                        <span className="block text-[13px] text-muted">
+                        <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{d.name}</span>
+                        <span className="block text-footnote text-muted">
                           {d.position} · {d.season}
                         </span>
                       </span>
@@ -257,7 +257,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                   ))}
                 </ul>
               ) : (
-                <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No dead money on the books.</p>
+                <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No dead money on the books.</p>
               )}
             </Panel>
           )}
@@ -266,16 +266,16 @@ export default async function CommissionerRostersPage({ searchParams }: { search
             {recent.length ? (
               <ShowMore as="ul" initial={3} className="divide-y divide-line/70 border-t border-line/70">
                 {recent.map((t) => (
-                  <li key={t.id} className="px-4 py-2.5 text-[14px] leading-snug sm:text-[13px]">
+                  <li key={t.id} className="px-4 py-2.5 text-callout leading-snug sm:text-footnote">
                     <div className="text-ink">{t.description}</div>
-                    <div className="text-[12px] text-muted" title={fmtDateTime(t.createdAt, tz)}>
+                    <div className="text-footnote text-muted" title={fmtDateTime(t.createdAt, tz)}>
                       {timeAgo(t.createdAt)}
                     </div>
                   </li>
                 ))}
               </ShowMore>
             ) : (
-              <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">None yet.</p>
+              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">None yet.</p>
             )}
           </Panel>
         </div>

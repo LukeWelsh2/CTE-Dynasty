@@ -93,7 +93,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
     if (trade.status === "COMPLETED")
       actions.push(
         reverseHold ? (
-          <span key="rv" className="self-center text-[13px] font-semibold text-amber-700 dark:text-amber-300">
+          <span key="rv" className="self-center text-footnote font-semibold text-amber-700 dark:text-amber-300">
             {reverseHold}.
           </span>
         ) : (
@@ -126,7 +126,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
     <>
       <div className="flex flex-wrap gap-2">{actions}</div>
       {trade.status === "PROPOSED" && trade.expiresAt && (
-        <p className="mt-2 text-[13px] text-muted">
+        <p className="mt-2 text-footnote text-muted">
           Expires {fmtWhen(trade.expiresAt, tz)} · {timeLeft(trade.expiresAt)}
         </p>
       )}
@@ -144,7 +144,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
         }
         title={title}
         subtitle={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-footnote">
             <StatusBadge status={trade.status} />
             <span>
               {trade.season} · Wk {trade.week} · proposed {fmtWhen(trade.createdAt, tz, { withYear: true })}
@@ -174,11 +174,11 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                   <Link
                     href={`/teams/${t.teamId}`}
                     title={t.name}
-                    className={cn("mt-2 max-w-full truncate text-[15px] font-semibold leading-5 hover:underline", t.teamId === myId ? "text-brand-600 dark:text-brand-400" : "text-ink")}
+                    className={cn("mt-2 max-w-full truncate text-headline leading-5 hover:underline", t.teamId === myId ? "text-brand-600 dark:text-brand-400" : "text-ink")}
                   >
                     {t.name}
                   </Link>
-                  <span className="max-w-full truncate text-[13px] text-muted">
+                  <span className="max-w-full truncate text-footnote text-muted">
                     {t.record ?? ""}
                     {evT ? ` · ${OUTLOOK_LABEL[evT.outlook]}` : ""}
                   </span>
@@ -282,15 +282,15 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                             fromName={multi ? nameOf.get(a.fromTeamId) : undefined}
                             extra={
                               <>
-                                {a.type === "PLAYER" && a.rosPoints !== undefined && !settled && <div className="text-[12px] leading-4 text-muted">Rest of season {fmtPts(a.rosPoints, 1)} proj pts</div>}
+                                {a.type === "PLAYER" && a.rosPoints !== undefined && !settled && <div className="text-footnote leading-4 text-muted">Rest of season {fmtPts(a.rosPoints, 1)} proj pts</div>}
                                 {res && (
-                                  <div className="mt-1 text-[13px] leading-[18px] text-muted">
+                                  <div className="mt-1 text-footnote leading-[18px] text-muted">
                                     <b className="numeral text-ink">{fmtPts(res.started, 1)}</b> starter pts ({res.startedWeeks} wk{res.startedWeeks === 1 ? "" : "s"}) · {fmtPts(res.total, 1)} total
                                     {res.currentTeamId !== t.teamId && <span> · {res.currentTeamId ? "since moved on" : "since released"}</span>}
                                   </div>
                                 )}
                                 {pk && (
-                                  <div className="mt-1 text-[13px] leading-[18px] text-muted">
+                                  <div className="mt-1 text-footnote leading-[18px] text-muted">
                                     {pk.used && pk.player ? (
                                       <>
                                         Used{pk.slot ? ` at ${pk.slot}` : ""} on{" "}
@@ -306,7 +306,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                                 )}
                                 {a.components.length > 0 && (
                                   <details className="group mt-0.5">
-                                    <summary className="-mx-1 inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md px-1 text-[13px] font-semibold text-brand-600 hover:bg-brand-600/[0.06] dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+                                    <summary className="-mx-1 inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md px-1 text-footnote font-semibold text-brand-600 hover:bg-brand-600/[0.06] dark:text-brand-400 [&::-webkit-details-marker]:hidden">
                                       Value breakdown
                                       <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
                                     </summary>
@@ -320,10 +320,10 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                       })}
                     </div>
                   ) : (
-                    <p className="py-2 text-[13px] text-muted">Nothing — roster relief only.</p>
+                    <p className="py-2 text-footnote text-muted">Nothing — roster relief only.</p>
                   )}
                   {t.drops.length > 0 && (
-                    <p className="mt-2 border-t border-line/70 pt-2 text-[13px] text-muted">
+                    <p className="mt-2 border-t border-line/70 pt-2 text-footnote text-muted">
                       Drops to make room: <b className="text-ink">{t.drops.map((d) => `${d.fullName} (${d.position})`).join(", ")}</b>
                     </p>
                   )}
@@ -354,7 +354,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
 
           {trade.message && (
             <Panel title="Message">
-              <p className="flex items-start gap-2 text-[15px] italic text-ink">
+              <p className="flex items-start gap-2 text-post italic text-ink">
                 <MessageSquare size={15} className="mt-1 shrink-0 text-muted" aria-hidden />“{trade.message}”
               </p>
             </Panel>
@@ -390,7 +390,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
               {ev.warnings.length > 0 && (
                 <ul className="space-y-1 border-t border-line/70 px-4 py-3">
                   {ev.warnings.map((w) => (
-                    <li key={w} className="text-[13px] text-amber-700 dark:text-amber-300">
+                    <li key={w} className="text-footnote text-amber-700 dark:text-amber-300">
                       {w}
                     </li>
                   ))}
@@ -403,7 +403,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
               <ul className="divide-y divide-line/70">
                 {ev.teams.map((t) => (
                   <li key={t.teamId} className="py-2 first:pt-0 last:pb-0">
-                    <div className="truncate text-[14px] font-semibold text-ink">{t.name}</div>
+                    <div className="truncate text-callout font-semibold text-ink">{t.name}</div>
                     {t.cap && settings.salaryCap.enabled && (
                       <div>
                         <CapLine before={t.cap.before} after={t.cap.after} cap={t.cap.cap} label={`${trade.season}`} />
@@ -415,7 +415,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                       </div>
                     )}
                     {t.roster && (
-                      <div className="numeral text-[13px] text-muted">
+                      <div className="numeral text-footnote text-muted">
                         Active roster {t.roster.activeBefore} → <b className={cn("text-ink", t.roster.overflow > 0 && t.roster.activeAfter > t.roster.activeBefore && "text-loss")}>{t.roster.activeAfter}</b> / {t.roster.max}
                       </div>
                     )}
@@ -427,9 +427,9 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
           {trade.reviewEndsAt && (
             <Panel title="League vote" subtitle={trade.status === "ACCEPTED" ? `Review ${timeLeft(trade.reviewEndsAt)}` : `Review ended ${fmtWhen(trade.reviewEndsAt, tz)}`}>
               <Meter value={trade.votes.veto} max={Math.max(1, trade.votes.required)} tone={trade.votes.veto >= trade.votes.required ? "bad" : "neutral"} caption="Vetoes to block" valueText={`${trade.votes.veto} / ${trade.votes.required}`} />
-              {showVotes && <p className="mt-2 text-[13px] text-muted">{trade.votes.approve} approve</p>}
+              {showVotes && <p className="mt-2 text-footnote text-muted">{trade.votes.approve} approve</p>}
               {showVotes && trade.votes.list.length > 0 && (
-                <ul className="mt-2 divide-y divide-line/70 text-[14px]">
+                <ul className="mt-2 divide-y divide-line/70 text-callout">
                   {trade.votes.list.map((v) => (
                     <li key={v.teamId} className="flex min-h-9 items-center justify-between gap-2">
                       <span className="truncate">{v.teamName}</span>
@@ -443,18 +443,18 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
           <Panel title="Timeline">
             <ol className="space-y-3">
               {events.map((e, i) => (
-                <li key={i} className="flex items-start gap-2.5 text-[14px]">
+                <li key={i} className="flex items-start gap-2.5 text-callout">
                   {e.tone === "good" ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-win" /> : e.tone === "bad" ? <XCircle size={16} className="mt-0.5 shrink-0 text-loss" /> : <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />}
                   <div className="min-w-0">
                     <div className="font-semibold text-ink">{e.label}</div>
-                    {e.at && <div className="text-[13px] text-muted">{fmtWhen(e.at, tz, { withYear: true })}</div>}
-                    {e.note && e.note !== e.label && <div className="text-[13px] text-muted">{e.note}</div>}
+                    {e.at && <div className="text-footnote text-muted">{fmtWhen(e.at, tz, { withYear: true })}</div>}
+                    {e.note && e.note !== e.label && <div className="text-footnote text-muted">{e.note}</div>}
                   </div>
                 </li>
               ))}
             </ol>
             {(parentVisible || counters.length > 0) && (
-              <div className="mt-3 space-y-1 border-t border-line/70 pt-2 text-[13px]">
+              <div className="mt-3 space-y-1 border-t border-line/70 pt-2 text-footnote">
                 {parentVisible && (
                   <div>
                     Counter to{" "}

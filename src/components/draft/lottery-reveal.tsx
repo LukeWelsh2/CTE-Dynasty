@@ -165,10 +165,10 @@ export function LotteryReveal({
                 <>
                   <TeamLogo team={team} size={34} className="animate-flash" round />
                   <span className="min-w-0 flex-1">
-                    <span title={team.name} className={cn("block truncate text-[15px] font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                    <span title={team.name} className={cn("block truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                       {team.name}
                     </span>
-                    <span className="text-[13px] text-muted">Seed #{seed}</span>
+                    <span className="text-footnote text-muted">Seed #{seed}</span>
                   </span>
                   {delta > 0 && (
                     <Badge tone="green">
@@ -183,7 +183,7 @@ export function LotteryReveal({
                   {delta === 0 && <Badge>Held</Badge>}
                 </>
               ) : (
-                <span className="text-[14px] text-muted">{order ? "…" : "Not drawn yet"}</span>
+                <span className="text-callout text-muted">{order ? "…" : "Not drawn yet"}</span>
               )}
             </li>
           );

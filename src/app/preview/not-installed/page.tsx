@@ -22,7 +22,7 @@ export default async function PreviewNotInstalled() {
     <main className="flex min-h-screen min-h-dvh items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="w-full max-w-md text-center">
         <Link href="/" className="mx-auto mb-6 flex w-fit flex-col items-center gap-2.5" aria-label="CTE Dynasty home">
-          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-brand-600 text-[17px] font-extrabold tracking-[-0.04em] text-white">CTE</span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-brand-600 text-title-2 font-extrabold tracking-[-0.04em] text-white">CTE</span>
           <span className="text-[20px] font-bold tracking-[-0.02em] text-ink">CTE Dynasty</span>
         </Link>
         <div className="card px-6 py-8">
@@ -30,7 +30,7 @@ export default async function PreviewNotInstalled() {
             <Monitor size={22} />
           </span>
           <h1 className="mt-4 text-[24px] font-bold tracking-[-0.02em]">{allowed ? "Preview not installed yet" : "Preview not available"}</h1>
-          <p className="mx-auto mt-1.5 max-w-sm text-[15px] text-muted">
+          <p className="mx-auto mt-1.5 max-w-sm text-callout text-muted">
             {allowed ? "The new-design prototype isn't on this site yet. Check back after the commissioner adds it." : "The new-design preview is for members of the league. Sign in with your own account to see it."}
           </p>
           <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">

@@ -148,7 +148,7 @@ export function BigBoard({
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section aria-label={`My ${classYear} board`} className="min-w-0 space-y-3">
-        <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
+        <div className="flex items-center justify-between gap-3 text-footnote text-muted">
           <span className="truncate">
             <span className="numeral font-semibold text-ink">{rows.length}</span> player{rows.length === 1 ? "" : "s"} · <span className="numeral font-semibold text-ink">{tiers}</span> tier{tiers === 1 ? "" : "s"}
             {usedForAutopick ? " · used for autopick" : ""}
@@ -176,9 +176,9 @@ export function BigBoard({
             Add players below{rankingsCount ? " or import the league rookie rankings" : ""}. Use the arrows to reorder (drag on desktop).
           </EmptyState>
         ) : visible.length === 0 ? (
-          <p className="card px-4 py-6 text-center text-[13px] text-muted">No {pos}s on your board.</p>
+          <p className="card px-4 py-6 text-center text-footnote text-muted">No {pos}s on your board.</p>
         ) : (
-          <ol className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:px-4 sm:shadow-card">
+          <ol className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:px-4 sm:shadow-card">
             {visible.map(({ r, i }, vi) => {
               const tier = tierOf.get(r.id)!;
               const newTier = i === 0 || breaks.has(r.id);
@@ -198,7 +198,7 @@ export function BigBoard({
                   >
                     <div className="flex min-h-[56px] items-center gap-1.5">
                       <GripVertical size={14} className={cn("hidden shrink-0 text-faint lg:block", pos === "ALL" ? "cursor-grab" : "opacity-30")} aria-hidden />
-                      <span className="numeral w-7 shrink-0 text-center text-[17px] font-semibold text-ink">{i + 1}</span>
+                      <span className="numeral w-7 shrink-0 text-center text-title-2 font-semibold text-ink">{i + 1}</span>
                       <div className="min-w-0 flex-1 pl-1">
                         <PlayerCell
                           player={r}
@@ -210,8 +210,8 @@ export function BigBoard({
                             </span>
                           }
                         />
-                        {r.rosteredBy && <span className="ml-[50px] mt-0.5 block text-[12px] font-semibold text-muted">Rostered by {r.rosteredBy}</span>}
-                        {r.note && noteOpen !== r.id && <p className="ml-[50px] mt-0.5 line-clamp-2 text-[13px] italic text-muted">{r.note}</p>}
+                        {r.rosteredBy && <span className="ml-[50px] mt-0.5 block text-footnote font-semibold text-muted">Rostered by {r.rosteredBy}</span>}
+                        {r.note && noteOpen !== r.id && <p className="ml-[50px] mt-0.5 line-clamp-2 text-footnote italic text-muted">{r.note}</p>}
                       </div>
                       <button type="button" className={iconBtn} aria-label={`Move ${r.fullName} up`} disabled={vi === 0} onClick={() => moveVisible(vi, -1)}>
                         <ArrowUp size={17} />
@@ -294,17 +294,17 @@ export function BigBoard({
           </label>
         </div>
         {candidates.length === 0 ? (
-          <p className="border-t border-line/70 px-4 py-6 text-center text-[13px] text-muted">{pool.length ? "Everyone matching is already on your board." : "No draft-eligible rookies for this class are in the player database yet."}</p>
+          <p className="border-t border-line/70 px-4 py-6 text-center text-footnote text-muted">{pool.length ? "Everyone matching is already on your board." : "No draft-eligible rookies for this class are in the player database yet."}</p>
         ) : (
           <ul className="scroll-thin divide-y divide-line/70 border-t border-line/70 lg:max-h-[70vh] lg:overflow-y-auto">
             {candidates.map((p) => (
               <li key={p.id} className="flex min-h-[56px] items-center gap-2.5 px-4 py-1.5">
-                <span className="numeral w-7 shrink-0 text-center text-[13px] font-semibold text-muted">{p.leagueRank ?? "—"}</span>
+                <span className="numeral w-7 shrink-0 text-center text-footnote font-semibold text-muted">{p.leagueRank ?? "—"}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm" title={p.fullName}>
+                  <span className="block truncate text-headline text-ink sm:text-sm" title={p.fullName}>
                     {p.fullName}
                   </span>
-                  <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+                  <span className="flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                     <PosPill pos={p.position} />
                     <span className="truncate">{[p.team, p.college].filter(Boolean).join(" · ")}</span>
                   </span>

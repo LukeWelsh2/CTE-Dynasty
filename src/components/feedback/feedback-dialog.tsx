@@ -1,5 +1,5 @@
 "use client";
-// "Send feedback": one sheet mounted by the app shell, opened from the account menu, the phone drawer and the
+// "Send Feedback": one sheet mounted by the app shell, opened from the account menu, the phone drawer and the
 // test-site banner (openFeedback() fires a window event, so any client component can open it). Two questions,
 // an optional screenshot (same upload as profile images; big phone screenshots are shrunk to fit 2 MB), and the
 // page, screen size, device, theme and time zone captured automatically when the sheet opens.
@@ -26,7 +26,7 @@ export function FeedbackButton({ className, children, ...rest }: React.ButtonHTM
     <button type="button" className={className} onClick={openFeedback} {...rest}>
       {children ?? (
         <>
-          <MessageSquarePlus size={15} aria-hidden /> Send feedback
+          <MessageSquarePlus size={15} aria-hidden /> Send Feedback
         </>
       )}
     </button>
@@ -148,14 +148,15 @@ export function FeedbackDialog() {
     <Modal
       open={open}
       onClose={() => setOpen(false)}
-      title="Send feedback"
+      title="Send Feedback"
+      subtitle="Tell us what went wrong or what would help."
       footer={
         <>
-          <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setOpen(false)}>
+          <button type="button" className={buttonClass("secondary", "md")} onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} disabled={!ready || pending} onClick={submit}>
-            {pending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} aria-hidden />} Send feedback
+          <button type="button" className={buttonClass("primary", "md")} disabled={!ready || pending} onClick={submit}>
+            {pending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} aria-hidden />} Send Feedback
           </button>
         </>
       }
@@ -198,14 +199,14 @@ export function FeedbackDialog() {
           {shot ? (
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shot.preview} alt="Screenshot to send" className="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-line" />
-              <button type="button" className={buttonClass("ghost", "sm", "text-loss")} onClick={() => setShot(null)}>
+              <img src={shot.preview} alt="Screenshot to send" className="h-16 w-16 shrink-0 rounded-field object-cover ring-1 ring-line" />
+              <button type="button" className={buttonClass("danger", "sm")} onClick={() => setShot(null)}>
                 <Trash2 size={13} aria-hidden /> Remove
               </button>
             </div>
           ) : (
             <button type="button" className={buttonClass("secondary", "md")} onClick={() => fileRef.current?.click()} disabled={uploading}>
-              {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={15} aria-hidden />} {uploading ? "Uploading…" : "Add screenshot"}
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={15} aria-hidden />} {uploading ? "Uploading…" : "Add Screenshot"}
             </button>
           )}
           <input
@@ -223,7 +224,7 @@ export function FeedbackDialog() {
           />
         </div>
         {where && (
-          <p className="rounded-lg bg-sunken px-3 py-2 text-[13px] leading-[18px] text-muted">
+          <p className="rounded-field bg-sunken px-3 py-2 text-footnote text-muted">
             Sent with it: <span className="break-all text-ink">{where.path}</span> · {where.viewport} · {dev?.device} {dev?.browser}
             {where.standalone ? " (installed app)" : ""} · {where.theme} mode
           </p>

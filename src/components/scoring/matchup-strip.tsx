@@ -41,10 +41,10 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
     return mine(a) - mine(b);
   });
   return (
-    <ScrollRow as="nav" aria-label={`Week ${week} matchups`} className="-mx-3 scroll-px-3 gap-2 px-3 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+    <ScrollRow as="nav" aria-label={`Week ${week} matchups`} className="-mx-4 scroll-px-4 gap-2 px-4 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
       <Link
         href={`/scoring?week=${week}`}
-        className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-sunken text-center text-[11px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted ring-1 ring-inset ring-line/70 transition-colors hover:text-ink active:scale-[0.98]"
+        className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-sunken text-center text-badge font-semibold uppercase leading-tight tracking-[0.06em] text-muted ring-1 ring-inset ring-line/70 transition-colors hover:text-ink active:scale-[0.98]"
       >
         <LayoutGrid size={16} aria-hidden />
         <span>
@@ -64,7 +64,7 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
             aria-current={current ? "page" : undefined}
             aria-label={`${m.away?.abbrev ?? "Bye"} vs ${m.home?.abbrev ?? "Bye"}${current ? " (this matchup)" : ""}`}
             className={cn(
-              "min-w-[8.5rem] shrink-0 rounded-xl px-3 py-2 text-[13px] transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]",
+              "min-w-[8.5rem] shrink-0 rounded-xl px-3 py-2 text-footnote transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]",
               current
                 ? "bg-brand-500/10 shadow-[inset_0_0_0_2px_rgb(58_106_230)] dark:bg-brand-400/15 dark:shadow-[inset_0_0_0_2px_rgb(138_177_251)]"
                 : mine
@@ -89,7 +89,7 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
                 </div>
               ),
             )}
-            <div className={cn("mt-0.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em]", m.status === "LIVE" ? "text-live" : "text-muted")}>
+            <div className={cn("mt-0.5 flex items-center gap-1 text-badge font-semibold uppercase tracking-[0.06em]", m.status === "LIVE" ? "text-live" : "text-muted")}>
               {m.status === "LIVE" && <LiveDot className="h-1.5 w-1.5" />}
               {m.status === "LIVE" ? "Live" : m.status === "FINAL" ? "Final" : "Proj"}
             </div>

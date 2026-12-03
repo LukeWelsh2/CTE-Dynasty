@@ -122,7 +122,7 @@ export default async function LeagueHubPage() {
         <div className="min-w-0 space-y-4">
           {s.general.commissionerMessage && (
             <Panel title="From the commissioner">
-              <p className="max-w-[70ch] whitespace-pre-line text-[15px] leading-relaxed text-ink sm:text-sm">{s.general.commissionerMessage}</p>
+              <p className="max-w-[70ch] whitespace-pre-line text-post leading-relaxed text-ink sm:text-sm">{s.general.commissionerMessage}</p>
             </Panel>
           )}
 
@@ -139,17 +139,17 @@ export default async function LeagueHubPage() {
             info={<p>League-wide messages from the commissioner. Pinned posts stay on top. {ctx.isCommish ? "Post one from Commissioner › Emails & jobs — it can also notify every manager and post in chat." : ""}</p>}
           >
             {announcements.length === 0 ? (
-              <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No announcements yet.</p>
+              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No announcements yet.</p>
             ) : (
               <div className="border-t border-line/70">
                 <ShowMore as="ul" initial={3} className="divide-y divide-line/70">
                   {announcements.map((a) => (
                     <li key={a.id} className="px-4 py-3">
-                      <h3 className="flex items-start gap-1.5 text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+                      <h3 className="flex items-start gap-1.5 text-headline leading-5 text-ink sm:text-sm">
                         {a.pinned && <Pin size={14} className="mt-[3px] shrink-0 text-brand-600 dark:text-brand-400" aria-label="Pinned" />}
                         <span className="min-w-0">{a.title}</span>
                       </h3>
-                      <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+                      <div className="mt-1 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                         {a.author && <Avatar name={a.author.name} src={a.author.avatarUrl} size={18} />}
                         <span className="truncate">{a.author?.name ?? "League office"}</span>
                         <span aria-hidden>·</span>
@@ -157,7 +157,7 @@ export default async function LeagueHubPage() {
                           {timeAgo(a.createdAt)}
                         </span>
                       </div>
-                      <RichText text={a.body} meId={ctx.user.id} className="mt-1.5 block max-w-[70ch] text-[15px] leading-relaxed sm:text-sm" />
+                      <RichText text={a.body} meId={ctx.user.id} className="mt-1.5 block max-w-[70ch] text-post leading-relaxed sm:text-sm" />
                     </li>
                   ))}
                 </ShowMore>
@@ -229,7 +229,7 @@ export default async function LeagueHubPage() {
                   <Avatar key={m.userId} name={name(m)} src={m.user.avatarUrl} size={34} className="shrink-0 ring-2 ring-panel" />
                 ))}
               </span>
-              <span className="shrink-0 text-[15px] font-semibold text-brand-600 sm:text-sm dark:text-brand-400">All {members.length}</span>
+              <span className="shrink-0 text-headline text-brand-600 sm:text-sm dark:text-brand-400">All {members.length}</span>
               <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
             </Link>
           </Panel>
@@ -299,15 +299,15 @@ export default async function LeagueHubPage() {
                     </div>
                   ))}
                 {pot > 0 && payoutTotal !== pot && s.general.payouts.length > 0 && (
-                  <p className="mt-2 text-[13px] text-muted">
+                  <p className="mt-2 text-footnote text-muted">
                     Payouts total {fmtMoney(payoutTotal)} of {fmtMoney(pot)}
                     {payoutTotal < pot ? ` · ${fmtMoney(pot - payoutTotal)} unassigned` : ""}
                   </p>
                 )}
-                {s.niche.weeklyHighScorePrize > 0 && <p className="mt-2 text-[13px] text-muted">Weekly high score prize: {fmtMoney(s.niche.weeklyHighScorePrize)}</p>}
+                {s.niche.weeklyHighScorePrize > 0 && <p className="mt-2 text-footnote text-muted">Weekly high score prize: {fmtMoney(s.niche.weeklyHighScorePrize)}</p>}
               </>
             ) : (
-              <p className="text-[15px] text-muted sm:text-sm">This league doesn&apos;t collect dues.</p>
+              <p className="text-callout text-muted sm:text-sm">This league doesn&apos;t collect dues.</p>
             )}
           </Panel>
 
@@ -321,7 +321,7 @@ export default async function LeagueHubPage() {
                 </p>
               }
             >
-              <p className="text-[15px] text-muted sm:text-sm">Send each manager their team&apos;s link.</p>
+              <p className="text-callout text-muted sm:text-sm">Send each manager their team&apos;s link.</p>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <MoreLink href="/commissioner/import/accuracy#invites">Team invite links</MoreLink>
                 <MoreLink href="/commissioner/members">Members & invites</MoreLink>
@@ -332,7 +332,7 @@ export default async function LeagueHubPage() {
             <Panel title="Invite managers" subtitle="Commissioners only" info={<p>New managers sign up with this code (or the sign-up link) and land on their profile setup page.</p>}>
               <div className="flex items-center gap-2">
                 <KeyRound size={16} className="shrink-0 text-muted" aria-hidden />
-                <code className="min-w-0 flex-1 truncate rounded-control bg-sunken px-3 py-2 font-mono text-[15px] font-bold tracking-wider">{ctx.league.inviteCode}</code>
+                <code className="min-w-0 flex-1 truncate rounded-control bg-sunken px-3 py-2 font-mono text-headline tracking-wider">{ctx.league.inviteCode}</code>
                 <CopyButton value={ctx.league.inviteCode} label="Code" size="md" />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">

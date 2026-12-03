@@ -100,7 +100,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   return (
     <div className="relative shrink-0 border-t border-line/70 bg-panel px-3 pb-2 pt-2 sm:px-4">
       {replyTo && (
-        <div className="mb-2 flex min-h-10 items-center gap-2 rounded-control bg-sunken pl-2.5 text-[13px] shadow-[inset_3px_0_0_rgb(var(--c-accent))]">
+        <div className="mb-2 flex min-h-10 items-center gap-2 rounded-control bg-sunken pl-2.5 text-footnote shadow-[inset_3px_0_0_rgb(var(--c-accent))]">
           <CornerUpLeft size={14} className="shrink-0 text-muted" aria-hidden />
           <span className="min-w-0 flex-1 truncate">
             <span className="text-muted">Replying to </span>
@@ -133,19 +133,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   e.preventDefault();
                   insert(s);
                 }}
-                className={cn("flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5 text-left text-[15px] sm:min-h-9 sm:text-sm", i === hi && "bg-sunken")}
+                className={cn("flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5 text-left text-callout sm:min-h-9 sm:text-sm", i === hi && "bg-sunken")}
               >
                 {s.kind === "everyone" ? (
                   <>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[13px] font-bold text-white">@</span>
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-footnote font-bold text-white">@</span>
                     <span className="font-semibold">everyone</span>
-                    <span className="truncate text-[13px] text-muted">whole league</span>
+                    <span className="truncate text-footnote text-muted">whole league</span>
                   </>
                 ) : (
                   <>
                     <Avatar name={s.m.displayName} src={s.m.avatarUrl} size={28} />
                     <span className="truncate font-semibold">{s.m.displayName}</span>
-                    {s.m.team && <span className="ml-auto truncate pl-2 text-[13px] text-muted">{s.m.team.name}</span>}
+                    {s.m.team && <span className="ml-auto truncate pl-2 text-footnote text-muted">{s.m.team.name}</span>}
                   </>
                 )}
               </button>
@@ -155,7 +155,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       )}
 
       {disabled ? (
-        <p className="rounded-control bg-sunken px-3 py-2.5 text-center text-[13px] text-muted">{disabledReason}</p>
+        <p className="rounded-control bg-sunken px-3 py-2.5 text-center text-footnote text-muted">{disabledReason}</p>
       ) : (
         <div className="flex items-end gap-2">
           <label className="min-w-0 flex-1">
@@ -208,7 +208,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   void submit();
                 }
               }}
-              className="input max-h-[180px] min-h-11 resize-none rounded-[22px] px-4 py-[11px] text-[15px] leading-[20px] sm:min-h-10 sm:py-2.5 sm:text-sm"
+              className="input max-h-[180px] min-h-11 resize-none rounded-[22px] px-4 py-[11px] text-post leading-[20px] sm:min-h-10 sm:py-2.5 sm:text-sm"
             />
           </label>
           <button
@@ -223,7 +223,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         </div>
       )}
       {!disabled && (
-        <div className={cn("mt-1 items-center justify-between gap-2 text-[12px] text-muted", remaining <= 200 ? "flex" : "hidden sm:flex")}>
+        <div className={cn("mt-1 items-center justify-between gap-2 text-footnote text-muted", remaining <= 200 ? "flex" : "hidden sm:flex")}>
           <span className="hidden truncate sm:block">
             <b>**bold**</b> · <i>*italic*</i> · <code>`code`</code> · @ to mention · Enter to send, Shift+Enter for a new line · ↑ edits your last message
           </span>

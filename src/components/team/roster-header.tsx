@@ -52,12 +52,12 @@ export function RosterHeader({
     { label: "News", icon: FileText, href: "/news" },
   ];
   const tile =
-    "flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl bg-sunken px-1 text-[13px] font-medium text-ink/80 transition-colors hover:bg-ink/[0.07] active:bg-ink/[0.09] dark:hover:bg-white/[0.08]";
+    "flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl bg-sunken px-1 text-footnote font-medium text-ink/80 transition-colors hover:bg-ink/[0.07] active:bg-ink/[0.09] dark:hover:bg-white/[0.08]";
   const m = data.matchup;
   return (
     <header className="mb-5">
       {commishNote && (
-        <div className="mb-3 flex items-start gap-2 rounded-lg bg-sunken px-3 py-2 text-[13px] font-medium text-ink">
+        <div className="mb-3 flex items-start gap-2 rounded-lg bg-sunken px-3 py-2 text-footnote font-medium text-ink">
           <Shield size={15} className="mt-px shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
           <span className="min-w-0">{commishNote}</span>
         </div>
@@ -85,7 +85,7 @@ export function RosterHeader({
               ))}
             </select>
           </label>
-          <div className="mt-0.5 truncate text-[15px] text-muted">
+          <div className="mt-0.5 truncate text-callout text-muted">
             {owner ? (
               <Link href={`/managers/${owner.id}`} className="hover:text-ink hover:underline">
                 {owner.name}
@@ -94,7 +94,7 @@ export function RosterHeader({
               managerLabel(data.team)
             )}
           </div>
-          <div className="numeral mt-0.5 truncate text-[15px] text-muted">
+          <div className="numeral mt-0.5 truncate text-callout text-muted">
             {data.record}
             {data.rank !== null && ` · ${ordinal(data.rank)} of ${data.teamCount}`}
             {data.cap && <span className={cn(data.cap.space < 0 && "font-semibold text-loss")}> · {fmtMoney(data.cap.space)} cap room</span>}
@@ -125,13 +125,13 @@ export function RosterHeader({
             <Stat size="sm" label="PA" value={fmtPts(data.pointsAgainst, 1)} />
             {data.faab !== null && data.divisionName && <Stat size="sm" label="Division" value={data.divisionName} />}
           </div>
-          {team.motto && <p className="text-[13px] italic text-muted">“{team.motto}”</p>}
+          {team.motto && <p className="text-footnote italic text-muted">“{team.motto}”</p>}
 
           {data.cap && (
             <div>
               <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="eyebrow">Salary cap</span>
-                <span className="numeral text-[13px] text-muted">
+                <span className="numeral text-footnote text-muted">
                   <b className="font-semibold text-ink">{fmtMoney(data.cap.committed)}</b> / {fmtMoney(data.cap.cap)}
                   {data.cap.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(data.cap.deadMoney)} dead</span>}
                   <span className={cn("font-semibold", data.cap.space < 0 ? "text-loss" : "text-win")}> · {data.cap.space < 0 ? `${fmtMoney(-data.cap.space)} over the cap` : `${fmtMoney(data.cap.space)} room`}</span>
@@ -139,7 +139,7 @@ export function RosterHeader({
               </div>
               <CapMeter committed={data.cap.committed} deadMoney={data.cap.deadMoney} cap={data.cap.cap} />
               {data.cap.bySeason[1] && (
-                <div className="mt-1.5 text-[13px] text-muted">
+                <div className="mt-1.5 text-footnote text-muted">
                   {data.cap.bySeason[1].season} committed: <b className="numeral font-semibold text-ink">{fmtMoney(data.cap.bySeason[1].committed)}</b>
                 </div>
               )}
@@ -158,7 +158,7 @@ export function RosterHeader({
                 <span className="min-w-0 truncate">
                   Week {m.week} {m.opp ? `vs ${m.opp.name}` : "· bye"}
                 </span>
-                <span className="numeral ml-auto shrink-0 pl-2 text-[13px] text-muted">
+                <span className="numeral ml-auto shrink-0 pl-2 text-footnote text-muted">
                   {m.status === "UPCOMING" ? `Proj ${fmtPts(m.me.projected, 1)}${m.opp ? `–${fmtPts(m.opp.projected, 1)}` : ""}` : `${fmtPts(m.me.score)}${m.opp ? `–${fmtPts(m.opp.score)}` : ""}`}
                 </span>
               </MoreLink>
@@ -196,7 +196,7 @@ export function RosterHeader({
 function MoreLink({ href, children, onPick }: { href: string; children: React.ReactNode; onPick: () => void }) {
   return (
     <li>
-      <Link href={href} onClick={onPick} className="flex min-h-12 items-center gap-2 px-1 text-[15px] font-semibold text-ink hover:text-brand-600 dark:hover:text-brand-400">
+      <Link href={href} onClick={onPick} className="flex min-h-12 items-center gap-2 px-1 text-headline text-ink hover:text-brand-600 dark:hover:text-brand-400">
         {children}
         <ChevronRight size={16} className="ml-auto shrink-0 text-faint" aria-hidden />
       </Link>

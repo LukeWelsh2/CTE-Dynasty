@@ -59,10 +59,10 @@ function AlertItem({ tone, icon, title, children, href, cta }: { tone: keyof typ
           {icon}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold leading-5 text-ink sm:text-sm">{title}</span>
-          {children && <span className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-muted">{children}</span>}
+          <span className="block text-headline leading-5 text-ink sm:text-sm">{title}</span>
+          {children && <span className="mt-0.5 line-clamp-2 text-footnote leading-[18px] text-muted">{children}</span>}
         </span>
-        <span className="mt-1.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[13px] font-semibold text-brand-600 dark:text-brand-400">
+        <span className="mt-1.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-footnote font-semibold text-brand-600 dark:text-brand-400">
           {cta}
           <ChevronRight size={14} aria-hidden />
         </span>
@@ -132,11 +132,11 @@ export default async function CommissionerHomePage() {
       noPad
     >
       {alertCount === 0 && d.lineupAlerts.length === 0 ? (
-        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">
+        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
           <CheckCircle2 className="shrink-0 text-win" size={22} aria-hidden /> All clear: trades, rosters, cap and jobs are fine.
         </div>
       ) : alertCount === 0 ? (
-        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">
+        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
           <CheckCircle2 className="shrink-0 text-win" size={22} aria-hidden /> Nothing to fix. Lineup notes are below.
         </div>
       ) : (
@@ -233,7 +233,7 @@ export default async function CommissionerHomePage() {
                 href={q.href}
                 title={q.full}
                 aria-label={q.full}
-                className="flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl bg-sunken px-1 text-center text-[12px] font-semibold leading-tight text-ink transition-colors hover:bg-ink/[0.07] active:scale-[0.98] dark:hover:bg-white/[0.08]"
+                className="flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl bg-sunken px-1 text-center text-footnote font-semibold leading-tight text-ink transition-colors hover:bg-ink/[0.07] active:scale-[0.98] dark:hover:bg-white/[0.08]"
               >
                 <Icon size={20} className="shrink-0 text-ink/80" aria-hidden />
                 <span className="w-full truncate">{q.label}</span>
@@ -243,7 +243,7 @@ export default async function CommissionerHomePage() {
         })}
       </ul>
       {d.pendingClaims > 0 && (
-        <Link href="/waivers" className="flex min-h-11 items-center justify-between gap-2 border-t border-line/70 px-4 text-[13px] text-muted hover:bg-sunken/70">
+        <Link href="/waivers" className="flex min-h-11 items-center justify-between gap-2 border-t border-line/70 px-4 text-footnote text-muted hover:bg-sunken/70">
           <span>
             <b className="numeral text-ink">{d.pendingClaims}</b> pending waiver claim{d.pendingClaims === 1 ? "" : "s"}
           </span>
@@ -267,26 +267,26 @@ export default async function CommissionerHomePage() {
                   <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[15px] font-semibold text-ink" title={l.team}>
+                        <span className="truncate text-headline text-ink" title={l.team}>
                           {l.team}
                         </span>
                         {l.forfeitRisk && <Badge tone="red">Forfeit risk</Badge>}
                       </span>
-                      <span className="mt-0.5 block truncate text-[13px] text-muted">
+                      <span className="mt-0.5 block truncate text-footnote text-muted">
                         {[l.out.length ? `${l.out.length} out` : null, l.bye.length ? `${l.bye.length} on bye` : null].filter(Boolean).join(" · ") || "Lineup notes"}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-[15px] font-semibold leading-5", l.empty ? "text-loss" : "text-ink")}>{l.empty}</span>
-                      <span className="block text-[12px] leading-4 text-muted">empty</span>
+                      <span className={cn("numeral block text-headline leading-5", l.empty ? "text-loss" : "text-ink")}>{l.empty}</span>
+                      <span className="block text-footnote leading-4 text-muted">empty</span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-[15px] font-semibold leading-5", l.forfeitRisk ? "text-loss" : "text-ink")}>{l.playing}</span>
-                      <span className="block text-[12px] leading-4 text-muted">playing</span>
+                      <span className={cn("numeral block text-headline leading-5", l.forfeitRisk ? "text-loss" : "text-ink")}>{l.playing}</span>
+                      <span className="block text-footnote leading-4 text-muted">playing</span>
                     </span>
                     <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <div className="space-y-1.5 bg-sunken px-4 py-3 text-[13px]">
+                  <div className="space-y-1.5 bg-sunken px-4 py-3 text-footnote">
                     <p>
                       <span className="eyebrow mr-1.5">Out</span>
                       {l.out.join(", ") || <span className="text-muted">None</span>}
@@ -331,8 +331,8 @@ export default async function CommissionerHomePage() {
                     </td>
                     <td className={cn("num", l.empty && "font-bold text-loss")}>{l.empty}</td>
                     <td className={cn("num", l.forfeitRisk && "font-bold text-loss")}>{l.playing}</td>
-                    <td className="text-[13px]">{l.out.join(", ") || <span className="text-muted">—</span>}</td>
-                    <td className="text-[13px]">{l.bye.join(", ") || <span className="text-muted">—</span>}</td>
+                    <td className="text-footnote">{l.out.join(", ") || <span className="text-muted">—</span>}</td>
+                    <td className="text-footnote">{l.bye.join(", ") || <span className="text-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -340,7 +340,7 @@ export default async function CommissionerHomePage() {
           </div>
         </>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">Every lineup is full and healthy.</p>
+        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">Every lineup is full and healthy.</p>
       )}
     </Panel>
   ) : null;
@@ -354,10 +354,10 @@ export default async function CommissionerHomePage() {
               <Link href={x.href} className="flex min-h-[52px] items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70">
                 <CalendarClock size={18} className={cn("shrink-0", x.passed ? "text-faint" : "text-brand-600 dark:text-brand-400")} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{x.label}</span>
-                  {x.detail && <span className="block truncate text-[13px] leading-[18px] text-muted">{x.detail}</span>}
+                  <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{x.label}</span>
+                  {x.detail && <span className="block truncate text-footnote leading-[18px] text-muted">{x.detail}</span>}
                 </span>
-                <span className={cn("numeral shrink-0 text-[13px] font-semibold", x.passed ? "text-muted line-through" : x.week === week ? "text-loss" : "text-ink")}>
+                <span className={cn("numeral shrink-0 text-footnote font-semibold", x.passed ? "text-muted line-through" : x.week === week ? "text-loss" : "text-ink")}>
                   {x.unset ? "Not set" : x.week !== null ? (x.week === week ? `This week` : `Week ${x.week}`) : fmtDateTime(x.at, tz, { dateOnly: true })}
                 </span>
               </Link>
@@ -365,7 +365,7 @@ export default async function CommissionerHomePage() {
           ))}
         </ShowMore>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">
+        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
           No dates set.{" "}
           <Link href="/commissioner/settings" className="link">
             Add them in Settings
@@ -382,20 +382,20 @@ export default async function CommissionerHomePage() {
           {d.audit.map((a) => (
             <li key={a.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{auditLabel(a.action)}</span>
-                <span className="block truncate text-[13px] leading-[18px] text-muted">
+                <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{auditLabel(a.action)}</span>
+                <span className="block truncate text-footnote leading-[18px] text-muted">
                   {a.actor ?? "System"}
                   {auditDetail(a.details) ? ` · ${auditDetail(a.details)}` : ""}
                 </span>
               </span>
-              <span className="numeral shrink-0 text-[12px] text-muted" title={fmtDateTime(a.createdAt, tz)}>
+              <span className="numeral shrink-0 text-footnote text-muted" title={fmtDateTime(a.createdAt, tz)}>
                 {timeAgo(a.createdAt)}
               </span>
             </li>
           ))}
         </ShowMore>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No commissioner actions yet.</p>
+        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No commissioner actions yet.</p>
       )}
       <SeeAll href="/commissioner/system#audit">Full action log</SeeAll>
     </Panel>

@@ -82,13 +82,13 @@ export function ChatPreview({ data, className }: { data: ChatModule; className?:
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="truncate text-[13px] font-semibold text-ink">{name}</span>
-                      {author?.team && !system && <span className="shrink-0 text-[12px] font-semibold text-muted">{author.team.abbrev}</span>}
-                      <span className="ml-auto shrink-0 text-[12px] text-muted" suppressHydrationWarning>
+                      <span className="truncate text-footnote font-semibold text-ink">{name}</span>
+                      {author?.team && !system && <span className="shrink-0 text-footnote font-semibold text-muted">{author.team.abbrev}</span>}
+                      <span className="ml-auto shrink-0 text-footnote text-muted" suppressHydrationWarning>
                         {timeAgo(m.createdAt)}
                       </span>
                     </div>
-                    <p className="line-clamp-2 break-words text-[15px] leading-5 text-ink/90 sm:text-sm">{previewText(m.body, 220)}</p>
+                    <p className="line-clamp-2 break-words text-post leading-5 text-ink/90 sm:text-sm">{previewText(m.body, 220)}</p>
                   </div>
                 </li>
               );

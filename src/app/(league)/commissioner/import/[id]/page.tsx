@@ -124,7 +124,7 @@ export default async function ImportRunPage({ params }: { params: Promise<{ id: 
       {league && scope && canDelete && (
         <Panel title="Delete the import" subtitle="Removes this league only" info={<p>Deletes the imported league and everything in it, so you can import the file again. The uploaded file is removed too; this page keeps only the counts. Accounts are kept. Every other league is untouched.</p>}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[13px] text-muted">
+            <p className="text-footnote text-muted">
               {scope.teams} teams · {scope.rosterSpots} roster spots · {scope.matchups} games · {scope.picks} picks · {scope.members} member{scope.members === 1 ? "" : "s"}
             </p>
             <DeleteImportedLeague
@@ -147,7 +147,7 @@ export default async function ImportRunPage({ params }: { params: Promise<{ id: 
       )}
       {counts.deleted && (
         <Panel title="Deleted">
-          <p className="text-[13px] text-muted">
+          <p className="text-footnote text-muted">
             {Object.entries(counts.deleted)
               .map(([k, v]) => `${v} ${k}`)
               .join(" · ")}

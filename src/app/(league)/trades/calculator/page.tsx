@@ -33,7 +33,7 @@ export default async function TradeCalculatorPage() {
         noPad
         info={<p>Dynasty values are built from this league&apos;s scoring, roster slots, salaries, picks and injuries — adjusted for contenders and rebuilders. The top player is worth 100.</p>}
       >
-        <div className="divide-y divide-line/70 border-t border-line/70 px-4 text-[14px] text-ink/85">
+        <div className="divide-y divide-line/70 border-t border-line/70 px-4 text-callout text-ink/85">
           <Collapsible summary="Production" meta="pts over replacement">
             Points per game (projections blended with this season&apos;s results) above replacement at the position. Replacement levels from your {settings.general.teamCount}-team lineup
             {sf ? " with a superflex" : ""}:{" "}

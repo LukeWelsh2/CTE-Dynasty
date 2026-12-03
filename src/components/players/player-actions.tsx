@@ -34,7 +34,7 @@ export function PlayerActionButton({ playerId, playerName, action, blockedReason
   const [open, setOpen] = useState<"acquire" | "drop" | null>(null);
   if (!action) return null;
   // compact: a 40px round icon button (phone rows); xs: 40px on phones, dense from sm (table cells)
-  const sz = compact ? "h-10 min-w-10 rounded-full px-0 sm:h-10" : size === "xs" ? "h-10 px-3 text-[13px] sm:h-7 sm:px-2 sm:text-[12px]" : "";
+  const sz = compact ? "h-10 min-w-10 rounded-full px-0 sm:h-10" : size === "xs" ? "h-10 px-3 text-footnote sm:h-7 sm:px-2" : "";
   const icon = compact ? 18 : 12;
   const label = (text: string) => (compact ? <span className="sr-only">{text}</span> : text);
   if (action === "trade")
@@ -114,10 +114,10 @@ function DialogHeader({ q }: { q: PlayerQuote }) {
       <PlayerHeadshot player={q.player} size={48} />
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[17px] font-bold leading-6 text-ink" title={q.player.fullName}>{q.player.fullName}</span>
+          <span className="truncate text-title-2 font-bold leading-6 text-ink" title={q.player.fullName}>{q.player.fullName}</span>
           <InjuryTag status={q.player.injuryStatus} />
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+        <div className="mt-0.5 flex items-center gap-1.5 text-footnote text-muted">
           <PosBadge pos={q.player.position} /> {q.player.team ?? "Free agent (NFL)"}
         </div>
       </div>
@@ -284,19 +284,19 @@ export function AcquireDialog({ playerId, onClose, onDone }: { playerId: string;
                         <Plus size={16} aria-hidden />
                       </button>
                     </span>
-                    <span id="fab-bid-help" className="text-[13px] text-muted">
+                    <span id="fab-bid-help" className="text-footnote text-muted">
                       Balance ${q.fab.balance} · min ${q.fab.min}
                       {step > 1 ? ` · $${step} steps` : ""}
                     </span>
                   </div>
                   {!bidValid && (
-                    <span className="mt-1 block text-[13px] text-loss">
+                    <span className="mt-1 block text-footnote text-loss">
                       Enter a bid between ${q.fab.min} and ${q.fab.balance}
                       {step > 1 ? ` in $${step} increments` : " (whole dollars)"}.
                     </span>
                   )}
                   {bidValid && pendingTotal > q.fab.balance && (
-                    <span className="mt-1 block text-[13px] text-amber-700 dark:text-amber-400">
+                    <span className="mt-1 block text-footnote text-amber-700 dark:text-amber-400">
                       Your pending bids would total ${pendingTotal} — more than your ${q.fab.balance}. Lower-ranked claims fail if earlier ones win.
                     </span>
                   )}
@@ -315,7 +315,7 @@ export function AcquireDialog({ playerId, onClose, onDone }: { playerId: string;
                 <Mini label="Active roster" value={`${Math.min(activeAfter, 999)}/${q.roster.max}`} sub={`now ${q.roster.active}`} tone={needsDrop ? "bad" : undefined} />
               </div>
               {(q.limits.weekMax !== null || q.limits.seasonMax !== null) && (
-                <p className="text-[13px] text-muted">
+                <p className="text-footnote text-muted">
                   Acquisitions used:{" "}
                   {q.limits.weekMax !== null && (
                     <span>
@@ -331,7 +331,7 @@ export function AcquireDialog({ playerId, onClose, onDone }: { playerId: string;
                 </p>
               )}
               {q.addFee > 0 && (
-                <p className="text-[13px] text-muted">
+                <p className="text-footnote text-muted">
                   League fee: <b className="text-ink">${q.addFee}</b> per add{isClaim ? " (charged only if the claim wins)" : ""}, collected with dues.
                 </p>
               )}
@@ -364,9 +364,9 @@ export function AcquireDialog({ playerId, onClose, onDone }: { playerId: string;
 function Mini({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "bad" }) {
   return (
     <div className={cn("min-w-0 rounded-lg bg-sunken px-3 py-2", tone === "bad" && "bg-red-500/10 dark:bg-red-400/15")}>
-      <div className="truncate text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
-      <div className={cn("numeral mt-0.5 text-[17px] font-semibold leading-6 text-ink", tone === "bad" && "text-loss")}>{value}</div>
-      {sub && <div className="truncate text-[12px] text-muted">{sub}</div>}
+      <div className="truncate text-footnote font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
+      <div className={cn("numeral mt-0.5 text-title-2 font-semibold leading-6 text-ink", tone === "bad" && "text-loss")}>{value}</div>
+      {sub && <div className="truncate text-footnote text-muted">{sub}</div>}
     </div>
   );
 }
@@ -405,12 +405,12 @@ function DropPicker({ q, value, onChange, required }: { q: PlayerQuote; value: s
                   {d.status !== "ACTIVE" && <Badge>{d.status}</Badge>}
                   {d.locked && <Lock size={11} className="text-muted" aria-label="locked" />}
                 </span>
-                <span className="block truncate text-[12px] text-muted">
+                <span className="block truncate text-footnote text-muted">
                   {d.team ?? "FA"} · ${d.salary} · {d.contractYears} yr{d.contractYears === 1 ? "" : "s"}
                   {d.lockReason && ` · ${d.lockReason}`}
                 </span>
               </span>
-              <span className={cn("shrink-0 text-right text-[12px] tabular-nums", deadTotal ? "text-loss" : "text-muted")}>
+              <span className={cn("shrink-0 text-right text-footnote tabular-nums", deadTotal ? "text-loss" : "text-muted")}>
                 {deadTotal ? (
                   <>
                     ${deadNow} dead
@@ -479,7 +479,7 @@ export function DropDialog({ playerId, onClose, onDone }: { playerId: string; on
           )}
           {dead.length ? (
             <div className="rounded-lg bg-red-500/[0.07] p-3 dark:bg-red-400/10">
-              <div className="mb-1 text-[12px] font-semibold uppercase tracking-[0.04em] text-loss">Dead money</div>
+              <div className="mb-1 text-footnote font-semibold uppercase tracking-[0.04em] text-loss">Dead money</div>
               <ul className="space-y-0.5 tabular-nums">
                 {dead.map((d) => (
                   <li key={d.season} className="flex justify-between">
@@ -488,12 +488,12 @@ export function DropDialog({ playerId, onClose, onDone }: { playerId: string; on
                   </li>
                 ))}
               </ul>
-              {q.cap.enabled && <p className="mt-2 text-[13px] text-muted">Cap space this season after the drop: {money(q.cap.space + (q.drop?.capHit ?? 0) - deadNow)}</p>}
+              {q.cap.enabled && <p className="mt-2 text-footnote text-muted">Cap space this season after the drop: {money(q.cap.space + (q.drop?.capHit ?? 0) - deadNow)}</p>}
             </div>
           ) : (
             <Alert tone="success">No dead money — this contract can be released for free.</Alert>
           )}
-          <p className="text-[13px] text-muted">
+          <p className="text-footnote text-muted">
             {q.waiverHours > 0
               ? `He goes on waivers for ${q.waiverHours} hours after the drop; other teams claim him through the next waiver run after that.`
               : "He becomes a free agent immediately after the drop."}
@@ -526,7 +526,7 @@ export function WatchStar({ playerId, watched: initial, playerName, className }:
           } else if (typeof res.watched === "boolean") setWatched(res.watched);
         })
       }
-      className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-faint transition-colors hover:text-brand-600 dark:hover:text-brand-400", watched && "text-brand-600 dark:text-brand-400", className)}
+      className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:text-brand-600 dark:hover:text-brand-400", watched && "text-brand-600 dark:text-brand-400", className)}
     >
       <Star size={15} fill={watched ? "currentColor" : "none"} />
     </button>

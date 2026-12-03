@@ -49,7 +49,7 @@ export function NflGamesRail({
     if (Object.keys(changed).length) setFlash((f) => ({ ...f, ...changed }));
   });
 
-  if (!games.length) return <p className="px-4 pb-4 text-[13px] text-muted">No NFL games scheduled this week.</p>;
+  if (!games.length) return <p className="px-4 pb-4 text-footnote text-muted">No NFL games scheduled this week.</p>;
 
   // group by kickoff day in the league timezone
   const groups: { day: string; games: GameLite[] }[] = [];
@@ -81,7 +81,7 @@ export function NflGamesRail({
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-[14px] font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
+          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-callout font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
         >
           {all ? "Show less" : `Show all ${games.length} games`}
           <ChevronDown size={15} className={cn("transition-transform duration-200", all && "rotate-180")} aria-hidden />
@@ -104,19 +104,19 @@ function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: bo
       <span className="flex h-6 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2">
           <NflLogo abbr={abbr} size={20} />
-          <span className={cn("text-[14px] font-semibold", final && !winner ? "text-muted" : "text-ink")}>{abbr}</span>
+          <span className={cn("text-callout font-semibold", final && !winner ? "text-muted" : "text-ink")}>{abbr}</span>
           {has && (
-            <span className="text-[12px] text-ink" title="Has the ball" aria-label="Has the ball">
+            <span className="text-footnote text-ink" title="Has the ball" aria-label="Has the ball">
               ●
             </span>
           )}
           {has && g.redZone && (
-            <span className="rounded bg-live/15 px-1 text-[11px] font-bold uppercase text-live" title="In the red zone">
+            <span className="rounded bg-live/15 px-1 text-badge font-bold uppercase text-live" title="In the red zone">
               RZ
             </span>
           )}
         </span>
-        {started && <span className={cn("numeral text-[15px]", winner || ahead ? "font-bold text-ink" : "font-semibold text-muted")}>{score}</span>}
+        {started && <span className={cn("numeral text-callout", winner || ahead ? "font-bold text-ink" : "font-semibold text-muted")}>{score}</span>}
       </span>
     );
   };
@@ -126,7 +126,7 @@ function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: bo
         {team(g.awayTeam, g.awayScore, g.homeScore)}
         {team(g.homeTeam, g.homeScore, g.awayScore)}
       </span>
-      <span className={cn("text-right text-[12px] leading-4", started ? "w-16" : "w-36")}>
+      <span className={cn("text-right text-footnote leading-4", started ? "w-16" : "w-36")}>
         <GameStatusText game={g} tz={tz} className="block font-semibold" />
         {odds && <span className="mt-0.5 block truncate text-muted">{odds}</span>}
         {!started && g.broadcast && <span className="block truncate text-muted">{g.broadcast}</span>}

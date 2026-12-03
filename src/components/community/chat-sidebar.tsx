@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 function UnreadBadge({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="numeral ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1.5 text-[11px] font-bold text-white">
+    <span className="numeral ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1.5 text-badge font-bold text-white">
       {n > 99 ? "99+" : n}
     </span>
   );
@@ -45,7 +45,7 @@ export function ChannelList({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-h-11 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-[15px] md:min-h-9 md:text-sm",
+          "flex min-h-11 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-callout md:min-h-9 md:text-sm",
           active ? "bg-brand-600/[0.08] font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "text-ink hover:bg-sunken",
           !active && c.unread > 0 && "font-semibold",
         )}
@@ -87,7 +87,7 @@ export function ChannelList({
             <button
               type="button"
               onClick={onNewDm}
-              className="flex min-h-11 w-full items-center gap-2 rounded-control px-2.5 text-left text-[15px] font-semibold text-brand-600 hover:bg-sunken md:text-sm dark:text-brand-400"
+              className="flex min-h-11 w-full items-center gap-2 rounded-control px-2.5 text-left text-headline text-brand-600 hover:bg-sunken md:text-sm dark:text-brand-400"
             >
               <Plus size={16} /> New message
             </button>
@@ -99,7 +99,7 @@ export function ChannelList({
                 return item(
                   c,
                   others.length > 1 ? (
-                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-[11px] font-bold text-muted ring-1 ring-line">
+                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-badge font-bold text-muted ring-1 ring-line">
                       {others.length}
                     </span>
                   ) : (
@@ -114,7 +114,7 @@ export function ChannelList({
       <Link
         href="/settings/notifications"
         onClick={onNavigate}
-        className="flex min-h-12 items-center gap-2 border-t border-line/70 px-4 text-[13px] font-medium text-muted hover:text-ink"
+        className="flex min-h-12 items-center gap-2 border-t border-line/70 px-4 text-footnote font-medium text-muted hover:text-ink"
       >
         <Bell size={15} /> Mention &amp; DM alerts
       </Link>
@@ -175,7 +175,7 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search managers or teams" className="input pl-9" autoFocus />
       </label>
-      <p className="mt-2 text-[13px] text-muted">One manager for a private chat, several for a group. Only people in it can read it.</p>
+      <p className="mt-2 text-footnote text-muted">One manager for a private chat, several for a group. Only people in it can read it.</p>
       <ul className="mt-2 max-h-[50vh] divide-y divide-line/70 overflow-y-auto rounded-card ring-1 ring-line/70">
         {list.map((m) => {
           const on = picked.includes(m.userId);
@@ -192,9 +192,9 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
               >
                 <Avatar name={m.displayName} src={m.avatarUrl} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold sm:text-sm">{m.displayName}</span>
+                  <span className="block truncate text-headline sm:text-sm">{m.displayName}</span>
                   {m.team && (
-                    <span className="flex items-center gap-1 truncate text-[13px] text-muted">
+                    <span className="flex items-center gap-1 truncate text-footnote text-muted">
                       <TeamLogo team={m.team} size={14} /> {m.team.name}
                     </span>
                   )}

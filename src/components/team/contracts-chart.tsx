@@ -42,7 +42,7 @@ export function ContractsChart({ data }: { data: CommitmentPoint[] }) {
   const anyDead = data.some((d) => d.dead > 0);
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-3 text-[12px] text-muted" aria-hidden>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-footnote text-muted" aria-hidden>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: c.contracts }} /> Contracts
         </span>
@@ -66,7 +66,7 @@ export function ContractsChart({ data }: { data: CommitmentPoint[] }) {
                 const p = payload[0].payload as CommitmentPoint;
                 const total = p.contracts + p.dead;
                 return (
-                  <div className="rounded-xl bg-raised px-3 py-2 text-[13px] text-ink shadow-pop">
+                  <div className="rounded-xl bg-raised px-3 py-2 text-footnote text-ink shadow-pop">
                     <div className="mb-1 font-semibold">{label} season</div>
                     <div className="flex justify-between gap-4">
                       <span className="text-muted">Contracts</span>

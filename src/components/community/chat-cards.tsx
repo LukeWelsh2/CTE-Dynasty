@@ -21,11 +21,11 @@ function PlayerChip({ p }: { p: CardPlayer }) {
   return (
     <Link href={`/players/${p.id}`} className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-control py-0.5 hover:bg-sunken">
       <PlayerHeadshot player={p} size={24} />
-      <span className="truncate text-[14px] font-semibold text-ink" title={p.fullName}>
+      <span className="truncate text-callout font-semibold text-ink" title={p.fullName}>
         {p.fullName}
       </span>
       <PosPill pos={p.position} />
-      <span className="shrink-0 text-[12px] text-muted">{p.team ?? "FA"}</span>
+      <span className="shrink-0 text-footnote text-muted">{p.team ?? "FA"}</span>
     </Link>
   );
 }
@@ -44,18 +44,18 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
           <div key={s.team.id} className="min-w-0 bg-panel px-3 py-2">
             <div className="mb-1 flex items-center gap-2">
               <TeamLogo team={s.team} size={20} />
-              <Link href={`/teams/${s.team.id}`} className="truncate text-[14px] font-semibold hover:underline" title={s.team.name}>
+              <Link href={`/teams/${s.team.id}`} className="truncate text-callout font-semibold hover:underline" title={s.team.name}>
                 {s.team.name}
               </Link>
-              <span className="shrink-0 text-[12px] text-muted">{reversal ? "gets back" : "gets"}</span>
+              <span className="shrink-0 text-footnote text-muted">{reversal ? "gets back" : "gets"}</span>
             </div>
             {s.received.length === 0 ? (
-              <div className="text-[13px] text-muted">Nothing</div>
+              <div className="text-footnote text-muted">Nothing</div>
             ) : (
               <ul className="space-y-0.5">
                 {s.received.map((a, i) => (
                   <li key={i} className="min-w-0">
-                    {a.player ? <PlayerChip p={a.player} /> : <span className="text-[13px] font-medium">{a.label}</span>}
+                    {a.player ? <PlayerChip p={a.player} /> : <span className="text-footnote font-medium">{a.label}</span>}
                   </li>
                 ))}
               </ul>
@@ -65,7 +65,7 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
       </div>
       <Link
         href={card.url}
-        className="flex min-h-10 items-center border-t border-line/70 px-3 text-[13px] font-semibold text-brand-600 hover:bg-sunken dark:text-brand-400"
+        className="flex min-h-10 items-center border-t border-line/70 px-3 text-footnote font-semibold text-brand-600 hover:bg-sunken dark:text-brand-400"
       >
         Trade details →
       </Link>
@@ -79,7 +79,7 @@ function TransactionCard({ card, body }: { card: Extract<ChatCard, { type: "tran
       {card.team && (
         <div className="mb-1 flex items-center gap-2">
           <TeamLogo team={card.team} size={20} />
-          <Link href={`/teams/${card.team.id}`} className="truncate text-[14px] font-semibold hover:underline" title={card.team.name}>
+          <Link href={`/teams/${card.team.id}`} className="truncate text-callout font-semibold hover:underline" title={card.team.name}>
             {card.team.name}
           </Link>
           {card.txType && <Badge>{card.txType.replace(/_/g, " ").toLowerCase()}</Badge>}
@@ -99,7 +99,7 @@ function TransactionCard({ card, body }: { card: Extract<ChatCard, { type: "tran
           </div>
         )}
       </div>
-      <p className="mt-1 text-[13px] text-muted">{body}</p>
+      <p className="mt-1 text-footnote text-muted">{body}</p>
     </div>
   );
 }
@@ -111,11 +111,11 @@ function ScoreCard({ card, body }: { card: Extract<ChatCard, { type: "score" }>;
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           {card.player && <PlayerChip p={card.player} />}
-          {card.points !== null && <span className="numeral text-[15px] font-bold text-win">+{fmtPts(card.points, 1)}</span>}
+          {card.points !== null && <span className="numeral text-headline text-win">+{fmtPts(card.points, 1)}</span>}
         </div>
-        <p className="text-[13px] text-muted">{body}</p>
+        <p className="text-footnote text-muted">{body}</p>
         {card.team && (
-          <div className="mt-1 flex items-center gap-1.5 text-[13px]">
+          <div className="mt-1 flex items-center gap-1.5 text-footnote">
             <TeamLogo team={card.team} size={16} /> {card.team.name}
           </div>
         )}
@@ -132,12 +132,12 @@ export function SystemMessageBody({ msg }: { msg: ChatMessageDTO }) {
   if (card?.type === "transaction") return <TransactionCard card={card} body={msg.body} />;
   if (card?.type === "score") return <ScoreCard card={card} body={msg.body} />;
   return (
-    <div className="mt-0.5 flex items-start gap-2 rounded-card bg-sunken px-3 py-2 text-[15px] sm:text-sm">
+    <div className="mt-0.5 flex items-start gap-2 rounded-card bg-sunken px-3 py-2 text-callout sm:text-sm">
       <Megaphone size={16} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
       <div className="min-w-0">
         <span className="whitespace-pre-wrap break-words">{msg.body}</span>
         {url && (
-          <Link href={url} className="ml-1 inline-flex min-h-6 items-center text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+          <Link href={url} className="ml-1 inline-flex min-h-6 items-center text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
             Open →
           </Link>
         )}

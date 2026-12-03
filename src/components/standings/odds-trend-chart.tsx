@@ -77,7 +77,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
   return (
     <div>
       <SegmentedControl<Metric> ariaLabel="Odds shown" value={metric} onChange={setMetric} options={metrics.map((m) => ({ value: m.key, label: m.label }))} />
-      <p className="mb-1.5 mt-3 text-[13px] text-muted">Highlight up to 3 teams</p>
+      <p className="mb-1.5 mt-3 text-footnote text-muted">Highlight up to 3 teams</p>
       {/* one scrolling row of team chips (fades at the edge that has more) */}
       <ScrollRow role="group" aria-label="Highlighted teams" className="-mx-4 mb-3 gap-2 px-4 pb-1">
         {teams.map((t) => {
@@ -89,7 +89,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
               aria-pressed={on}
               onClick={() => toggle(t.id)}
               className={cn(
-                "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-colors sm:h-8 sm:px-3",
+                "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-footnote font-semibold transition-colors sm:h-8 sm:px-3",
                 on ? "bg-panel text-ink shadow-[inset_0_0_0_1.5px_rgb(var(--c-ink)/0.35)]" : "bg-sunken text-muted hover:text-ink",
               )}
             >
@@ -100,7 +100,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
         })}
       </ScrollRow>
       {history.length < 2 ? (
-        <p className="rounded-lg bg-sunken px-3 py-6 text-center text-[13px] text-muted">The trend fills in as odds are recomputed after each week.</p>
+        <p className="rounded-lg bg-sunken px-3 py-6 text-center text-footnote text-muted">The trend fills in as odds are recomputed after each week.</p>
       ) : (
         <div className="h-64 w-full select-none sm:h-72" style={{ touchAction: "pan-y" }} role="img" aria-label={`${METRICS.find((m) => m.key === metric)!.label} odds by week for every team; the odds table above lists the current values`}>
           <ResponsiveContainer width="100%" height="100%">
@@ -119,7 +119,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
                     .filter((p) => byId.has(p.id))
                     .sort((a, b) => (picked.includes(b.id) ? 1 : 0) - (picked.includes(a.id) ? 1 : 0) || b.v - a.v);
                   return (
-                    <div className="raised max-w-[240px] px-3 py-2 text-[12px]">
+                    <div className="raised max-w-[240px] px-3 py-2 text-footnote">
                       <div className="mb-1 font-semibold text-muted">After Week {label}</div>
                       <ul className="space-y-0.5">
                         {vals.map((p) => (
@@ -153,7 +153,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
           </ResponsiveContainer>
         </div>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-footnote text-muted">
         {picked.map((id) => (
           <span key={id} className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 rounded" style={{ background: colorOf(id) }} aria-hidden />

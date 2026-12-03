@@ -86,7 +86,7 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
                         <div className="flex min-w-0 items-center gap-2">
                           <Badge tone={r.tone}>{e.carryover ? "Carryover" : r.label}</Badge>
                         </div>
-                        <div className="mt-1 truncate text-[15px] leading-5 sm:text-sm">
+                        <div className="mt-1 truncate text-callout leading-5 sm:text-sm">
                           {e.player ? (
                             <Link href={`/players/${e.player.id}`} className="font-semibold text-ink hover:underline">
                               {e.player.fullName}
@@ -104,17 +104,17 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
                             <span className="text-muted">—</span>
                           )}
                         </div>
-                        <div className="numeral mt-0.5 text-[12px] leading-4 text-muted">{fmtDateTime(e.at, tz, { year: true })}</div>
+                        <div className="numeral mt-0.5 text-footnote leading-4 text-muted">{fmtDateTime(e.at, tz, { year: true })}</div>
                       </div>
                       <div className="shrink-0 text-right">
                         {hideAmount ? (
-                          <span className="block text-[13px] text-muted" title="Bids are private in this league">
+                          <span className="block text-footnote text-muted" title="Bids are private in this league">
                             Private
                           </span>
                         ) : (
-                          <span className={cn("numeral block text-[17px] font-semibold leading-6", e.amount > 0 ? "text-win" : e.amount < 0 ? "text-loss" : "text-ink")}>{signedMoney(e.amount)}</span>
+                          <span className={cn("numeral block text-title-2 font-semibold leading-6", e.amount > 0 ? "text-win" : e.amount < 0 ? "text-loss" : "text-ink")}>{signedMoney(e.amount)}</span>
                         )}
-                        {!privateBids && <span className={cn("numeral block text-[12px] leading-4", e.balance < 0 ? "text-loss" : "text-muted")}>bal {e.balance < 0 ? `−$${Math.abs(e.balance)}` : `$${e.balance}`}</span>}
+                        {!privateBids && <span className={cn("numeral block text-footnote leading-4", e.balance < 0 ? "text-loss" : "text-muted")}>bal {e.balance < 0 ? `−$${Math.abs(e.balance)}` : `$${e.balance}`}</span>}
                       </div>
                     </li>
                   );

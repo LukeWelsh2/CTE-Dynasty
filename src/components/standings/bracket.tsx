@@ -10,7 +10,7 @@ import { cn, fmtPts } from "@/lib/utils";
 import { fmtProb } from "./bits";
 
 function StatusPill({ status }: { status: BracketGameView["status"] }) {
-  const cls = "text-[11px] font-semibold uppercase tracking-[0.04em]";
+  const cls = "text-badge font-semibold uppercase tracking-[0.04em]";
   if (status === "LIVE")
     return (
       <span className={cn("inline-flex items-center gap-1 text-live", cls)}>
@@ -27,19 +27,19 @@ function SideValue({ side, status, advanced, size }: { side: BracketSide; status
   if (status === "FINAL" || status === "LIVE")
     return (
       <span className="shrink-0 text-right">
-        <span className={cn("numeral block font-semibold", size === "md" ? "text-[15px] leading-5" : "text-[14px] leading-5", advanced ? "text-ink" : "text-muted")}>{fmtPts(side.score ?? 0)}</span>
-        {status === "LIVE" && side.projected !== null && <span className="numeral block text-[12px] leading-4 text-muted">{fmtPts(side.projected, 1)} proj</span>}
+        <span className={cn("numeral block font-semibold", size === "md" ? "text-headline leading-5" : "text-callout leading-5", advanced ? "text-ink" : "text-muted")}>{fmtPts(side.score ?? 0)}</span>
+        {status === "LIVE" && side.projected !== null && <span className="numeral block text-footnote leading-4 text-muted">{fmtPts(side.projected, 1)} proj</span>}
       </span>
     );
   if (status === "PROJECTED" && side.champPct !== null)
     return (
-      <span className="numeral shrink-0 text-right text-[13px] text-muted" title="Chance to win the title">
+      <span className="numeral shrink-0 text-right text-footnote text-muted" title="Chance to win the title">
         <span className="font-semibold text-ink">{fmtProb(side.champPct)}</span> title
       </span>
     );
   if (side.projected)
     return (
-      <span className="numeral shrink-0 text-right text-[13px] text-muted" title="Projected points">
+      <span className="numeral shrink-0 text-right text-footnote text-muted" title="Projected points">
         {fmtPts(side.projected, 1)} proj
       </span>
     );
@@ -49,7 +49,7 @@ function SideValue({ side, status, advanced, size }: { side: BracketSide; status
 function MedianChip({ median }: { median: string }) {
   return (
     <span
-      className={cn("shrink-0 rounded px-1 text-[11px] font-semibold uppercase leading-4 ring-1 ring-inset", median === "W" ? "text-win ring-win/40" : median === "L" ? "text-loss ring-loss/40" : "text-muted ring-line")}
+      className={cn("shrink-0 rounded px-1 text-badge font-semibold uppercase leading-4 ring-1 ring-inset", median === "W" ? "text-win ring-win/40" : median === "L" ? "text-loss ring-loss/40" : "text-muted ring-line")}
       title={`Against the week's league median: ${median}`}
     >
       Med {median}
@@ -64,7 +64,7 @@ function SideRow({ side, status, myTeamId, loserAdvances, size = "sm" }: { side:
       <div className={cn("flex items-center gap-2 px-3", h)}>
         <span className="w-5 shrink-0" />
         <span className="shrink-0 rounded-full bg-sunken" style={{ width: size === "md" ? 24 : 20, height: size === "md" ? 24 : 20 }} aria-hidden />
-        <span className={cn("truncate text-[13px]", side.placeholder === "BYE" ? "font-semibold uppercase tracking-[0.04em] text-muted" : "text-muted")}>{side.placeholder === "BYE" ? "Bye" : (side.placeholder ?? "TBD")}</span>
+        <span className={cn("truncate text-footnote", side.placeholder === "BYE" ? "font-semibold uppercase tracking-[0.04em] text-muted" : "text-muted")}>{side.placeholder === "BYE" ? "Bye" : (side.placeholder ?? "TBD")}</span>
       </div>
     );
   }
@@ -74,10 +74,10 @@ function SideRow({ side, status, myTeamId, loserAdvances, size = "sm" }: { side:
   const out = loserAdvances ? side.won : side.lost;
   return (
     <div className={cn("flex items-center gap-2 px-3", h, out && "opacity-60")}>
-      <span className="numeral w-5 shrink-0 text-right text-[12px] font-semibold text-muted">{side.seed ?? ""}</span>
+      <span className="numeral w-5 shrink-0 text-right text-footnote font-semibold text-muted">{side.seed ?? ""}</span>
       <TeamLogo team={side.team} size={size === "md" ? 24 : 20} />
       <span
-        className={cn("min-w-0 flex-1 truncate", size === "md" ? "text-[15px]" : "text-[13px]", advanced ? "font-bold" : "font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
+        className={cn("min-w-0 flex-1 truncate", size === "md" ? "text-callout" : "text-footnote", advanced ? "font-bold" : "font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
         title={side.team.name}
       >
         {side.team.name}
@@ -105,7 +105,7 @@ export function GameCard({ game, myTeamId, loserAdvances = false, className }: {
   const body = (
     <>
       <div className="flex items-center justify-between gap-2 border-b border-line/70 px-3 py-1">
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <span className="truncate text-badge font-semibold uppercase tracking-[0.04em] text-muted">
           {game.bye ? "First-round bye" : weekRangeLabel(game.weeks)}
           {game.weeks.length > 1 && !game.bye ? " · total" : ""}
         </span>
@@ -141,7 +141,7 @@ export function GameCard({ game, myTeamId, loserAdvances = false, className }: {
  */
 export function BracketBoard({ bracket, myTeamId, third }: { bracket: BracketView; myTeamId: string | null; third?: BracketGameView | null }) {
   const rounds = bracket.rounds.filter((r) => r.games.length);
-  if (!rounds.length) return <p className="px-4 pb-4 text-[13px] text-muted">Not enough teams for a bracket.</p>;
+  if (!rounds.length) return <p className="px-4 pb-4 text-footnote text-muted">Not enough teams for a bracket.</p>;
   // a column with the 3rd place game needs the final plus a 3rd place card (with its heading) above and below the
   // center line: four card heights keep the final centered
   const tallest = Math.max(...rounds.map((r) => r.games.length), third ? 4 : 0);
@@ -157,8 +157,8 @@ export function BracketBoard({ bracket, myTeamId, third }: { bracket: BracketVie
         {rounds.map((r, ri) => (
           <section key={r.round} className="relative flex w-[264px] shrink-0 snap-start flex-col" aria-label={r.heading}>
             <header className="mb-2 flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
-              <h3 className="text-[15px] font-bold text-ink">{r.heading}</h3>
-              <span className="text-[12px] text-muted">{weekRangeLabel(r.weeks)}</span>
+              <h3 className="text-headline text-ink">{r.heading}</h3>
+              <span className="text-footnote text-muted">{weekRangeLabel(r.weeks)}</span>
             </header>
             {third && ri === rounds.length - 1 ? (
               <div className="flex flex-1 flex-col">
@@ -193,7 +193,7 @@ function GameRow({ game, myTeamId, loserAdvances }: { game: BracketGameView; myT
         <div className="min-w-0 flex-1">
           <SideRow side={side} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} size="md" />
         </div>
-        <span className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-[12px] font-semibold text-muted">Bye</span>
+        <span className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-footnote font-semibold text-muted">Bye</span>
       </div>
     );
   }
@@ -202,7 +202,7 @@ function GameRow({ game, myTeamId, loserAdvances }: { game: BracketGameView; myT
     <>
       {(game.status !== "PROJECTED" || game.weeks.length > 1) && (
         <div className="flex items-center justify-between gap-2 px-3 pt-2">
-          <span className="truncate text-[12px] text-muted">{game.weeks.length > 1 ? `${weekRangeLabel(game.weeks)} · total` : ""}</span>
+          <span className="truncate text-footnote text-muted">{game.weeks.length > 1 ? `${weekRangeLabel(game.weeks)} · total` : ""}</span>
           {game.status !== "PROJECTED" && <StatusPill status={game.status} />}
         </div>
       )}
@@ -230,7 +230,7 @@ function GameRow({ game, myTeamId, loserAdvances }: { game: BracketGameView; myT
 /** Phones: the rounds stacked (round bar, then its games as rows); the 3rd place game after the final. */
 export function BracketList({ bracket, myTeamId, third }: { bracket: BracketView; myTeamId: string | null; third?: BracketGameView | null }) {
   const rounds = bracket.rounds.filter((r) => r.games.length);
-  if (!rounds.length) return <p className="px-4 pb-4 text-[13px] text-muted">Not enough teams for a bracket.</p>;
+  if (!rounds.length) return <p className="px-4 pb-4 text-footnote text-muted">Not enough teams for a bracket.</p>;
   return (
     <div className="space-y-3 px-3 pb-3">
       {rounds.map((r, ri) => (

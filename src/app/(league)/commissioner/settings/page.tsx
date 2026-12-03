@@ -87,7 +87,7 @@ export default async function CommissionerSettingsPage({ searchParams }: { searc
       <TabLinks tabs={tabs} active={tab} />
       {sectionMeta && (
         // jump chips for the section's groups (scroll sideways on phones); the section's description in the ⓘ
-        <ScrollRow as="nav" aria-label={`${sectionMeta.label} groups`} className="-mx-3 mb-3 items-center gap-2 px-3 sm:mx-0 sm:px-0">
+        <ScrollRow as="nav" aria-label={`${sectionMeta.label} groups`} className="-mx-4 mb-3 items-center gap-2 px-4 sm:mx-0 sm:px-0">
           <InfoButton title={`${sectionMeta.label} settings`} className="shrink-0">
             <p>{sectionMeta.description}</p>
             <p>

@@ -163,7 +163,7 @@ export function RespondButtons({
                 </>
               ))}
           </p>
-          <ul className="max-h-[50vh] divide-y divide-line/70 overflow-y-auto rounded-xl shadow-[inset_0_0_0_1px_rgb(var(--c-line))]">
+          <ul className="max-h-[50vh] divide-y divide-line/70 overflow-y-auto rounded-card shadow-[inset_0_0_0_1px_rgb(var(--c-line))]">
             {candidates.map((c) => {
               const on = drops.includes(c.id);
               return (
@@ -177,23 +177,23 @@ export function RespondButtons({
                       className="h-5 w-5 shrink-0 accent-red-600"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold leading-5 text-ink">{c.fullName}</span>
-                      <span className="block truncate text-[13px] leading-[18px] text-muted">
+                      <span className="block truncate text-headline leading-5 text-ink">{c.fullName}</span>
+                      <span className="block truncate text-footnote leading-[18px] text-muted">
                         {c.position}
                         {c.status !== "ACTIVE" ? ` · ${c.status}` : ""} · value {c.value.toFixed(1)}
                         {c.deadMoney ? <span className="text-loss"> · {fmtMoney(c.deadMoney)} dead</span> : null}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="numeral block text-[15px] font-semibold leading-5 text-ink">{fmtMoney(c.salary)}</span>
-                      {c.capHit !== c.salary && <span className="numeral block text-[12px] text-muted">{fmtMoney(c.capHit)} on cap</span>}
+                      <span className="numeral block text-headline leading-5 text-ink">{fmtMoney(c.salary)}</span>
+                      {c.capHit !== c.salary && <span className="numeral block text-footnote text-muted">{fmtMoney(c.capHit)} on cap</span>}
                     </span>
                   </label>
                 </li>
               );
             })}
           </ul>
-          <p className={cn("text-[13px] font-semibold", ready ? "text-win" : "text-muted")}>
+          <p className={cn("text-footnote font-semibold", ready ? "text-win" : "text-muted")}>
             {[dropsNeeded > 0 && `${activeDrops}/${dropsNeeded} roster spot${dropsNeeded === 1 ? "" : "s"} cleared`, capOverBy > 0 && `${fmtMoney(freed)}/${fmtMoney(capOverBy)} cap freed`]
               .filter(Boolean)
               .join(" · ")}
@@ -244,7 +244,7 @@ export function VoteButtons({ tradeId, mine, approve, veto, required, showCounts
       <button type="button" disabled={pending} aria-pressed={mine === "VETO"} className={buttonClass(mine === "VETO" ? "danger" : "secondary", "md")} onClick={() => run(() => voteTradeAction(tradeId, "VETO"))}>
         <ThumbsDown size={14} /> Veto ({veto}/{required})
       </button>
-      {mine && <span className="text-[13px] text-muted">You voted {mine === "VETO" ? "to veto" : "to approve"} — you can change it until review ends.</span>}
+      {mine && <span className="text-footnote text-muted">You voted {mine === "VETO" ? "to veto" : "to approve"} — you can change it until review ends.</span>}
     </div>
   );
 }
@@ -306,7 +306,7 @@ export function CommishTradeButton({ tradeId, kind, size = "md" }: { tradeId: st
             <textarea className="input min-h-[72px]" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={m.placeholder} />
           </label>
           {kind === "force" && <Toggle checked={skip} onChange={setSkip} label="Ignore roster-limit and cap checks" />}
-          <p className="text-[12px] text-muted">This action is recorded in the commissioner audit log.</p>
+          <p className="text-footnote text-muted">This action is recorded in the commissioner audit log.</p>
         </div>
       </Modal>
     </>

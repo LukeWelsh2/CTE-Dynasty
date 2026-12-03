@@ -63,7 +63,7 @@ export function PlayerFilterBar({
 
   return (
     <div className="mb-3 space-y-2.5">
-      <ScrollRow role="tablist" aria-label="Position" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      <ScrollRow role="tablist" aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
         {positions.map((p) => (
           <button
             key={p}
@@ -144,7 +144,7 @@ export function PlayerFilterBar({
             <option value="healthy">Healthy</option>
             <option value="injured">Injured</option>
           </Select>
-          <label className="flex h-10 cursor-pointer items-center gap-2 rounded-control bg-panel px-3 text-[13px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] sm:h-9">
+          <label className="flex h-10 cursor-pointer items-center gap-2 rounded-control bg-panel px-3 text-footnote font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] sm:h-9">
             <input type="checkbox" checked={filters.rookies} onChange={(e) => go({ rookies: e.target.checked })} className="h-4 w-4" />
             Rookies only
           </label>
@@ -153,7 +153,7 @@ export function PlayerFilterBar({
           <button
             type="button"
             onClick={() => start(() => router.push(pathname, { scroll: false }))}
-            className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-brand-600 hover:bg-brand-600/[0.08] dark:text-brand-400 sm:col-span-1 sm:ml-auto sm:h-9"
+            className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-control px-3 text-footnote font-semibold text-brand-600 hover:bg-brand-600/[0.08] dark:text-brand-400 sm:col-span-1 sm:ml-auto sm:h-9"
           >
             <RotateCcw size={14} aria-hidden /> Reset filters
           </button>
@@ -167,7 +167,7 @@ function Select({ label, value, onChange, children }: { label: string; value: st
   return (
     <label className="min-w-0">
       <span className="sr-only">{label}</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="input h-10 w-full py-1 pr-8 text-[13px] font-semibold sm:h-9 sm:w-auto">
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="input h-10 w-full py-1 pr-8 text-footnote font-semibold sm:h-9 sm:w-auto">
         {children}
       </select>
     </label>

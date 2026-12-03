@@ -92,7 +92,7 @@ export default async function CommissionerTradesPage() {
                 actions={
                   <>
                     {t.reviewEndsAt && (
-                      <span className="text-[13px] text-muted">
+                      <span className="text-footnote text-muted">
                         League vote: <b className="text-ink">{t.votes.veto}</b>/{t.votes.required} vetoes, {t.votes.approve} approvals · {timeLeft(t.reviewEndsAt)}
                       </span>
                     )}
@@ -147,7 +147,7 @@ export default async function CommissionerTradesPage() {
                 const held = t.status === "COMPLETED" ? draftHeldSeasons(t.assets, lockedSeasons) : [];
                 return (
                   <li key={t.id} className="space-y-2 px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-muted">
                       <StatusBadge status={t.status} />
                       <span>
                         {fmtWhen(t.completedAt, tz)} · wk {t.week}
@@ -158,7 +158,7 @@ export default async function CommissionerTradesPage() {
                         </span>
                       )}
                     </div>
-                    <ul className="space-y-1 text-[14px] leading-snug sm:text-[13px]">
+                    <ul className="space-y-1 text-callout leading-snug sm:text-footnote">
                       {t.teams.map((tm) => (
                         <li key={tm.teamId}>
                           <b className="text-ink">{tm.name}</b> <span className="text-muted">gets</span>{" "}
@@ -176,7 +176,7 @@ export default async function CommissionerTradesPage() {
                         Details
                       </ButtonLink>
                       {held.length ? (
-                        <span className="text-[13px] font-semibold text-amber-700 dark:text-amber-300">
+                        <span className="text-footnote font-semibold text-amber-700 dark:text-amber-300">
                           Can&apos;t be reversed while {rookieDraftsText(held)} {held.length === 1 ? "is" : "are"} under way
                         </span>
                       ) : t.status === "COMPLETED" ? (
@@ -199,10 +199,10 @@ export default async function CommissionerTradesPage() {
               {audit.map((a) => {
                 const d = (a.details ?? {}) as { note?: string | null; headline?: string };
                 return (
-                  <li key={a.id} className="px-4 py-2.5 text-[13px]">
+                  <li key={a.id} className="px-4 py-2.5 text-footnote">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[15px] font-semibold text-ink sm:text-sm">{ACTION_LABEL[a.action] ?? a.action}</span>
-                      <span className="shrink-0 text-[12px] text-muted">{fmtWhen(a.createdAt, tz)}</span>
+                      <span className="text-headline text-ink sm:text-sm">{ACTION_LABEL[a.action] ?? a.action}</span>
+                      <span className="shrink-0 text-footnote text-muted">{fmtWhen(a.createdAt, tz)}</span>
                     </div>
                     <div className="text-muted">
                       by {a.actor?.name ?? "system"}
@@ -223,7 +223,7 @@ export default async function CommissionerTradesPage() {
               })}
             </ShowMore>
           ) : (
-            <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No commissioner trade actions yet.</p>
+            <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No commissioner trade actions yet.</p>
           )}
         </Panel>
       </div>

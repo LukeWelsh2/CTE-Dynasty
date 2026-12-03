@@ -115,7 +115,7 @@ function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (body
         className="input min-h-10 resize-none py-2"
         rows={1}
       />
-      <div className="mt-1.5 flex items-center gap-2 text-[13px] text-muted">
+      <div className="mt-1.5 flex items-center gap-2 text-footnote text-muted">
         <button
           type="button"
           onClick={() => void save()}
@@ -218,7 +218,7 @@ function MessageRowInner({
             )
           ) : (
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold tracking-[-0.01em] text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-badge font-bold tracking-[-0.01em] text-white"
               aria-hidden
             >
               CTE
@@ -228,7 +228,7 @@ function MessageRowInner({
           <time
             dateTime={msg.createdAt}
             title={fullTime}
-            className="hidden pt-0.5 text-right text-[11px] leading-5 text-muted opacity-0 group-hover:opacity-100 md:block"
+            className="hidden pt-0.5 text-right text-badge leading-5 text-muted opacity-0 group-hover:opacity-100 md:block"
           >
             {time.replace(/\s?[AP]M$/, "")}
           </time>
@@ -241,18 +241,18 @@ function MessageRowInner({
             {isUser && author ? (
               <Link
                 href={`/managers/${author.userId}`}
-                className="min-w-0 truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm"
+                className="min-w-0 truncate text-headline leading-5 text-ink hover:underline sm:text-sm"
                 title={name}
               >
                 {name}
               </Link>
             ) : (
-              <span className="truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{name}</span>
+              <span className="truncate text-headline leading-5 text-ink sm:text-sm">{name}</span>
             )}
             {isUser && author?.team && (
               <Link
                 href={`/teams/${author.team.id}`}
-                className="inline-flex shrink-0 items-center gap-1 self-center text-[12px] font-semibold text-muted hover:text-ink"
+                className="inline-flex shrink-0 items-center gap-1 self-center text-footnote leading-5 font-semibold text-muted hover:text-ink"
                 title={author.team.name}
               >
                 <TeamLogo team={author.team} size={14} className="rounded-[3px]" />
@@ -261,13 +261,13 @@ function MessageRowInner({
             )}
             {isCommish && (
               <span
-                className="shrink-0 self-center rounded-[4px] bg-brand-600/[0.08] px-1 text-[11px] font-semibold leading-4 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"
+                className="shrink-0 self-center rounded-[4px] bg-brand-600/[0.08] px-1 text-badge font-semibold leading-4 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"
                 title={author?.role === "COMMISSIONER" ? "Commissioner" : "Co-commissioner"}
               >
                 Commish
               </span>
             )}
-            <time dateTime={msg.createdAt} title={fullTime} className="numeral shrink-0 whitespace-nowrap text-[12px] text-muted">
+            <time dateTime={msg.createdAt} title={fullTime} className="numeral shrink-0 whitespace-nowrap text-footnote text-muted">
               {time}
             </time>
           </div>
@@ -277,7 +277,7 @@ function MessageRowInner({
           <button
             type="button"
             onClick={() => actions.onJumpTo(msg.replyTo!.id)}
-            className="my-1 flex min-h-8 max-w-full items-center gap-1.5 rounded-control bg-sunken px-2 text-left text-[13px] text-muted shadow-[inset_2px_0_0_rgb(var(--c-accent))] hover:text-ink"
+            className="my-1 flex min-h-8 max-w-full items-center gap-1.5 rounded-control bg-sunken px-2 text-left text-footnote text-muted shadow-[inset_2px_0_0_rgb(var(--c-accent))] hover:text-ink"
           >
             <CornerUpLeft size={13} className="shrink-0" aria-hidden />
             <span className="shrink-0 font-semibold text-ink">{replyAuthor ?? "Message"}</span>
@@ -286,15 +286,15 @@ function MessageRowInner({
         )}
 
         {deleted ? (
-          <p className="text-[15px] italic text-muted sm:text-sm">This message was deleted.</p>
+          <p className="text-callout italic text-muted sm:text-sm">This message was deleted.</p>
         ) : editing ? (
           <EditBox initial={msg.body} onSave={(b) => actions.onEditSave(msg, b)} onCancel={() => setEditing(null)} />
         ) : isUser ? (
-          <div className="text-[15px] leading-[22px] text-ink sm:text-[14px] sm:leading-relaxed">
+          <div className="text-post leading-[22px] text-ink sm:text-post sm:leading-relaxed">
             <RichText text={msg.body} mentions={mentions} meId={meId} />
             {msg.editedAt && (
               <span
-                className="ml-1 text-[12px] text-muted"
+                className="ml-1 text-footnote text-muted"
                 title={`Edited ${new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(msg.editedAt))}`}
               >
                 (edited)
@@ -306,7 +306,7 @@ function MessageRowInner({
         )}
 
         {msg.failed && (
-          <div className="mt-0.5 flex items-center gap-1 text-[13px] text-loss">
+          <div className="mt-0.5 flex items-center gap-1 text-footnote text-loss">
             <span className="mr-1">Not sent.</span>
             <button
               type="button"
@@ -325,7 +325,7 @@ function MessageRowInner({
           </div>
         )}
         {msg.pending && (
-          <div className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-muted">
+          <div className="mt-0.5 inline-flex items-center gap-1 text-footnote text-muted">
             <Loader2 size={12} className="animate-spin" /> Sending…
           </div>
         )}
@@ -343,13 +343,13 @@ function MessageRowInner({
                   aria-pressed={mine}
                   aria-label={`${r.emoji} ${r.userIds.length} — ${mine ? "remove your reaction" : "react"}`}
                   className={cn(
-                    "numeral inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[13px] font-semibold transition-colors sm:h-7 sm:px-2",
+                    "numeral inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-footnote font-semibold transition-colors sm:h-7 sm:px-2",
                     mine
                       ? "bg-brand-600/[0.08] text-brand-700 shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.45)] dark:bg-brand-400/15 dark:text-brand-300"
                       : "bg-sunken text-muted hover:text-ink",
                   )}
                 >
-                  <span className="text-[15px] leading-none">{r.emoji}</span>
+                  <span className="text-headline leading-none">{r.emoji}</span>
                   {r.userIds.length}
                 </button>
               );
@@ -405,7 +405,7 @@ function MessageRowInner({
         // portal events bubble through React parents: keep taps inside the sheet away from the row's toggle
         <span className="contents" onClick={(e) => e.stopPropagation()}>
           <Modal open onClose={closeSheet} title={<span className="block truncate">{name}</span>} size="sm">
-            {(isUser ? msg.body : "") && <p className="-mt-1 mb-3 line-clamp-2 text-[13px] text-muted">{plainText(msg.body, 160)}</p>}
+            {(isUser ? msg.body : "") && <p className="-mt-1 mb-3 line-clamp-2 text-footnote text-muted">{plainText(msg.body, 160)}</p>}
             <div className="grid grid-cols-6 gap-1" role="group" aria-label="React">
               {CHAT_EMOJIS.map((e) => {
                 const mine = msg.reactions.some((r) => r.emoji === e && r.userIds.includes(meId));
@@ -471,7 +471,7 @@ function SheetAction({ icon, label, onClick, danger }: { icon: React.ReactNode; 
       <button
         type="button"
         onClick={onClick}
-        className={cn("flex min-h-12 w-full items-center gap-3 px-4 text-left text-[15px] font-semibold active:bg-sunken", danger ? "text-loss" : "text-ink")}
+        className={cn("flex min-h-12 w-full items-center gap-3 px-4 text-left text-headline active:bg-sunken", danger ? "text-loss" : "text-ink")}
       >
         <span className={cn("shrink-0", danger ? "text-loss" : "text-muted")}>{icon}</span>
         {label}

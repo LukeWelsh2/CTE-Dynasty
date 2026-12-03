@@ -60,7 +60,7 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
       actions={<MoreLink href="/standings">All</MoreLink>}
     >
       <ol aria-label={`Standings${data.myRowDetached ? " (top teams and your team)" : ""}`}>
-        <li aria-hidden className="flex items-center gap-3 border-y border-line/70 px-4 py-1.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <li aria-hidden className="flex items-center gap-3 border-y border-line/70 px-4 py-1.5 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
           <span className="w-5 text-center">#</span>
           <span className="flex-1">Team</span>
           <span className="w-14 text-right">{data.hasOdds ? "Odds" : "PF"}</span>
@@ -72,7 +72,7 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
           return (
             <Fragment key={r.team.id}>
               {showCut && (
-                <li aria-hidden className="flex items-center gap-2 px-4 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                <li aria-hidden className="flex items-center gap-2 px-4 py-0.5 text-badge font-semibold uppercase tracking-[0.06em] text-muted">
                   <span className="h-px flex-1 border-t border-dashed border-ink/25 dark:border-white/25" />
                   Playoff line
                   <span className="h-px flex-1 border-t border-dashed border-ink/25 dark:border-white/25" />
@@ -88,31 +88,31 @@ export function StandingsSnapshot({ data, timezone, className }: { data: Standin
                   href={`/teams/${r.team.id}`}
                   className={cn("flex min-h-[52px] items-center gap-3 px-4 py-1.5 transition-colors hover:bg-sunken/70", r.isMine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]")}
                 >
-                  <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{r.rank}</span>
+                  <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{r.rank}</span>
                   <TeamLogo team={r.team} size={28} />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span title={r.team.name} className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", r.isMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                      <span title={r.team.name} className={cn("truncate text-headline leading-5 sm:text-sm", r.isMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                         {r.team.name}
                       </span>
                       {showSeeds && r.seed !== null && (
-                        <span className="shrink-0 text-[12px] font-semibold text-muted" title={`Current ${r.seedLabel ?? `#${r.seed}`} playoff seed`}>
+                        <span className="shrink-0 text-footnote font-semibold text-muted" title={`Current ${r.seedLabel ?? `#${r.seed}`} playoff seed`}>
                           {r.seedLabel ?? `#${r.seed}`}
                         </span>
                       )}
                       {r.marker && (
-                        <span className="shrink-0 text-[12px] font-bold text-muted" title={MARKER_TITLE[r.marker]}>
+                        <span className="shrink-0 text-footnote font-bold text-muted" title={MARKER_TITLE[r.marker]}>
                           {r.marker}
                         </span>
                       )}
                     </span>
-                    <span className="numeral block text-[13px] leading-[18px] text-muted">
+                    <span className="numeral block text-footnote leading-[18px] text-muted">
                       {r.record}
                       {r.streak && <span className={cn("ml-1.5", r.streak.startsWith("W") ? "text-win" : r.streak.startsWith("L") ? "text-loss" : "")}>{r.streak}</span>}
                       {data.hasOdds && <span> · PF {r.pointsFor.toFixed(0)}</span>}
                     </span>
                   </span>
-                  <span className={cn("numeral w-14 shrink-0 text-right text-[15px] font-semibold", data.hasOdds && (r.playoffPct ?? 0) < 0.5 ? "text-muted" : "text-ink")}>
+                  <span className={cn("numeral w-14 shrink-0 text-right text-headline", data.hasOdds && (r.playoffPct ?? 0) < 0.5 ? "text-muted" : "text-ink")}>
                     {data.hasOdds ? pctLabel(r.playoffPct) : r.pointsFor.toFixed(0)}
                   </span>
                 </Link>

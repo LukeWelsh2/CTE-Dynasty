@@ -101,7 +101,7 @@ function GroupTable({ group, myId, decimals, gbLabel, title }: { group: Breakdow
   return (
     <Panel title={title ?? group.name} subtitle={`${group.rows.length} teams`} noPad>
       <div className="scroll-thin overflow-x-auto border-t border-line/70">
-        <table className="tbl text-[13px]">
+        <table className="tbl text-footnote">
           <thead>
             <tr>
               <th className="tbl-sticky min-w-[120px] sm:min-w-[200px]">Team</th>
@@ -157,12 +157,12 @@ function GroupTable({ group, myId, decimals, gbLabel, title }: { group: Breakdow
 }
 
 function GridCellView({ cell, decimals }: { cell: GridCell | undefined; decimals: number }) {
-  if (!cell || !cell.games.length) return <span className="text-faint">·</span>;
+  if (!cell || !cell.games.length) return <span className="text-muted">·</span>;
   return (
     <div className="space-y-0.5">
       {cell.games.map((g) => (
         <div key={g.week} className="whitespace-nowrap leading-4" title={`Week ${g.week}${g.status === "FINAL" ? ` · ${g.result === "W" ? "won" : g.result === "L" ? "lost" : "tied"} ${fmtPts(g.pf, decimals)}–${fmtPts(g.pa, decimals)}` : ""}`}>
-          <span className="mr-1 text-[11px] text-muted">Wk {g.week}</span>
+          <span className="mr-1 text-badge text-muted">Wk {g.week}</span>
           {g.status === "FINAL" ? (
             <>
               <b className={cn("font-bold", g.result === "W" ? "text-win" : g.result === "L" ? "text-loss" : "text-muted")}>{g.result}</b>{" "}
@@ -188,7 +188,7 @@ function ScheduleGrid({ data, myId, decimals }: { data: Awaited<ReturnType<typeo
   return (
     <Panel title="Schedule grid" subtitle="Row team vs column team · regular season" noPad>
       <div className="scroll-thin overflow-x-auto border-t border-line/70">
-        <table className="tbl tbl-compact text-[12px]">
+        <table className="tbl tbl-compact text-footnote">
           <thead>
             <tr>
               <th className="tbl-sticky min-w-[96px]">Team</th>
@@ -218,7 +218,7 @@ function ScheduleGrid({ data, myId, decimals }: { data: Awaited<ReturnType<typeo
                   </td>
                   {data.teams.map((o) => (
                     <td key={o.id} className={cn("!align-top", o.id === t.id && "bg-sunken")}>
-                      {o.id === t.id ? <span className="text-faint">—</span> : <GridCellView cell={row?.get(o.id)} decimals={decimals} />}
+                      {o.id === t.id ? <span className="text-muted">—</span> : <GridCellView cell={row?.get(o.id)} decimals={decimals} />}
                     </td>
                   ))}
                   <td className="num !align-top font-semibold">{record(tot.w, tot.l, tot.t)}</td>

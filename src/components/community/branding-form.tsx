@@ -91,8 +91,8 @@ export function BrandingForm({ initial, record }: { initial: BrandingValues; rec
         <div className="flex items-center gap-3 bg-panel px-3 py-3">
           <TeamLogo team={preview} size={48} round />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[17px] font-bold leading-tight tracking-[-0.01em] text-ink">{v.name || "Team name"}</div>
-            <div className="truncate text-[13px] text-muted">{v.motto || (record ? `${record} · ${v.abbrev}` : v.abbrev)}</div>
+            <div className="truncate text-title-2 font-bold leading-tight tracking-[-0.01em] text-ink">{v.name || "Team name"}</div>
+            <div className="truncate text-footnote text-muted">{v.motto || (record ? `${record} · ${v.abbrev}` : v.abbrev)}</div>
           </div>
           <span className="flex shrink-0 overflow-hidden rounded-full ring-1 ring-line/70" aria-label="Team colors">
             <span className="h-6 w-4" style={{ background: v.primaryColor }} />

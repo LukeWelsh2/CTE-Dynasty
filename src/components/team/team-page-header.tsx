@@ -47,7 +47,7 @@ export function TeamPageHeader({
               ))}
             </select>
           </label>
-          <div className="mt-0.5 truncate text-[15px] text-muted">
+          <div className="mt-0.5 truncate text-callout text-muted">
             {owner ? (
               <Link href={`/managers/${owner.id}`} className="hover:text-ink hover:underline">
                 {owner.name}
@@ -57,14 +57,14 @@ export function TeamPageHeader({
             )}
             {data.divisionName && <span> · {data.divisionName}</span>}
           </div>
-          <div className="numeral mt-0.5 truncate text-[15px] text-muted">
+          <div className="numeral mt-0.5 truncate text-callout text-muted">
             {data.record}
             {data.rank !== null && ` · ${ordinal(data.rank)} of ${data.teamCount}`}
             {data.streak && ` · ${data.streak}`}
           </div>
         </div>
       </div>
-      {team.motto && <p className="mt-2 truncate text-[13px] italic text-muted">“{team.motto}”</p>}
+      {team.motto && <p className="mt-2 truncate text-footnote italic text-muted">“{team.motto}”</p>}
       {/* phones: the buttons share the row equally (no orphan on a second line) */}
       {actions && <div className="mt-3 flex gap-2 [&>*]:min-w-0 [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div>}
     </header>

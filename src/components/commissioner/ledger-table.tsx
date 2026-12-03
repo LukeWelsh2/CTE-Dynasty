@@ -26,11 +26,11 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
           return (
             <li key={r.teamId} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[15px] font-semibold leading-5 text-ink" title={r.team}>
+                <div className="truncate text-headline leading-5 text-ink" title={r.team}>
                   {r.team}
                 </div>
                 {(parts.length > 0 || (show.winnings && r.winnings > 0)) && (
-                  <div className="mt-0.5 text-[13px] leading-[18px] text-muted">
+                  <div className="mt-0.5 text-footnote leading-[18px] text-muted">
                     {parts.join(" · ")}
                     {show.winnings && r.winnings > 0 && (
                       <span className="text-win">
@@ -43,8 +43,8 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
               </div>
               {show.dues && <div className="shrink-0">{dues(r)}</div>}
               <div className="shrink-0 text-right">
-                <div className={cn("numeral text-[15px] font-semibold leading-5", r.owed > 0 ? "text-loss" : "text-muted")}>{r.owed ? money(r.owed) : "—"}</div>
-                <div className="text-[12px] leading-4 text-muted">owes</div>
+                <div className={cn("numeral text-headline leading-5", r.owed > 0 ? "text-loss" : "text-muted")}>{r.owed ? money(r.owed) : "—"}</div>
+                <div className="text-footnote leading-4 text-muted">owes</div>
               </div>
             </li>
           );
@@ -89,19 +89,19 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
                 {show.fines && (
                   <td className="num">
                     {r.fines ? money(r.fines) : <span className="text-muted">—</span>}
-                    {r.emptySlots > 0 && <span className="block text-[12px] text-muted">{r.emptySlots} empty</span>}
+                    {r.emptySlots > 0 && <span className="block text-footnote text-muted">{r.emptySlots} empty</span>}
                   </td>
                 )}
                 {show.fees && (
                   <td className="num">
                     {r.fees ? money(r.fees) : <span className="text-muted">—</span>}
-                    {r.acquisitions > 0 && <span className="block text-[12px] text-muted">{r.acquisitions} moves</span>}
+                    {r.acquisitions > 0 && <span className="block text-footnote text-muted">{r.acquisitions} moves</span>}
                   </td>
                 )}
                 {show.winnings && (
                   <td className="num">
                     {r.winnings ? <span className="font-semibold text-win">{money(r.winnings)}</span> : <span className="text-muted">—</span>}
-                    {r.highScoreWeeks.length > 0 && <span className="block text-[12px] text-muted">Wk {r.highScoreWeeks.join(", ")}</span>}
+                    {r.highScoreWeeks.length > 0 && <span className="block text-footnote text-muted">Wk {r.highScoreWeeks.join(", ")}</span>}
                   </td>
                 )}
                 {show.tax && <td className="num">{r.luxuryTax ? money(r.luxuryTax) : <span className="text-muted">—</span>}</td>}
@@ -111,7 +111,7 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
           </tbody>
         </table>
       </div>
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line/70 px-4 py-2.5 text-[13px] text-muted">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line/70 px-4 py-2.5 text-footnote text-muted">
         {show.dues && (
           <div>
             Dues in <b className="numeral text-ink">{money(totals.duesCollected)}</b> · out <b className="numeral text-ink">{money(totals.duesOutstanding)}</b>

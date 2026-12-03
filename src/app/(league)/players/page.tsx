@@ -34,7 +34,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
         title="Players"
         subtitle={`${result.total.toLocaleString()} players · FPTS = ${fptsLabel}${f.tf === "ros" ? ` (weeks ${result.window.rosFrom}–${result.window.rosTo})` : ""}`}
       />
-      <ScrollRow as="nav" aria-label="Player pages" className="-mx-3 mb-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="Player pages" className="-mx-4 mb-3 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
         <Chip href="/news" icon={<Newspaper size={15} aria-hidden />}>
           News
         </Chip>
@@ -77,7 +77,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
               { label: "Claims", value: mine.claims, sub: "pending", href: "/waivers" },
             ]}
           />
-          <p className={addBlock ? "mt-1.5 px-1 text-[13px] font-semibold text-loss" : "mt-1.5 line-clamp-2 px-1 text-[13px] text-muted"}>{addRulesNote(ctx, addBlock)}</p>
+          <p className={addBlock ? "mt-1.5 px-1 text-footnote font-semibold text-loss" : "mt-1.5 line-clamp-2 px-1 text-footnote text-muted"}>{addRulesNote(ctx, addBlock)}</p>
         </div>
       )}
 

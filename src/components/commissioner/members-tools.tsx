@@ -166,16 +166,16 @@ export function ResetLinkButton({
         }
       >
         {result && (
-          <div className="space-y-3 text-[15px] sm:text-sm">
+          <div className="space-y-3 text-callout sm:text-sm">
             <p>
               Text this link to <b>{name}</b>. It works once and expires {result.expiresLabel}. Their password doesn&apos;t change until they pick a new one.
             </p>
-            <code className="block break-all rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] text-ink" data-testid="reset-link">
+            <code className="block break-all rounded-lg bg-sunken px-3 py-2 font-mono text-footnote text-ink" data-testid="reset-link">
               {result.link}
             </code>
             <div className="flex flex-wrap items-center gap-2">
               <CopyButton text={result.link} label="Copy link" />
-              <span className={cn("inline-flex items-center gap-1 text-[13px]", result.copied ? "text-win" : "text-muted")}>
+              <span className={cn("inline-flex items-center gap-1 text-footnote", result.copied ? "text-win" : "text-muted")}>
                 {result.copied ? (
                   <>
                     <Check size={13} aria-hidden /> Copied to your clipboard
@@ -250,7 +250,7 @@ export function InviteForm({ openTeams, canInviteCo }: { openTeams: { id: string
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-10 items-center gap-2 text-[15px] sm:text-sm">
+        <label className="flex min-h-10 items-center gap-2 text-callout sm:text-sm">
           <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={send} onChange={(e) => setSend(e.target.checked)} disabled={!email} />
           Email the invite link
         </label>
@@ -258,12 +258,12 @@ export function InviteForm({ openTeams, canInviteCo }: { openTeams: { id: string
           {pending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} Create invite
         </button>
       </div>
-      {!openTeams.length && <p className="text-[13px] text-amber-800 dark:text-amber-300">Every team has a manager. Invites only work once a team is unclaimed (use Replace on a team).</p>}
+      {!openTeams.length && <p className="text-footnote text-amber-800 dark:text-amber-300">Every team has a manager. Invites only work once a team is unclaimed (use Replace on a team).</p>}
       {created && (
         <Alert tone="success">
           <div className="font-semibold">Invite {created.code} is ready</div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <code className="break-all rounded bg-panel px-1.5 py-0.5 text-[13px]">{created.link}</code>
+            <code className="break-all rounded bg-panel px-1.5 py-0.5 text-footnote">{created.link}</code>
             <CopyButton text={created.link} label="Copy link" />
           </div>
         </Alert>
@@ -307,7 +307,7 @@ export function LeagueCodeReset() {
 
 export function RoleSelect({ memberId, role, disabled }: { memberId: string; role: string; disabled?: boolean }) {
   const { pending, run } = useAction();
-  if (role === "COMMISSIONER") return <span className="text-[13px] font-semibold text-ink">Commissioner</span>;
+  if (role === "COMMISSIONER") return <span className="text-footnote font-semibold text-ink">Commissioner</span>;
   return (
     <select
       aria-label="Role"
@@ -332,7 +332,7 @@ export function DuesToggle({ teamId, paid, teamName }: { teamId: string; paid: b
       disabled={pending}
       onClick={() => run(() => setDuesPaid({ teamId, paid: !paid }))}
       className={cn(
-        "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold uppercase tracking-[0.04em] ring-1 ring-inset sm:min-h-6",
+        "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 text-footnote font-semibold uppercase tracking-[0.04em] ring-1 ring-inset sm:min-h-6",
         paid ? "bg-green-500/10 text-green-700 ring-green-600/20 dark:bg-green-400/15 dark:text-green-300 dark:ring-green-400/20" : "bg-sunken text-muted ring-line hover:text-ink",
       )}
     >
@@ -467,7 +467,7 @@ export function TeamActions({
           </label>
           <div className="flex items-center gap-3 sm:col-span-2">
             <TeamLogo team={{ name: form.name, abbrev: form.abbrev || "?", primaryColor: form.primaryColor, secondaryColor: form.secondaryColor }} size={40} />
-            <span className="text-[13px] text-muted">Logo preview</span>
+            <span className="text-footnote text-muted">Logo preview</span>
           </div>
         </div>
       </Modal>
@@ -498,7 +498,7 @@ export function TeamActions({
             ))}
           </select>
         </label>
-        {member && <p className="mt-2 text-[13px] text-muted">{member.name} stays in the league without a team.</p>}
+        {member && <p className="mt-2 text-footnote text-muted">{member.name} stays in the league without a team.</p>}
       </Modal>
 
       <Modal
@@ -539,7 +539,7 @@ export function TeamActions({
           <div className="space-y-2 text-sm">
             <p>{team.name} is unowned and waiting for its new manager. Share this link:</p>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all rounded bg-sunken px-1.5 py-0.5 text-[13px]">{inviteLink}</code>
+              <code className="break-all rounded bg-sunken px-1.5 py-0.5 text-footnote">{inviteLink}</code>
               <CopyButton text={inviteLink} label="Copy link" />
             </div>
           </div>

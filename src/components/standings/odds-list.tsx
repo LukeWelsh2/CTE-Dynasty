@@ -34,7 +34,7 @@ type Mode = "odds" | "seed" | "proj";
 
 function Delta({ d }: { d: number | null }) {
   if (!d) return null;
-  return <span className={cn("text-[12px] font-semibold", d > 0 ? "text-win" : "text-loss")}>{`${d > 0 ? "▲" : "▼"}${Math.abs(d)}`}</span>;
+  return <span className={cn("text-footnote font-semibold", d > 0 ? "text-win" : "text-loss")}>{`${d > 0 ? "▲" : "▼"}${Math.abs(d)}`}</span>;
 }
 
 export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRow[]; swingLabel: string | null; hasRemaining: boolean }) {
@@ -56,14 +56,14 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
             role="radio"
             aria-checked={mode === v}
             onClick={() => setMode(v)}
-            className={cn("inline-flex h-10 items-center rounded-full px-4 text-[14px] font-semibold transition-colors", mode === v ? "bg-brand-600 text-white" : "bg-sunken text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]")}
+            className={cn("inline-flex h-10 items-center rounded-full px-4 text-callout font-semibold transition-colors", mode === v ? "bg-brand-600 text-white" : "bg-sunken text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]")}
           >
             {label}
           </button>
         ))}
       </div>
       <ol aria-label="Playoff odds">
-        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-4 pr-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-4 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
           <span className="flex-1">Team</span>
           <span className="w-[4.25rem] whitespace-nowrap text-right">{heads[mode][0]}</span>
           <span className="w-[4.25rem] whitespace-nowrap text-right">{heads[mode][1]}</span>
@@ -93,10 +93,10 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
               >
                 <TeamLogo team={r.team} size={26} />
                 <span className="min-w-0 flex-1">
-                  <span title={r.team.name} className={cn("block truncate text-[15px] font-semibold leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {r.team.name}
                   </span>
-                  <span className="block truncate text-[13px] leading-[18px] text-muted">
+                  <span className="block truncate text-footnote leading-[18px] text-muted">
                     {r.record}
                     {r.marker ? (
                       <span className="font-semibold" title={r.marker.title}>
@@ -107,8 +107,8 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                     {r.owner ? ` · ${r.owner}` : ""}
                   </span>
                 </span>
-                <span className="numeral w-[4.25rem] shrink-0 text-right text-[15px] font-semibold text-ink">{a}</span>
-                <span className="numeral w-[4.25rem] shrink-0 text-right text-[15px] font-semibold text-ink">{b}</span>
+                <span className="numeral w-[4.25rem] shrink-0 text-right text-headline text-ink">{a}</span>
+                <span className="numeral w-[4.25rem] shrink-0 text-right text-headline text-ink">{b}</span>
                 <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
               </button>
               {expanded && (
@@ -125,7 +125,7 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                     <Stat size="sm" label="Avg seed" value={r.avgSeed} />
                     {swingLabel && r.swing !== null && <Stat size="sm" label={swingLabel} value={r.swing} />}
                   </div>
-                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
                     Team page ›
                   </Link>
                 </div>

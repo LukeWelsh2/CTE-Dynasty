@@ -57,7 +57,7 @@ export default async function NflGamesPage({ searchParams }: { searchParams: Pro
         }
         subtitle={`Week ${data.week}${data.week === ctx.week ? " · this week" : ""}`}
         actions={
-          <Link href="/scoring" className="text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+          <Link href="/scoring" className="text-footnote leading-5 font-semibold text-brand-600 hover:underline dark:text-brand-400">
             Fantasy scoreboard ›
           </Link>
         }
@@ -91,7 +91,7 @@ export default async function NflGamesPage({ searchParams }: { searchParams: Pro
               <h2 className="eyebrow mb-2">On bye</h2>
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {data.byes.map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-ink" title={NFL_TEAM_BY_ABBR[t] ? `${NFL_TEAM_BY_ABBR[t]!.city} ${NFL_TEAM_BY_ABBR[t]!.name}` : t}>
+                  <span key={t} className="inline-flex items-center gap-1.5 text-callout font-semibold text-ink" title={NFL_TEAM_BY_ABBR[t] ? `${NFL_TEAM_BY_ABBR[t]!.city} ${NFL_TEAM_BY_ABBR[t]!.name}` : t}>
                     <NflLogo abbr={t} size={20} /> {t}
                   </span>
                 ))}
@@ -114,16 +114,16 @@ function TeamLine({ abbr, score, other, state, possession, redZone }: { abbr: st
       <span className="flex min-w-0 items-center gap-2.5">
         <NflLogo abbr={abbr} size={28} />
         <span className="min-w-0">
-          <span className={cn("block truncate text-[15px] font-semibold leading-5", final && !lead ? "text-muted" : "text-ink")}>
+          <span className={cn("block truncate text-headline leading-5", final && !lead ? "text-muted" : "text-ink")}>
             {t ? `${t.city} ${t.name}` : abbr}
           </span>
         </span>
         {possession && state === "in" && (
-          <span className="shrink-0 text-[12px] text-ink" title="Has the ball" aria-label="Has the ball">
+          <span className="shrink-0 text-footnote text-ink" title="Has the ball" aria-label="Has the ball">
             ●
           </span>
         )}
-        {possession && redZone && state === "in" && <span className="shrink-0 rounded bg-live/15 px-1 text-[11px] font-bold uppercase text-live">RZ</span>}
+        {possession && redZone && state === "in" && <span className="shrink-0 rounded bg-live/15 px-1 text-badge font-bold uppercase text-live">RZ</span>}
       </span>
       {started && <span className={cn("numeral shrink-0 text-[22px] leading-none", lead ? "font-bold text-ink" : "font-semibold text-muted")}>{score}</span>}
     </div>
@@ -137,7 +137,7 @@ function GameCard({ g, tz }: { g: NflWeekGame; tz: string }) {
   const line = [x.oddsDetails === "EVEN" ? "Pick'em" : x.oddsDetails, x.overUnder ? `O/U ${x.overUnder}` : null].filter(Boolean).join(" · ");
   return (
     <li className={cn("card flex flex-col px-4 py-3", live && "ring-1 ring-live/40")}>
-      <div className="mb-1 flex items-center justify-between gap-2 text-[13px]">
+      <div className="mb-1 flex items-center justify-between gap-2 text-footnote">
         <span className="inline-flex items-center gap-1.5">
           {live && <LiveDot />}
           <GameStatusText game={x} tz={tz} className="font-semibold" />
@@ -146,8 +146,8 @@ function GameCard({ g, tz }: { g: NflWeekGame; tz: string }) {
       </div>
       <TeamLine abbr={x.awayTeam} score={x.awayScore} other={x.homeScore} state={x.state} possession={x.possession === x.awayTeam} redZone={x.redZone} />
       <TeamLine abbr={x.homeTeam} score={x.homeScore} other={x.awayScore} state={x.state} possession={x.possession === x.homeTeam} redZone={x.redZone} />
-      {g.venue && <p className="mt-1 truncate text-[12px] text-muted">{g.venue}</p>}
-      <div className="mt-2 border-t border-line/70 pt-2 text-[13px] leading-5">
+      {g.venue && <p className="mt-1 truncate text-footnote text-muted">{g.venue}</p>}
+      <div className="mt-2 border-t border-line/70 pt-2 text-footnote leading-5">
         {g.mine.length ? (
           <p className="text-ink">
             <span className="eyebrow mr-1">Yours</span>
@@ -163,7 +163,7 @@ function GameCard({ g, tz }: { g: NflWeekGame; tz: string }) {
         ) : (
           <p className="text-muted">None of your players</p>
         )}
-        <p className="text-[12px] text-muted">{g.rostered} rostered in the league</p>
+        <p className="text-footnote text-muted">{g.rostered} rostered in the league</p>
       </div>
     </li>
   );

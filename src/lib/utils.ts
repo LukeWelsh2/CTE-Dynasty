@@ -1,8 +1,10 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { type ClassValue } from "clsx";
+import { cnV4 } from "@/lib/ui/tw-merge";
 
+/** clsx + a tailwind-merge that knows the v4 type roles, radii and shadows (plain twMerge would read
+ *  `text-footnote` as a colour and drop it next to `text-muted`). */
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return cnV4(inputs);
 }
 
 export function fmtPts(n: number | null | undefined, decimals = 2): string {

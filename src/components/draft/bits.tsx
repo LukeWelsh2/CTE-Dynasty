@@ -34,15 +34,15 @@ export function TypeBadge({ type, kind }: { type: string; kind?: string }) {
  * (the PosPill hues, docs/DESIGN.md §6.3). Always paired with the text label. Written out in full for Tailwind's JIT.
  */
 export const POS_TINT: Record<string, string> = {
-  QB: "bg-pink-600/[0.06] border-l-pink-700 dark:bg-pink-400/10 dark:border-l-pink-400",
-  RB: "bg-emerald-600/[0.06] border-l-emerald-700 dark:bg-emerald-400/10 dark:border-l-emerald-400",
-  WR: "bg-sky-600/[0.06] border-l-sky-700 dark:bg-sky-400/10 dark:border-l-sky-400",
-  TE: "bg-violet-600/[0.06] border-l-violet-600 dark:bg-violet-400/10 dark:border-l-violet-400",
-  K: "bg-amber-600/[0.06] border-l-amber-800 dark:bg-amber-400/10 dark:border-l-amber-400",
-  DEF: "bg-slate-500/[0.07] border-l-slate-600 dark:bg-slate-400/10 dark:border-l-slate-400",
-  DL: "bg-stone-500/[0.07] border-l-stone-600 dark:bg-stone-400/10 dark:border-l-stone-400",
-  LB: "bg-stone-500/[0.07] border-l-stone-600 dark:bg-stone-400/10 dark:border-l-stone-400",
-  DB: "bg-stone-500/[0.07] border-l-stone-600 dark:bg-stone-400/10 dark:border-l-stone-400",
+  QB: "bg-pos-qb/[0.06] border-l-pos-qb dark:bg-pos-qb/10",
+  RB: "bg-pos-rb/[0.06] border-l-pos-rb dark:bg-pos-rb/10",
+  WR: "bg-pos-wr/[0.06] border-l-pos-wr dark:bg-pos-wr/10",
+  TE: "bg-pos-te/[0.06] border-l-pos-te dark:bg-pos-te/10",
+  K: "bg-pos-k/[0.06] border-l-pos-k dark:bg-pos-k/10",
+  DEF: "bg-pos-def/[0.06] border-l-pos-def dark:bg-pos-def/10",
+  DL: "bg-pos-flex/[0.07] border-l-pos-flex dark:bg-pos-flex/10",
+  LB: "bg-pos-flex/[0.07] border-l-pos-flex dark:bg-pos-flex/10",
+  DB: "bg-pos-flex/[0.07] border-l-pos-flex dark:bg-pos-flex/10",
 };
 
 /** "Ty Simpson" → "T. Simpson", "Marvin Harrison Jr." → "M. Harrison Jr." (phones); team defenses stay whole. */
@@ -86,15 +86,15 @@ export function PlayerCell({
       <HeadshotBadge player={{ id: player.id, fullName: player.fullName, position: player.position }} nflTeam={player.team} size={size} />
       <span className="min-w-0">
         {noLink ? (
-          <span title={player.fullName} className="block truncate text-[15px] font-bold leading-5 text-ink sm:text-sm">
+          <span title={player.fullName} className="block truncate text-headline leading-5 text-ink sm:text-sm">
             {name}
           </span>
         ) : (
-          <Link href={`/players/${player.id}`} title={player.fullName} className="block truncate text-[15px] font-bold leading-5 text-ink hover:underline sm:text-sm">
+          <Link href={`/players/${player.id}`} title={player.fullName} className="block truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
             {name}
           </Link>
         )}
-        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-4 text-ink">
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-ink">
           <PosPill pos={player.position} />
           {player.position !== "DEF" && <span className="shrink-0 font-medium">{player.team ?? "FA"}</span>}
           <InjuryLetter status={player.injuryStatus} />

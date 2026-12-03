@@ -65,7 +65,7 @@ export function MatchupSkeleton() {
         <Bar className="h-4 w-24" />
         <Bar className="h-4 w-20" />
       </div>
-      <div className="-mx-3 bg-panel px-4 pb-3 pt-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
+      <div className="-mx-4 bg-panel px-4 pb-3 pt-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
         <div className="h-9 animate-pulse rounded-full bg-brand-600/20" />
         <div className="mx-auto mt-4 flex max-w-[560px] items-start justify-between gap-2">
           <Bar className="h-[52px] w-[52px] rounded-full" />

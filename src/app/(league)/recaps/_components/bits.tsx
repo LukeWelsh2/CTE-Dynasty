@@ -77,7 +77,7 @@ export function TeamName({ team, className, logo = 24, showRecord = false }: { t
           <span className="block truncate font-semibold">{team.name}</span>
         )}
         {showRecord && (team.record || team.owner) && (
-          <span className="block truncate text-[12px] leading-tight text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-footnote leading-tight text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>
         )}
       </span>
     </span>
@@ -190,7 +190,7 @@ export function EffBar({ value, className, compact = false }: { value: number; c
       <div className={cn("h-1.5 w-full min-w-[60px] overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]", compact && "hidden sm:block")} aria-hidden>
         <div className={cn("h-full rounded-full", tone)} style={{ width: `${Math.max(2, pctv)}%` }} />
       </div>
-      <span className={cn("numeral shrink-0 text-right text-[13px] font-semibold", compact ? "w-full sm:w-10" : "w-10")}>{pctv}%</span>
+      <span className={cn("numeral shrink-0 text-right text-footnote font-semibold", compact ? "w-full sm:w-10" : "w-10")}>{pctv}%</span>
     </div>
   );
 }
@@ -201,10 +201,10 @@ export function SectionTitle({ id, title, subtitle, actions, info }: { id?: stri
     <div id={id} className="mb-2 flex scroll-mt-16 items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1">
-          <h2 className="truncate text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
+          <h2 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
           {info && <InfoButton title={title}>{info}</InfoButton>}
         </div>
-        {subtitle && <p className="truncate text-[13px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="truncate text-footnote text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2 pb-0.5">{actions}</div>}
     </div>

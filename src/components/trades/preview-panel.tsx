@@ -19,7 +19,7 @@ function Problem({ tone, children }: { tone: "error" | "warn"; children: React.R
   return (
     <p
       className={cn(
-        "flex items-start gap-2 rounded-xl px-3 py-2 text-[13px] leading-[18px]",
+        "flex items-start gap-2 rounded-xl px-3 py-2 text-footnote leading-[18px]",
         tone === "error" ? "bg-red-500/10 text-red-800 dark:bg-red-400/15 dark:text-red-200" : "bg-amber-400/15 text-amber-900 dark:text-amber-200",
       )}
     >
@@ -33,7 +33,7 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
   const ev = preview?.evaluation;
   if (!ev || !ev.assets.length) {
     return (
-      <div className="flex items-center gap-2 rounded-card bg-sunken px-4 py-6 text-[14px] text-muted">
+      <div className="flex items-center gap-2 rounded-card bg-sunken px-4 py-6 text-callout text-muted">
         {loading && <Loader2 size={15} className="animate-spin" aria-hidden />}
         {emptyText}
       </div>
@@ -49,9 +49,9 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
     <div className={cn("space-y-3 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
       <section className="card p-4">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-[17px] font-bold tracking-[-0.01em] text-ink">Evaluation</h3>
+          <h3 className="text-title-2 font-bold tracking-[-0.01em] text-ink">Evaluation</h3>
           <InfoButton title="How values work">
-            <p className="text-[15px] text-ink/85">
+            <p className="text-callout font-normal text-ink/85">
               Values: {ev.mode === "auto" ? "each asset for the team receiving it (team outlook)" : `${OUTLOOK_LABEL[ev.mode]} weighting for every team`}. Side totals include a consolidation adjustment — one stud is worth more than two mid-level pieces with the
               same raw sum.
             </p>
@@ -80,19 +80,19 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
           return (
             <section key={t.teamId} className="card overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
-                <span className="min-w-0 truncate text-[15px] font-semibold text-ink" title={t.name}>
+                <span className="min-w-0 truncate text-headline text-ink" title={t.name}>
                   {t.name} gets
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="numeral text-[20px] font-semibold leading-6 text-ink">{fmtValue(t.received)}</span>
-                  {Math.abs(t.consolidation) >= 0.5 && <span className="numeral block text-[12px] leading-4 text-muted">raw {fmtValue(t.receivedRaw)}</span>}
+                  {Math.abs(t.consolidation) >= 0.5 && <span className="numeral block text-footnote leading-4 text-muted">raw {fmtValue(t.receivedRaw)}</span>}
                 </span>
               </div>
               <div className="divide-y divide-line/70 px-4">
                 {incoming.length ? (
                   incoming.map((a) => <AssetLine key={a.key} asset={a} maxValue={maxValue} dense fromName={multi ? nameOf.get(a.fromTeamId) : undefined} />)
                 ) : (
-                  <p className="py-2 text-[13px] text-muted">Nothing yet.</p>
+                  <p className="py-2 text-footnote text-muted">Nothing yet.</p>
                 )}
               </div>
               {(t.cap || t.roster) && (
@@ -108,7 +108,7 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
                     </div>
                   )}
                   {t.roster && (
-                    <div className="numeral text-[13px] leading-5">
+                    <div className="numeral text-footnote leading-5">
                       <span className="text-muted">Roster</span>{" "}
                       <span className="text-ink">
                         {t.roster.activeBefore} → <b className={cn(t.roster.overflow > 0 && t.roster.activeAfter > t.roster.activeBefore && "text-loss")}>{t.roster.activeAfter}</b> / {t.roster.max}

@@ -161,9 +161,9 @@ export function ProfileForm({ initial, email, playerSuggestions }: { initial: Pr
       </fieldset>
 
       <details id="socials" className="group/soc -mx-4 scroll-mt-16 border-y border-line/70" open={Object.values(initial.socials).some((x) => !!x) || undefined}>
-        <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 px-4 text-[15px] font-semibold hover:bg-sunken/70 sm:text-sm [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 px-4 text-headline hover:bg-sunken/70 sm:text-sm [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1">Socials</span>
-          <span className="shrink-0 text-[13px] font-medium text-muted">{Object.values(v.socials).filter((x) => !!x).length} added</span>
+          <span className="shrink-0 text-footnote font-medium text-muted">{Object.values(v.socials).filter((x) => !!x).length} added</span>
           <ChevronDown size={18} className="shrink-0 text-faint transition-transform duration-200 group-open/soc:rotate-180" aria-hidden />
         </summary>
         <div className="grid gap-3 px-4 pb-4 pt-1 sm:grid-cols-2">
@@ -190,7 +190,7 @@ export function ProfileForm({ initial, email, playerSuggestions }: { initial: Pr
 
       {/* sticks above the phone tab bar (--tabbar-h is 0 from md) */}
       <div className="sticky bottom-[var(--tabbar-h)] z-10 -mx-4 -mb-4 flex items-center justify-end gap-2 rounded-b-card border-t border-line/70 bg-panel px-4 py-2.5">
-        {dirty && <span className="mr-auto text-[13px] font-semibold text-amber-800 dark:text-amber-300">Unsaved changes</span>}
+        {dirty && <span className="mr-auto text-footnote font-semibold text-amber-800 dark:text-amber-300">Unsaved changes</span>}
         <Button type="button" variant="ghost" size="md" disabled={!dirty || pending} onClick={() => setV(initial)}>
           Reset
         </Button>

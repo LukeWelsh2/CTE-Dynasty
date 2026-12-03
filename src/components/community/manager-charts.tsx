@@ -45,7 +45,7 @@ export function WeeklyScoresChart({ data, teamLabel }: { data: WeeklyPoint[]; te
   for (let v = lo; v <= hi; v += step * (hi - lo > 160 ? 2 : 1)) ticks.push(v);
   return (
     <figure>
-      <figcaption className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+      <figcaption className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-footnote text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-0.5 w-4 rounded" style={{ background: c.team }} aria-hidden /> {teamLabel}
         </span>

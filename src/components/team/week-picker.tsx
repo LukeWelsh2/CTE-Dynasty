@@ -30,7 +30,7 @@ export function WeekPicker({ basePath, week, currentWeek, maxWeek, extraQuery = 
       )}
       <select
         aria-label="Select week"
-        className="input h-10 w-auto min-w-0 rounded-full py-0 pl-4 text-[16px] font-semibold sm:h-9 sm:text-[15px]"
+        className="input h-10 w-auto min-w-0 rounded-full py-0 pl-4 text-headline-lg sm:h-9 sm:text-headline"
         value={week}
         onChange={(e) => router.push(href(Number(e.target.value)))}
       >
@@ -51,7 +51,7 @@ export function WeekPicker({ basePath, week, currentWeek, maxWeek, extraQuery = 
         </span>
       )}
       {week !== currentWeek && (
-        <Link href={href(currentWeek)} className="ml-1 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[13px] font-semibold text-brand-600 transition-colors hover:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-400/10 sm:h-9">
+        <Link href={href(currentWeek)} className="ml-1 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-footnote font-semibold text-brand-600 transition-colors hover:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-400/10 sm:h-9">
           Wk {currentWeek} ›
         </Link>
       )}
@@ -91,7 +91,7 @@ export function WeekTitle({ basePath, week, currentWeek, maxWeek, extraQuery = {
         </select>
       </label>
       {week !== currentWeek && (
-        <Link href={href(currentWeek)} className="inline-flex h-10 shrink-0 items-center whitespace-nowrap text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+        <Link href={href(currentWeek)} className="inline-flex h-10 shrink-0 items-center whitespace-nowrap text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
           Wk {currentWeek} ›
         </Link>
       )}

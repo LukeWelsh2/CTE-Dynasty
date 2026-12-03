@@ -52,7 +52,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
       />
       <div className="mb-3 space-y-2.5">
         {scopes.length > 1 && <SegmentedLinks options={scopes.map((s) => ({ key: s.key, label: s.label, href: newsHref(f, { scope: s.key }) }))} active={f.scope} full ariaLabel="News scope" scroll={false} />}
-        <ScrollRow aria-label="Category" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Category" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           {cats.map((c) => (
             <Chip key={c.key} href={newsHref(f, { category: c.key === "ALL" ? null : c.key })} active={(f.category ?? "ALL") === c.key} scroll={false}>
               {c.label}
@@ -74,7 +74,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
           />
         </div>
       </div>
-      {f.scope === "myteams" && myTeams.length > 0 && <p className="mb-2 truncate px-1 text-[13px] text-muted">Teams: {myTeams.join(", ")}</p>}
+      {f.scope === "myteams" && myTeams.length > 0 && <p className="mb-2 truncate px-1 text-footnote text-muted">Teams: {myTeams.join(", ")}</p>}
 
       {entries.length ? (
         <>

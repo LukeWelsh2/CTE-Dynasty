@@ -105,7 +105,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
     <div>
       <ProposalLiveRefresh leagueId={ctx.league.id} id={p.id} />
       <LeagueTabs active="suggestions" />
-      <Link href="/rules/suggestions" className="-ml-1 mb-1 inline-flex min-h-10 items-center gap-1 px-1 text-[15px] font-semibold text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
+      <Link href="/rules/suggestions" className="-ml-1 mb-1 inline-flex min-h-10 items-center gap-1 px-1 text-headline text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
         <ArrowLeft size={16} /> Rule votes
       </Link>
 
@@ -121,10 +121,10 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
           {p.effectiveSeason && <Badge tone="neutral">Effective {p.effectiveSeason}</Badge>}
         </div>
         <h1 className="mt-2 text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">{p.title}</h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted">
           <Link href={`/managers/${p.authorId}`} className="inline-flex min-h-8 min-w-0 items-center gap-2 hover:text-ink">
             <Avatar name={author.name} src={author.avatarUrl} size={24} />
-            <span className="text-[15px] font-semibold text-ink sm:text-sm">{author.name}</span>
+            <span className="text-headline text-ink sm:text-sm">{author.name}</span>
             {author.team && (
               <span className="inline-flex min-w-0 items-center gap-1">
                 <TeamLogo team={author.team} size={14} className="shrink-0 rounded-[3px]" /> <span className="truncate">{author.team.name}</span>
@@ -145,13 +145,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
           )}
 
           <Panel title="The proposal" actions={canEdit ? <ProposalEditorButton isCommish={ctx.isCommish} season={ctx.season} variant="secondary" size="sm" draft={{ id: p.id, title: p.title, body: p.body, category: p.category, settingsPatch: patch ? JSON.stringify(patch, null, 2) : "", effectiveSeason: p.effectiveSeason }} /> : undefined}>
-            <RichText text={p.body} meId={ctx.user.id} className="block max-w-[70ch] text-[15px] leading-relaxed" />
+            <RichText text={p.body} meId={ctx.user.id} className="block max-w-[70ch] text-post leading-relaxed" />
           </Panel>
 
           {patch && (
             <Panel title="Settings change" subtitle={applied ? `Applied${appliedBy ? ` by ${appliedBy}` : ""} ${fmtDateTime(applied.at, tz, { withYear: true })}${applied.version ? ` · settings version ${applied.version}` : ""}` : "What adopting this proposal would change in the league settings"} noPad>
               {applied ? (
-                <div className="flex items-start gap-2 px-4 pb-4 text-[15px] sm:text-sm">
+                <div className="flex items-start gap-2 px-4 pb-4 text-callout sm:text-sm">
                   <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-win" />
                   <div>
                     This change is now part of the league settings.{" "}
@@ -179,7 +179,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               ) : preview ? (
                 <div>
                   {(preview.errors.length > 0 || preview.locked.length > 0 || preview.warnings.length > 0) && (
-                    <div className="space-y-1 border-t border-line/70 px-4 py-3 text-[13px]">
+                    <div className="space-y-1 border-t border-line/70 px-4 py-3 text-footnote">
                       {preview.errors.map((e) => (
                         <div key={e} className="text-loss">
                           {e}
@@ -224,9 +224,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Panel title="League vote" subtitle={statusLine}>
             <VoteButtons id={p.id} myVote={myVote} support={tally.support} oppose={tally.oppose} abstain={tally.abstain} open={open} layout="row" allowAbstain={status === "VOTING"} />
-            {!open && myVote !== null && <p className="mt-1 text-[13px] text-muted">You voted {myVote > 0 ? "to support" : myVote < 0 ? "to oppose" : "to abstain"}.</p>}
+            {!open && myVote !== null && <p className="mt-1 text-footnote text-muted">You voted {myVote > 0 ? "to support" : myVote < 0 ? "to oppose" : "to abstain"}.</p>}
             <VoteBar tally={tally} thresholdPercent={threshold} className="mt-3" />
-            <div className={cn("mt-2 flex items-start gap-2 rounded-control px-3 py-2 text-[13px]", outcome.passes ? "bg-green-500/10 text-green-800 dark:bg-green-400/15 dark:text-green-300" : "bg-sunken text-muted")}>
+            <div className={cn("mt-2 flex items-start gap-2 rounded-control px-3 py-2 text-footnote", outcome.passes ? "bg-green-500/10 text-green-800 dark:bg-green-400/15 dark:text-green-300" : "bg-sunken text-muted")}>
               <Gavel size={14} className="mt-0.5 shrink-0" aria-hidden />
               <span>
                 Needs <b>{outcome.needed}</b> of {tally.managers} managers ({threshold}%) to pass.{" "}
@@ -240,7 +240,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               </span>
             </div>
             {status === "VOTING" && p.votingEndsAt && open && (
-              <p className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-brand-600 dark:text-brand-400">
+              <p className="mt-2 flex items-center gap-1.5 text-footnote font-semibold text-brand-600 dark:text-brand-400">
                 <CalendarClock size={14} aria-hidden /> Closes {fmtDateTime(p.votingEndsAt, tz)}
               </p>
             )}
@@ -254,26 +254,26 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                 .filter((g) => g.list.length || g.key !== "abstain")
                 .map((g) => (
                   <div key={g.key}>
-                    <div className={cn("mb-1.5 text-[12px] font-semibold uppercase tracking-[0.04em]", g.tone)}>
+                    <div className={cn("mb-1.5 text-footnote font-semibold uppercase tracking-[0.04em]", g.tone)}>
                       {g.label} · {g.list.length}
                     </div>
                     {g.list.length ? (
                       <div className="flex flex-wrap gap-1.5">
                         {g.list.map((v) => (
-                          <Link key={v.userId} href={`/managers/${v.userId}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-[13px] hover:bg-ink/[0.07] dark:hover:bg-white/10" title={`${v.name} · ${timeAgo(v.at)}`}>
+                          <Link key={v.userId} href={`/managers/${v.userId}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-footnote hover:bg-ink/[0.07] dark:hover:bg-white/10" title={`${v.name} · ${timeAgo(v.at)}`}>
                             <Avatar name={v.name} src={v.avatarUrl} size={22} />
                             <span className="max-w-[120px] truncate">{v.name}</span>
                           </Link>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[13px] text-muted">Nobody yet.</p>
+                      <p className="text-footnote text-muted">Nobody yet.</p>
                     )}
                   </div>
                 ))}
               {notVoted.length > 0 && (status === "OPEN" || status === "VOTING") && (
                 <div>
-                  <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Not voted · {notVoted.length}</div>
+                  <div className="mb-1.5 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Not voted · {notVoted.length}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {notVoted.map((v) => (
                       <Link key={v.userId} href={`/managers/${v.userId}`} title={v.name} aria-label={v.name} className="rounded-full opacity-70 hover:opacity-100">
@@ -313,7 +313,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
           <Panel id="comments" title={`Discussion (${p.comments.length})`}>
             {p.comments.length === 0 ? (
-              <p className="mb-3 text-[15px] text-muted sm:text-sm">No comments yet — start the debate.</p>
+              <p className="mb-3 text-callout text-muted sm:text-sm">No comments yet — start the debate.</p>
             ) : (
               <ul className="mb-4 space-y-3">
                 {p.comments.map((c) => {
@@ -325,8 +325,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                         <Avatar name={u.name} src={u.avatarUrl} size={32} />
                       </Link>
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 text-[13px]">
-                          <Link href={`/managers/${c.userId}`} className="text-[15px] font-semibold hover:underline sm:text-sm">
+                        <div className="flex flex-wrap items-center gap-x-2 text-footnote">
+                          <Link href={`/managers/${c.userId}`} className="text-headline hover:underline sm:text-sm">
                             {u.name}
                           </Link>
                           {u.team && <span className="text-muted">{u.team.name}</span>}
@@ -342,7 +342,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                             </ActionButton>
                           )}
                         </div>
-                        <div className="mt-1 max-w-[70ch] rounded-card rounded-tl-[4px] bg-sunken px-3 py-2 text-[15px] sm:text-sm">
+                        <div className="mt-1 max-w-[70ch] rounded-card rounded-tl-[4px] bg-sunken px-3 py-2 text-post sm:text-sm">
                           <RichText text={c.body} meId={ctx.user.id} />
                         </div>
                       </div>

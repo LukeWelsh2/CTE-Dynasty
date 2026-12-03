@@ -116,7 +116,7 @@ function UpcomingPanel({ subjectId, data, tz }: { subjectId: string; data: Data;
           })}
         </ul>
       ) : (
-        <p className="px-4 pb-4 text-[13px] text-muted">No games left.</p>
+        <p className="px-4 pb-4 text-footnote text-muted">No games left.</p>
       )}
     </Panel>
   );
@@ -136,15 +136,15 @@ function KeyDates({ data, currentWeek, tz }: { data: Data; currentWeek: number; 
                 {k.key === "championship" ? <Trophy size={15} /> : k.key === "trade" ? <CalendarClock size={15} /> : <Flag size={15} />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className={cn("flex items-center gap-2 text-[15px] font-semibold leading-5 sm:text-sm", past ? "text-muted" : "text-ink")}>
+                <span className={cn("flex items-center gap-2 text-headline leading-5 sm:text-sm", past ? "text-muted" : "text-ink")}>
                   <span className="truncate">{k.label}</span>
                   {now && <Badge tone="brand">This week</Badge>}
                 </span>
-                <span className="block truncate text-[13px] leading-[18px] text-muted" title={k.detail}>
+                <span className="block truncate text-footnote leading-[18px] text-muted" title={k.detail}>
                   {[`Wk ${k.week}`, when, k.detail !== `Week ${k.week}` ? k.detail : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              {past && <span className="shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Passed</span>}
+              {past && <span className="shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Passed</span>}
             </li>
           );
         })}
@@ -181,14 +181,14 @@ function RowResult({ g, teamId }: { g: ScheduleGame; teamId: string }) {
         {res && <ResultPill result={res} />}
         <span className="text-right">
           {started ? (
-            <span className="numeral block text-[15px] font-semibold leading-5 text-ink">
+            <span className="numeral block text-headline leading-5 text-ink">
               {fmtScore(mine)}
               <span className="font-normal text-muted">–{fmtScore(theirs)}</span>
             </span>
           ) : wp !== null ? (
-            <span className={cn("numeral block text-[15px] font-semibold leading-5", wp >= 0.5 ? "text-win" : "text-loss")}>{wpPercent(wp)}%</span>
+            <span className={cn("numeral block text-headline leading-5", wp >= 0.5 ? "text-win" : "text-loss")}>{wpPercent(wp)}%</span>
           ) : null}
-          <span className="block whitespace-nowrap text-[12px] leading-4 text-muted">{res ? `${game.legs}-wk total` : `${legLabel(game)}${g.status === "LIVE" ? " · live" : ""}`}</span>
+          <span className="block whitespace-nowrap text-footnote leading-4 text-muted">{res ? `${game.legs}-wk total` : `${legLabel(game)}${g.status === "LIVE" ? " · live" : ""}`}</span>
         </span>
       </span>
     );
@@ -199,18 +199,18 @@ function RowResult({ g, teamId }: { g: ScheduleGame; teamId: string }) {
       <span className="flex items-center gap-2.5">
         {res ? <ResultPill result={res} /> : <Badge tone="live">Live</Badge>}
         <span className="text-right">
-          <span className={cn("numeral block text-[15px] leading-5", res === "L" ? "font-medium text-muted" : "font-semibold text-ink")}>{fmtScore(me.score)}</span>
-          <span className="numeral block text-[13px] leading-4 text-muted">{fmtScore(opp.score)}</span>
+          <span className={cn("numeral block text-callout leading-5", res === "L" ? "font-medium text-muted" : "font-semibold text-ink")}>{fmtScore(me.score)}</span>
+          <span className="numeral block text-footnote leading-4 text-muted">{fmtScore(opp.score)}</span>
         </span>
       </span>
     );
   }
-  if (me.projected === null || opp.projected === null) return <span className="text-[13px] text-faint">—</span>;
+  if (me.projected === null || opp.projected === null) return <span className="text-footnote text-muted">—</span>;
   const pct = wp === null ? null : wpPercent(wp);
   return (
     <span className="text-right">
-      {pct !== null && <span className={cn("numeral block text-[15px] font-semibold leading-5", pct > 50 ? "text-win" : pct < 50 ? "text-loss" : "text-ink")}>{pct}%</span>}
-      <span className="numeral block whitespace-nowrap text-[12px] leading-4 text-muted" title="Projected">
+      {pct !== null && <span className={cn("numeral block text-headline leading-5", pct > 50 ? "text-win" : pct < 50 ? "text-loss" : "text-ink")}>{pct}%</span>}
+      <span className="numeral block whitespace-nowrap text-footnote leading-4 text-muted" title="Projected">
         {fmtScore(me.projected, 1)}–{fmtScore(opp.projected, 1)}
       </span>
     </span>
@@ -250,8 +250,8 @@ function TeamSchedule({ teamId, games, weeks, currentWeek, tz, data, isMine }: {
     const current = w.week === currentWeek;
     const wk = (
       <span className="w-7 shrink-0 text-center">
-        <span className={cn("numeral block text-[17px] font-semibold leading-5", current ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{w.week}</span>
-        {current && <span className="block text-[11px] font-semibold uppercase leading-3 tracking-[0.04em] text-brand-600 dark:text-brand-400">Now</span>}
+        <span className={cn("numeral block text-title-2 font-semibold leading-5", current ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{w.week}</span>
+        {current && <span className="block text-badge font-semibold uppercase leading-3 tracking-[0.04em] text-brand-600 dark:text-brand-400">Now</span>}
       </span>
     );
     if (!list.length) {
@@ -260,8 +260,8 @@ function TeamSchedule({ teamId, games, weeks, currentWeek, tz, data, isMine }: {
         <li key={w.week} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
           {wk}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold leading-5 text-muted sm:text-sm">{w.playoffLabel ?? msg}</span>
-            <span className="block truncate text-[13px] leading-[18px] text-muted">{[w.playoffLabel ? msg : null, weekRange(w, tz)].filter(Boolean).join(" · ")}</span>
+            <span className="block truncate text-headline leading-5 text-muted sm:text-sm">{w.playoffLabel ?? msg}</span>
+            <span className="block truncate text-footnote leading-[18px] text-muted">{[w.playoffLabel ? msg : null, weekRange(w, tz)].filter(Boolean).join(" · ")}</span>
           </span>
         </li>
       );
@@ -280,11 +280,11 @@ function TeamSchedule({ teamId, games, weeks, currentWeek, tz, data, isMine }: {
             {wk}
             {opp ? <TeamLogo team={opp.team} size={28} /> : <span className="w-7" />}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm" title={opp?.team.name}>
-                <span className="font-medium text-muted">{home ? "vs" : "@"}</span> {opp?.seed ? <span className="text-[13px] text-muted">#{opp.seed} </span> : null}
+              <span className="block truncate text-headline leading-5 text-ink sm:text-sm" title={opp?.team.name}>
+                <span className="font-medium text-muted">{home ? "vs" : "@"}</span> {opp?.seed ? <span className="text-footnote font-semibold text-muted">#{opp.seed} </span> : null}
                 {opp?.team.name ?? "Bye"}
               </span>
-              <span className="block truncate text-[13px] leading-[18px] text-muted">{sub}</span>
+              <span className="block truncate text-footnote leading-[18px] text-muted">{sub}</span>
             </span>
             <RowResult g={g} teamId={teamId} />
           </Link>
@@ -356,17 +356,17 @@ function LeagueSchedule({ games, weeks, currentWeek, myId, tz }: { games: Schedu
             })}
           </ul>
         ) : (
-          <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">{w.playoffLabel ? "Matchups are set after seeding." : "No games this week."}</p>
+          <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">{w.playoffLabel ? "Matchups are set after seeding." : "No games this week."}</p>
         );
         const head = (
           <>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">Week {w.week}</span>
+                <span className="text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">Week {w.week}</span>
                 {w.playoffLabel && <Badge tone="neutral">{w.playoffLabel}</Badge>}
                 {current && <Badge tone="brand">This week</Badge>}
               </span>
-              <span className="block truncate text-[13px] text-muted">
+              <span className="block truncate text-footnote text-muted">
                 {[weekRange(w, tz), done ? (myLine(list, myId) ?? "Final") : null].filter(Boolean).join(" · ")}
               </span>
             </span>
@@ -385,7 +385,7 @@ function LeagueSchedule({ games, weeks, currentWeek, myId, tz }: { games: Schedu
           <section key={w.week} id={`week-${w.week}`} className="card scroll-mt-4 overflow-hidden" aria-label={`Week ${w.week}`}>
             <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
               {head}
-              <Link href={current ? "/scoring" : `/scoring?week=${w.week}`} className="-mr-1.5 inline-flex min-h-10 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[13px] font-semibold text-brand-600 hover:bg-brand-600/[0.08] dark:text-brand-400">
+              <Link href={current ? "/scoring" : `/scoring?week=${w.week}`} className="-mr-1.5 inline-flex min-h-10 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-footnote font-semibold text-brand-600 hover:bg-brand-600/[0.08] dark:text-brand-400">
                 Scores <ChevronRight size={14} aria-hidden />
               </Link>
             </div>
@@ -419,14 +419,14 @@ function TeamsOnlyRow({ g, myId, mine }: { g: ScheduleGame; myId: string | null;
       <span key={key} className="flex h-7 min-w-0 items-center gap-2.5">
         <TeamLogo team={sd.team} size={24} />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span title={sd.team.name} className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", sd.team.id === myId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+          <span title={sd.team.name} className={cn("truncate text-headline leading-5 sm:text-sm", sd.team.id === myId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
             {sd.team.name}
           </span>
-          <span className="numeral shrink-0 text-[12px] text-muted">{sd.team.record}</span>
+          <span className="numeral shrink-0 text-footnote text-muted">{sd.team.record}</span>
         </span>
       </span>
     ) : (
-      <span key={key} className="flex h-7 items-center text-[13px] font-semibold text-muted">
+      <span key={key} className="flex h-7 items-center text-footnote font-semibold text-muted">
         Bye
       </span>
     );
@@ -440,7 +440,7 @@ function TeamsOnlyRow({ g, myId, mine }: { g: ScheduleGame; myId: string | null;
         {line(g.away, "a")}
         {line(g.home, "h")}
       </span>
-      {g.label && <span className="shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">{g.label}</span>}
+      {g.label && <span className="shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">{g.label}</span>}
     </Link>
   );
 }

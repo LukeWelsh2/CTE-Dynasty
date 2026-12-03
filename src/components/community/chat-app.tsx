@@ -571,7 +571,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
         <aside className="hidden w-64 shrink-0 border-r border-line/70 md:block">
           <div className="flex h-14 items-center gap-2 border-b border-line/70 px-4">
             <MessageCircle size={17} className="text-brand-600 dark:text-brand-400" aria-hidden />
-            <span className="text-[17px] font-bold tracking-[-0.01em]">Chat</span>
+            <span className="text-title-2 font-bold tracking-[-0.01em]">Chat</span>
           </div>
           <div className="h-[calc(100%-3.5rem)]">
             <ChannelList channels={channels} activeId={activeId} meId={me.id} members={memberMap} onNewDm={() => setDmOpen(true)} />
@@ -588,7 +588,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
             >
               <Menu size={20} />
               {totalUnreadElsewhere > 0 && (
-                <span className="numeral absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-live px-1 text-[11px] font-bold leading-none text-white ring-2 ring-panel">
+                <span className="numeral absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-live px-1 text-badge font-bold leading-none text-white ring-2 ring-panel">
                   {totalUnreadElsewhere > 9 ? "9+" : totalUnreadElsewhere}
                 </span>
               )}
@@ -607,10 +607,10 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[17px] font-bold leading-6 tracking-[-0.01em]" title={active.name}>
+              <h1 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em]" title={active.name}>
                 {active.name}
               </h1>
-              <p className="truncate text-[13px] leading-[18px] text-muted">
+              <p className="truncate text-footnote leading-[18px] text-muted">
                 {active.type === "DM" ? (
                   <>
                     Private ·{" "}
@@ -655,7 +655,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                     type="button"
                     onClick={() => void loadOlder()}
                     disabled={loadingOlder}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-brand-600 hover:bg-sunken disabled:text-muted dark:text-brand-400"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold text-brand-600 hover:bg-sunken disabled:text-muted dark:text-brand-400"
                   >
                     {loadingOlder && <Loader2 size={14} className="animate-spin" />}
                     {loadingOlder ? "Loading older messages…" : "Load older messages"}
@@ -663,8 +663,8 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                 </div>
               ) : (
                 <div className="px-4 pb-1 pt-5">
-                  <div className="text-[17px] font-bold tracking-[-0.01em]">{active.type === "DM" ? active.name : `#${active.name}`}</div>
-                  <p className="max-w-[70ch] text-[13px] text-muted">
+                  <div className="text-title-2 font-bold tracking-[-0.01em]">{active.type === "DM" ? active.name : `#${active.name}`}</div>
+                  <p className="max-w-[70ch] text-footnote text-muted">
                     {active.type === "DM"
                       ? "Start of your private conversation."
                       : isFeed
@@ -674,7 +674,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                 </div>
               )}
               {visible.length === 0 && (
-                <div className="px-4 py-10 text-center text-[15px] text-muted">
+                <div className="px-4 py-10 text-center text-callout text-muted">
                   {isFeed ? (
                     filter !== "all" ? (
                       "Nothing of this type in the loaded history."
@@ -697,7 +697,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                 <div key={d.key}>
                   <div className="mx-4 mt-4 h-px bg-line/70" aria-hidden />
                   <div className="pointer-events-none sticky top-1.5 z-[5] -mt-3 mb-1 flex justify-center">
-                    <span className="rounded-full bg-panel px-3 py-0.5 text-[12px] font-semibold text-muted shadow-card">{d.label}</span>
+                    <span className="rounded-full bg-panel px-3 py-0.5 text-footnote font-semibold text-muted shadow-card">{d.label}</span>
                   </div>
                   {d.items.map((m, i) => (
                     <MessageRow
@@ -725,7 +725,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
               <button
                 type="button"
                 onClick={scrollToBottom}
-                className="absolute bottom-3 left-1/2 z-10 inline-flex min-h-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-[13px] font-semibold text-white shadow-pop hover:bg-brand-700"
+                className="absolute bottom-3 left-1/2 z-10 inline-flex min-h-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-footnote font-semibold text-white shadow-pop hover:bg-brand-700"
               >
                 <ArrowDown size={14} /> {newBelow} new message
                 {newBelow === 1 ? "" : "s"}
@@ -734,7 +734,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
           </div>
 
           {typingNames.length > 0 && (
-            <div className="shrink-0 px-4 pb-0.5 text-[12px] leading-4 text-muted" aria-live="polite">
+            <div className="shrink-0 px-4 pb-0.5 text-footnote leading-4 text-muted" aria-live="polite">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-flex gap-0.5" aria-hidden>
                   <span className="h-1 w-1 animate-pulseDot rounded-full bg-muted" />
@@ -777,7 +777,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line/70 pl-4 pr-2">
-              <span className="text-[17px] font-bold tracking-[-0.01em]">Chat</span>
+              <span className="text-title-2 font-bold tracking-[-0.01em]">Chat</span>
               <button
                 type="button"
                 onClick={() => setDrawer(false)}

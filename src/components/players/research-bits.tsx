@@ -72,17 +72,17 @@ export function PlayerCell({
         <Link
           href={`/players/${player.id}`}
           title={player.fullName}
-          className={cn("block truncate font-semibold leading-5 hover:underline", badge ? "text-[15px] font-bold" : "text-[14px]", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
+          className={cn("block truncate font-semibold leading-5 hover:underline", badge ? "text-headline font-bold" : "text-callout", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
         >
           {short ? shortName(player.fullName, player.position) : player.fullName}
         </Link>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-4 text-ink">
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-ink">
           <PosPill pos={player.position} />
           {player.position !== "DEF" && <span className="shrink-0 font-medium">{player.team ?? "FA"}</span>}
           <InjuryLetter status={injury} />
           {extra}
         </div>
-        {sub && <div className="mt-1 flex min-w-0 text-[13px] leading-4 text-muted">{sub}</div>}
+        {sub && <div className="mt-1 flex min-w-0 text-footnote leading-4 text-muted">{sub}</div>}
       </div>
     </div>
   );

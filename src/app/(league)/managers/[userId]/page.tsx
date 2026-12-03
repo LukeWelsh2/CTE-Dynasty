@@ -119,16 +119,16 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
               {name}
             </h1>
             {team ? (
-              <Link href={`/teams/${team.id}`} className="mt-0.5 flex min-h-6 min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink hover:underline" title={team.name}>
+              <Link href={`/teams/${team.id}`} className="mt-0.5 flex min-h-6 min-w-0 items-center gap-1.5 text-headline text-ink hover:underline" title={team.name}>
                 <TeamLogo team={team} size={18} className="shrink-0" /> <span className="truncate">{team.name}</span>
               </Link>
             ) : (
               !member && <Badge className="mt-1">Former manager</Badge>
             )}
-            <p className="truncate text-[13px] text-muted">{[roleLabel, name !== user.name ? user.name : null, p?.managerStyle, `Since ${since}`].filter(Boolean).join(" · ")}</p>
+            <p className="truncate text-footnote text-muted">{[roleLabel, name !== user.name ? user.name : null, p?.managerStyle, `Since ${since}`].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
-        {p?.motto && <p className="max-w-[70ch] px-4 pb-3 text-[15px] italic text-muted">“{p.motto}”</p>}
+        {p?.motto && <p className="max-w-[70ch] px-4 pb-3 text-post italic text-muted">“{p.motto}”</p>}
         <div className="flex flex-wrap gap-2 border-t border-line/70 px-4 py-3">
           {me ? (
             <ButtonLink href="/settings/profile" size="md" variant="secondary" className="flex-1 sm:flex-none">
@@ -271,16 +271,16 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                         return (
                           <li key={w.week} className="py-2">
                             <div className="flex items-center gap-3">
-                              <span className="numeral w-11 shrink-0 text-[15px] font-semibold sm:text-sm">Wk {w.week}</span>
+                              <span className="numeral w-11 shrink-0 text-headline sm:text-sm">Wk {w.week}</span>
                               <span className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" aria-hidden>
                                 <span
                                   className={cn("block h-full rounded-full", w.efficiency >= 0.9 ? "bg-win" : w.efficiency >= 0.75 ? "bg-brand-600 dark:bg-brand-400" : "bg-amber-500")}
                                   style={{ width: `${Math.round(w.efficiency * 100)}%` }}
                                 />
                               </span>
-                              <span className="numeral w-11 shrink-0 text-right text-[15px] font-semibold sm:text-sm">{fmtPct(w.efficiency, 0)}</span>
+                              <span className="numeral w-11 shrink-0 text-right text-headline sm:text-sm">{fmtPct(w.efficiency, 0)}</span>
                             </div>
-                            <p className="ml-14 mt-0.5 truncate text-[13px] text-muted">
+                            <p className="ml-14 mt-0.5 truncate text-footnote text-muted">
                               <span className="numeral">
                                 {fmtPts(w.actual)} of {fmtPts(w.optimal)} ·{" "}
                                 <span className={cn(w.benchLeft > 25 && "font-semibold text-loss")}>{fmtPts(w.benchLeft, 1)} on bench</span>
@@ -322,14 +322,14 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                           <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                             <Avatar name={r.opp.name} src={r.opp.avatarUrl} size={32} />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[15px] font-semibold leading-5 text-ink" title={r.opp.name}>
+                              <span className="block truncate text-headline leading-5 text-ink" title={r.opp.name}>
                                 {r.opp.name}
                               </span>
-                              {r.opp.team && <span className="block truncate text-[13px] leading-[18px] text-muted">{r.opp.team.name}</span>}
+                              {r.opp.team && <span className="block truncate text-footnote leading-[18px] text-muted">{r.opp.team.name}</span>}
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="numeral block text-[15px] font-semibold leading-5 text-ink">{fmtRecord(r.wins, r.losses, r.ties)}</span>
-                              <span className={cn("numeral block text-[12px] leading-4", r.avgMargin > 0 ? "text-win" : r.avgMargin < 0 ? "text-loss" : "text-muted")}>
+                              <span className="numeral block text-headline leading-5 text-ink">{fmtRecord(r.wins, r.losses, r.ties)}</span>
+                              <span className={cn("numeral block text-footnote leading-4", r.avgMargin > 0 ? "text-win" : r.avgMargin < 0 ? "text-loss" : "text-muted")}>
                                 {signed(r.avgMargin, 1)} avg
                               </span>
                             </span>
@@ -347,7 +347,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                               ]}
                             />
                             {r.last && (
-                              <p className="mt-3 flex items-center gap-1.5 text-[13px] text-muted">
+                              <p className="mt-3 flex items-center gap-1.5 text-footnote text-muted">
                                 <span className="eyebrow">Last</span>
                                 <ResultPill result={r.last.result} />
                                 <span className="numeral font-semibold text-ink">
@@ -426,19 +426,19 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
               <ul className="divide-y divide-line/70 border-t border-line/70">
                 {stats.finishes.map((f) => (
                   <li key={`${f.season}-${f.teamId}`} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
-                    <span className="numeral w-12 shrink-0 text-[15px] font-semibold sm:text-sm">{f.season}</span>
+                    <span className="numeral w-12 shrink-0 text-headline sm:text-sm">{f.season}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm" title={f.teamName}>
+                      <span className="block truncate text-headline leading-5 sm:text-sm" title={f.teamName}>
                         {f.teamName}
                       </span>
-                      <span className="numeral block truncate text-[13px] leading-[18px] text-muted">
+                      <span className="numeral block truncate text-footnote leading-[18px] text-muted">
                         PF {fmtPts(f.pointsFor, 1)} · PA {fmtPts(f.pointsAgainst, 1)}
                         {f.regularSeasonRank ? ` · ${ordinal(f.regularSeasonRank)} reg.` : ""}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="numeral block text-[15px] font-semibold leading-5">{fmtRecord(f.wins, f.losses, f.ties)}</span>
-                      <span className="block text-[12px] leading-4">
+                      <span className="numeral block text-headline leading-5">{fmtRecord(f.wins, f.losses, f.ties)}</span>
+                      <span className="block text-footnote leading-4">
                         {f.inProgress ? (
                           <span className="text-muted">In progress</span>
                         ) : f.champion ? (
@@ -502,13 +502,13 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                 <ul className="flex flex-wrap gap-2">
                   {stats.moves.partners.map((x) => (
                     <li key={x.opp.key} className="flex items-center gap-2 rounded-full bg-sunken py-1 pl-1 pr-3">
-                      <ManagerChip m={x.opp} size={24} showTeam={false} className="text-[14px]" />
-                      <span className="numeral text-[13px] text-muted">× {x.count}</span>
+                      <ManagerChip m={x.opp} size={24} showTeam={false} className="text-callout" />
+                      <span className="numeral text-footnote text-muted">× {x.count}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-[15px] text-muted sm:text-sm">No completed trades yet.</p>
+                <p className="text-callout text-muted sm:text-sm">No completed trades yet.</p>
               )}
             </div>
           </Panel>
@@ -571,11 +571,11 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
         <aside className="min-w-0 space-y-4">
           <Panel id="about" title="About" className="scroll-mt-16" actions={me ? <MoreLink href="/settings/profile">Edit</MoreLink> : undefined}>
             {p?.bio ? (
-              <div className="max-w-[70ch] text-[15px] leading-relaxed sm:text-sm">
+              <div className="max-w-[70ch] text-post leading-relaxed sm:text-sm">
                 <RichText text={p.bio} />
               </div>
             ) : (
-              <p className="text-[15px] text-muted sm:text-sm">{me ? "Add a bio from Edit profile." : `${name} hasn't written a bio yet.`}</p>
+              <p className="text-callout text-muted sm:text-sm">{me ? "Add a bio from Edit profile." : `${name} hasn't written a bio yet.`}</p>
             )}
             <div className="mt-2 divide-y divide-line/70">
               {p?.yearsPlaying !== null && p?.yearsPlaying !== undefined && <StatRow label="Playing fantasy" value={`${p.yearsPlaying} yr${p.yearsPlaying === 1 ? "" : "s"}`} />}
@@ -600,14 +600,14 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                 <ul>
                   {p?.showEmail && (
                     <li>
-                      <a href={`mailto:${user.email}`} className="flex min-h-10 items-center gap-2 break-all text-[15px] text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
+                      <a href={`mailto:${user.email}`} className="flex min-h-10 items-center gap-2 break-all text-callout text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
                         <Mail size={15} className="shrink-0" /> {user.email}
                       </a>
                     </li>
                   )}
                   {p?.showPhone && user.phone && (
                     <li>
-                      <a href={`tel:${user.phone}`} className="flex min-h-10 items-center gap-2 text-[15px] text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
+                      <a href={`tel:${user.phone}`} className="flex min-h-10 items-center gap-2 text-callout text-brand-600 hover:underline sm:text-sm dark:text-brand-400">
                         <Phone size={15} className="shrink-0" /> {user.phone}
                       </a>
                     </li>
@@ -618,7 +618,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                         href={x.href}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
-                        className="flex min-h-10 min-w-0 items-center gap-2 text-[15px] text-brand-600 hover:underline sm:text-sm dark:text-brand-400"
+                        className="flex min-h-10 min-w-0 items-center gap-2 text-callout text-brand-600 hover:underline sm:text-sm dark:text-brand-400"
                       >
                         <ExternalLink size={15} className="shrink-0" /> <span className="shrink-0 text-muted">{x.label}</span> <span className="truncate">{x.value}</span>
                       </a>
@@ -627,7 +627,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                 </ul>
               </div>
             )}
-            {me && !p?.showEmail && !p?.showPhone && <p className="mt-3 text-[13px] text-muted">Your email and phone are hidden from the league.</p>}
+            {me && !p?.showEmail && !p?.showPhone && <p className="mt-3 text-footnote text-muted">Your email and phone are hidden from the league.</p>}
           </Panel>
 
           {team && (
@@ -641,7 +641,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                   chevron
                 />
               </ul>
-              {teamMotto && <p className="px-4 pb-3 text-[15px] italic text-muted sm:text-sm">“{teamMotto}”</p>}
+              {teamMotto && <p className="px-4 pb-3 text-post italic text-muted sm:text-sm">“{teamMotto}”</p>}
             </Panel>
           )}
 
@@ -675,7 +675,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
 
           {!member && (
             <Panel title="Former manager">
-              <p className="flex items-start gap-2 text-[15px] text-muted sm:text-sm">
+              <p className="flex items-start gap-2 text-callout text-muted sm:text-sm">
                 <UserRound size={15} className="mt-0.5 shrink-0" /> {name} is no longer in the league. Their history stays in the record books.
               </p>
             </Panel>
@@ -714,7 +714,7 @@ function WeeksList({ title, rows, teamName }: { title: string; rows: Pick<GameRo
           </ShowMore>
         </div>
       ) : (
-        <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No games yet.</p>
+        <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No games yet.</p>
       )}
     </Panel>
   );

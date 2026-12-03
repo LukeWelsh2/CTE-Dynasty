@@ -66,19 +66,19 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
       }
       infoTitle="Live simulation"
     >
-      <div className="space-y-3 text-[14px]">
+      <div className="space-y-3 text-callout">
         {status.active ? (
           <>
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink">
                 Week {status.week} · {status.status === "running" ? "simulating" : "final (simulated)"}
               </span>
-              <span className="numeral text-[13px] text-muted">{pct}%</span>
+              <span className="numeral text-footnote text-muted">{pct}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Simulation progress">
               <div className={cn("h-full rounded-full transition-[width] duration-700", status.status === "running" ? "bg-live" : "bg-brand-600")} style={{ width: `${pct}%` }} />
             </div>
-            <p className="text-[13px] text-muted">
+            <p className="text-footnote text-muted">
               {status.status === "running" ? "Everyone sees simulated scores until it's reset." : `Clears automatically${status.clearsAt ? ` at ${timeLabel(status.clearsAt, tz)}` : ""}.`}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -102,7 +102,7 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
           </>
         ) : available ? (
           <>
-            <p className="text-[13px] text-muted">Week {viewWeek} hasn&apos;t kicked off. Play it out with simulated stats.</p>
+            <p className="text-footnote text-muted">Week {viewWeek} hasn&apos;t kicked off. Play it out with simulated stats.</p>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
               <label className="block min-w-0">
                 <span className="label">Speed</span>
@@ -124,7 +124,7 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
           </>
         ) : (
           <>
-            <p className="text-[13px] text-muted">{reason ?? `Week ${viewWeek} can't be simulated.`}</p>
+            <p className="text-footnote text-muted">{reason ?? `Week ${viewWeek} can't be simulated.`}</p>
             {suggestWeek && (
               <Link href={`/scoring?week=${suggestWeek}`} className={buttonClass("secondary", "md")}>
                 <Play size={15} /> Simulate week {suggestWeek} instead

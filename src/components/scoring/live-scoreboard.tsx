@@ -79,7 +79,7 @@ export function LiveScoreboard({ leagueId, week, cards: initial }: { leagueId: s
   return (
     <section aria-label={`Week ${week} matchups`} className="card overflow-hidden">
       {/* column heads: what the two numbers on each team line are */}
-      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_4rem_3rem] items-center gap-x-2.5 border-b border-line/70 px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_4rem_3rem] items-center gap-x-2.5 border-b border-line/70 px-4 py-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
         <span>Matchup</span>
         <span className="text-right">{allUpcoming ? "Proj" : "Pts"}</span>
         <span className="text-right">Win</span>
@@ -126,7 +126,7 @@ function MatchupItem({ card: c, flashKey }: { card: LiveCard; flashKey: number }
         )}
       >
         {showTop && (
-          <span className="mb-1.5 flex min-w-0 items-center gap-2 text-[12px] font-semibold uppercase leading-4 tracking-[0.04em]">
+          <span className="mb-1.5 flex min-w-0 items-center gap-2 text-footnote font-semibold uppercase leading-4 tracking-[0.04em]">
             {live && (
               <span className="inline-flex shrink-0 items-center gap-1 text-live">
                 <LiveDot className="h-1.5 w-1.5" /> Live
@@ -139,7 +139,7 @@ function MatchupItem({ card: c, flashKey }: { card: LiveCard; flashKey: number }
           {away ? <TeamLine side={away} status={c.status} decided={decided} leaderId={leaderId} winnerId={winnerId} winProb={both ? 1 - c.homeWinProb : null} /> : <ByeLine />}
           {home ? <TeamLine side={home} status={c.status} decided={decided} leaderId={leaderId} winnerId={winnerId} winProb={both ? c.homeWinProb : null} /> : <ByeLine />}
         </span>
-        {note && <span className={cn("mt-2 block truncate text-[12px]", c.game?.status === "FINAL" ? "font-semibold text-ink" : "text-muted")}>{note}</span>}
+        {note && <span className={cn("mt-2 block truncate text-footnote", c.game?.status === "FINAL" ? "font-semibold text-ink" : "text-muted")}>{note}</span>}
         <ChevronRight size={16} aria-hidden className="absolute right-1 top-1/2 hidden -translate-y-1/2 text-faint transition-transform group-hover:translate-x-0.5 sm:block" />
       </Link>
     </li>
@@ -147,7 +147,7 @@ function MatchupItem({ card: c, flashKey }: { card: LiveCard; flashKey: number }
 }
 
 function ByeLine() {
-  return <span className="flex h-10 items-center pl-[38px] text-[13px] font-semibold text-muted">Bye</span>;
+  return <span className="flex h-10 items-center pl-[38px] text-footnote font-semibold text-muted">Bye</span>;
 }
 
 /** "J. Allen" for a subline */
@@ -190,10 +190,10 @@ function TeamLine({
     <span className="grid grid-cols-[28px_minmax(0,1fr)_4rem_3rem] items-center gap-x-2.5">
       <TeamLogo team={side.team} size={28} />
       <span className="min-w-0">
-        <span title={side.team.name} className={cn("block truncate text-[15px] font-semibold leading-5", trailing ? "text-muted" : "text-ink")}>
+        <span title={side.team.name} className={cn("block truncate text-headline leading-5", trailing ? "text-muted" : "text-ink")}>
           {side.team.name}
         </span>
-        <span className="block truncate text-[12px] leading-4 text-muted sm:text-[13px]">
+        <span className="block truncate text-footnote leading-4 text-muted sm:text-footnote">
           {facts.map((f, i) => (
             <span key={i}>
               {i > 0 && " · "}
@@ -210,7 +210,7 @@ function TeamLine({
         ) : (
           <>
             <span className={cn("numeral block font-score text-[24px] font-bold leading-6", trailing ? "text-muted" : "text-ink")}>{fmtPoints(side.score)}</span>
-            <span className="numeral block text-[12px] leading-4 text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
+            <span className="numeral block text-footnote leading-4 text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
               {side.projected.toFixed(1)}
             </span>
           </>
@@ -224,7 +224,7 @@ function TeamLine({
             <ResultPill result="T" />
           )
         ) : pct !== null ? (
-          <span className={cn("numeral text-[15px] font-semibold", pct > 50 ? "text-win" : pct < 50 ? "text-muted" : "text-ink")} title="Win probability">
+          <span className={cn("numeral text-headline", pct > 50 ? "text-win" : pct < 50 ? "text-muted" : "text-ink")} title="Win probability">
             {pct}%
           </span>
         ) : null}

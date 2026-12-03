@@ -87,7 +87,7 @@ export function VoteButtons({
         title={open ? (active ? "Your vote — tap again to clear" : label) : "Voting is closed"}
         className={cn(
           "inline-flex items-center justify-center gap-1 rounded-md border font-bold tabular-nums transition-colors disabled:cursor-default",
-          layout === "column" ? "h-10 w-14 text-[13px] sm:h-8 sm:text-xs" : "h-10 min-w-[96px] px-3 text-[15px] sm:h-9 sm:text-sm",
+          layout === "column" ? "h-10 w-14 text-footnote sm:h-8 sm:text-xs" : "h-10 min-w-[96px] px-3 text-headline sm:h-9 sm:text-sm",
           active
             ? value === 1
               ? "border-green-700 bg-green-700 text-white dark:border-green-600 dark:bg-green-600"
@@ -111,7 +111,7 @@ export function VoteButtons({
           onClick={() => cast(0)}
           disabled={!open}
           aria-pressed={mine === 0}
-          className={cn("h-10 rounded-md border px-3 text-[15px] font-semibold sm:h-9 sm:text-sm", mine === 0 ? "border-ink/40 bg-ink/60 text-white dark:bg-white/30" : "border-line bg-panel text-muted hover:text-ink")}
+          className={cn("h-10 rounded-md border px-3 text-headline sm:h-9 sm:text-sm", mine === 0 ? "border-ink/40 bg-ink/60 text-white dark:bg-white/30" : "border-line bg-panel text-muted hover:text-ink")}
         >
           Abstain {counts.abstain ? <span className="tabular-nums">{counts.abstain}</span> : null}
         </button>
@@ -275,7 +275,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
             spellCheck={false}
             aria-label="Settings patch JSON"
           />
-          <p className="mt-1 text-[12px] text-muted">
+          <p className="mt-1 text-footnote text-muted">
             JSON merged into the league settings when the proposal is adopted with “Adopt &amp; apply”, e.g. <code className="font-mono">{PATCH_EXAMPLE}</code> or{" "}
             <code className="font-mono">{'{ "scoring": { "positionOverrides": { "TE": { "rec": 1.75 } } } }'}</code>.
           </p>
@@ -340,7 +340,7 @@ export function UrlSelect({ param, value, options, label, className }: { param: 
   const pathname = usePathname();
   const sp = useSearchParams();
   return (
-    <label className={cn("flex min-w-0 items-center gap-2 text-[13px] font-semibold text-muted", className)}>
+    <label className={cn("flex min-w-0 items-center gap-2 text-footnote font-semibold text-muted", className)}>
       <span className="whitespace-nowrap">{label}</span>
       <select
         className="input h-10 min-w-0 flex-1 py-0 text-sm sm:h-9"
@@ -421,7 +421,7 @@ export function CommentForm({ id, disabled }: { id: string; disabled?: string })
         }}
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] text-muted">{body.length ? `${body.length}/2000 · ⌘/Ctrl+Enter to post` : "Comments notify the author."}</span>
+        <span className="text-footnote text-muted">{body.length ? `${body.length}/2000 · ⌘/Ctrl+Enter to post` : "Comments notify the author."}</span>
         <Button type="submit" size="md" disabled={pending || !body.trim()}>
           {pending && <Loader2 size={14} className="animate-spin" />} Post comment
         </Button>

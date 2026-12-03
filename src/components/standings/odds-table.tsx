@@ -155,18 +155,18 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
   return (
     <div>
       <div className="scroll-thin relative overflow-x-auto">
-        <table className="w-full border-separate border-spacing-[2px] text-[13px] sm:min-w-[520px]">
+        <table className="w-full border-separate border-spacing-[2px] text-footnote sm:min-w-[520px]">
           <caption className="sr-only">Chance of finishing as each playoff seed</caption>
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left text-[12px] font-semibold uppercase tracking-[0.04em] text-muted sm:px-2">Team</th>
+              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left text-footnote font-semibold uppercase tracking-[0.04em] text-muted sm:px-2">Team</th>
               {seeds.map((s) => (
-                <th key={s} className={cn("px-1 py-1 text-center text-[12px] font-semibold uppercase tracking-[0.04em]", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
+                <th key={s} className={cn("px-1 py-1 text-center text-footnote font-semibold uppercase tracking-[0.04em]", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
                   #{s}
-                  {s <= byes && <span className="block text-[11px] font-medium normal-case tracking-normal text-muted">bye</span>}
+                  {s <= byes && <span className="block text-badge font-medium normal-case tracking-normal text-muted">bye</span>}
                 </th>
               ))}
-              <th className="px-1 py-1 text-center text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Out</th>
+              <th className="px-1 py-1 text-center text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Out</th>
             </tr>
           </thead>
           <tbody>
@@ -175,7 +175,7 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
               const cells = [...seeds.map((s) => ({ key: `#${s}`, p: o.seedDist[s - 1] ?? 0, label: `the #${s} seed` })), { key: "out", p: out, label: "missing the playoffs" }];
               return (
                 <tr key={team.id}>
-                  <th scope="row" title={team.name} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-[13px] font-semibold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <th scope="row" title={team.name} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-semibold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {/* phones: the abbreviation keeps every seed column on screen */}
                     <span className="sm:hidden">{team.abbrev}</span>
                     <span className="hidden sm:inline">{team.name}</span>
@@ -203,7 +203,7 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
           </tbody>
         </table>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-footnote text-muted">
         <span>Chance (%)</span>
         <span className="inline-flex overflow-hidden rounded" aria-hidden>
           {LIGHT.map((c, i) => (

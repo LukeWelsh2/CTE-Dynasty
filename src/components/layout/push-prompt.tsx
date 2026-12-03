@@ -1,9 +1,10 @@
 "use client";
 // Registers the service worker and offers to enable phone push notifications (TD alerts etc).
 import { useEffect, useState } from "react";
-import { BellRing, X } from "lucide-react";
+import { BellRing } from "lucide-react";
 import { toast } from "sonner";
-import { buttonClass } from "@/components/ui/core";
+import { buttonClass, IconButton } from "@/components/ui/core";
+import { Close } from "@/components/ui/icons";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -46,17 +47,20 @@ export function PushPrompt() {
     if (typeof Notification !== "undefined" && Notification.permission === "default") setShow(true);
   }, []);
   if (!show) return null;
+  // v4: a bordered card (ring, radius 16) on the page — a grey disc with the bell, a bold title over one grey line,
+  // a capsule Enable button and a dismiss ×
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-4">
-      <div role="region" aria-label="Phone alerts" className="card animate-rise flex items-center gap-3 py-2 pl-2.5 pr-1.5 text-sm sm:pl-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-600/[0.08] text-brand-600 dark:bg-brand-400/15 dark:text-brand-400" aria-hidden>
+    <div className="mx-auto w-full max-w-[1400px] px-4 pt-3">
+      <div role="region" aria-label="Phone alerts" className="card animate-rise flex items-center gap-3 py-2.5 pl-3 pr-1.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sunken text-brand-600 dark:text-brand-400" aria-hidden>
           <BellRing size={18} />
         </span>
-        <span className="min-w-0 flex-1 leading-snug">
-          <span className="font-semibold text-ink">Touchdown alerts</span>
-          <span className="text-muted"> · get a phone alert the moment one of your players scores.</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-subhead font-bold text-ink">Touchdown Alerts</span>
+          <span className="block text-footnote text-muted">Get a phone alert the moment one of your players scores.</span>
         </span>
         <button
+          type="button"
           className={buttonClass("primary", "sm", "shrink-0")}
           onClick={async () => {
             if (await subscribeToPush()) setShow(false);
@@ -64,9 +68,9 @@ export function PushPrompt() {
         >
           Enable
         </button>
-        <button
-          aria-label="Dismiss phone alerts prompt"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
+        <IconButton
+          label="Dismiss phone alerts prompt"
+          size="sm"
           onClick={() => {
             setShow(false);
             try {
@@ -74,8 +78,8 @@ export function PushPrompt() {
             } catch {}
           }}
         >
-          <X size={16} />
-        </button>
+          <Close size={12} />
+        </IconButton>
       </div>
     </div>
   );

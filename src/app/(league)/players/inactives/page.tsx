@@ -90,7 +90,7 @@ export default async function InactivesPage({ searchParams }: { searchParams: Pr
         />
 
         {myRisk.length > 0 && (
-          <Link href="/team" className="flex min-h-12 items-start gap-2 rounded-card bg-red-500/[0.07] px-4 py-3 text-[15px] text-ink transition-colors hover:bg-red-500/10 dark:bg-red-400/10 sm:text-sm">
+          <Link href="/team" className="flex min-h-12 items-start gap-2 rounded-card bg-red-500/[0.07] px-4 py-3 text-callout text-ink transition-colors hover:bg-red-500/10 dark:bg-red-400/10 sm:text-sm">
             <AlertTriangle size={17} className="mt-0.5 shrink-0 text-loss" aria-hidden />
             <span className="min-w-0">
               <b className="text-loss">Check your lineup:</b> {myRisk.map((r) => `${r.player.fullName} (${r.injury.status})`).join(", ")}{" "}
@@ -111,7 +111,7 @@ export default async function InactivesPage({ searchParams }: { searchParams: Pr
             scroll={false}
           />
         </div>
-        <ScrollRow aria-label="Filters" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Filters" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           <Chip href={inactivesHref(f, { level: f.level === "out" ? "all" : "out" })} active={f.level === "out"} scroll={false}>
             Out &amp; doubtful only
           </Chip>
@@ -163,14 +163,14 @@ export default async function InactivesPage({ searchParams }: { searchParams: Pr
                           <span className="min-w-0">
                             <span className={cn("font-semibold", r.severity >= 2 ? "text-loss" : "text-ink")}>{r.injury.status}</span>
                             {r.injury.bodyPart && <span> · {r.injury.bodyPart}</span>}
-                            {r.injury.note && <span className="mt-0.5 line-clamp-2 text-[12px] leading-4">{r.injury.note}</span>}
+                            {r.injury.note && <span className="mt-0.5 line-clamp-2 text-footnote leading-4">{r.injury.note}</span>}
                           </span>
                         }
                       />
                       <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
                         <span className="flex items-center gap-1">
                           <OwnerTag owner={r.owner} />
-                          {r.rosterStatus && <span className="text-[11px] font-bold text-muted">{r.rosterStatus}</span>}
+                          {r.rosterStatus && <span className="text-badge font-bold text-muted">{r.rosterStatus}</span>}
                         </span>
                         <RiskBadge r={r} week={ctx.week} />
                       </div>

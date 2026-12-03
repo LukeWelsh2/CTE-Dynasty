@@ -102,14 +102,14 @@ export default async function AccuracyPage() {
           {report.rosters.map((r) => (
             <li key={r.key} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{r.name}</span>
-                <span className="block truncate text-[13px] text-muted">
+                <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{r.name}</span>
+                <span className="block truncate text-footnote text-muted">
                   {r.app.total} players ({r.app.ir} IR) · file {r.cbs.total} ({r.cbs.ir} IR)
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                <span className={cn("numeral block text-[15px] font-semibold", r.app.salary === r.cbs.salary ? "text-ink" : "text-loss")}>${r.app.salary}</span>
-                <span className="block text-[12px] text-muted">File ${r.cbs.salary}</span>
+                <span className={cn("numeral block text-headline", r.app.salary === r.cbs.salary ? "text-ink" : "text-loss")}>${r.app.salary}</span>
+                <span className="block text-footnote text-muted">File ${r.cbs.salary}</span>
               </span>
               <span className="w-4 shrink-0">
                 <Ok ok={r.ok} />
@@ -137,14 +137,14 @@ export default async function AccuracyPage() {
               <li key={p.id} className="space-y-2 px-4 py-3">
                 <div className="flex items-start gap-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+                    <span className="block text-headline leading-5 text-ink sm:text-sm">
                       {p.season} round {p.round} · {p.originalTeam}&apos;s
                     </span>
-                    <span className="block text-[13px] text-muted">Owner now: {p.owner}</span>
+                    <span className="block text-footnote text-muted">Owner now: {p.owner}</span>
                   </span>
                   {p.conditional ? <Badge tone="amber">Conditional</Badge> : <Badge tone="amber">Trade log</Badge>}
                 </div>
-                {p.note && <p className="text-[13px] leading-[18px] text-ink/85">{p.note}</p>}
+                {p.note && <p className="text-footnote leading-[18px] text-ink/85">{p.note}</p>}
                 <PickReview pickId={p.id} ownerId={ownerOf.get(p.id) ?? ""} teams={teams.map((t) => ({ id: t.id, name: t.name }))} note={p.note} conditional={p.conditional} />
               </li>
             ))}
@@ -160,8 +160,8 @@ export default async function AccuracyPage() {
             .map((t) => (
               <li key={t.id} className="flex min-h-[52px] items-center gap-2 px-4 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{t.name}</span>
-                  <span className="block truncate text-[13px] text-muted">{t.faabUnknown ? "Not set" : `$${t.faabBalance} left`}</span>
+                  <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{t.name}</span>
+                  <span className="block truncate text-footnote text-muted">{t.faabUnknown ? "Not set" : `$${t.faabBalance} left`}</span>
                 </span>
                 {t.faabUnknown ? <FabSetter teamId={t.id} value={t.faabBalance} unknown max={ctx.settings.waivers.faabBudget} /> : <Badge tone="green">Set</Badge>}
               </li>

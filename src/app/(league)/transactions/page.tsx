@@ -96,7 +96,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         defaultSeason={String(league.season)}
       />
 
-      <div className="mb-2 mt-3 flex min-h-8 items-center justify-between gap-3 px-1 text-[13px] text-muted">
+      <div className="mb-2 mt-3 flex min-h-8 items-center justify-between gap-3 px-1 text-footnote text-muted">
         <span className="min-w-0 truncate">
           {result.total} {result.total === 1 ? "entry" : "entries"}
           {teamName ? ` · ${teamName}` : ""}
@@ -114,7 +114,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <div className="card overflow-clip">
           {groups.map((g, gi) => (
             <section key={g.day}>
-              <h2 className={cn("sticky top-0 z-10 flex min-h-9 items-center bg-sunken px-4 py-1.5 text-[13px] font-semibold text-ink", gi > 0 && "border-t border-line/70")}>{g.day}</h2>
+              <h2 className={cn("sticky top-0 max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] z-10 flex min-h-9 items-center bg-sunken px-4 py-1.5 text-footnote font-semibold text-ink", gi > 0 && "border-t border-line/70")}>{g.day}</h2>
               <ul className="divide-y divide-line/70 border-t border-line/70">
                 {g.entries.map((e) => {
                   const mine = !!myTeam && (e.team?.id === myTeam.id || !!e.trade?.sides.some((s) => s.team.id === myTeam.id));
@@ -124,7 +124,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-3">
                           <EntryTeam entry={e} mine={mine} />
-                          <span className="numeral shrink-0 text-[12px] text-muted" title={`${e.season} · ${weekLabel(e.week)}`}>
+                          <span className="numeral shrink-0 text-footnote text-muted" title={`${e.season} · ${weekLabel(e.week)}`}>
                             {fmtTime(e.at, tz)}
                             {" · "}
                             {e.week === 0 ? "Pre" : `Wk ${e.week}`}
@@ -150,7 +150,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               Newer
             </ButtonLink>
           )}
-          <span className="text-[13px] text-muted">
+          <span className="text-footnote text-muted">
             Page {result.page} of {result.pages}
           </span>
           {result.page < result.pages && (
@@ -179,7 +179,7 @@ function EntryLogo({ entry }: { entry: LogEntry }) {
 }
 
 function EntryTeam({ entry, mine }: { entry: LogEntry; mine: boolean }) {
-  const cls = cn("min-w-0 truncate text-[15px] font-semibold leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink");
+  const cls = cn("min-w-0 truncate text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink");
   if (entry.kind === "trade" && entry.trade) {
     return (
       <span className={cls} title={entry.trade.sides.map((s) => s.team.name).join(" ⇄ ")}>
@@ -187,7 +187,7 @@ function EntryTeam({ entry, mine }: { entry: LogEntry; mine: boolean }) {
       </span>
     );
   }
-  if (!entry.team) return <span className="text-[15px] font-semibold text-muted">League</span>;
+  if (!entry.team) return <span className="text-headline text-muted">League</span>;
   return (
     <Link href={`/teams/${entry.team.id}`} title={entry.team.name} className={cn(cls, "hover:underline")}>
       {entry.team.name}
@@ -209,21 +209,21 @@ function RowLine({ row, fab, reveal }: { row: LogRow; fab: boolean; reveal: Reve
   const dead = row.type === "DROP" && Array.isArray(row.details.deadMoney) ? deadNow(row.details.deadMoney) : 0;
   return (
     <div className="min-w-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] leading-5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-callout leading-5">
         <Badge tone={typeTone(row.type)}>{describeTransactionType(row.type)}</Badge>
         {row.player && (
           <span className="flex min-w-0 max-w-full items-center gap-1.5">
             <PosPill pos={row.player.position} />
             <PlayerName p={row.player} />
-            <span className="shrink-0 text-[13px] text-muted">{row.player.position === "DEF" ? "" : (row.player.team ?? "FA")}</span>
-            <InjuryLetter status={row.player.injuryStatus} className="text-[12px]" />
+            <span className="shrink-0 text-footnote text-muted">{row.player.position === "DEF" ? "" : (row.player.team ?? "FA")}</span>
+            <InjuryLetter status={row.player.injuryStatus} className="text-footnote" />
           </span>
         )}
         {fab && row.faabAmount !== null && row.type === "WAIVER" && reveal(row.team?.id, true) && <MoneyChip amount={row.faabAmount} kind="fab" />}
         {row.salary !== null && row.type !== "DROP" && row.type !== "TRADE" && <MoneyChip amount={row.salary} kind="salary" />}
         {dead > 0 && <MoneyChip amount={dead} kind="dead" />}
       </div>
-      {row.description && <p className="mt-1 line-clamp-2 text-[13px] leading-[18px] text-muted">{row.description}</p>}
+      {row.description && <p className="mt-1 line-clamp-2 text-footnote leading-[18px] text-muted">{row.description}</p>}
     </div>
   );
 }
@@ -242,14 +242,14 @@ function SingleEntry({ entry, fab, reveal }: { entry: LogEntry; fab: boolean; re
         <RowLine key={r.id} row={r} fab={fab} reveal={reveal} />
       ))}
       {entry.declaredDrop && (
-        <div className="flex min-w-0 items-center gap-1.5 text-[14px]">
+        <div className="flex min-w-0 items-center gap-1.5 text-callout">
           <Badge tone="red">Drop</Badge>
           <PosPill pos={entry.declaredDrop.position} />
           <PlayerName p={entry.declaredDrop} />
         </div>
       )}
       {entry.waiver && (entry.waiver.competing.length > 0 || entry.waiver.priority) && (
-        <p className="text-[13px] leading-[18px] text-muted">
+        <p className="text-footnote leading-[18px] text-muted">
           {entry.waiver.priority ? <>Waiver priority #{entry.waiver.priority}. </> : null}
           {entry.waiver.tiebreak ? "Won on the tiebreaker. " : null}
           {entry.waiver.competing.length > 0 && (
@@ -279,26 +279,26 @@ function TradeEntry({ entry, myTeamId }: { entry: LogEntry; myTeamId: string | n
           <ArrowLeftRight size={11} aria-hidden /> Trade
         </Badge>
         {t.status !== "COMPLETED" && <Badge tone={t.status === "REVERSED" ? "purple" : "red"}>{t.status === "REVERSED" ? "Reversed" : t.status.toLowerCase()}</Badge>}
-        <Link href={`/trades/${t.id}`} className="-my-1 inline-flex min-h-8 items-center text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+        <Link href={`/trades/${t.id}`} className="-my-1 inline-flex min-h-8 items-center text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
           View trade
         </Link>
       </div>
       <ul className={cn("mt-1.5 grid gap-1.5", t.sides.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
         {t.sides.map((s) => (
           <li key={s.team.id} className="min-w-0 rounded-lg bg-sunken px-3 py-2">
-            <div className={cn("mb-1 flex min-w-0 items-center gap-1.5 text-[13px] font-semibold", s.team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+            <div className={cn("mb-1 flex min-w-0 items-center gap-1.5 text-footnote font-semibold", s.team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
               <TeamLogo team={s.team} size={18} />
               <span className="truncate">{s.team.abbrev} receives</span>
             </div>
             {s.receives.length ? (
-              <ul className="space-y-1 text-[14px] leading-5">
+              <ul className="space-y-1 text-callout leading-5">
                 {s.receives.map((a) => (
                   <li key={a.key} className="flex min-w-0 items-center gap-1.5">
                     {a.kind === "PLAYER" && a.player ? (
                       <>
                         <PosPill pos={a.player.position} />
                         <PlayerName p={a.player} />
-                        <span className="shrink-0 text-[13px] text-muted">{a.player.team ?? "FA"}</span>
+                        <span className="shrink-0 text-footnote text-muted">{a.player.team ?? "FA"}</span>
                         {a.salary !== null && <MoneyChip amount={a.salary} kind="salary" />}
                       </>
                     ) : a.kind === "FAAB" ? (
@@ -312,7 +312,7 @@ function TradeEntry({ entry, myTeamId }: { entry: LogEntry; myTeamId: string | n
                 ))}
               </ul>
             ) : (
-              <p className="text-[13px] text-muted">Nothing</p>
+              <p className="text-footnote text-muted">Nothing</p>
             )}
           </li>
         ))}

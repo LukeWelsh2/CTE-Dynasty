@@ -10,7 +10,7 @@ export function TableSkeleton({ rows = 10, title }: { rows?: number; title?: str
           <div key={i} className="h-10 w-16 shrink-0 rounded-full bg-sunken" />
         ))}
       </div>
-      <div className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card">
+      <div className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card">
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} className="flex min-h-[76px] items-center gap-3 border-b border-line/70 py-2.5 last:border-b-0">
             <div className="h-11 w-11 shrink-0 rounded-full bg-sunken" />

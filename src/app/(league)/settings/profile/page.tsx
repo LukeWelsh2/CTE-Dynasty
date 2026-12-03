@@ -71,12 +71,12 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
           <div className="flex items-start gap-3">
             <PartyPopper size={22} className="mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <div className="text-[17px] font-bold tracking-[-0.01em]">Welcome to {ctx.league.name}, {displayName}!</div>
+              <div className="text-title-2 font-bold tracking-[-0.01em]">Welcome to {ctx.league.name}, {displayName}!</div>
               <p className="mt-0.5 max-w-[70ch]">Set up your profile so the league knows who they&apos;re trading with, and turn on phone alerts.</p>
               <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
                 {checklist.map((c) => (
                   <li key={c.label}>
-                    <Link href={c.href} className="flex min-h-10 items-center gap-2 rounded-control bg-panel/70 px-3 py-1.5 text-[15px] font-semibold hover:bg-panel sm:text-sm">
+                    <Link href={c.href} className="flex min-h-10 items-center gap-2 rounded-control bg-panel/70 px-3 py-1.5 text-headline hover:bg-panel sm:text-sm">
                       <c.icon size={15} className="shrink-0" />
                       <span className={c.done ? "line-through opacity-70" : ""}>{c.label}</span>
                       {c.done && <Badge tone="green" className="ml-auto">Done</Badge>}
@@ -120,7 +120,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
                 textClassName="pt-12"
               />
             </div>
-            <p className="mt-2 text-[13px] text-muted">Tap your photo or the cover to change it · up to 2 MB.</p>
+            <p className="mt-2 text-footnote text-muted">Tap your photo or the cover to change it · up to 2 MB.</p>
           </Panel>
 
           <Panel id="about" title="About you" subtitle="Shows on your manager profile" className="scroll-mt-16 overflow-visible">
@@ -138,7 +138,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
                 initial={{ teamId: team.id, name: team.name, abbrev: team.abbrev, motto: team.motto ?? "", primaryColor: team.primaryColor, secondaryColor: team.secondaryColor, logoUrl: team.logoUrl }}
               />
             ) : (
-              <p className="text-[15px] text-muted sm:text-sm">You don&apos;t manage a team in {ctx.league.name} yet. Once the commissioner assigns you a team you can set its name, colors and logo here.</p>
+              <p className="text-callout text-muted sm:text-sm">You don&apos;t manage a team in {ctx.league.name} yet. Once the commissioner assigns you a team you can set its name, colors and logo here.</p>
             )}
           </Panel>
 

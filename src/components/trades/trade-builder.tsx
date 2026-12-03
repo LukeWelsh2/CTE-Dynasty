@@ -179,13 +179,13 @@ export function TradeBuilder({
     <div className="space-y-3">
       {/* partner selection (the list below replaces it until a partner is picked) */}
       <div className={cn("card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3", !partners.length && "hidden")}>
-        <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-ink">
+        <span className="inline-flex items-center gap-2 text-headline text-ink">
           <ArrowLeftRight size={16} className="text-muted" aria-hidden /> Trade with
         </span>
         {partners.map((p, i) => (
           <span key={p} className="flex min-w-0 max-w-full flex-1 items-center gap-1 sm:flex-none">
             {lockPartners ? (
-              <span className="truncate text-[15px] font-semibold text-ink">{teamById.get(p)?.name}</span>
+              <span className="truncate text-headline text-ink">{teamById.get(p)?.name}</span>
             ) : (
               <select
                 className="input h-10 min-w-0 flex-1 font-semibold sm:h-9 sm:w-auto"
@@ -238,7 +238,7 @@ export function TradeBuilder({
 
       {!partners.length && (
         <section>
-          <h2 className="mb-2 px-1 text-[17px] font-bold tracking-[-0.01em] text-ink">Choose a partner</h2>
+          <h2 className="mb-2 px-1 text-title-2 font-bold tracking-[-0.01em] text-ink">Choose a partner</h2>
           <ul className="card divide-y divide-line/70 overflow-hidden lg:grid lg:grid-cols-2 lg:divide-y-0">
             {otherTeams.map((t) => (
               <li key={t.id} className="lg:border-b lg:border-line/70 lg:odd:border-r">
@@ -249,10 +249,10 @@ export function TradeBuilder({
                 >
                   <TeamLogo team={t} size={36} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-5 text-ink" title={t.name}>
+                    <span className="block truncate text-headline leading-5 text-ink" title={t.name}>
                       {t.name}
                     </span>
-                    <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                    <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
                       <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
                       <span className="numeral min-w-0 truncate">
@@ -261,15 +261,15 @@ export function TradeBuilder({
                       </span>
                     </span>
                     {t.players[0] && (
-                      <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted" title={t.players.slice(0, 3).map((p) => p.fullName).join(", ")}>
+                      <span className="mt-0.5 block truncate text-footnote leading-4 text-muted" title={t.players.slice(0, 3).map((p) => p.fullName).join(", ")}>
                         Top: {t.players.slice(0, 3).map((p) => p.fullName).join(", ")}
                       </span>
                     )}
                   </span>
                   {rules.capEnabled && (
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-[15px] font-semibold leading-5", t.cap.space < 0 ? "text-loss" : "text-ink")}>{fmtMoney(t.cap.space)}</span>
-                      <span className="block text-[12px] leading-4 text-muted">cap room</span>
+                      <span className={cn("numeral block text-headline leading-5", t.cap.space < 0 ? "text-loss" : "text-ink")}>{fmtMoney(t.cap.space)}</span>
+                      <span className="block text-footnote leading-4 text-muted">cap room</span>
                     </span>
                   )}
                   <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
@@ -298,7 +298,7 @@ export function TradeBuilder({
                     <span className="inline-flex items-center gap-1.5">
                       Review
                       {errors.length > 0 && (
-                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[rgb(208_31_43)] px-1 text-[11px] font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
+                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[rgb(208_31_43)] px-1 text-badge font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
                           {errors.length}
                         </span>
                       )}
@@ -355,8 +355,8 @@ export function TradeBuilder({
             {showDrops && (
               <section className="card overflow-hidden">
                 <div className="px-4 pb-2 pt-3">
-                  <h3 className="text-[17px] font-bold tracking-[-0.01em] text-ink">Players you&apos;ll drop</h3>
-                  <p className="mt-1 text-[13px] text-muted">
+                  <h3 className="text-title-2 font-bold tracking-[-0.01em] text-ink">Players you&apos;ll drop</h3>
+                  <p className="mt-1 text-footnote text-muted">
                     {/* the preview already counts the drops picked so far: both figures are what's still missing */}
                     {dropsNeeded > 0 && `Your roster would be over the ${myImpact?.maxActive ?? rules.maxActive}-player limit — choose ${dropsNeeded} more to drop when the trade processes. `}
                     {capOver > 0 &&
@@ -376,12 +376,12 @@ export function TradeBuilder({
                         <label className={cn("flex min-h-[52px] cursor-pointer items-center gap-3 px-4 py-2", on && "bg-red-500/[0.06] dark:bg-red-400/10")}>
                           <input type="checkbox" className="h-5 w-5 shrink-0 accent-red-600" checked={on} onChange={() => setDrops((d) => (d.includes(p.id) ? d.filter((x) => x !== p.id) : [...d, p.id]))} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-semibold leading-5 text-ink">{p.fullName}</span>
-                            <span className="numeral block truncate text-[13px] leading-[18px] text-muted">
+                            <span className="block truncate text-headline leading-5 text-ink">{p.fullName}</span>
+                            <span className="numeral block truncate text-footnote leading-[18px] text-muted">
                               {p.position} · ${p.salary} · {p.contractYears}y
                             </span>
                           </span>
-                          <span className="numeral shrink-0 text-[15px] font-semibold text-ink">{fmtValue(p.value)}</span>
+                          <span className="numeral shrink-0 text-headline text-ink">{fmtValue(p.value)}</span>
                         </label>
                       </li>
                     );
@@ -398,7 +398,7 @@ export function TradeBuilder({
                 {pending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 {counterOf ? "Send counter offer" : "Propose trade"}
               </button>
-              <p className="mt-2 text-[13px] text-muted">
+              <p className="mt-2 text-footnote text-muted">
                 {!rules.windowOpen
                   ? rules.windowReason
                   : `Expires in ${rules.offerExpirationHours}h · ${rules.reviewType === "NONE" ? "processes once everyone accepts" : rules.reviewType === "COMMISSIONER" ? "then commissioner approval" : `then a ${rules.reviewPeriodHours}h league vote`}`}
@@ -419,10 +419,10 @@ export function TradeBuilder({
           >
             <div className="mx-auto flex max-w-[1400px] items-center gap-2 rounded-2xl bg-raised px-3 py-2.5 shadow-pop">
               <div className="min-w-0 flex-1">
-                <div className={cn("truncate text-[14px] font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
+                <div className={cn("truncate text-callout font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
                   {preview?.evaluation.verdict ?? (loading ? "Evaluating…" : "—")}
                 </div>
-                <div className="truncate text-[12px] leading-4 text-muted">
+                <div className="truncate text-footnote leading-4 text-muted">
                   {assetList.length} asset{assetList.length === 1 ? "" : "s"} ·{" "}
                   {errors.length ? (
                     <span className="font-semibold text-loss">

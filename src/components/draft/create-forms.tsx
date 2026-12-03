@@ -11,7 +11,7 @@ export function CreateRookieDraftForm({ seasons, timezone, defaultStart }: { sea
   const [season, setSeason] = useState(seasons[0]);
   const [start, setStart] = useState(defaultStart);
   const [pending, run] = useTransition();
-  if (!seasons.length) return <p className="text-[13px] text-muted">Rookie drafts exist for every season with tradable picks.</p>;
+  if (!seasons.length) return <p className="text-footnote text-muted">Rookie drafts exist for every season with tradable picks.</p>;
   return (
     <form
       className="space-y-2"
@@ -43,7 +43,7 @@ export function CreateRookieDraftForm({ seasons, timezone, defaultStart }: { sea
           <input type="datetime-local" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
         </label>
       </div>
-      <p className="text-[13px] text-muted">Numbers every {season} pick from the order above. Times: {timezone.replace("_", " ")}. The order stays editable until the draft starts.</p>
+      <p className="text-footnote text-muted">Numbers every {season} pick from the order above. Times: {timezone.replace("_", " ")}. The order stays editable until the draft starts.</p>
       <Button type="submit" size="md" className="w-full sm:w-auto" disabled={pending}>
         {pending ? "Creating…" : `Create ${season} rookie draft`}
       </Button>
@@ -143,7 +143,7 @@ export function CreateAuctionForm({
       <div className="rounded-lg bg-sunken px-3 py-3">
         <StatGrid cols={3} items={rules.map((r) => ({ label: r.label, value: r.value, sub: r.sub }))} />
       </div>
-      <p className="text-[13px] text-muted">
+      <p className="text-footnote text-muted">
         {note ? `${note} ` : ""}Change these in League Settings → Draft before the auction starts. Times: {timezone.replace("_", " ")}.
       </p>
       <Button type="submit" size="md" className="w-full sm:w-auto" disabled={pending}>

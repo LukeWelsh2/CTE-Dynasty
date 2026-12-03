@@ -32,7 +32,7 @@ export function CommishNav() {
             href={it.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative -mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-[15px] font-semibold transition-colors duration-150 sm:min-h-10 sm:text-sm",
+              "relative -mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-headline transition-colors duration-150 sm:min-h-10 sm:text-sm",
               active
                 ? "text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-brand-600 dark:after:bg-brand-400"
                 : "text-muted hover:text-ink",

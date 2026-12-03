@@ -1,14 +1,15 @@
 "use client";
-// Always-visible league scoreboard strip (every matchup this week, live). Click a game for the matchup page.
+// The league's score ticker: every matchup this week as v4 score tiles (148×88, mine first and ringed), live through
+// score.update. A tile opens /scoring/<id>; the Week tile opens the scoreboard and the last tile the schedule.
+// On every page in Stage 1 (phones too); the tiles themselves live in @/components/league/score-strip so the League
+// hub can reuse them.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
-import { cn } from "@/lib/utils";
-import { ScrollRow } from "@/components/ui/scroll-row";
-import { LiveDot } from "@/components/ui/core";
+import { ScoreStrip, ScoreTile, favouritePct, gameLeg } from "@/components/league/score-strip";
 
 export interface TickerTeam {
   id: string;
@@ -37,8 +38,7 @@ export interface TickerMatchup {
 
 /** Which week of a multi-week playoff game a row is, from its round label ("Championship (Wk 2 of 3)"). */
 export function tickerGameLeg(label: string | null | undefined): { round: string; leg: number; legs: number } | null {
-  const m = label?.match(/^(.*) \(Wk (\d+) of (\d+)\)$/);
-  return m ? { round: m[1]!, leg: Number(m[2]), legs: Number(m[3]) } : null;
+  return gameLeg(label);
 }
 
 /**
@@ -58,11 +58,10 @@ export function tickerHeader(m: Pick<TickerMatchup, "status" | "homeWinProb" | "
   const gameOpen = !!leg && m.homeWinProb > 0 && m.homeWinProb < 1;
   const state = live ? "● Live" : final ? "Final" : leg ? leg.round : m.label ?? "Upcoming";
   // the favorite's chance, worded like the home / scoring views (an undecided game never reads 100%)
-  const fav = Math.max(m.homeWinProb, 1 - m.homeWinProb);
   const odds =
     m.home && m.away && (!final || gameOpen)
       ? {
-          pct: fav >= 1 ? "100%" : fav > 0.995 ? ">99%" : `${Math.round(fav * 100)}%`,
+          pct: favouritePct(m.homeWinProb),
           abbrev: m.homeWinProb >= 0.5 ? m.home.abbrev : m.away.abbrev,
           title: leg ? `Chance to win the ${leg.legs}-week game` : "Win probability",
         }
@@ -109,76 +108,44 @@ export function ScoreTicker({ leagueId, week, matchups: initial, myTeamId }: { l
     return mine(a) - mine(b);
   });
 
+  const side = (t: TickerTeam | null) =>
+    t ? { team: { id: t.id, name: t.name, abbrev: t.abbrev, primaryColor: t.primaryColor, record: t.record }, score: t.score, projected: t.projected, mine: !!myTeamId && t.id === myTeamId } : null;
+
   return (
-    <div className="border-b border-line bg-chrome">
-      <div className="mx-auto flex max-w-[1400px] items-stretch">
-        <Link
-          href="/scoring"
-          aria-label={`Week ${week} scoreboard`}
-          className="flex min-w-[3.5rem] shrink-0 flex-col items-center justify-center border-r border-line/70 px-2.5 text-center transition-colors hover:bg-sunken sm:px-3"
-        >
-          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">Week</span>
-          <span className="numeral text-[22px] font-bold leading-none text-ink">{week}</span>
-        </Link>
-        <ScrollRow aria-label={`Week ${week} matchups`} className="min-w-0 flex-1 scroll-px-1.5 gap-1.5 px-1.5 py-1.5">
-          {sorted.length === 0 && <div className="flex items-center px-3 text-xs text-muted">No matchups scheduled this week.</div>}
-          {sorted.map((m) => {
-            const mine = m.home?.id === myTeamId || m.away?.id === myTeamId;
-            const live = m.status === "LIVE";
-            const final = m.status === "FINAL";
-            // a week of a multi-week playoff game: its odds are for the whole game, still open after a final week
-            const head = tickerHeader(m);
-            return (
-              <Link
-                key={`${m.id}-${flash[m.id] ?? 0}`}
-                href={`/scoring/${m.id}`}
-                aria-label={m.away && m.home ? `${m.away.name} at ${m.home.name}` : "Matchup"}
-                className={cn(
-                  "group min-w-[160px] shrink-0 rounded-lg px-2.5 py-1.5 text-xs transition-colors sm:min-w-[168px]",
-                  mine ? "bg-brand-600/[0.06] ring-1 ring-inset ring-brand-600/30 hover:bg-brand-600/[0.1] dark:bg-brand-400/[0.1] dark:ring-brand-400/35" : "bg-sunken hover:bg-ink/[0.06] dark:hover:bg-white/[0.07]",
-                  flash[m.id] && "animate-flash",
-                )}
-              >
-                <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase leading-4 tracking-[0.04em]">
-                  <span className={cn("flex min-w-0 items-center gap-1 truncate", live ? "text-live" : "text-muted")} title={m.label ?? undefined}>
-                    {live && <LiveDot className="h-1.5 w-1.5" />}
-                    <span className="truncate">
-                      {live ? head.state.replace(/^● /, "") : head.state}
-                      {head.leg && ` · ${head.leg}`}
-                    </span>
-                  </span>
-                  {head.odds && (
-                    <span className="shrink-0 text-muted" title={head.odds.title}>
-                      {head.odds.pct} {head.odds.abbrev}
-                    </span>
-                  )}
-                </div>
-                {[m.away, m.home].map((t, i) => {
-                  if (!t) return <div key={i} className="leading-5 text-muted">BYE</div>;
-                  const other = i === 0 ? m.home : m.away;
-                  const winning = other ? t.score > other.score : false;
-                  const settled = final || live;
-                  return (
-                    <div key={t.id} className="flex items-center justify-between gap-2 leading-5">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="h-2 w-2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: t.primaryColor }} aria-hidden />
-                        <span className={cn("truncate font-semibold", t.id === myTeamId ? "text-brand-600 dark:text-brand-400" : settled && !winning ? "text-muted" : "text-ink")}>{t.abbrev}</span>
-                        {t.record && <span className="numeral shrink-0 text-xs text-muted">{t.record}</span>}
-                      </span>
-                      <span className={cn("numeral shrink-0 text-[13px]", settled && winning ? "font-bold text-ink" : settled ? "font-medium text-muted" : "font-medium text-muted")}>
-                        {m.status === "UPCOMING" ? t.projected.toFixed(1) : t.score.toFixed(2)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </Link>
-            );
-          })}
-        </ScrollRow>
-        <Link href="/schedule" className="hidden shrink-0 items-center gap-1.5 border-l border-line/70 px-3 text-xs font-semibold text-muted transition-colors hover:bg-sunken hover:text-ink sm:flex">
-          <CalendarDays size={15} aria-hidden /> Schedule
-        </Link>
+    <section aria-label={`Week ${week} scores`} className="bg-surface md:border-b md:border-line md:bg-chrome">
+      <div className="mx-auto max-w-[1400px] py-2 md:py-2.5 lg:px-2">
+        <ScoreStrip label={`Week ${week} matchups`}>
+          <Link
+            href="/scoring"
+            aria-label={`Week ${week} scoreboard`}
+            className="flex h-[88px] w-14 flex-none snap-start flex-col items-center justify-center rounded-bcard bg-sunken text-center transition-colors duration-press active:bg-pressed-fill active:duration-0 [@media(hover:hover)]:hover:bg-pressed-fill"
+          >
+            <span className="font-label text-label uppercase text-muted">Week</span>
+            <span className="font-score text-score text-ink">{week}</span>
+          </Link>
+          {sorted.length === 0 && <div className="flex h-[88px] flex-none items-center px-1 text-footnote text-muted">No matchups scheduled this week.</div>}
+          {sorted.map((m) => (
+            <ScoreTile
+              // remount on a score change to replay the flash
+              key={`${m.id}-${flash[m.id] ?? 0}`}
+              href={`/scoring/${m.id}`}
+              status={m.status}
+              homeWinProb={m.homeWinProb}
+              label={m.label}
+              home={side(m.home)}
+              away={side(m.away)}
+              flash={!!flash[m.id]}
+            />
+          ))}
+          <Link
+            href="/schedule"
+            className="flex h-[88px] w-[88px] flex-none snap-start flex-col items-center justify-center gap-1.5 rounded-bcard bg-sunken text-tile text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 [@media(hover:hover)]:hover:bg-pressed-fill"
+          >
+            <CalendarDays size={22} strokeWidth={2} aria-hidden />
+            Schedule
+          </Link>
+        </ScoreStrip>
       </div>
-    </div>
+    </section>
   );
 }

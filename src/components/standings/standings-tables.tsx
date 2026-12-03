@@ -48,7 +48,7 @@ function CutRow({ colSpan, label, tone }: { colSpan: number; label: string; tone
     <tr aria-hidden className="pointer-events-none">
       <td colSpan={colSpan} className="!border-0 !p-0">
         <div className={cn("relative h-0 border-t", tone === "playoff" ? "border-dashed border-ink/35 dark:border-white/35" : "border-dotted border-ink/30 dark:border-white/30")}>
-          <span className="sticky left-3 inline-block -translate-y-1/2 rounded-full bg-panel px-2 text-[11px] font-semibold uppercase leading-4 tracking-[0.06em] text-muted ring-1 ring-inset ring-line">
+          <span className="sticky left-3 inline-block -translate-y-1/2 rounded-full bg-panel px-2 text-badge font-semibold uppercase leading-4 tracking-[0.06em] text-muted ring-1 ring-inset ring-line">
             {label}
           </span>
         </div>
@@ -185,7 +185,7 @@ export function standingsCuts(view: StandingsView): { playoffAfter: number | nul
 function RankNum({ rank, note, narrow }: { rank: number; note?: string; narrow?: boolean }) {
   return (
     <span
-      className={cn("shrink-0 text-right text-[13px] font-semibold tabular-nums text-muted", narrow ? "w-4" : "w-5", note && "cursor-help underline decoration-dotted underline-offset-2")}
+      className={cn("shrink-0 text-right text-footnote font-semibold tabular-nums text-muted", narrow ? "w-4" : "w-5", note && "cursor-help underline decoration-dotted underline-offset-2")}
       title={note}
       aria-label={note ? `Rank ${rank}. ${note}` : undefined}
     >
@@ -307,11 +307,11 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
         const heading = headings.get(k);
         return (
           <Fragment key={k || "none"}>
-          {heading && <h2 className="-mb-1 mt-2 px-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted first:mt-0">{heading}</h2>}
+          {heading && <h2 className="-mb-1 mt-2 px-1 text-footnote font-semibold uppercase tracking-[0.06em] text-muted first:mt-0">{heading}</h2>}
           <section className="card overflow-hidden" aria-label={title}>
             <header className="flex items-baseline justify-between gap-3 px-4 pb-2.5 pt-3.5">
-              <h2 className="text-[17px] font-bold tracking-[-0.01em] text-ink">{title}</h2>
-              <span className="text-[13px] text-muted">{rows.length} teams</span>
+              <h2 className="text-title-2 font-bold tracking-[-0.01em] text-ink">{title}</h2>
+              <span className="text-footnote text-muted">{rows.length} teams</span>
             </header>
             <div className="scroll-thin relative overflow-x-auto">
               <table className="tbl min-w-[620px] [&_td]:whitespace-nowrap">

@@ -28,18 +28,18 @@ export function PowerList({ rows, myTeamId }: { rows: PowerRow[]; myTeamId: stri
                 )}
               >
                 <span className="flex w-7 shrink-0 flex-col items-center">
-                  <span className="numeral text-[17px] font-semibold leading-5 text-ink">{r.powerRank}</span>
-                  <Movement delta={delta} className="mt-0.5 text-[12px]" />
+                  <span className="numeral text-title-2 font-semibold leading-5 text-ink">{r.powerRank}</span>
+                  <Movement delta={delta} className="mt-0.5 text-footnote" />
                 </span>
                 <TeamLogo team={r.team} size={28} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span title={r.team.name} className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                    <span title={r.team.name} className={cn("truncate text-headline leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                       {r.team.name}
                     </span>
                     <ClinchBadge marker={p.marker} />
                   </span>
-                  <span className="block truncate text-[13px] leading-[18px] text-muted">
+                  <span className="block truncate text-footnote leading-[18px] text-muted">
                     {record(r.wins, r.losses, r.ties)}
                     {r.streak ? ` · ${r.streak}` : ""}
                     {p.owner ? ` · ${p.owner}` : ""}
@@ -57,26 +57,26 @@ export function PowerList({ rows, myTeamId }: { rows: PowerRow[]; myTeamId: stri
                     ["Playoffs", p.playoffPct !== null ? fmtProb(p.playoffPct, p.playoffLock) : "—", null],
                   ].map(([label, value, sub]) => (
                     <span key={label} className="w-[4.5rem]">
-                      <span className="block whitespace-nowrap text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</span>
-                      <span className="numeral block text-[14px] font-semibold leading-5 text-ink">{value}</span>
-                      {sub && <span className="block text-[12px] leading-4 text-muted">{sub}</span>}
+                      <span className="block whitespace-nowrap text-footnote font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</span>
+                      <span className="numeral block text-callout font-semibold leading-5 text-ink">{value}</span>
+                      {sub && <span className="block text-footnote leading-4 text-muted">{sub}</span>}
                     </span>
                   ))}
                   <span className="w-24">
-                    <span className="block text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Last 5</span>
+                    <span className="block text-footnote font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Last 5</span>
                     <LastFive results={r.last5} className="mt-0.5" />
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <span className="numeral block text-[17px] font-semibold leading-5 text-ink">{r.powerScore.toFixed(1)}</span>
-                  <span className="block text-[12px] leading-4 text-muted">score</span>
+                  <span className="numeral block text-title-2 font-semibold leading-5 text-ink">{r.powerScore.toFixed(1)}</span>
+                  <span className="block text-footnote leading-4 text-muted">score</span>
                 </span>
                 <ChevronDown size={16} className="-ml-1 shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
               </summary>
               <div className="border-t border-line/70 bg-sunken px-4 py-3 motion-safe:animate-fade-in">
-                <p className="max-w-[70ch] text-[14px] leading-5 text-ink">{p.blurb}</p>
+                <p className="max-w-[70ch] text-callout leading-5 text-ink">{p.blurb}</p>
                 {p.injured.length > 0 && (
-                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted" aria-label="Key players on the injury report">
+                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-footnote text-muted" aria-label="Key players on the injury report">
                     {p.injured.map((i) => (
                       <li key={i.id} className="inline-flex items-center gap-1.5">
                         <InjuryTag status={i.status} />
@@ -101,10 +101,10 @@ export function PowerList({ rows, myTeamId }: { rows: PowerRow[]; myTeamId: stri
                   ]}
                 />
                 <div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+                  <span className="flex items-center gap-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
                     Last 5 <LastFive results={r.last5} />
                   </span>
-                  <Link href={mine ? "/team" : `/teams/${r.team.id}`} className="inline-flex min-h-10 items-center text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                  <Link href={mine ? "/team" : `/teams/${r.team.id}`} className="inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
                     Team page ›
                   </Link>
                 </div>

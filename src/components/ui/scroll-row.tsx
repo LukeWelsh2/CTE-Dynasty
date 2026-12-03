@@ -35,7 +35,7 @@ export function ScrollRow({
   }, []);
 
   // bring the active tab / pill into view (centered) without scrolling the page vertically
-  useIsoLayoutEffect(() => {
+  const centerActive = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     const active = el.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"], [data-active="true"]');
@@ -46,6 +46,25 @@ export function ScrollRow({
     }
     update();
   }, [update]);
+
+  useIsoLayoutEffect(() => {
+    centerActive();
+    // the web fonts change chip widths: centre again once they have loaded, unless the user has scrolled the row
+    const el = ref.current;
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (!el || !fonts || fonts.status === "loaded") return;
+    let touched = false;
+    const mark = () => (touched = true);
+    el.addEventListener("pointerdown", mark, { passive: true });
+    el.addEventListener("wheel", mark, { passive: true });
+    let alive = true;
+    fonts.ready.then(() => alive && !touched && centerActive()).catch(() => {});
+    return () => {
+      alive = false;
+      el.removeEventListener("pointerdown", mark);
+      el.removeEventListener("wheel", mark);
+    };
+  }, [centerActive]);
 
   useEffect(() => {
     const el = ref.current;

@@ -14,7 +14,7 @@ export function ScheduleSelect({ value, myTeamId, teams }: { value: string; myTe
   return (
     <label
       className={cn(
-        "relative inline-flex h-10 min-w-0 max-w-full items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors sm:h-9",
+        "relative inline-flex h-10 min-w-0 max-w-full items-center gap-1.5 rounded-full px-4 text-callout font-semibold transition-colors sm:h-9",
         picked ? "bg-brand-600 text-white" : "bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken",
       )}
     >

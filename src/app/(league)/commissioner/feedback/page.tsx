@@ -66,7 +66,7 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
           { label: "Closed", value: counts.WONT_FIX, sub: "won't fix", href: href("wont_fix"), title: "Won't fix" },
         ]}
       />
-      <ScrollRow as="nav" aria-label="Filter reports" className="-mx-3 mb-3 gap-2 px-3 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="Filter reports" className="-mx-4 mb-3 gap-2 px-4 sm:mx-0 sm:px-0">
         {FEEDBACK_FILTERS.map((f) => (
           <Chip key={f} href={href(f)} active={f === filter} count={f === "open" || f === "all" ? filterCount[f] : undefined} scroll={false}>
             {FEEDBACK_FILTER_LABEL[f]}
@@ -104,10 +104,10 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
                     <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 px-4 py-2.5 transition-colors hover:bg-sunken/70 [&::-webkit-details-marker]:hidden">
                       <Avatar name={name} src={r.user?.avatarUrl} size={32} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm" title={r.trying}>
+                        <span className="block truncate text-headline leading-5 text-ink sm:text-sm" title={r.trying}>
                           {clip(r.trying, 140)}
                         </span>
-                        <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-muted">
+                        <span className="mt-0.5 block truncate text-footnote leading-[18px] text-muted">
                           {name}
                           {team ? ` · ${team}` : ""} · <span suppressHydrationWarning>{timeAgo(r.createdAt)}</span>
                           {r.path ? ` · ${r.path}` : ""}
@@ -122,11 +122,11 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
                       <div className="grid gap-4 md:grid-cols-2">
                         <section>
                           <h3 className="eyebrow mb-1">Trying to do</h3>
-                          <p className="max-w-[70ch] whitespace-pre-wrap break-words text-[15px] leading-6 text-ink sm:text-sm">{r.trying}</p>
+                          <p className="max-w-[70ch] whitespace-pre-wrap break-words text-post leading-6 text-ink sm:text-sm">{r.trying}</p>
                         </section>
                         <section>
                           <h3 className="eyebrow mb-1">What happened</h3>
-                          <p className="max-w-[70ch] whitespace-pre-wrap break-words text-[15px] leading-6 text-ink sm:text-sm">{r.happened}</p>
+                          <p className="max-w-[70ch] whitespace-pre-wrap break-words text-post leading-6 text-ink sm:text-sm">{r.happened}</p>
                         </section>
                       </div>
                       {r.screenshotUrl && (
@@ -138,7 +138,7 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
                           </a>
                         </section>
                       )}
-                      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[14px]">
+                      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-callout">
                         <dt className="eyebrow pt-0.5">Sent</dt>
                         <dd className="text-ink">{fmtDateTime(r.createdAt, tz)}</dd>
                         <dt className="eyebrow pt-0.5">Page</dt>
@@ -161,7 +161,7 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
                         <dt className="eyebrow pt-0.5">Device</dt>
                         <dd className="min-w-0 text-ink">
                           {dev ? `${dev.device} · ${dev.browser}${ctxInfo.standalone ? " (installed app)" : ""}` : "—"}
-                          {r.userAgent && <span className="mt-0.5 block break-all text-[12px] leading-4 text-muted">{r.userAgent}</span>}
+                          {r.userAgent && <span className="mt-0.5 block break-all text-footnote leading-4 text-muted">{r.userAgent}</span>}
                         </dd>
                         {ctxInfo.timezone && (
                           <>
@@ -173,7 +173,7 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
                       <section className="border-t border-line/70 pt-3">
                         <h3 className="eyebrow mb-1.5">Status</h3>
                         {r.statusChangedAt && (
-                          <p className="mb-2 text-[13px] text-muted">
+                          <p className="mb-2 text-footnote text-muted">
                             {FEEDBACK_STATUS_LABEL[status]}
                             {changedBy ? ` by ${changedBy}` : ""} · <span suppressHydrationWarning>{timeAgo(r.statusChangedAt)}</span>
                             {r.statusNote ? <span className="mt-0.5 block whitespace-pre-wrap break-words text-ink">“{r.statusNote}”</span> : null}

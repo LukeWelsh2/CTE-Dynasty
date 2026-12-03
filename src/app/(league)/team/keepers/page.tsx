@@ -119,10 +119,10 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
       <section className="card mb-4 flex items-center gap-3 px-4 py-3">
         {window.status === "LOCKED" ? <Lock className="shrink-0 text-loss" size={20} aria-hidden /> : <CalendarClock className="shrink-0 text-brand-600 dark:text-brand-400" size={20} aria-hidden />}
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink">{window.label}</div>
+          <div className="line-clamp-2 text-headline leading-5 text-ink">{window.label}</div>
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <Badge tone={STATUS_TONE[window.status]}>{STATUS_LABEL[window.status]}</Badge>
-            <span className="min-w-0 truncate text-[13px] text-muted" title={windowLine}>
+            <span className="min-w-0 truncate text-footnote text-muted" title={windowLine}>
               {windowLine}
             </span>
           </div>
@@ -222,12 +222,12 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                         <HeadshotBadge player={{ id: r.player.id, fullName: r.player.fullName, position: r.player.position }} nflTeam={r.player.team} size={36} />
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                               {r.player.fullName}
                             </Link>
-                            <InjuryLetter status={r.player.injuryStatus} className="text-[13px]" />
+                            <InjuryLetter status={r.player.injuryStatus} className="text-footnote" />
                           </span>
-                          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                             <PosPill pos={r.player.position} />
                             <span className="shrink-0">{r.player.position === "DEF" ? "" : (r.player.team ?? "FA")}</span>
                             {r.isRookieContract && <Badge tone="brand">Rookie</Badge>}
@@ -239,10 +239,10 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          <span className="numeral block text-[15px] font-semibold leading-5 text-ink">
+                          <span className="numeral block text-headline leading-5 text-ink">
                             {r.salaryNext !== r.salary && <span className="font-normal text-muted">${r.salary} → </span>}${r.salaryNext}
                           </span>
-                          <span className="numeral block text-[12px] leading-4 text-muted">
+                          <span className="numeral block text-footnote leading-4 text-muted">
                             {r.contractYears - 1} yr{r.contractYears - 1 === 1 ? "" : "s"} left
                           </span>
                         </span>
@@ -256,7 +256,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
             <aside className="min-w-0 space-y-4">
               {capOn && (
                 <Panel title={`${nextSeason} cap`}>
-                  <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                  <div className="mb-1.5 flex items-baseline justify-between text-footnote">
                     <span className="text-muted">Payroll</span>
                     <span className="numeral">
                       <b className="text-ink">{fmtMoney(p.committed)}</b> <span className="text-muted">/ {fmtMoney(p.cap)}</span>
@@ -304,11 +304,11 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
         noPad
       >
         {!showLeague ? (
-          <p className="flex items-center gap-2 border-t border-line/70 px-4 py-4 text-[14px] text-muted">
+          <p className="flex items-center gap-2 border-t border-line/70 px-4 py-4 text-callout text-muted">
             <Lock size={15} className="shrink-0" aria-hidden /> Revealed when the deadline passes{window.deadline ? ` (${fmtDateTime(window.deadline, tz)})` : ""}.
           </p>
         ) : leagueKeepers.length === 0 ? (
-          <p className="border-t border-line/70 px-4 py-4 text-[14px] text-muted">No keepers designated yet.</p>
+          <p className="border-t border-line/70 px-4 py-4 text-callout text-muted">No keepers designated yet.</p>
         ) : (
           <div className="grid border-t border-line/70 sm:grid-cols-2 xl:grid-cols-3">
             {teams.map((t) => {
@@ -319,14 +319,14 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <Link href={`/teams/${t.id}`} className="flex min-h-8 min-w-0 items-center gap-2 hover:underline">
                       <TeamLogo team={t} size={24} />
-                      <span className={cn("truncate text-[15px] font-semibold", t.id === myTeam?.id ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.name}</span>
+                      <span className={cn("truncate text-headline", t.id === myTeam?.id ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.name}</span>
                     </Link>
-                    <span className="numeral shrink-0 text-[13px] text-muted">
+                    <span className="numeral shrink-0 text-footnote text-muted">
                       {list.length} · ${total}
                     </span>
                   </div>
                   {list.length ? (
-                    <ul className="space-y-1 text-[14px]">
+                    <ul className="space-y-1 text-callout">
                       {list.map((d) => (
                         <li key={d.id} className="flex min-h-7 items-center justify-between gap-2">
                           <span className="flex min-w-0 items-center gap-1.5">
@@ -334,16 +334,16 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                             <Link href={`/players/${d.player.id}`} title={d.player.fullName} className="truncate text-ink hover:underline">
                               {d.player.fullName}
                             </Link>
-                            <InjuryLetter status={d.player.injuryStatus} className="text-[12px]" />
+                            <InjuryLetter status={d.player.injuryStatus} className="text-footnote" />
                           </span>
-                          <span className="numeral shrink-0 text-[13px] text-muted">
+                          <span className="numeral shrink-0 text-footnote text-muted">
                             ${d.currentSalary} → <b className="text-ink">${d.keeperSalary}</b>
                           </span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-[13px] text-muted">No keepers</p>
+                    <p className="text-footnote text-muted">No keepers</p>
                   )}
                 </div>
               );
@@ -379,12 +379,12 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
       <HeadshotBadge player={{ id: r.player.id, fullName: r.player.fullName, position: r.player.position }} nflTeam={r.player.team} size={40} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+          <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
             {r.player.fullName}
           </Link>
-          <InjuryLetter status={r.player.injuryStatus} className="text-[13px]" />
+          <InjuryLetter status={r.player.injuryStatus} className="text-footnote" />
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
           <PosPill pos={r.player.position} />
           <span className="shrink-0">{r.player.position === "DEF" ? "" : (r.player.team ?? "FA")}</span>
           {r.status !== "ACTIVE" && <Badge tone={r.status === "IR" ? "red" : "amber"}>{r.status}</Badge>}
@@ -398,16 +398,16 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
           )}
         </span>
         {note && (
-          <span className={cn("mt-0.5 block truncate text-[12px] leading-4", note.cls)} title={note.text}>
+          <span className={cn("mt-0.5 block truncate text-footnote leading-4", note.cls)} title={note.text}>
             {note.text}
           </span>
         )}
       </span>
       <span className="shrink-0 text-right">
-        <span className="numeral block text-[15px] leading-5 text-ink">
+        <span className="numeral block text-callout leading-5 text-ink">
           <span className="text-muted">${r.salary} →</span> <b className="font-semibold">${r.keeperSalary}</b>
         </span>
-        <span className="numeral block text-[12px] leading-4 text-muted">
+        <span className="numeral block text-footnote leading-4 text-muted">
           {inc > 0 && <span className="text-loss">+{inc} · </span>}
           {r.keeperYears} yr{r.keeperYears === 1 ? "" : "s"}
         </span>

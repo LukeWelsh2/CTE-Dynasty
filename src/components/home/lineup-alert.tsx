@@ -17,8 +17,8 @@ const KIND_LABEL: Record<LineupIssueKind, string> = {
 
 function IssueChip({ issue }: { issue: LineupIssue }) {
   return (
-    <li className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-panel py-1 pl-1 pr-2.5 text-[13px] ring-1 ring-inset ring-line dark:bg-white/[0.04]">
-      <span className="rounded-full bg-sunken px-1.5 text-[11px] font-bold uppercase leading-4 text-muted">{issue.slotLabel}</span>
+    <li className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-panel py-1 pl-1 pr-2.5 text-footnote ring-1 ring-inset ring-line dark:bg-white/[0.04]">
+      <span className="rounded-full bg-sunken px-1.5 text-badge font-bold uppercase leading-4 text-muted">{issue.slotLabel}</span>
       {issue.player ? (
         <>
           <Link href={`/players/${issue.player.id}`} title={issue.player.fullName} className="-my-1 truncate py-1 font-semibold text-ink hover:underline">
@@ -51,10 +51,10 @@ export function LineupAlert({ data, className }: { data: LineupAlertData; classN
         <div className="flex items-start gap-3">
           <TriangleAlert size={20} className="mt-0.5 shrink-0 text-loss" aria-hidden />
           <div className="min-w-0 flex-1">
-            <h2 id="lineup-alert-title" className="text-[17px] font-bold leading-6 tracking-[-0.01em]">
+            <h2 id="lineup-alert-title" className="text-title-2 font-bold leading-6 tracking-[-0.01em]">
               Fix your {weekLabel} lineup
             </h2>
-            <p className="text-[13px] text-muted">
+            <p className="text-footnote text-muted">
               {data.actionable} starter{data.actionable === 1 ? "" : "s"} · {data.summary}
               {data.issues.some((i) => i.kind === "EMPTY") && data.emptySlotPenalty > 0 ? ` · empty slots −${data.emptySlotPenalty} pts` : ""}
             </p>
@@ -64,7 +64,7 @@ export function LineupAlert({ data, className }: { data: LineupAlertData; classN
           {data.issues.slice(0, 8).map((i, idx) => (
             <IssueChip key={`${i.slotLabel}-${i.player?.id ?? "empty"}-${idx}`} issue={i} />
           ))}
-          {data.issues.length > 8 && <li className="self-center text-[13px] text-muted">+{data.issues.length - 8} more</li>}
+          {data.issues.length > 8 && <li className="self-center text-footnote text-muted">+{data.issues.length - 8} more</li>}
         </ul>
         <Link href={data.href} className={buttonClass("primary", "lg", "mt-3 w-full sm:w-auto")}>
           Fix lineup
@@ -79,8 +79,8 @@ export function LineupAlert({ data, className }: { data: LineupAlertData; classN
         <div className="flex items-center gap-3">
           <TriangleAlert size={18} className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] font-semibold leading-5">{weekLabel} lineup is full</div>
-            <div className="truncate text-[13px] leading-[18px] text-muted">
+            <div className="truncate text-headline leading-5">{weekLabel} lineup is full</div>
+            <div className="truncate text-footnote leading-[18px] text-muted">
               {data.watch} questionable starter{data.watch === 1 ? "" : "s"} to watch
             </div>
           </div>
@@ -100,8 +100,8 @@ export function LineupAlert({ data, className }: { data: LineupAlertData; classN
   return (
     <section aria-label="Lineup check" className={cn("card flex items-center gap-3 px-4 py-3", className)}>
       {data.weekLocked ? <Lock size={18} className="shrink-0 text-muted" aria-hidden /> : <CircleCheck size={18} className="shrink-0 text-win" aria-hidden />}
-      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{data.weekLocked ? `${weekLabel} lineups locked` : `${weekLabel} lineup set`}</span>
-      <Link href={data.href} className="-my-1.5 inline-flex min-h-10 shrink-0 items-center px-1 text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+      <span className="min-w-0 flex-1 truncate text-headline">{data.weekLocked ? `${weekLabel} lineups locked` : `${weekLabel} lineup set`}</span>
+      <Link href={data.href} className="-my-1.5 inline-flex min-h-10 shrink-0 items-center px-1 text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
         {data.weekLocked ? "View" : "Review"}
       </Link>
     </section>

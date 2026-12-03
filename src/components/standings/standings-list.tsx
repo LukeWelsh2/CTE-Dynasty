@@ -69,7 +69,7 @@ export function StandingsList({
     form: ["Strk", "Last 5"],
   };
   const cut = (label: string, dotted?: boolean) => (
-    <li aria-hidden className="flex items-center gap-2 px-4 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+    <li aria-hidden className="flex items-center gap-2 px-4 py-0.5 text-badge font-semibold uppercase tracking-[0.06em] text-muted">
       <span className={cn("h-px flex-1 border-t border-ink/25 dark:border-white/25", dotted ? "border-dotted" : "border-dashed")} />
       {label}
       <span className={cn("h-px flex-1 border-t border-ink/25 dark:border-white/25", dotted ? "border-dotted" : "border-dashed")} />
@@ -79,8 +79,8 @@ export function StandingsList({
     <div className="card overflow-hidden">
       {title && (
         <div className="flex items-baseline justify-between gap-3 px-4 pt-3.5">
-          <h2 className="truncate text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
-          {subtitle && <span className="shrink-0 text-[13px] text-muted">{subtitle}</span>}
+          <h2 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
+          {subtitle && <span className="shrink-0 text-footnote text-muted">{subtitle}</span>}
         </div>
       )}
       {/* column switcher: light pills inside the card (the page-level view switch above is the segmented track) */}
@@ -99,7 +99,7 @@ export function StandingsList({
             aria-checked={mode === v}
             onClick={() => setMode(v)}
             className={cn(
-              "inline-flex h-10 items-center rounded-full px-4 text-[14px] font-semibold transition-colors",
+              "inline-flex h-10 items-center rounded-full px-4 text-callout font-semibold transition-colors",
               mode === v ? "bg-brand-600 text-white" : "bg-sunken text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]",
             )}
           >
@@ -108,7 +108,7 @@ export function StandingsList({
         ))}
       </div>
       <ol aria-label={label}>
-        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-3 pr-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-3 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
           <span className="w-5 text-center">#</span>
           <span className="flex-1">Team</span>
           <span className="w-11 whitespace-nowrap text-right">{heads[mode][0]}</span>
@@ -146,13 +146,13 @@ export function StandingsList({
                     r.mine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]",
                   )}
                 >
-                  <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{r.rank}</span>
+                  <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{r.rank}</span>
                   <TeamLogo team={r.team} size={26} />
                   <span className="min-w-0 flex-1">
-                    <span title={r.team.name} className={cn("block truncate text-[15px] font-semibold leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                    <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                       {r.team.name}
                     </span>
-                    <span className="block truncate text-[13px] leading-[18px] text-muted">
+                    <span className="block truncate text-footnote leading-[18px] text-muted">
                       {r.seed ? <span title={r.seedLabel ? `Seed ${r.seedLabel}` : r.byeSeed ? `Seed ${r.seed} (bye)` : `Seed ${r.seed}`}>{r.seedLabel ?? `#${r.seed}`} · </span> : null}
                       {r.marker ? (
                         <span className="font-semibold" title={r.marker.title}>
@@ -162,8 +162,8 @@ export function StandingsList({
                       {r.owner ?? "No manager"}
                     </span>
                   </span>
-                  <span className="numeral w-11 shrink-0 text-right text-[15px] font-semibold text-ink">{a}</span>
-                  <span className={cn("numeral shrink-0 text-right text-[15px] font-semibold", mode === "form" ? "w-[4.5rem]" : "w-[3.25rem]")}>{b}</span>
+                  <span className="numeral w-11 shrink-0 text-right text-headline text-ink">{a}</span>
+                  <span className={cn("numeral shrink-0 text-right text-headline", mode === "form" ? "w-[4.5rem]" : "w-[3.25rem]")}>{b}</span>
                   <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
                 </button>
                 {expanded && (
@@ -200,8 +200,8 @@ export function StandingsList({
                         />
                       )}
                     </div>
-                    {r.tieNote && <p className="mt-3 text-[13px] leading-[18px] text-muted">{r.tieNote}</p>}
-                    <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                    {r.tieNote && <p className="mt-3 text-footnote leading-[18px] text-muted">{r.tieNote}</p>}
+                    <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
                       Team page ›
                     </Link>
                   </div>
@@ -237,7 +237,7 @@ export function AllPlayList({ rows }: { rows: PhoneAllPlayRow[] }) {
   return (
     <div className="card overflow-hidden">
       <ol aria-label="All-play standings">
-        <li aria-hidden className="flex items-center gap-2.5 border-b border-line/70 py-1.5 pl-3 pr-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <li aria-hidden className="flex items-center gap-2.5 border-b border-line/70 py-1.5 pl-3 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
           <span className="w-5 text-center">#</span>
           <span className="flex-1">Team</span>
           <span className="w-[4.5rem] whitespace-nowrap text-right">All-play</span>
@@ -259,18 +259,18 @@ export function AllPlayList({ rows }: { rows: PhoneAllPlayRow[] }) {
                   r.mine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]",
                 )}
               >
-                <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{r.rank}</span>
+                <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{r.rank}</span>
                 <TeamLogo team={r.team} size={26} />
                 <span className="min-w-0 flex-1">
-                  <span title={r.team.name} className={cn("block truncate text-[15px] font-semibold leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {r.team.name}
                   </span>
-                  <span className="block truncate text-[13px] leading-[18px] text-muted">
+                  <span className="block truncate text-footnote leading-[18px] text-muted">
                     {r.actual} actual{r.owner ? ` · ${r.owner}` : ""}
                   </span>
                 </span>
-                <span className="numeral w-[4.5rem] shrink-0 text-right text-[15px] font-semibold text-ink">{r.allPlay}</span>
-                <span className={cn("numeral w-12 shrink-0 text-right text-[15px] font-semibold", luckTone)}>{luck}</span>
+                <span className="numeral w-[4.5rem] shrink-0 text-right text-headline text-ink">{r.allPlay}</span>
+                <span className={cn("numeral w-12 shrink-0 text-right text-headline", luckTone)}>{luck}</span>
                 <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
               </button>
               {expanded && (
@@ -286,7 +286,7 @@ export function AllPlayList({ rows }: { rows: PhoneAllPlayRow[] }) {
                     <Stat size="sm" label="Low wks" value={r.loWk} />
                     <Stat size="sm" label="Best" value={r.best} />
                   </div>
-                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
                     Team page ›
                   </Link>
                 </div>

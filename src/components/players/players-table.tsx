@@ -47,7 +47,7 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
   const proj = isProjectionTimeframe(f.tf);
   return (
     <div className="card scroll-thin max-h-[78vh] overflow-auto">
-      <table className="tbl text-[13px]">
+      <table className="tbl text-footnote">
         <thead>
           <tr>
             <SortTh f={f} k="name" num={false} className="tbl-sticky left-0 !z-20 min-w-[230px]">
@@ -88,7 +88,7 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
               <tr key={r.player.id} className={cn(mine && "row-mine")}>
                 <td className="tbl-sticky">
                   <div className="flex items-center gap-1.5">
-                    <span className="numeral w-6 shrink-0 text-right text-[12px] text-muted">{r.rank}</span>
+                    <span className="numeral w-6 shrink-0 text-right text-footnote text-muted">{r.rank}</span>
                     <WatchStar playerId={r.player.id} watched={r.watched} playerName={r.player.fullName} className="-mx-0.5" />
                     <PlayerCardButton playerId={r.player.id} playerName={r.player.fullName}>
                       <PlayerHeadshot player={r.player} size={30} />
@@ -101,8 +101,8 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
                         <InjuryTag status={r.injury.status} />
                         <NewsDot playerId={r.player.id} news={r.news} />
                       </div>
-                      <div className="flex items-center gap-1 text-[12px] leading-tight text-muted">
-                        <PosPill pos={r.player.position} className="h-4 min-w-[24px] text-[11px]" /> {r.player.team ?? "FA"}
+                      <div className="flex items-center gap-1 text-footnote leading-tight text-muted">
+                        <PosPill pos={r.player.position} className="h-4 min-w-[24px] text-badge" /> {r.player.team ?? "FA"}
                         {r.player.yearsExp === 0 && <span className="font-semibold text-brand-600 dark:text-brand-400">R</span>}
                       </div>
                     </div>
@@ -128,10 +128,10 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
                     <span title={`$${r.contract.salary} for ${r.contract.years} more season(s)`}>
                       <b className="font-semibold">${r.contract.salary}</b>
                       <span className="text-muted"> · {r.contract.years}y</span>
-                      {r.contract.status !== "ACTIVE" && <span className="ml-1 text-[11px] font-bold text-muted">{r.contract.status}</span>}
+                      {r.contract.status !== "ACTIVE" && <span className="ml-1 text-badge font-bold text-muted">{r.contract.status}</span>}
                     </span>
                   ) : (
-                    <span className="text-faint">—</span>
+                    <span className="text-muted">—</span>
                   )}
                 </td>
                 <td className="num">{r.player.age ?? "—"}</td>
@@ -207,25 +207,25 @@ function PlayersList({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
         </Link>
       </div>
       {/* one white sheet, edge to edge, hairline rows (the Roster pattern) */}
-      <ul className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card">
+      <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card">
         {rows.map((r) => {
           const mine = r.owner?.isMine;
           const x = extra(r);
           const g = r.game;
           const when = g ? (g.state === "post" ? (g.result ?? "Final") : g.state === "in" ? (g.statusDetail ?? "Live") : shortKickoff(fmtKickoff(g.startTime, tz))) : null;
           return (
-            <li key={r.player.id} className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", mine && "-mx-3 bg-brand-600/[0.04] px-3 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
+            <li key={r.player.id} className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", mine && "-mx-4 bg-brand-600/[0.04] px-4 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
               <PlayerCardButton playerId={r.player.id} playerName={r.player.fullName}>
                 <HeadshotBadge player={r.player} nflTeam={r.player.team} size={44} />
               </PlayerCardButton>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-[15px] font-bold leading-5 text-ink hover:underline">
+                  <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                     {r.player.position === "DEF" ? r.player.fullName : shortName(r.player.fullName)}
                   </Link>
                   <NewsDot playerId={r.player.id} news={r.news} />
                 </div>
-                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] leading-4 text-ink">
+                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-ink">
                   <PosPill pos={r.player.position} />
                   {r.player.position !== "DEF" && <span className="shrink-0 font-medium">{r.player.team ?? "FA"}</span>}
                   <InjuryLetter status={r.injury.status} />
@@ -234,7 +234,7 @@ function PlayersList({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
                     <OwnerTag owner={r.owner} waiver={r.waiver} className="align-middle" compact />
                   </span>
                 </div>
-                <div className="mt-1 flex min-w-0 text-[13px] leading-4">
+                <div className="mt-1 flex min-w-0 text-footnote leading-4">
                   {g ? (
                     <OppLine opp={g.label} when={<span className={cn(g.state === "in" && "font-semibold text-live")}>{when}</span>} className="min-w-0" />
                   ) : r.player.team ? (

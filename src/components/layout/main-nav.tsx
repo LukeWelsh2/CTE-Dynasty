@@ -1,9 +1,12 @@
 "use client";
-// Desktop section navigation (md+): the white chrome band under the top bar, a 2px blue indicator under the current
-// section and a raised menu card per section on hover / focus. Phones use the drawer + bottom tab bar instead.
+// Desktop section navigation (md+): the white chrome band under the top bar, a 2px accent underline under the current
+// section and a raised menu card per section (every child with its description) on hover / keyboard focus. Phones
+// use the top bar's ⋯ sheet + the bottom tab bar instead. v4 tokens and type roles only; the layout is unchanged.
+// A menu that would run past the window's right edge (the sections at the right end, below ~1200px) slides left to
+// stay 8px inside it; Escape closes a menu and returns focus to its section link.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { activeChildHref, navItemActive as isActive, visibleNav } from "./nav-config";
@@ -12,59 +15,96 @@ export function MainNav({ isCommish, hiddenHrefs = [] }: { isCommish: boolean; h
   const path = usePathname() ?? "/";
   const [open, setOpen] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // a focus that Escape put back on the section link must not reopen its menu
+  const quietFocus = useRef(false);
   useEffect(() => setOpen(null), [path]);
+  // keep the open menu inside the window: shift it left by however far its right edge runs past innerWidth − 8
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!open || !menu) return;
+    menu.style.left = "";
+    // layout geometry, not getBoundingClientRect(): the open animation scales the card, which would read it narrower
+    const host = menu.offsetParent?.getBoundingClientRect();
+    if (!host) return;
+    const left = host.left + menu.offsetLeft;
+    const over = left + menu.offsetWidth - (document.documentElement.clientWidth - 8);
+    if (over > 0) menu.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
+  }, [open]);
   const items = visibleNav(isCommish, hiddenHrefs);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>, key: string, hasMenu: boolean) => {
+    if (e.key === "Escape" && open === key) {
+      e.preventDefault();
+      setOpen(null);
+      const link = e.currentTarget.querySelector<HTMLElement>(":scope > a");
+      if (link && document.activeElement !== link) {
+        quietFocus.current = true;
+        link.focus();
+        quietFocus.current = false;
+      }
+    } else if (e.key === "ArrowDown" && hasMenu && (e.target as HTMLElement).parentElement === e.currentTarget) {
+      // from the section link: open its menu and move to the first row
+      e.preventDefault();
+      setOpen(key);
+      requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+    }
+  };
   return (
     <nav aria-label="Sections" className="hidden bg-chrome shadow-bar-top md:block">
-      <div className="mx-auto flex max-w-[1400px] items-stretch gap-0.5 px-2 lg:px-3">
+      <div className="mx-auto flex max-w-[1400px] flex-wrap items-stretch gap-0.5 px-2 lg:px-3">
         {items.map((item) => {
           const active = isActive(item, path);
           const here = active && item.children ? activeChildHref(item.children, path) : null;
           return (
             <div
-              key={item.label}
+              key={item.key}
+              data-nav={item.key}
               className="relative"
               onMouseEnter={() => {
                 if (timer.current) clearTimeout(timer.current);
-                setOpen(item.label);
+                setOpen(item.key);
               }}
               onMouseLeave={() => {
-                timer.current = setTimeout(() => setOpen((o) => (o === item.label ? null : o)), 120);
+                timer.current = setTimeout(() => setOpen((o) => (o === item.key ? null : o)), 120);
               }}
-              onFocus={() => setOpen(item.label)}
+              onFocus={() => {
+                if (!quietFocus.current) setOpen(item.key);
+              }}
+              onKeyDown={(e) => onKeyDown(e, item.key, !!item.children)}
               onBlur={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen((o) => (o === item.label ? null : o));
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen((o) => (o === item.key ? null : o));
               }}
             >
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 aria-haspopup={item.children ? "menu" : undefined}
-                aria-expanded={item.children ? open === item.label : undefined}
+                aria-expanded={item.children ? open === item.key : undefined}
                 className={cn(
-                  "relative flex h-11 items-center gap-1 rounded-t-md px-3 text-sm font-semibold transition-colors duration-150",
+                  "relative flex h-11 items-center gap-1 rounded-t-md px-2 text-headline transition-colors duration-quick lg:px-3",
                   active ? "text-ink" : "text-muted hover:text-ink",
-                  active && "after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:bg-brand-600 dark:after:bg-brand-400",
+                  active && "after:absolute after:inset-x-2 after:bottom-0 lg:after:inset-x-3 after:h-[2px] after:rounded-full after:bg-brand-600 dark:after:bg-brand-400",
                 )}
               >
                 {item.label}
-                {item.children && <ChevronDown size={13} className={cn("opacity-60 transition-transform duration-200", open === item.label && "rotate-180")} aria-hidden />}
+                {item.children && <ChevronDown size={13} strokeWidth={2} className={cn("hidden text-muted transition-transform duration-quick lg:block", open === item.key && "rotate-180")} aria-hidden />}
               </Link>
-              {item.children && open === item.label && (
-                <div className="raised animate-menu absolute left-0 top-full z-50 mt-1 w-72 p-1.5" role="menu">
+              {item.children && open === item.key && (
+                <div ref={menuRef} className="raised animate-menu absolute left-0 top-full z-50 mt-1 w-72 p-1.5" role="menu" aria-label={item.label}>
                   {item.children.map((c) => (
                     <Link
-                      key={c.href}
+                      key={c.key}
                       href={c.href}
                       role="menuitem"
+                      data-nav={c.key}
                       aria-current={c.href === here ? "page" : undefined}
                       className={cn(
-                        "block rounded-lg px-3 py-2 transition-colors hover:bg-ink/[0.05] dark:hover:bg-white/[0.06]",
-                        c.href === here && "bg-brand-600/[0.07] dark:bg-brand-400/[0.12]",
+                        "block rounded-md px-3 py-2 transition-colors duration-press hover:bg-sunken active:bg-pressed-fill",
+                        c.href === here && "bg-sunken",
                       )}
                     >
-                      <div className={cn("text-sm font-semibold", c.href === here ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{c.label}</div>
-                      {c.description && <div className="text-xs text-muted">{c.description}</div>}
+                      <div className={cn("text-headline", c.href === here ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{c.label}</div>
+                      {c.description && <div className="text-footnote text-muted">{c.description}</div>}
                     </Link>
                   ))}
                 </div>

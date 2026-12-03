@@ -23,8 +23,8 @@ export function RuleVotes({ data, now, timezone, className }: { data: PulseData;
                 <Link href={`/rules/suggestions/${v.id}`} className="block px-4 py-3 transition-colors hover:bg-sunken/70">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink sm:text-sm">{v.title}</div>
-                      <div className="mt-0.5 truncate text-[13px] leading-[18px] text-muted">
+                      <div className="line-clamp-2 text-headline leading-5 text-ink sm:text-sm">{v.title}</div>
+                      <div className="mt-0.5 truncate text-footnote leading-[18px] text-muted">
                         {v.category.charAt(0) + v.category.slice(1).toLowerCase()} · {cast}/{data.totalVoters} voted
                         {ends && (
                           <span suppressHydrationWarning title={formatWhen(ends, timezone, now)}>
@@ -35,14 +35,14 @@ export function RuleVotes({ data, now, timezone, className }: { data: PulseData;
                       </div>
                     </div>
                     {v.myVote !== null ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-win">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 text-footnote font-semibold text-win">
                         <Check size={14} aria-hidden /> Voted
                       </span>
                     ) : open ? (
                       <span className={buttonClass("primary", "sm", "pointer-events-none shrink-0")}>Vote</span>
                     ) : null}
                   </div>
-                  <div className="mt-2 flex items-center gap-2 text-[12px] font-semibold tabular-nums">
+                  <div className="mt-2 flex items-center gap-2 text-footnote font-semibold tabular-nums">
                     <span className="w-10 text-win">{v.support} yes</span>
                     <div className="flex h-1.5 flex-1 gap-[2px] overflow-hidden rounded-full bg-ink/[0.06] dark:bg-white/[0.08]" role="img" aria-label={`${v.support} support, ${v.oppose} oppose`}>
                       {supportPct > 0 && <span className="h-full rounded-full bg-win" style={{ width: `${supportPct}%` }} />}
@@ -87,7 +87,7 @@ export function RecapTeaser({ data, week, className }: { data: PulseData; week: 
     >
       {r ? (
         <div>
-          <Link href={`/recaps/${r.week}`} className="line-clamp-2 text-[17px] font-semibold leading-6 tracking-[-0.01em] text-ink hover:underline">
+          <Link href={`/recaps/${r.week}`} className="line-clamp-2 text-title-2 font-semibold leading-6 tracking-[-0.01em] text-ink hover:underline">
             {r.headline}
           </Link>
           {r.awards.length > 0 && (
@@ -99,7 +99,7 @@ export function RecapTeaser({ data, week, className }: { data: PulseData; week: 
                     {team ? <TeamLogo team={team} size={28} /> : <Medal size={18} className="text-gold-600" aria-hidden />}
                     <div className="min-w-0">
                       <div className="eyebrow truncate">{a.title}</div>
-                      <div className="truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+                      <div className="truncate text-headline leading-5 text-ink sm:text-sm">
                         {team?.abbrev ? `${team.abbrev} · ` : ""}
                         {a.value}
                       </div>
@@ -111,7 +111,7 @@ export function RecapTeaser({ data, week, className }: { data: PulseData; week: 
           )}
         </div>
       ) : (
-        <div className="flex items-center gap-3 text-[15px] text-muted sm:text-sm">
+        <div className="flex items-center gap-3 text-callout text-muted sm:text-sm">
           <Newspaper size={18} className="shrink-0" aria-hidden />
           <p className="min-w-0 flex-1">No recap yet this season.</p>
           <Link href="/recaps" className="link shrink-0">

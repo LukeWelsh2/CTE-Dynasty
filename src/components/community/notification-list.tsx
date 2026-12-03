@@ -23,6 +23,7 @@ import {
 import { toast } from "sonner";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { markNotificationsAction } from "@/lib/profiles/actions";
+import { notificationBodyText } from "@/lib/players/news-text";
 import { cn } from "@/lib/utils";
 
 export interface InboxItem {
@@ -108,13 +109,13 @@ export function NotificationList({ days, userId }: { days: InboxDay[]; userId: s
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
-                      <span className={cn("min-w-0 text-[15px] leading-5 sm:text-sm", read ? "font-medium text-ink/80" : "font-semibold text-ink")}>{n.title}</span>
-                      <span className="shrink-0 whitespace-nowrap pt-px text-[12px] text-muted" title={n.time}>
+                      <span className={cn("min-w-0 text-callout leading-5 sm:text-sm", read ? "font-medium text-ink/80" : "font-semibold text-ink")}>{n.title}</span>
+                      <span className="shrink-0 whitespace-nowrap pt-px text-footnote text-muted" title={n.time}>
                         {n.ago}
                       </span>
                     </span>
-                    {n.body && <span className="mt-0.5 block whitespace-pre-line text-[13px] leading-[18px] text-muted">{n.body}</span>}
-                    <span className="mt-1 block truncate text-[12px] text-muted">
+                    {n.body && <span className="mt-0.5 block whitespace-pre-line text-footnote leading-[18px] text-muted">{notificationBodyText(n.type, n.body)}</span>}
+                    <span className="mt-1 block truncate text-footnote text-muted">
                       {n.typeLabel} · {n.time}
                     </span>
                   </span>

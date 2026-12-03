@@ -43,7 +43,7 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
   return (
     <article className={cn("flex gap-3 px-4 py-3", highlight && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote text-muted">
           <CategoryBadge category={item.category} />
           {highlight && <Badge tone="brand">Your player</Badge>}
           <time dateTime={new Date(item.publishedAt).toISOString()} title={fmtDateTime(item.publishedAt, tz)}>
@@ -51,7 +51,7 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
           </time>
           <span>· {sourceLabel(item.source)}</span>
         </div>
-        <h3 className="mt-1 text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+        <h3 className="mt-1 text-headline leading-5 text-ink sm:text-sm">
           {item.url ? (
             <a href={item.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
               {item.headline}
@@ -61,21 +61,21 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
             item.headline
           )}
         </h3>
-        {summary && <p className={cn("mt-1 max-w-[70ch] text-[13px] leading-[18px] text-muted", compact ? "line-clamp-2" : "line-clamp-3")}>{summary}</p>}
+        {summary && <p className={cn("mt-1 max-w-[70ch] text-footnote leading-[18px] text-muted", compact ? "line-clamp-2" : "line-clamp-3")}>{summary}</p>}
         {item.analysis && (
           <details className="group mt-0.5">
-            <summary className="-my-1 inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+            <summary className="-my-1 inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400 [&::-webkit-details-marker]:hidden">
               <span className="group-open:hidden">Fantasy analysis</span>
               <span className="hidden group-open:inline">Hide analysis</span>
               <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
             </summary>
-            <p className="mt-0.5 max-w-[70ch] text-[13px] leading-5 text-ink/90">{item.analysis}</p>
+            <p className="mt-0.5 max-w-[70ch] text-footnote leading-5 text-ink/90">{item.analysis}</p>
           </details>
         )}
         {players.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {players.slice(0, maxChips).map((p) => (
-              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${p.owner.name}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-[13px] text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]">
+              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${p.owner.name}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]">
                 <PlayerHeadshot player={p} size={24} />
                 <span className="truncate font-semibold">{p.fullName}</span>
                 <span className="shrink-0 text-muted">
@@ -84,13 +84,13 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
                 </span>
                 <InjuryTag status={p.injuryStatus} />
                 {p.owner ? (
-                  <span className={cn("shrink-0 text-[12px] font-semibold", p.owner.isMine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{p.owner.abbrev}</span>
+                  <span className={cn("shrink-0 text-footnote font-semibold", p.owner.isMine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{p.owner.abbrev}</span>
                 ) : (
-                  <span className="shrink-0 text-[12px] font-semibold text-win">FA</span>
+                  <span className="shrink-0 text-footnote font-semibold text-win">FA</span>
                 )}
               </Link>
             ))}
-            {players.length > maxChips && <span className="inline-flex h-8 items-center rounded-full bg-sunken px-2.5 text-[13px] text-muted">+{players.length - maxChips} more</span>}
+            {players.length > maxChips && <span className="inline-flex h-8 items-center rounded-full bg-sunken px-2.5 text-footnote text-muted">+{players.length - maxChips} more</span>}
           </div>
         )}
       </div>

@@ -35,7 +35,7 @@ export function PointsChart({ data, currentWeek }: { data: ChartPoint[]; current
   const rows = data.map((d) => ({ ...d, label: `Wk ${d.week}` }));
   return (
     <figure>
-      <figcaption className="mb-2 flex flex-wrap items-center gap-4 text-[12px] text-muted">
+      <figcaption className="mb-2 flex flex-wrap items-center gap-4 text-footnote text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm" style={{ background: c.actual }} aria-hidden /> Actual points
         </span>
@@ -55,7 +55,7 @@ export function PointsChart({ data, currentWeek }: { data: ChartPoint[]; current
                 if (!active || !payload?.length) return null;
                 const d = payload[0]!.payload as ChartPoint;
                 return (
-                  <div className="rounded-xl bg-raised px-3 py-2 text-[13px] shadow-pop">
+                  <div className="rounded-xl bg-raised px-3 py-2 text-footnote shadow-pop">
                     <div className="mb-1 font-semibold text-muted">
                       Week {label}
                       {d.week > currentWeek ? " · upcoming" : ""}

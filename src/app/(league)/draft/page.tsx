@@ -213,7 +213,7 @@ export default async function DraftCenterPage() {
     <div className="space-y-4">
       <PageHeader kicker={`${league.season} season`} title="Draft center" className="!mb-0" />
 
-      <ScrollRow as="nav" aria-label="Draft tools" className="-mx-3 gap-2 px-3 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="Draft tools" className="-mx-4 gap-2 px-4 sm:mx-0 sm:px-0">
         {tools.map((t) => (
           <Chip key={t.label} href={t.href} icon={t.icon} title={t.title}>
             {t.label}
@@ -304,10 +304,10 @@ export default async function DraftCenterPage() {
                       <div className="flex items-center gap-3">
                         <DraftKindIcon type={d.type} label={typeLabel(d.type, kind)} />
                         <div className="min-w-0 flex-1">
-                          <Link href={d.status === "COMPLETE" ? `/draft/results?id=${d.id}` : room} title={d.name} className="block truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm">
+                          <Link href={d.status === "COMPLETE" ? `/draft/results?id=${d.id}` : room} title={d.name} className="block truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
                             {d.name}
                           </Link>
-                          <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] leading-[18px] text-muted">
+                          <div className="mt-1 flex min-w-0 items-center gap-2 text-footnote leading-[18px] text-muted">
                             <StatusBadge status={d.status} />
                             <span className="truncate" title={d.status === "COMPLETE" && d.completedAt ? fmtDateTime(d.completedAt, tz) : undefined}>
                               {[when, progress].filter(Boolean).join(" · ")}
@@ -327,13 +327,13 @@ export default async function DraftCenterPage() {
                       {(commishTools || (d.status !== "COMPLETE" && done > 0)) && (
                         <div className="mt-1 flex flex-wrap items-start gap-x-4 pl-[52px]">
                           {d.status !== "COMPLETE" && done > 0 && (
-                            <Link href={`/draft/results?id=${d.id}`} className="inline-flex min-h-9 items-center gap-0.5 text-[13px] font-semibold text-brand-600 dark:text-brand-400">
+                            <Link href={`/draft/results?id=${d.id}`} className="inline-flex min-h-9 items-center gap-0.5 text-footnote font-semibold text-brand-600 dark:text-brand-400">
                               Results <ChevronRight size={14} aria-hidden />
                             </Link>
                           )}
                           {commishTools && (
                             <details className="group [&[open]]:basis-full">
-                              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+                              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
                                 Manage <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
                               </summary>
                               <div className="mb-1 mt-1 flex flex-wrap items-center gap-2">

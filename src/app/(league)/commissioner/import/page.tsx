@@ -74,7 +74,7 @@ export default async function ImportPage() {
           </>
         ) : (
           <>
-            <p className="mb-3 text-[13px] text-muted">
+            <p className="mb-3 text-footnote text-muted">
               You&apos;re signed in as <span className="font-semibold text-ink">{ctx.user.email}</span>. The account that imports becomes the new league&apos;s commissioner and manages the team you pick.
             </p>
             <BundleUpload />
@@ -99,7 +99,7 @@ export default async function ImportPage() {
           })}
         </ListGroup>
       )}
-      <p className="px-1 text-[13px] text-muted">
+      <p className="px-1 text-footnote text-muted">
         Command line: <code className="font-mono">npm run import:league -- league.json --dry-run</code>, then <code className="font-mono">--user your@email</code> to import with your own account.{" "}
         <Link href="/commissioner/members" className="link">
           Members

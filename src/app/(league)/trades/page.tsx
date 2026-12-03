@@ -56,7 +56,7 @@ export default async function TradeCenterPage({ searchParams }: { searchParams: 
     if (tab === "received") {
       const me = t.teams.find((x) => x.teamId === myId);
       const info = acceptInfo.get(t.id);
-      if (me?.accepted) return <span className="text-[13px] font-semibold text-win">You accepted — waiting on {t.teams.filter((x) => !x.accepted).map((x) => x.name).join(", ")}.</span>;
+      if (me?.accepted) return <span className="text-footnote font-semibold text-win">You accepted — waiting on {t.teams.filter((x) => !x.accepted).map((x) => x.name).join(", ")}.</span>;
       return (
         <>
           {info?.errors.length ? <Alert tone="error" className="w-full">{info.errors.join(" ")}</Alert> : null}
@@ -84,13 +84,13 @@ export default async function TradeCenterPage({ searchParams }: { searchParams: 
       const waiting = held.length > 0 && !voteOpen;
       return (
         <>
-          {waiting && <span className="text-[13px] font-semibold text-amber-700 dark:text-amber-300">Waiting for {rookieDraftsText(held)} to finish.</span>}
-          {!!t.reviewEndsAt && !voteOpen && !held.length && <span className="text-[13px] text-muted">League review ended.</span>}
+          {waiting && <span className="text-footnote font-semibold text-amber-700 dark:text-amber-300">Waiting for {rookieDraftsText(held)} to finish.</span>}
+          {!!t.reviewEndsAt && !voteOpen && !held.length && <span className="text-footnote text-muted">League review ended.</span>}
           {voteOpen && canVote && (
             <VoteButtons tradeId={t.id} mine={t.votes.mine} approve={t.votes.approve} veto={t.votes.veto} required={t.votes.required} showCounts={settings.commissioner.publicTradeVotes || ctx.isCommish} />
           )}
-          {voteOpen && involved && !canVote && <span className="text-[13px] text-muted">League review in progress · {t.votes.veto}/{t.votes.required} vetoes · {timeLeft(t.reviewEndsAt)}</span>}
-          {!t.reviewEndsAt && !ctx.isCommish && <span className="text-[13px] text-muted">Waiting for commissioner approval.</span>}
+          {voteOpen && involved && !canVote && <span className="text-footnote text-muted">League review in progress · {t.votes.veto}/{t.votes.required} vetoes · {timeLeft(t.reviewEndsAt)}</span>}
+          {!t.reviewEndsAt && !ctx.isCommish && <span className="text-footnote text-muted">Waiting for commissioner approval.</span>}
           {ctx.isCommish && (
             <span className="ml-auto flex gap-2">
               <CommishTradeButton tradeId={t.id} kind="approve" />

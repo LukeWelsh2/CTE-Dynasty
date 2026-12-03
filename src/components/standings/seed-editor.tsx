@@ -36,7 +36,7 @@ export function SeedEditor({ seeding, byes }: { seeding: SeedingView; byes: numb
 
   if (!seeding.open) {
     return (
-      <p className="flex items-start gap-2 text-[13px] text-muted">
+      <p className="flex items-start gap-2 text-footnote text-muted">
         <Lock size={14} className="mt-0.5 shrink-0" aria-hidden />
         <span>
           {seeding.manual ? "Seeds were set by the commissioner. " : "Seeds follow the standings. "}
@@ -48,7 +48,7 @@ export function SeedEditor({ seeding, byes }: { seeding: SeedingView; byes: numb
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-[13px] text-muted">{seeding.manual ? "Seeds were set by the commissioner." : "Seeds follow the standings."} You can change them until the first playoff kickoff.</span>
+      <span className="text-footnote text-muted">{seeding.manual ? "Seeds were set by the commissioner." : "Seeds follow the standings."} You can change them until the first playoff kickoff.</span>
       <button
         type="button"
         className={buttonClass("secondary", "md")}
@@ -80,7 +80,7 @@ export function SeedEditor({ seeding, byes }: { seeding: SeedingView; byes: numb
           </>
         }
       >
-        <p className="mb-3 text-[14px] text-muted">
+        <p className="mb-3 text-callout text-muted">
           Pick the team for each seed. Saving replaces the unplayed bracket and notifies the league.{byes > 0 && ` Seeds 1–${byes} get first-round byes.`}
         </p>
         <ol className="space-y-2">
@@ -89,7 +89,7 @@ export function SeedEditor({ seeding, byes }: { seeding: SeedingView; byes: numb
             const differs = fromStandings && fromStandings !== id;
             return (
               <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-2">
-                <label htmlFor={`seed-${i}`} className={cn("numeral text-right text-[17px] font-semibold", i < byes ? "text-ink" : "text-muted")}>
+                <label htmlFor={`seed-${i}`} className={cn("numeral text-right text-title-2 font-semibold", i < byes ? "text-ink" : "text-muted")}>
                   #{i + 1}
                 </label>
                 <div className="min-w-0">
@@ -107,7 +107,7 @@ export function SeedEditor({ seeding, byes }: { seeding: SeedingView; byes: numb
                       </option>
                     ))}
                   </select>
-                  {differs && <div className="mt-0.5 truncate text-[12px] text-muted">Standings seed: {byId.get(fromStandings)?.name ?? "—"}</div>}
+                  {differs && <div className="mt-0.5 truncate text-footnote text-muted">Standings seed: {byId.get(fromStandings)?.name ?? "—"}</div>}
                 </div>
               </li>
             );

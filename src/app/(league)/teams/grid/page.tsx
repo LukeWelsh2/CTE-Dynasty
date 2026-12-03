@@ -49,7 +49,7 @@ export default async function RosterGridPage() {
         <>
           {/* phones: team chips + one roster per swipe */}
           <div className="md:hidden">
-            <ScrollRow aria-label="Jump to a team" className="-mx-3 mb-3 scroll-px-3 gap-2 px-3">
+            <ScrollRow aria-label="Jump to a team" className="-mx-4 mb-3 scroll-px-4 gap-2 px-4">
               {data.teams.map((t) => (
                 <a key={t.team.id} href={`#grid-${t.team.id}`} className={chipClass(false, "md", cn("gap-1.5", t.mine && "text-brand-600 dark:text-brand-400"))}>
                   <TeamLogo team={t.team} size={18} />
@@ -57,7 +57,7 @@ export default async function RosterGridPage() {
                 </a>
               ))}
             </ScrollRow>
-            <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-3 px-3 pb-2 scroll-thin">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 scroll-thin">
               {data.teams.map((t) => (
                 <section key={t.team.id} id={`grid-${t.team.id}`} className={cn("card w-[86%] max-w-[380px] shrink-0 snap-start overflow-hidden", t.mine && "mine")}>
                   <TeamHead t={t} capOn={capOn} />
@@ -79,7 +79,7 @@ export default async function RosterGridPage() {
                             ))}
                           </ul>
                         ) : (
-                          <p className="px-4 py-1.5 text-[13px] text-faint">—</p>
+                          <p className="px-4 py-1.5 text-footnote text-muted">—</p>
                         )}
                       </div>
                     );
@@ -91,7 +91,7 @@ export default async function RosterGridPage() {
 
           {/* md+: positions down the side, teams across */}
           <div className="card scroll-thin hidden overflow-x-auto md:block">
-            <table className="tbl text-[13px]">
+            <table className="tbl text-footnote">
               <thead>
                 <tr>
                   <th className="tbl-sticky !z-20 w-16">Pos</th>
@@ -100,8 +100,8 @@ export default async function RosterGridPage() {
                       <Link href={t.mine ? "/team" : `/teams/${t.team.id}`} className="flex items-center gap-2 hover:underline" title={t.team.name}>
                         <TeamLogo team={t.team} size={24} />
                         <span className="min-w-0">
-                          <span className={cn("block truncate text-[13px] font-bold", t.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.team.name}</span>
-                          <span className="block text-[12px] font-medium text-muted">
+                          <span className={cn("block truncate text-footnote font-bold", t.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.team.name}</span>
+                          <span className="block text-footnote font-medium text-muted">
                             {t.record} · {t.size} pl{t.capRoom !== null ? ` · ${fmtMoney(t.capRoom)} room` : ""}
                           </span>
                         </span>
@@ -114,7 +114,7 @@ export default async function RosterGridPage() {
                 {sections.map((s) => (
                   <tr key={s.key}>
                     <td className="tbl-sticky !align-top">
-                      {s.key === "IR" || s.key === "TAXI" || s.key === "OTHER" ? <span className="text-[12px] font-bold uppercase text-muted">{s.label}</span> : <PosPill pos={s.key} />}
+                      {s.key === "IR" || s.key === "TAXI" || s.key === "OTHER" ? <span className="text-footnote font-bold uppercase text-muted">{s.label}</span> : <PosPill pos={s.key} />}
                     </td>
                     {data.teams.map((t) => {
                       const list = t.sections.get(s.key) ?? [];
@@ -129,7 +129,7 @@ export default async function RosterGridPage() {
                               ))}
                             </ul>
                           ) : (
-                            <span className="text-faint">—</span>
+                            <span className="text-muted">—</span>
                           )}
                         </td>
                       );
@@ -150,8 +150,8 @@ function TeamHead({ t, capOn }: { t: GridTeam; capOn: boolean }) {
     <Link href={t.mine ? "/team" : `/teams/${t.team.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sunken/70">
       <TeamLogo team={t.team} size={36} round />
       <span className="min-w-0">
-        <span className={cn("block truncate text-[16px] font-bold", t.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.team.name}</span>
-        <span className="block truncate text-[13px] text-muted">
+        <span className={cn("block truncate text-headline-lg", t.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.team.name}</span>
+        <span className="block truncate text-footnote text-muted">
           {[t.owner, t.record, `${t.size} players`, capOn && t.capRoom !== null ? `${fmtMoney(t.capRoom)} room` : null].filter(Boolean).join(" · ")}
         </span>
       </span>
@@ -167,15 +167,15 @@ function PlayerLine({ p, capOn }: { p: GridPlayer; capOn: boolean }) {
           <Link href={`/players/${p.id}`} title={`${p.fullName}${p.starter ? " · starting" : ""}`} className={cn("truncate leading-5 hover:underline", p.starter ? "font-bold text-ink" : "font-medium text-ink")}>
             {shortName(p.fullName, p.position)}
           </Link>
-          <InjuryLetter status={p.injury} className="text-[12px]" />
+          <InjuryLetter status={p.injury} className="text-footnote" />
         </div>
-        <div className="truncate text-[12px] leading-4 text-muted">
+        <div className="truncate text-footnote leading-4 text-muted">
           {(p.status === "IR" || p.status === "TAXI") && `${p.position} · `}
           {p.position === "DEF" ? "DEF" : (p.nflTeam ?? "FA")}
           {capOn ? ` · ${fmtMoney(p.salary)} · ${p.years}y` : ""}
         </div>
       </div>
-      <span className="numeral shrink-0 pt-0.5 text-[12px] text-muted" title="Season fantasy points">
+      <span className="numeral shrink-0 pt-0.5 text-footnote text-muted" title="Season fantasy points">
         {fmtPts(p.seasonPts, 1)}
       </span>
     </div>

@@ -55,7 +55,7 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
       />
 
       <div className="space-y-3">
-        <ScrollRow aria-label="Position" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           {DEPTH_POSITIONS.map((p) => (
             <Chip key={p} href={p === "QB" ? "/players/depth-charts" : `/players/depth-charts?pos=${p}`} active={pos === p} scroll={false} className="min-w-[52px]">
               {p}
@@ -63,7 +63,7 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
           ))}
         </ScrollRow>
         {ctx.myTeam && any && (
-          <p className="px-1 text-[13px] text-muted">
+          <p className="px-1 text-footnote text-muted">
             <b className="font-semibold text-brand-600 dark:text-brand-400">{data.counts.mine}</b> yours · {data.counts.rostered} on other teams ·{" "}
             <b className="font-semibold text-win">{data.counts.free}</b> free agents
           </p>
@@ -72,8 +72,8 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
         {!any ? (
           <EmptyState title="No depth chart data">The player sync hasn&apos;t loaded depth charts yet. They refresh daily from Sleeper.</EmptyState>
         ) : (
-          <div className="card scroll-thin -mx-3 overflow-x-auto rounded-none sm:mx-0 sm:rounded-card">
-            <table className="tbl text-[13px]">
+          <div className="card scroll-thin -mx-4 overflow-x-auto rounded-none sm:mx-0 sm:rounded-card">
+            <table className="tbl text-footnote leading-5">
               <thead>
                 <tr>
                   <th className="tbl-sticky min-w-[84px]">Team</th>
@@ -94,7 +94,7 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
                           <NflLogo abbr={t.abbr} size={20} />
                           <span className="font-bold text-ink">{t.abbr}</span>
                         </div>
-                        <div className="text-[12px] text-muted">{t.bye ? `Bye ${t.bye}` : "No bye"}</div>
+                        <div className="text-footnote text-muted">{t.bye ? `Bye ${t.bye}` : "No bye"}</div>
                       </td>
                       {t.columns.map((c, i) => (
                         <td key={i} className="!align-top">
@@ -105,7 +105,7 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
                               ))}
                             </div>
                           ) : (
-                            <span className="text-faint">—</span>
+                            <span className="text-muted">—</span>
                           )}
                         </td>
                       ))}
@@ -117,7 +117,7 @@ export default async function DepthChartsPage({ searchParams }: { searchParams: 
                             ))}
                           </div>
                         ) : (
-                          <span className="text-faint">—</span>
+                          <span className="text-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -140,9 +140,9 @@ function DepthItem({ n }: { n: DepthName }) {
         <Link href={`/players/${n.id}`} title={n.fullName} className={cn("truncate font-semibold hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
           {shortName(n.fullName)}
         </Link>
-        <InjuryLetter status={n.injury} className="text-[12px]" />
+        <InjuryLetter status={n.injury} className="text-footnote" />
       </div>
-      <div className="text-[12px] leading-4">
+      <div className="text-footnote leading-4">
         {n.owner ? (
           <span className={mine ? "font-semibold text-brand-600 dark:text-brand-400" : "text-muted"} title={n.owner.name}>
             {mine ? "Mine" : n.owner.abbrev}

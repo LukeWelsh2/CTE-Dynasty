@@ -65,13 +65,13 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                         mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]",
                       )}
                     >
-                      <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
+                      <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
                       <TeamLogo team={t.team} size={36} round />
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-[15px] font-semibold leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.team.name}>
+                        <span className={cn("block truncate text-headline leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.team.name}>
                           {t.team.name}
                         </span>
-                        <span className="block truncate text-[13px] leading-[18px] text-muted">
+                        <span className="block truncate text-footnote leading-[18px] text-muted">
                           {managerLabel(t.team, t.owner)}
                           {/* streak before division: on a 360px phone the line truncates at its least useful end */}
                           {t.streak && view === "standings" ? ` · ${t.streak}` : ""}
@@ -84,8 +84,8 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                         )}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className={cn("numeral block text-[15px] font-semibold leading-5", value.tone)}>{value.main}</span>
-                        <span className="numeral block text-[12px] leading-4 text-muted">{value.sub}</span>
+                        <span className={cn("numeral block text-headline leading-5", value.tone)}>{value.main}</span>
+                        <span className="numeral block text-footnote leading-4 text-muted">{value.sub}</span>
                       </span>
                       <ChevronDown size={16} className="-mr-1 shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
                     </summary>
@@ -98,7 +98,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                       </div>
                       {t.capSpace !== null && (
                         <div>
-                          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+                          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-footnote">
                             <span className="text-muted">Cap used{t.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(t.deadMoney)} dead</span>}</span>
                             <span className="numeral shrink-0 text-ink">
                               <b className="font-semibold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} · <b className={cn("font-semibold", t.capSpace < 0 ? "text-loss" : "text-win")}>{t.capSpace < 0 ? `${fmtMoney(-t.capSpace)} over the cap` : fmtMoney(t.capSpace)}</b>
@@ -117,13 +117,13 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                           <h3 className="eyebrow mb-1">Top salaries</h3>
                           <ul className="divide-y divide-line/70">
                             {t.top.map((p) => (
-                              <li key={p.id} className="flex min-h-10 items-center gap-2 text-[15px] sm:text-sm">
+                              <li key={p.id} className="flex min-h-10 items-center gap-2 text-callout sm:text-sm">
                                 <PosPill pos={p.position} />
                                 <Link href={`/players/${p.id}`} className="min-w-0 truncate font-medium text-ink hover:underline" title={p.name}>
                                   {p.name}
                                 </Link>
-                                <InjuryLetter status={p.injuryStatus} className="text-[13px]" />
-                                <span className="numeral ml-auto shrink-0 text-[13px] text-muted">
+                                <InjuryLetter status={p.injuryStatus} className="text-footnote" />
+                                <span className="numeral ml-auto shrink-0 text-footnote text-muted">
                                   <b className="font-semibold text-ink">{fmtMoney(p.salary)}</b> · {p.contractYears}y
                                 </span>
                               </li>
@@ -156,8 +156,8 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
 function Mini({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg bg-panel px-1 py-2">
-      <div className="truncate text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
-      <div className="numeral mt-0.5 truncate text-[15px] font-semibold text-ink">{value}</div>
+      <div className="truncate text-footnote font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
+      <div className="numeral mt-0.5 truncate text-headline text-ink">{value}</div>
     </div>
   );
 }

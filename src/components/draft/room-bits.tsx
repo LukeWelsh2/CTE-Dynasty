@@ -39,7 +39,7 @@ export function RoomHeader({
         <h1 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[28px]">
           <span className="min-w-0 break-words">{name}</span> <StatusBadge status={status} />
         </h1>
-        <div className="mt-1 flex min-w-0 items-center gap-1 text-[13px] text-muted">
+        <div className="mt-1 flex min-w-0 items-center gap-1 text-footnote text-muted">
           <span className="min-w-0 truncate">{facts}</span>
           {info && (
             <InfoButton title="Room rules">
@@ -71,7 +71,7 @@ export function useScrolledPast<T extends HTMLElement>() {
 export function FixedClockBar({ show, children, tone, onTap, label }: { show: boolean; children: React.ReactNode; tone?: "mine" | "urgent"; onTap?: () => void; label: string }) {
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)] max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:pt-0">
       <button
         type="button"
         onClick={onTap}
@@ -91,7 +91,7 @@ export function FixedClockBar({ show, children, tone, onTap, label }: { show: bo
 /** Position filter chips in a sideways-scrolling row (40px on phones). */
 export function PosChips({ positions, value, onChange, label = "Filter by position" }: { positions: string[]; value: string; onChange: (p: string) => void; label?: string }) {
   return (
-    <ScrollRow role="group" aria-label={label} className="-mx-3 gap-2 px-3 sm:mx-0 sm:px-0">
+    <ScrollRow role="group" aria-label={label} className="-mx-4 gap-2 px-4 sm:mx-0 sm:px-0">
       {["ALL", ...positions].map((p) => (
         <button key={p} type="button" aria-pressed={value === p} data-active={value === p || undefined} onClick={() => onChange(p)} className={chipClass(value === p, "md")}>
           {p === "ALL" ? "All" : p}

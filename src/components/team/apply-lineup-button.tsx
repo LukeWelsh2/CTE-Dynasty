@@ -37,7 +37,7 @@ export function ApplyLineupButton({
     <button
       type="button"
       disabled={pending || disabled}
-      className={size === "md" ? buttonClass(variant, "md", className) : buttonClass(variant, "xs", cn("h-10 px-3 text-[13px] sm:h-7 sm:px-2.5 sm:text-xs", className))}
+      className={size === "md" ? buttonClass(variant, "md", className) : buttonClass(variant, "xs", cn("h-10 px-3 text-footnote sm:h-7 sm:px-2.5 sm:text-xs", className))}
       onClick={() =>
         start(async () => {
           try {

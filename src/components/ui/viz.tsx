@@ -1,14 +1,20 @@
 // Presentation primitives (server-safe), re-exported from ./core. Each kind of data has ONE look across the app —
-// docs/DESIGN.md §5 "Pattern catalogue" maps data → component:
-//   summary numbers → SummaryStrip · label-above-number → Stat / StatGrid · key/value → StatRow
-//   head-to-head → CompareBar (+ CompareHeader) · one percentage → Ring · share of a whole → Meter (./core)
-//   ranking → RankBar rows · change over time → Sparkline (rows) / TrendChart (./client, detail views)
+// docs/DESIGN.md "Pattern catalogue" maps data → component (design system v4):
+//   summary numbers → SummaryStrip (the KPI trio) · label-above-number → Stat / StatGrid · key/value → StatRow
+//   key numbers in a row → KeyChips · head-to-head → CompareBar (+ CompareHeader) · one percentage → Ring
+//   share of a whole → Meter (./core) · ranking → RankBar rows · change over time → Sparkline / TrendChart (./client)
 //   status → ResultPill / Delta / GameStatus · a matchup → MatchupRow · section titles → SectionHeader
-//   secondary detail → Collapsible (or ShowMore in ./client), explanations → InfoButton
+//   list heads → SectionBar (grey 32px bar, sticky on phones) · secondary detail → Collapsible (or ShowMore in
+//   ./client), explanations → InfoButton · your own team in a list → YouTag
+// SectionBar / BarTotal / SectionBarToggle / YouTag live here (not in ./fantasy) so ./core can use them without an
+// import cycle; ./fantasy re-exports them.
 import Link from "next/link";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cnV4 } from "@/lib/ui/tw-merge";
+import { ChevronDown } from "./icons";
 import { InfoButton } from "./info-button";
+
+// The v4-aware tailwind-merge (@/lib/ui/tw-merge): type roles resolve as font sizes, never as text colours.
+const cx = cnV4;
 
 type Tone = "good" | "bad" | "live" | "brand" | "muted";
 const TONE_TEXT: Record<Tone, string> = {
@@ -19,10 +25,150 @@ const TONE_TEXT: Record<Tone, string> = {
   muted: "text-muted",
 };
 
-// ───────── Section header (outside or inside cards) ─────────
+// ───────── YOU tag ─────────
+/** "YOU" after your own team's name in any list (caps label face, our blue). Never "(you)". */
+export function YouTag({ className }: { className?: string }) {
+  return <span className={cx("ml-1.5 inline-block shrink-0 align-[1px] font-label text-label uppercase text-brand-600 dark:text-brand-400", className)}>You</span>;
+}
+
+// ───────── Section bar (heads every list) ─────────
+// Sticky under the top bar on phones. `--topbar-h` is the sticky top bar's height below the safe area (the shell sets
+// it; 0 when the bar does not stick), so a stuck section bar never hides under it.
+const SBAR_STICKY = "max-md:sticky max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:z-sticky max-md:bg-panel";
+// (an #anchor jump clears the phone top bar through html scroll-padding-top in globals.css; this is the extra 12px)
+const SBAR_ANCHOR = "scroll-mt-3";
+const SBAR_BAR = "flex min-h-8 items-center gap-3 rounded-md bg-sunken px-4";
+const SBAR_TITLE = "min-w-0 truncate text-sbar text-ink";
+const SBAR_VALUE = "ml-auto flex shrink-0 items-center whitespace-nowrap text-footnote text-muted";
+
+export type SectionBarToggleProps = {
+  title: React.ReactNode;
+  /** right side: "PROJ: 155.8" (`<BarTotal>`) or "14 of 16" */
+  value?: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  id?: string;
+  className?: string;
+  as?: "h2" | "h3" | "div";
+  /** id of the region the bar opens */
+  controls?: string;
+};
+
 /**
- * Bold sentence-case section title (17px) with an optional grey subline, an ⓘ sheet for explanations and a right
- * slot (usually `<MoreLink>`). Use between cards ("Around the league") or as the first line inside a card body.
+ * A toggling section bar (Matchup's Bench / Win Chance, Reserves): the whole grey bar is a button with a chevron
+ * (44px hit area grown into the gap above). It stays in the flow (never sticky). No hooks: render it from a client
+ * component, which owns `open`.
+ */
+export function SectionBarToggle({ title, value, open, onToggle, id, className, as: As = "h2", controls }: SectionBarToggleProps) {
+  const button = (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+      className={cx(
+        SBAR_BAR,
+        "relative w-full text-left transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed-fill active:duration-0",
+      )}
+    >
+      <span className={cx(SBAR_TITLE, "flex-1")}>{title}</span>
+      {value != null && value !== false && <span className={SBAR_VALUE}>{value}</span>}
+      <ChevronDown size={12} className={cx("text-muted transition-transform duration-quick", open && "rotate-180")} />
+    </button>
+  );
+  return (
+    <div data-info-anchor="" id={id} className={cx(SBAR_ANCHOR, className)}>
+      {As === "div" ? button : <As className="contents">{button}</As>}
+    </div>
+  );
+}
+
+/**
+ * The grey section bar ("Starters | PROJ: 155.8", "Bench | 14 OF 16"): a 32px grey bar, 12px bold Title Case
+ * label, an optional value at the right, an optional ⓘ. Sticky under the top bar on phones (`sticky={false}` keeps it
+ * in the flow, e.g. inside a sheet). With `children` it renders the whole section (`<section id>` = the bar + the
+ * list), so the bar sticks only while its own list is on screen. `toggle` makes it a disclosure bar
+ * (SectionBarToggle). `right` is the older name of `value`.
+ */
+export function SectionBar({
+  title,
+  value,
+  right,
+  info,
+  infoTitle,
+  id,
+  sticky = true,
+  toggle,
+  className,
+  as: As = "h2",
+  children,
+}: {
+  title: React.ReactNode;
+  value?: React.ReactNode;
+  /** @deprecated use `value` */
+  right?: React.ReactNode;
+  /** "how this works" behind an ⓘ after the label */
+  info?: React.ReactNode;
+  infoTitle?: string;
+  /** anchor id: on the `<section>` when there are children, else on the bar */
+  id?: string;
+  /** stick under the top bar on phones (default on) */
+  sticky?: boolean;
+  /** a disclosure bar: the caller owns `open` (children render only while open) */
+  toggle?: { open: boolean; onToggle: () => void; controls?: string };
+  className?: string;
+  as?: "h2" | "h3" | "div";
+  children?: React.ReactNode;
+}) {
+  const v = value ?? right;
+  if (toggle) {
+    const bar = <SectionBarToggle title={title} value={v} open={toggle.open} onToggle={toggle.onToggle} controls={toggle.controls} as={As} id={children ? undefined : id} className={children ? undefined : className} />;
+    if (children == null) return bar;
+    return (
+      <section id={id} className={cx(SBAR_ANCHOR, className)}>
+        {bar}
+        {toggle.open && children}
+      </section>
+    );
+  }
+  const bar = (
+    // data-info-anchor: an ⓘ tip opens after this wrapper, outside the sticky bar, so it scrolls with the rows
+    <div data-info-anchor="" id={children ? undefined : id} className={cx(sticky && SBAR_STICKY, !children && SBAR_ANCHOR, !children && className)}>
+      <div className={SBAR_BAR}>
+        <div className="flex min-w-0 items-center gap-1">
+          <As className={SBAR_TITLE}>{title}</As>
+          {info && (
+            <InfoButton title={infoTitle ?? (typeof title === "string" ? title : "About")}>
+              {info}
+            </InfoButton>
+          )}
+        </div>
+        {v != null && v !== false && v !== "" && <div className={SBAR_VALUE}>{v}</div>}
+      </div>
+    </div>
+  );
+  if (children == null) return bar;
+  return (
+    <section id={id} className={cx("relative", SBAR_ANCHOR, className)}>
+      {bar}
+      {children}
+    </section>
+  );
+}
+
+/** "PROJ: 155.8" for a section bar: the caps label, then the bold value. */
+export function BarTotal({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <span className="whitespace-nowrap text-footnote text-muted">
+      <span className="font-label text-label uppercase">{label}:</span> <b className="numeral font-bold text-ink">{value}</b>
+    </span>
+  );
+}
+
+// ───────── Section header (a section title on the page) ─────────
+/**
+ * 18px bold Title Case section title with an optional grey subline, an ⓘ for explanations and a right slot
+ * (usually `<MoreLink>` "See All", or a quiet value). Use between blocks ("Around the League").
  */
 export function SectionHeader({
   title,
@@ -44,17 +190,17 @@ export function SectionHeader({
   id?: string;
 }) {
   return (
-    <div className={cn("mb-2 flex items-end justify-between gap-3", className)}>
+    <div data-info-anchor="" className={cx("mb-2.5 flex items-start justify-between gap-3", className)}>
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1">
-          <Tag id={id} className="truncate text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">
+        <div className="flex min-h-6 min-w-0 items-center gap-1">
+          <Tag id={id} className={cx("truncate text-title-2 text-ink", id && SBAR_ANCHOR)}>
             {title}
           </Tag>
           {info && <InfoButton title={infoTitle ?? (typeof title === "string" ? title : "About")}>{info}</InfoButton>}
         </div>
-        {sub && <p className="truncate text-[13px] text-muted">{sub}</p>}
+        {sub && <p className="truncate text-callout text-muted">{sub}</p>}
       </div>
-      {action && <div className="flex shrink-0 items-center gap-2 pb-0.5">{action}</div>}
+      {action && <div className="flex min-h-6 shrink-0 items-center gap-2 text-callout text-muted">{action}</div>}
     </div>
   );
 }
@@ -72,28 +218,34 @@ export type SummaryItem = {
 };
 
 /**
- * The 2–4 numbers that answer a page's main question, in one white card divided by hairlines: micro-label above a
- * big tabular number, one grey subline. One row on every width (keep values short: "7-4", "$6", "85%").
+ * The KPI trio: the 2–4 numbers that answer a page's main question, on the white page (no card): a caps label over an
+ * 18px bold value (+ one grey subline), centred columns split by short hairlines. One row on every width (keep values
+ * short: "7-4", "$6", "85%").
  */
 export function SummaryStrip({ items, header, className }: { items: SummaryItem[]; /** full-width first row (e.g. a team identity link) */ header?: React.ReactNode; className?: string }) {
-  const n = Math.min(4, Math.max(1, items.length));
+  const shown = items.slice(0, 4);
+  const n = Math.max(1, shown.length);
   return (
-    <dl className={cn("card grid gap-px overflow-hidden bg-line/80 dark:bg-white/[0.07]", n === 1 ? "grid-cols-1" : n === 2 ? "grid-cols-2" : n === 3 ? "grid-cols-3" : "grid-cols-4", className)}>
-      {header && <div className="col-span-full min-w-0 bg-panel">{header}</div>}
-      {items.slice(0, 4).map((it) => {
+    <dl className={cx("grid gap-y-2", n === 1 ? "grid-cols-1" : n === 2 ? "grid-cols-2" : n === 3 ? "grid-cols-3" : "grid-cols-4", className)}>
+      {header && <div className="col-span-full min-w-0">{header}</div>}
+      {shown.map((it, i) => {
         const body = (
           <>
-            <dt className="truncate text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{it.label}</dt>
-            <dd className={cn("numeral mt-1 truncate text-[20px] font-semibold leading-7 tracking-[-0.02em] sm:text-[24px]", it.tone ? TONE_TEXT[it.tone] : "text-ink")}>{it.value}</dd>
-            {it.sub != null && <dd className="truncate text-[12px] leading-4 text-muted sm:text-[13px]">{it.sub}</dd>}
+            <dt className="max-w-full truncate font-label text-label uppercase text-muted">{it.label}</dt>
+            <dd className={cx("numeral max-w-full truncate text-title-2", it.tone ? TONE_TEXT[it.tone] : "text-ink")}>{it.value}</dd>
+            {it.sub != null && <dd className="max-w-full truncate text-footnote text-muted">{it.sub}</dd>}
           </>
         );
+        const cls = cx(
+          "relative flex min-w-0 flex-col items-center px-2 text-center",
+          i > 0 && "before:absolute before:left-0 before:top-[9px] before:h-[23px] before:w-px before:bg-line",
+        );
         return it.href ? (
-          <Link key={it.label} href={it.href} title={it.title} className="min-w-0 bg-panel px-3 py-3 transition-colors hover:bg-sunken sm:px-4">
+          <Link key={it.label} href={it.href} title={it.title} className={cx(cls, "rounded-md transition-colors duration-press hover:bg-sunken active:bg-pressed")}>
             {body}
           </Link>
         ) : (
-          <div key={it.label} title={it.title} className="min-w-0 bg-panel px-3 py-3 sm:px-4">
+          <div key={it.label} title={it.title} className={cls}>
             {body}
           </div>
         );
@@ -103,12 +255,12 @@ export function SummaryStrip({ items, header, className }: { items: SummaryItem[
 }
 
 const STAT_SIZES = {
-  sm: "text-[17px] leading-6",
-  md: "text-[22px] leading-7 sm:text-[24px]",
-  lg: "text-[28px] leading-8 sm:text-[32px] sm:leading-9",
+  sm: "text-title-2",
+  md: "text-[22px] leading-7 font-bold sm:text-[24px]",
+  lg: "text-large-title sm:text-[32px] sm:leading-9",
 } as const;
 
-/** Micro-label above a big tabular number (+ one grey subline). The unit of StatGrid. */
+/** A caps label above a bold number (+ one grey subline). The unit of StatGrid. */
 export function Stat({
   label,
   value,
@@ -127,10 +279,10 @@ export function Stat({
   className?: string;
 }) {
   return (
-    <div className={cn("min-w-0", align === "center" && "text-center", align === "right" && "text-right", className)}>
-      <div className="truncate text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
-      <div className={cn("numeral mt-0.5 truncate font-semibold tracking-[-0.02em]", STAT_SIZES[size], tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
-      {sub != null && <div className="truncate text-[13px] leading-[18px] text-muted">{sub}</div>}
+    <div className={cx("min-w-0", align === "center" && "text-center", align === "right" && "text-right", className)}>
+      <div className="truncate font-label text-label uppercase text-muted">{label}</div>
+      <div className={cx("numeral mt-0.5 truncate", STAT_SIZES[size], tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
+      {sub != null && <div className="truncate text-footnote text-muted">{sub}</div>}
     </div>
   );
 }
@@ -148,7 +300,7 @@ export function StatGrid({
   className?: string;
 }) {
   return (
-    <div className={cn("grid gap-x-4 gap-y-4", cols === 2 ? "grid-cols-2" : cols === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4", className)}>
+    <div className={cx("grid gap-x-4 gap-y-4", cols === 2 ? "grid-cols-2" : cols === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4", className)}>
       {items.map((it, i) => (
         <Stat key={it.key ?? (typeof it.label === "string" ? it.label : i)} label={it.label} value={it.value} sub={it.sub} tone={it.tone} size={size} />
       ))}
@@ -156,7 +308,7 @@ export function StatGrid({
   );
 }
 
-/** Key / value line: label left, tabular value right (+ optional grey note under the label). Stack them in a list. */
+/** Key / value line (a 48px row): label left, bold value right (+ optional grey note under the label). */
 export function StatRow({
   label,
   value,
@@ -174,12 +326,12 @@ export function StatRow({
   strong?: boolean;
 }) {
   return (
-    <div className={cn("flex min-h-10 items-center justify-between gap-3 py-2", className)}>
+    <div className={cx("flex min-h-12 items-center justify-between gap-3 py-2", className)}>
       <div className="min-w-0">
-        <div className={cn("truncate text-[15px] leading-5 sm:text-sm", strong ? "font-semibold text-ink" : "text-ink/85")}>{label}</div>
-        {sub && <div className="truncate text-[13px] leading-[18px] text-muted">{sub}</div>}
+        <div className={cx("truncate text-callout text-ink", strong && "font-bold")}>{label}</div>
+        {sub && <div className="truncate text-footnote text-muted">{sub}</div>}
       </div>
-      <div className={cn("numeral shrink-0 text-[15px] sm:text-sm", strong ? "font-bold" : "font-semibold", tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
+      <div className={cx("numeral shrink-0 text-headline", tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
     </div>
   );
 }
@@ -190,7 +342,7 @@ export function Delta({ value, decimals = 1, suffix = "", className, invert }: {
   const good = invert ? r < 0 : r > 0;
   const bad = invert ? r > 0 : r < 0;
   return (
-    <span className={cn("numeral font-semibold", good ? "text-win" : bad ? "text-loss" : "text-muted", className)}>
+    <span className={cx("numeral font-bold", good ? "text-win" : bad ? "text-loss" : "text-muted", className)}>
       {r > 0 ? "+" : r < 0 ? "−" : ""}
       {Math.abs(r).toFixed(decimals)}
       {suffix}
@@ -198,15 +350,15 @@ export function Delta({ value, decimals = 1, suffix = "", className, invert }: {
   );
 }
 
-/** W / L / T result pill (20px square). Pass a streak like "W3" as `result` to show it as one pill. */
+/** W / L / T result: the letter in the win / loss colour, bold, no fill. Pass a streak like "W3" to show it whole. */
 export function ResultPill({ result, className, title }: { result: string; className?: string; title?: string }) {
   const k = result.trim().charAt(0).toUpperCase();
   return (
     <span
       title={title}
-      className={cn(
-        "numeral inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] px-1 text-[11px] font-bold leading-none text-white",
-        k === "W" ? "bg-green-700 dark:bg-green-600" : k === "L" ? "bg-[rgb(208_31_43)]" : "bg-ink/40 dark:bg-white/30",
+      className={cx(
+        "numeral inline-flex h-5 min-w-5 shrink-0 items-center justify-center text-headline leading-none",
+        k === "W" ? "text-win" : k === "L" ? "text-loss" : "text-muted",
         className,
       )}
     >
@@ -215,10 +367,46 @@ export function ResultPill({ result, className, title }: { result: string; class
   );
 }
 
+// ───────── Key chips ─────────
+export type KeyChipItem = {
+  label: string;
+  /** used under 375px wide ("NEXT YR" for "NEXT SEASON") */
+  shortLabel?: string;
+  value: React.ReactNode;
+  tone?: "win" | "loss" | "warn";
+};
+const CHIP_TONE = { win: "text-win", loss: "text-loss", warn: "text-warn" } as const;
+
+/** Grey key chips in one row ("ROOM NOW: $4 · NEXT SEASON: $82 · ENDING: 6"): 32px, radius 6, 4 apart. */
+export function KeyChips({ items, className }: { items: KeyChipItem[]; className?: string }) {
+  return (
+    <dl className={cx("grid auto-cols-fr grid-flow-col gap-1", className)}>
+      {items.map((it) => (
+        <div key={it.label} className="flex h-8 min-w-0 items-baseline justify-center gap-1 overflow-hidden whitespace-nowrap rounded-chip bg-sunken px-2 pt-[5px]">
+          <dt className={cx("min-w-0 font-label text-label uppercase text-muted", it.shortLabel && "truncate")}>
+            {it.shortLabel ? (
+              <>
+                <span className="max-[374px]:hidden">{it.label}:</span>
+                <span className="hidden max-[374px]:inline" aria-hidden>
+                  {it.shortLabel}:
+                </span>
+              </>
+            ) : (
+              `${it.label}:`
+            )}
+          </dt>
+          <dd className={cx("numeral shrink-0 text-headline-lg", it.tone ? CHIP_TONE[it.tone] : "text-ink")}>{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // ───────── Bars & charts ─────────
 /**
- * ESPN-style head-to-head stat row: value left · label centre · value right, with a split bar under it that grows
- * from the centre toward each side, scaled to the bigger value. The leading side is bold and its bar is in its color.
+ * Head-to-head stat row: value left · caps label centre · value right, with a split 4px bar under it — each half a
+ * track that fills from the centre, scaled to the bigger value; the leader bold, its share in `leftColor` /
+ * `rightColor` (default the win-bar green), the other share grey.
  */
 export function CompareBar({
   label,
@@ -228,8 +416,8 @@ export function CompareBar({
   rightText,
   decimals = 1,
   lowerIsBetter,
-  leftColor = "rgb(var(--c-accent))",
-  rightColor = "rgb(var(--c-ink) / 0.72)",
+  leftColor = "rgb(var(--c-win-bar))",
+  rightColor = "rgb(var(--c-win-bar))",
   className,
 }: {
   label: React.ReactNode;
@@ -250,20 +438,20 @@ export function CompareBar({
   const leftLeads = !tie && (lowerIsBetter ? left < right : left > right);
   const rightLeads = !tie && !leftLeads;
   const fmt = (v: number) => v.toFixed(decimals);
-  const trail = "rgb(var(--c-ink) / 0.13)";
+  const trail = "rgb(var(--c-win-trail))";
   return (
-    <div className={cn("py-2", className)}>
+    <div className={cx("py-2", className)}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-2">
-        <span className={cn("numeral truncate text-[15px]", leftLeads ? "font-bold text-ink" : "font-medium text-muted")}>{leftText ?? fmt(left)}</span>
-        <span className="truncate text-center text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">{label}</span>
-        <span className={cn("numeral truncate text-right text-[15px]", rightLeads ? "font-bold text-ink" : "font-medium text-muted")}>{rightText ?? fmt(right)}</span>
+        <span className={cx("numeral truncate text-callout", leftLeads ? "font-bold text-ink" : "text-muted")}>{leftText ?? fmt(left)}</span>
+        <span className="truncate text-center font-label text-label uppercase text-muted">{label}</span>
+        <span className={cx("numeral truncate text-right text-callout", rightLeads ? "font-bold text-ink" : "text-muted")}>{rightText ?? fmt(right)}</span>
       </div>
-      <div className="mt-1.5 grid grid-cols-2 gap-1" aria-hidden>
-        <span className="flex h-1.5 justify-end overflow-hidden rounded-full bg-ink/[0.05] dark:bg-white/[0.06]">
-          <span className="wp-seg block h-full rounded-full transition-[width] duration-700 ease-out-expo" style={{ width: `${lp}%`, ["--seg" as string]: leftLeads || tie ? leftColor : trail }} />
+      <div className="mt-1.5 grid h-1 grid-cols-2 gap-2" aria-hidden>
+        <span className="flex justify-end overflow-hidden rounded-2xs bg-meter">
+          <span className="block h-full rounded-2xs transition-[width] duration-base ease-standard" style={{ width: `${lp}%`, background: leftLeads || tie ? leftColor : trail }} />
         </span>
-        <span className="flex h-1.5 overflow-hidden rounded-full bg-ink/[0.05] dark:bg-white/[0.06]">
-          <span className="wp-seg block h-full rounded-full transition-[width] duration-700 ease-out-expo" style={{ width: `${rp}%`, ["--seg" as string]: rightLeads || tie ? rightColor : trail }} />
+        <span className="flex overflow-hidden rounded-2xs bg-meter">
+          <span className="block h-full rounded-2xs transition-[width] duration-base ease-standard" style={{ width: `${rp}%`, background: rightLeads || tie ? rightColor : trail }} />
         </span>
       </div>
     </div>
@@ -273,7 +461,7 @@ export function CompareBar({
 /** Column heads for a list of CompareBars: left side identity · right side identity. */
 export function CompareHeader({ left, right, className }: { left: React.ReactNode; right: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 border-b border-line/70 pb-2", className)}>
+    <div className={cx("flex items-center justify-between gap-3 border-b border-line pb-2", className)}>
       <div className="min-w-0">{left}</div>
       <div className="min-w-0 text-right">{right}</div>
     </div>
@@ -313,11 +501,11 @@ export function Ring({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={v == null ? undefined : Math.round(v * 100)}
-      className={cn("relative inline-flex shrink-0 items-center justify-center", className)}
+      className={cx("relative inline-flex shrink-0 items-center justify-center", className)}
       style={{ width: size, height: size }}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--c-ink) / 0.08)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--c-meter))" strokeWidth={stroke} />
         {v != null && v > 0 && (
           <circle
             cx={size / 2}
@@ -328,11 +516,11 @@ export function Ring({
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${c * v} ${c}`}
-            className="transition-[stroke-dasharray] duration-700 ease-out-expo"
+            className="transition-[stroke-dasharray] duration-base ease-standard"
           />
         )}
       </svg>
-      <span className="numeral absolute inset-0 flex items-center justify-center font-semibold text-ink" style={{ fontSize: Math.max(11, Math.round(size * 0.25)) }}>
+      <span className="numeral absolute inset-0 flex items-center justify-center font-bold text-ink" style={{ fontSize: Math.max(11, Math.round(size * 0.25)) }}>
         {children ?? pctText}
       </span>
     </span>
@@ -340,8 +528,8 @@ export function Ring({
 }
 
 /**
- * Ranked row with an inline bar scaled to the leader (render inside `<RankList>` / any `<ul>`): rank · visual ·
- * name + grey subline + bar · right-aligned value. `mine` paints the bar blue and the name blue.
+ * A ranked list row (render inside `<RankList>` / any `<ul>`): rank · visual · name (+ YOU when `mine`) and a grey
+ * subline · a 4px bar under the name scaled to the leader · the value at the right. `mine` fills the bar blue.
  */
 export function RankBar({
   rank,
@@ -374,35 +562,35 @@ export function RankBar({
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
   const inner = (
     <>
-      {rank != null && <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{rank}</span>}
+      {rank != null && <span className="numeral w-5 shrink-0 text-right text-headline text-muted">{rank}</span>}
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
-          <span
-            title={titleText ?? (typeof title === "string" ? title : undefined)}
-            className={cn("min-w-0 shrink truncate text-[15px] font-semibold leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
-          >
-            {title}
+          <span className="flex min-w-0 shrink items-baseline">
+            <span title={titleText ?? (typeof title === "string" ? title : undefined)} className="min-w-0 truncate text-headline text-ink">
+              {title}
+            </span>
+            {mine && <YouTag />}
           </span>
-          {sub && <span className="numeral min-w-[2.5rem] shrink-[2] truncate text-[13px] text-muted">{sub}</span>}
+          {sub && <span className="numeral min-w-[2.5rem] shrink-[2] truncate text-footnote text-muted">{sub}</span>}
         </span>
-        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ink/[0.05] dark:bg-white/[0.06]" aria-hidden>
-          <span className={cn("block h-full rounded-full", mine ? "bg-brand-600 dark:bg-brand-400" : "bg-ink/30 dark:bg-white/35")} style={{ width: `${pct}%` }} />
+        <span className="mt-1.5 block h-1 overflow-hidden rounded-2xs bg-meter" aria-hidden>
+          <span className={cx("block h-full rounded-2xs", mine ? "bg-brand-600 dark:bg-brand-400" : "bg-win-trail")} style={{ width: `${pct}%` }} />
         </span>
       </span>
       <span className="shrink-0 text-right">
-        <span className="numeral block text-[15px] font-semibold leading-5 text-ink">{display ?? value.toFixed(1)}</span>
-        {valueSub && <span className="block text-[12px] leading-4 text-muted">{valueSub}</span>}
+        <span className="numeral block text-headline text-ink">{display ?? value.toFixed(1)}</span>
+        {valueSub && <span className="block text-footnote text-muted">{valueSub}</span>}
       </span>
     </>
   );
-  const cls = cn("flex min-h-[52px] items-center gap-3 px-4 py-2", href && "transition-colors hover:bg-sunken/70 active:bg-sunken", className);
+  const cls = cx("flex min-h-16 items-center gap-3 px-4 py-2", href && "transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0", className);
   return <li>{href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>}</li>;
 }
 
-/** A card list of RankBars (or ListRows) separated by hairlines. */
+/** A flat list of RankBars (or ListRows) separated by hairlines. */
 export function RankList({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <ul className={cn("divide-y divide-line/70", className)}>{children}</ul>;
+  return <ul className={cx("divide-y divide-line", className)}>{children}</ul>;
 }
 
 /**
@@ -417,7 +605,7 @@ export function Sparkline({
   baseline,
   className,
   label,
-  strokeWidth = 1.75,
+  strokeWidth = 1.5,
 }: {
   data: (number | null | undefined)[];
   width?: number;
@@ -430,7 +618,7 @@ export function Sparkline({
   strokeWidth?: number;
 }) {
   const pts = data.map((v, i) => ({ i, v })).filter((p): p is { i: number; v: number } => p.v != null && Number.isFinite(p.v));
-  if (pts.length < 2) return <span className={cn("inline-block", className)} style={{ width, height }} aria-hidden />;
+  if (pts.length < 2) return <span className={cx("inline-block", className)} style={{ width, height }} aria-hidden />;
   const vals = pts.map((p) => p.v).concat(baseline != null ? [baseline] : []);
   const min = Math.min(...vals);
   const max = Math.max(...vals);
@@ -444,13 +632,13 @@ export function Sparkline({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      className={cn("shrink-0 overflow-visible text-muted", className)}
+      className={cx("shrink-0 overflow-visible text-muted", className)}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
       {baseline != null && <line x1={pad} x2={width - pad} y1={sy(baseline)} y2={sy(baseline)} stroke="currentColor" strokeOpacity={0.3} strokeDasharray="2 2" strokeWidth={1} />}
-      {area && <path d={`${d} L${sx(last.i).toFixed(1)} ${height - 1} L${sx(pts[0]!.i).toFixed(1)} ${height - 1} Z`} fill="currentColor" fillOpacity={0.1} />}
+      {area && <path d={`${d} L${sx(last.i).toFixed(1)} ${height - 1} L${sx(pts[0]!.i).toFixed(1)} ${height - 1} Z`} fill="currentColor" fillOpacity={0.08} />}
       <path d={d} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={sx(last.i)} cy={sy(last.v)} r={2.25} fill="currentColor" />
     </svg>
@@ -459,8 +647,9 @@ export function Sparkline({
 
 // ───────── Disclosure ─────────
 /**
- * Secondary detail behind a tap (server-safe `<details>`): a 48px summary row with an optional right-side meta and
- * a chevron; the content renders below when open. Use for "About" rows, tiebreakers, full breakdowns.
+ * Secondary detail behind a tap (server-safe `<details>`). `variant="row"` (default): a 48px row with an optional
+ * right-side value and the 12px chevron; `variant="bar"`: a toggling grey section bar (the v4 "Bench", "Win Chance"
+ * bars). The content renders below when open. Use for "About" rows, tiebreakers, full breakdowns.
  */
 export function Collapsible({
   summary,
@@ -469,6 +658,7 @@ export function Collapsible({
   defaultOpen,
   className,
   bodyClassName,
+  variant = "row",
 }: {
   summary: React.ReactNode;
   meta?: React.ReactNode;
@@ -476,15 +666,33 @@ export function Collapsible({
   defaultOpen?: boolean;
   className?: string;
   bodyClassName?: string;
+  variant?: "row" | "bar";
 }) {
+  if (variant === "bar") {
+    return (
+      <details className={cx("group", className)} open={defaultOpen}>
+        <summary
+          className={cx(
+            SBAR_BAR,
+            "relative cursor-pointer list-none transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed-fill active:duration-0 [&::-webkit-details-marker]:hidden",
+          )}
+        >
+          <span className={cx(SBAR_TITLE, "flex-1")}>{summary}</span>
+          {meta && <span className={SBAR_VALUE}>{meta}</span>}
+          <ChevronDown size={12} className="text-muted transition-transform duration-quick group-open:rotate-180" />
+        </summary>
+        <div className={cx("pb-3 pt-1", bodyClassName)}>{children}</div>
+      </details>
+    );
+  }
   return (
-    <details className={cn("group", className)} open={defaultOpen}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-[15px] font-semibold text-ink outline-none transition-colors hover:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600/50 sm:text-sm dark:hover:text-brand-400 [&::-webkit-details-marker]:hidden">
+    <details className={cx("group", className)} open={defaultOpen}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-callout text-ink transition-colors duration-press hover:text-brand-600 dark:hover:text-brand-400 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 truncate">{summary}</span>
-        {meta && <span className="shrink-0 text-[13px] font-medium text-muted">{meta}</span>}
-        <ChevronDown size={18} className="shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
+        {meta && <span className="numeral shrink-0 text-callout text-muted">{meta}</span>}
+        <ChevronDown size={12} className="text-muted transition-transform duration-quick group-open:rotate-180" />
       </summary>
-      <div className={cn("pb-3", bodyClassName)}>{children}</div>
+      <div className={cx("pb-3", bodyClassName)}>{children}</div>
     </details>
   );
 }
@@ -494,9 +702,9 @@ type MatchTeam = { id: string; name: string; abbrev?: string | null; logoUrl?: s
 export type MatchupRowSide = { team: MatchTeam; score: number; projected: number; record?: string | null };
 
 /**
- * The one matchup row (home scoreboard, scoreboard page, schedules): two team lines (logo · name · record · score)
- * and a status column (Live dot / Final / the favourite's odds before kickoff). Before kickoff the scores are the
- * projections in grey. `mine` gets the blue leading edge.
+ * The one matchup row (home scoreboard, scoreboard page, schedules): two team lines (logo · name (+ YOU) · record ·
+ * condensed score) and a status column (live dot / Final / the favourite's odds before kickoff). Before kickoff the
+ * scores are the projections in grey; once a game is on, the trailer is grey. `mine` tints your game.
  */
 export function MatchupRow({
   away,
@@ -539,38 +747,44 @@ export function MatchupRow({
   const fav = both && homeWinProb != null ? (homeWinProb >= 0.5 ? home : away) : null;
   const favPct = homeWinProb != null ? Math.max(homeWinProb, 1 - homeWinProb) : null;
   const line = (s: MatchupRowSide | null, key: string) => {
-    if (!s) return <div key={key} className="flex h-7 items-center text-[13px] font-semibold text-muted">Bye</div>;
+    if (!s) return <div key={key} className="flex h-9 items-center text-callout text-muted">Bye</div>;
     const lead = leaderId === s.team.id;
     const trailing = !upcoming && leaderId !== null && !lead;
+    const me = !!myTeamId && s.team.id === myTeamId;
     return (
-      <div key={key} className="flex h-7 min-w-0 items-center gap-2.5">
+      <div key={key} className="flex h-9 min-w-0 items-center gap-2.5">
         {logo?.(s.team)}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span title={s.team.name} className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", s.team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : trailing ? "text-muted" : "text-ink")}>
-            {s.team.name}
+          <span className="flex min-w-0 items-baseline">
+            <span title={s.team.name} className={cx("truncate text-headline", trailing ? "text-muted" : "text-ink")}>
+              {s.team.name}
+            </span>
+            {me && <YouTag />}
           </span>
-          {s.record && <span className="numeral shrink-0 text-[12px] text-muted">{s.record}</span>}
+          {s.record && <span className="numeral shrink-0 text-footnote text-muted">{s.record}</span>}
         </span>
-        <span className={cn("numeral shrink-0 text-[15px] leading-5", upcoming ? "font-medium text-muted" : lead ? "font-bold text-ink" : "font-medium text-muted")}>
-          {upcoming ? s.projected.toFixed(1) : s.score.toFixed(decimals)}
-        </span>
+        <span className={cx("numeral shrink-0 font-score text-score-row", upcoming || trailing ? "text-muted" : "text-ink")}>{upcoming ? s.projected.toFixed(1) : s.score.toFixed(decimals)}</span>
       </div>
     );
   };
   const statusCol = (
-    <span className="flex w-[4.25rem] shrink-0 flex-col items-end justify-center gap-0.5 border-l border-line/70 pl-3 text-right text-[12px] leading-4">
+    <span className="flex w-[4.5rem] shrink-0 flex-col items-end justify-center gap-0.5 border-l border-line pl-3 text-right text-footnote">
       {live ? (
-        <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.04em] text-live">
-          <span className="live-dot h-1.5 w-1.5 bg-live" aria-hidden /> Live
+        <span className="inline-flex items-center gap-1 font-label text-label uppercase text-live">
+          <span className="live-dot h-1.5 w-1.5 bg-live-dot" aria-hidden /> Live
         </span>
       ) : final ? (
-        <span className="font-semibold uppercase tracking-[0.04em] text-ink">Final</span>
+        <span className="font-label text-label uppercase text-ink">Final</span>
       ) : (
-        <span className="font-semibold uppercase tracking-[0.04em] text-muted">Proj</span>
+        <span className="font-label text-label uppercase text-muted">Proj</span>
       )}
-      {label && <span className="truncate text-muted" title={label}>{label}</span>}
+      {label && (
+        <span className="max-w-full truncate text-muted" title={label}>
+          {label}
+        </span>
+      )}
       {!final && fav && favPct != null && (
-        <span className="numeral truncate text-muted" title="Win probability">
+        <span className="numeral max-w-full truncate text-muted" title="Win probability">
           {Math.round(favPct * 100)}% {fav.team.abbrev ?? ""}
         </span>
       )}
@@ -581,15 +795,15 @@ export function MatchupRow({
       <span className="min-w-0 flex-1">
         {line(away, "a")}
         {line(home, "h")}
-        {note && <span className="mt-0.5 block truncate text-[12px] text-muted">{note}</span>}
+        {note && <span className="mt-0.5 block truncate text-footnote text-muted">{note}</span>}
       </span>
       {statusCol}
     </>
   );
-  const cls = cn(
-    "relative flex items-center gap-3 px-4 py-2.5",
-    mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]",
-    href && "transition-colors hover:bg-sunken/70 active:bg-sunken",
+  const cls = cx(
+    "relative flex items-center gap-3 px-4 py-2",
+    mine && "bg-brand-600/[0.04] dark:bg-brand-400/[0.07]",
+    href && "transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0",
     className,
   );
   return href ? (
@@ -601,12 +815,17 @@ export function MatchupRow({
   );
 }
 
-/** "See all" footer link for a card list (48px row, blue, chevron). */
+/** "See All" footer link for a list (a 48px row, our blue, no chevron). */
 export function SeeAll({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (
-    <Link href={href} className={cn("flex min-h-12 items-center justify-center gap-1 border-t border-line/70 text-[14px] font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400", className)}>
+    <Link
+      href={href}
+      className={cx(
+        "flex min-h-12 items-center justify-center gap-1 border-t border-line text-callout text-brand-600 transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0 dark:text-brand-400",
+        className,
+      )}
+    >
       {children}
-      <ChevronRight size={15} aria-hidden />
     </Link>
   );
 }

@@ -58,7 +58,7 @@ export function ClinchBadge({ marker, className }: { marker: Marker | null | und
     <span
       title={MARKER_INFO[marker].description}
       aria-label={MARKER_INFO[marker].description}
-      className={cn("inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[11px] font-bold leading-none", MARKER_TONE[marker], className)}
+      className={cn("inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-badge font-bold leading-none", MARKER_TONE[marker], className)}
     >
       {marker}
     </span>
@@ -109,7 +109,7 @@ export function Streak({ value }: { value: string }) {
 }
 
 export function Movement({ delta, className }: { delta: number | null; className?: string }) {
-  if (delta === null) return <span className={cn("text-[11px] text-muted", className)}>new</span>;
+  if (delta === null) return <span className={cn("text-badge text-muted", className)}>new</span>;
   if (delta === 0)
     return (
       <span className={cn("inline-flex items-center text-muted", className)} title="No change">
@@ -145,7 +145,7 @@ export function OddsCell({ p, decided, delta, showBar = true }: { p: number | nu
     <span className="inline-flex min-w-[64px] flex-col items-end gap-0.5">
       <span className="inline-flex items-baseline gap-1">
         {d !== 0 && (
-          <span className={cn("text-[11px] font-semibold tabular-nums", d > 0 ? "text-win" : "text-loss")} title="Change since last week">
+          <span className={cn("text-badge font-semibold tabular-nums", d > 0 ? "text-win" : "text-loss")} title="Change since last week">
             {d > 0 ? "▲" : "▼"}
             {Math.abs(d)}
           </span>
@@ -208,7 +208,7 @@ export function TeamCell({
           {seed ? (
             <span
               title={seedLabel ? `Seed ${seedLabel} if the season ended today` : byeSeed ? `Seed ${seed} (first-round bye) if the season ended today` : `Seed ${seed} if the season ended today`}
-              className={cn("inline-flex h-4 items-center rounded px-1 text-[11px] font-semibold leading-none", byeSeed ? "bg-ink/[0.08] text-ink" : "bg-ink/[0.05] text-muted")}
+              className={cn("inline-flex h-4 items-center rounded px-1 text-badge font-semibold leading-none", byeSeed ? "bg-ink/[0.08] text-ink" : "bg-ink/[0.05] text-muted")}
             >
               {seedLabel ?? `#${seed}`}
             </span>

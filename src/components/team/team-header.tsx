@@ -13,7 +13,7 @@ export function TeamHeader({ data, actions, commishNote }: { data: TeamHeaderDat
   return (
     <section className="card mb-4 overflow-hidden">
       {commishNote && (
-        <div className="flex items-start gap-2 border-b border-line/70 bg-sunken px-3 py-2 text-[13px] font-medium text-ink sm:px-4">
+        <div className="flex items-start gap-2 border-b border-line/70 bg-sunken px-3 py-2 text-footnote font-medium text-ink sm:px-4">
           <Shield size={14} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" />
           <span className="min-w-0">{commishNote}</span>
         </div>
@@ -91,8 +91,8 @@ function Stat({ label, value, sub }: { label: string; value: React.ReactNode; su
   return (
     <div className="min-w-0 rounded-lg bg-sunken px-2 py-2 text-center sm:px-3 sm:text-left">
       <dt className="eyebrow truncate">{label}</dt>
-      <dd className="numeral mt-0.5 text-[17px] font-semibold leading-tight text-ink sm:text-xl">{value}</dd>
-      {sub && <dd className="truncate text-[12px] leading-tight text-muted">{sub}</dd>}
+      <dd className="numeral mt-0.5 text-title-2 font-semibold leading-tight text-ink sm:text-xl">{value}</dd>
+      {sub && <dd className="truncate text-footnote leading-tight text-muted">{sub}</dd>}
     </div>
   );
 }
@@ -101,7 +101,7 @@ export function MatchupCard({ m }: { m: MatchupCardData | null }) {
   if (!m) {
     return (
       <div className="flex flex-col justify-center rounded-lg bg-sunken/70 p-4 text-center ring-1 ring-inset ring-line/70">
-        <div className="text-[15px] font-semibold text-ink">No matchup this week</div>
+        <div className="text-headline text-ink">No matchup this week</div>
         <div className="mt-0.5 text-xs text-muted">Bye, eliminated, or the schedule hasn&apos;t been set.</div>
       </div>
     );
@@ -152,14 +152,14 @@ function SideLine({ side, lead, showProj, mine }: { side: MatchupCardData["me"];
     <div className="flex items-center gap-2.5">
       <TeamLogo team={side} size={32} />
       <div className="min-w-0 flex-1">
-        <div className={cn("truncate text-[15px] font-semibold leading-tight sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={side.name}>
+        <div className={cn("truncate text-headline leading-tight sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={side.name}>
           {side.name}
         </div>
         {side.record && <div className="mt-0.5 text-xs leading-tight text-muted">{side.record}</div>}
       </div>
       <div className="shrink-0 text-right">
         <ScoreNumber value={side.score} size="md" dim={!lead} />
-        {showProj && <div className="numeral mt-0.5 text-[12px] text-muted">Proj {fmtPts(side.projected, 1)}</div>}
+        {showProj && <div className="numeral mt-0.5 text-footnote text-muted">Proj {fmtPts(side.projected, 1)}</div>}
       </div>
     </div>
   );

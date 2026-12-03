@@ -58,8 +58,8 @@ export function RecapAdminBar({
     <section aria-label="Commissioner recap tools" className="card mb-4 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[15px] font-semibold text-ink sm:text-sm">Commissioner</div>
-          <div className="text-[13px] text-muted">
+          <div className="text-headline text-ink sm:text-sm">Commissioner</div>
+          <div className="text-footnote text-muted">
             {sentAt ? `Emailed ${sentAt}` : "Not emailed yet"} · generated {generatedAt}
             {recapEnabled ? ` · auto-sends ${scheduleText}` : " · auto-email off"}
           </div>
@@ -102,7 +102,7 @@ export function RecapAdminBar({
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="label">Subject</div>
-            <div className="flex items-start gap-1.5 text-[15px] font-semibold text-ink sm:text-sm">
+            <div className="flex items-start gap-1.5 text-headline text-ink sm:text-sm">
               <Mail size={14} className="mt-1 shrink-0 text-muted" aria-hidden />
               <span className="min-w-0 break-words">{subject || "Rendering…"}</span>
             </div>
@@ -132,7 +132,7 @@ export function RecapAdminBar({
             </div>
           )}
         </div>
-        <p className="mt-2 text-[13px] text-muted">Each manager&apos;s copy adds a personal &ldquo;Your week&rdquo; box. Links in the preview are disabled.</p>
+        <p className="mt-2 text-footnote text-muted">Each manager&apos;s copy adds a personal &ldquo;Your week&rdquo; box. Links in the preview are disabled.</p>
       </Modal>
     </section>
   );

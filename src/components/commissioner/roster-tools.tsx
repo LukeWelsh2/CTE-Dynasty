@@ -109,7 +109,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               ))}
           </select>
         </label>
-        <p className="mt-2 text-[13px] text-muted">
+        <p className="mt-2 text-footnote text-muted">
           The contract (${r.salary}, {r.contractYears} yr{r.contractYears === 1 ? "" : "s"}) moves with him. He comes off both teams&apos; future lineups. No dead money.
         </p>
       </Modal>
@@ -134,9 +134,9 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
           </>
         }
       >
-        <div className="space-y-3 text-[15px] sm:text-sm">
+        <div className="space-y-3 text-callout sm:text-sm">
           {r.undroppable && (
-            <Alert tone="warn" className="text-[13px]">
+            <Alert tone="warn" className="text-footnote">
               League rules list {r.name} as undroppable; the commissioner can override.
             </Alert>
           )}
@@ -146,7 +146,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.mode === "RULES"} onChange={() => setDrop({ ...drop, mode: "RULES" })} />
               <span>
                 Per league rules
-                <span className="block text-[13px] text-muted">
+                <span className="block text-footnote text-muted">
                   {r.dead.total ? `${r.dead.bySeason.map((d) => `$${d.amount} in ${d.season}`).join(", ")} (total $${r.dead.total})` : r.dead.reason ?? "No dead money"}
                 </span>
               </span>
@@ -155,7 +155,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.mode === "NONE"} onChange={() => setDrop({ ...drop, mode: "NONE" })} />
               <span>
                 No dead money
-                <span className="block text-[13px] text-muted">Commissioner override, logged in the action log.</span>
+                <span className="block text-footnote text-muted">Commissioner override, logged in the action log.</span>
               </span>
             </label>
             {amnesty.allowed > 0 && (
@@ -170,7 +170,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
                 />
                 <span>
                   Use an amnesty cut
-                  <span className="block text-[13px] text-muted">{amnesty.remaining ? `${amnesty.remaining} of ${amnesty.allowed} left for this team; no dead money.` : `All ${amnesty.allowed} amnesty cuts are used.`}</span>
+                  <span className="block text-footnote text-muted">{amnesty.remaining ? `${amnesty.remaining} of ${amnesty.allowed} left for this team; no dead money.` : `All ${amnesty.allowed} amnesty cuts are used.`}</span>
                 </span>
               </label>
             )}
@@ -179,7 +179,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.toWaivers} onChange={(e) => setDrop({ ...drop, toWaivers: e.target.checked })} />
             <span>
               Put him on waivers
-              <span className="block text-[13px] text-muted">Off = straight to free agency.</span>
+              <span className="block text-footnote text-muted">Off = straight to free agency.</span>
             </span>
           </label>
         </div>
@@ -203,7 +203,7 @@ function PhoneRow({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: 
       href={`/players/${r.playerId}`}
       nameExtra={r.undroppable ? <Lock size={13} className="shrink-0 text-muted" aria-label="Undroppable" /> : undefined}
       opp={
-        <span className="truncate text-[13px] text-muted">
+        <span className="truncate text-footnote text-muted">
           {r.acquiredVia.charAt(0) + r.acquiredVia.slice(1).replace(/_/g, " ").toLowerCase()} · {r.acquired}
           {tags ? ` · ${tags}` : ""}
         </span>
@@ -228,7 +228,7 @@ function PhoneRow({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: 
       after={
         <>
           {open && (
-            <div className="mb-3 space-y-3 rounded-xl bg-panel p-3 shadow-card">
+            <div className="mb-3 space-y-3 rounded-card bg-panel p-3 shadow-card">
               <div className="grid grid-cols-3 gap-2">
                 <label className="block min-w-0">
                   <span className="label">Status</span>
@@ -247,13 +247,13 @@ function PhoneRow({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: 
                   <NumberInput ariaLabel={`${r.name} contract years`} value={e.v.contractYears} min={1} max={15} int onChange={(n) => e.setV({ ...e.v, contractYears: n })} />
                 </label>
               </div>
-              <p className="-mt-1 text-right text-[12px] text-muted">Through {thru}</p>
+              <p className="-mt-1 text-right text-footnote text-muted">Through {thru}</p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex min-h-11 items-center rounded-lg bg-sunken px-3">
-                  <Toggle checked={e.v.isRookieContract} onChange={(x) => e.setV({ ...e.v, isRookieContract: x })} label={<span className="text-[14px]">Rookie</span>} />
+                  <Toggle checked={e.v.isRookieContract} onChange={(x) => e.setV({ ...e.v, isRookieContract: x })} label={<span className="text-callout">Rookie</span>} />
                 </div>
                 <div className="flex min-h-11 items-center rounded-lg bg-sunken px-3">
-                  <Toggle checked={e.v.isFranchiseTagged} onChange={(x) => e.setV({ ...e.v, isFranchiseTagged: x })} label={<span className="text-[14px]">Tagged</span>} />
+                  <Toggle checked={e.v.isFranchiseTagged} onChange={(x) => e.setV({ ...e.v, isFranchiseTagged: x })} label={<span className="text-callout">Tagged</span>} />
                 </div>
               </div>
               <div className="flex gap-2">
@@ -293,7 +293,7 @@ function Row({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: TeamO
               <InjuryTag status={r.injuryStatus} />
               {r.undroppable && <Badge tone="purple">Undroppable</Badge>}
             </span>
-            <span className="block text-[12px] text-muted">
+            <span className="block text-footnote text-muted">
               {r.nflTeam ?? "FA"} · via {r.acquiredVia.replace(/_/g, " ").toLowerCase()} {r.acquired}
             </span>
           </span>
@@ -311,7 +311,7 @@ function Row({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: TeamO
       </td>
       <td>
         <NumberInput ariaLabel={`${r.name} contract years`} value={v.contractYears} min={1} max={15} int className="w-16" onChange={(n) => setV({ ...v, contractYears: n })} />
-        <span className="mt-0.5 block text-[12px] text-muted">thru {season + (Number.isFinite(v.contractYears) ? v.contractYears : 1) - 1}</span>
+        <span className="mt-0.5 block text-footnote text-muted">thru {season + (Number.isFinite(v.contractYears) ? v.contractYears : 1) - 1}</span>
       </td>
       <td className="text-center">
         <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center">
@@ -406,16 +406,16 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
         <div className="space-y-3 rounded-lg bg-sunken p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0">
-              <span className="font-semibold">{player.name}</span> <span className="text-[13px] text-muted">{player.position} · {player.nflTeam ?? "FA"}</span> <InjuryTag status={player.injuryStatus} />
+              <span className="font-semibold">{player.name}</span> <span className="text-footnote text-muted">{player.position} · {player.nflTeam ?? "FA"}</span> <InjuryTag status={player.injuryStatus} />
             </span>
             {player.rosteredBy && <Badge tone="amber">On {player.rosteredBy.abbrev} (${player.rosteredBy.salary})</Badge>}
           </div>
           {player.rosteredBy ? (
             player.rosteredBy.teamId === teamId ? (
-              <p className="text-[15px] text-muted sm:text-sm">Already on {teamName}.</p>
+              <p className="text-callout text-muted sm:text-sm">Already on {teamName}.</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[15px] text-muted sm:text-sm">He&apos;s on another roster. Move him with his contract instead:</p>
+                <p className="text-callout text-muted sm:text-sm">He&apos;s on another roster. Move him with his contract instead:</p>
                 <button type="button" className={buttonClass("primary", "md")} disabled={pending} onClick={() => run(() => movePlayerToTeam({ playerId: player.id, toTeamId: teamId }), () => setPlayer(null))}>
                   <ArrowRightLeft size={13} /> Move to {teamName}
                 </button>
@@ -440,7 +440,7 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
                     <option value="TAXI">Taxi</option>
                   </select>
                 </label>
-                <label className="flex min-h-10 items-center gap-2 self-end text-[15px] sm:text-sm">
+                <label className="flex min-h-10 items-center gap-2 self-end text-callout sm:text-sm">
                   <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.isRookieContract} onChange={(e) => setF({ ...f, isRookieContract: e.target.checked })} />
                   Rookie deal
                 </label>
@@ -462,7 +462,7 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
           )}
         </div>
       )}
-      <p className="text-[13px] text-muted">Skips waivers and roster limits (you&apos;re warned about problems). Defaults: league minimum salary, {defaults.years}-year deal.</p>
+      <p className="text-footnote text-muted">Skips waivers and roster limits (you&apos;re warned about problems). Defaults: league minimum salary, {defaults.years}-year deal.</p>
     </div>
   );
 }
@@ -496,7 +496,7 @@ export function FaabAdjust({ teamId, balance }: { teamId: string; balance: numbe
           {pending && <Loader2 size={14} className="animate-spin" />} Apply
         </button>
       </div>
-      <p className="text-[13px] text-muted">
+      <p className="text-footnote text-muted">
         Balance ${balance} → <b className={cn(balance + delta < 0 && "text-loss")}>${balance + delta}</b>
       </p>
     </form>

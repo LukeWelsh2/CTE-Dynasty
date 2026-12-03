@@ -1,34 +1,72 @@
 "use client";
 // TrendChart: the one chart for change over time on detail views (weekly scores, odds history, projections).
-// A thin wrapper around recharts with the v3 look: no vertical gridlines, faint horizontal ones, small grey axis
-// labels, the highlighted series in the interactive blue, others in greys, a crosshair tooltip on a raised card.
-// Re-exported from @/components/ui/client.
+// A thin wrapper around recharts with the v4 look: no vertical gridlines, hairline horizontal ones, small grey axis
+// labels, the highlighted series in the interactive blue, others in ink and greys, a crosshair tooltip on a raised
+// card. Colours come from the theme tokens (globals.css `--c-*`), read once mounted and again when the theme changes,
+// so the chart follows light / dark like everything else. Re-exported from @/components/ui/client.
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-const PALETTE = {
-  light: { accent: "#0b5cd5", series: ["#0b5cd5", "#101114", "#8a9099", "#c3c8d0"], grid: "#eceef1", text: "#5c616b", ref: "#c3c8d0", panel: "#ffffff" },
-  dark: { accent: "#5b9bf7", series: ["#5b9bf7", "#f2f3f5", "#9ba1aa", "#4a4e56"], grid: "#26282c", text: "#9ba1aa", ref: "#4a4e56", panel: "#161719" },
+type Palette = { accent: string; series: string[]; grid: string; text: string; ref: string; panel: string; ink: string; hover: string; shadow: string };
+
+/** Server render / first paint (the light tokens); replaced by the live tokens once mounted. */
+const FALLBACK: Palette = {
+  accent: "rgb(8 102 214)",
+  series: ["rgb(8 102 214)", "rgb(32 33 33)", "rgb(101 102 103)", "rgb(165 166 167)"],
+  grid: "rgb(217 218 222)",
+  text: "rgb(101 102 103)",
+  ref: "rgb(165 166 167)",
+  panel: "rgb(255 255 255)",
+  ink: "rgb(32 33 33)",
+  hover: "rgb(32 33 33 / 0.04)",
+  shadow: "0 0 0 1px rgb(217 218 222), 0 12px 28px -8px rgb(32 33 33 / 0.2)",
 };
 
-function useDark() {
-  const [dark, setDark] = useState(false);
+function readPalette(): Palette {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(`--c-${name}`).trim();
+  const rgb = (name: string, alpha?: number) => {
+    const t = v(name);
+    return t ? (alpha == null ? `rgb(${t})` : `rgb(${t} / ${alpha})`) : null;
+  };
+  const accent = rgb("accent") ?? FALLBACK.accent;
+  return {
+    accent,
+    series: [accent, rgb("ink") ?? FALLBACK.series[1]!, rgb("muted") ?? FALLBACK.series[2]!, rgb("faint") ?? FALLBACK.series[3]!],
+    grid: rgb("line") ?? FALLBACK.grid,
+    text: rgb("muted") ?? FALLBACK.text,
+    ref: rgb("faint") ?? FALLBACK.ref,
+    panel: rgb("raised") ?? FALLBACK.panel,
+    ink: rgb("ink") ?? FALLBACK.ink,
+    hover: rgb("ink", 0.04) ?? FALLBACK.hover,
+    shadow: css.getPropertyValue("--shadow-pop").trim() || FALLBACK.shadow,
+  };
+}
+
+/** The theme's chart colours, refreshed when `<html>`'s class / theme attribute changes. */
+function usePalette(): Palette {
+  const [p, setP] = useState<Palette>(FALLBACK);
   useEffect(() => {
     const el = document.documentElement;
-    const update = () => setDark(el.classList.contains("dark"));
+    const update = () => setP(readPalette());
     update();
     const obs = new MutationObserver(update);
-    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
-    return () => obs.disconnect();
+    obs.observe(el, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    mq?.addEventListener?.("change", update);
+    return () => {
+      obs.disconnect();
+      mq?.removeEventListener?.("change", update);
+    };
   }, []);
-  return dark;
+  return p;
 }
 
 export type TrendSeries = {
   /** key in each data row */
   key: string;
   label: string;
-  /** explicit color (team color); defaults to the palette: first series blue, then near-black, greys */
+  /** explicit color (team color); defaults to the theme: first series blue, then ink, greys */
   color?: string;
   /** dashed line (projections, averages) */
   dashed?: boolean;
@@ -63,22 +101,22 @@ export function TrendChart({
   className?: string;
   ariaLabel: string;
 }) {
-  const dark = useDark();
-  const c = dark ? PALETTE.dark : PALETTE.light;
+  const c = usePalette();
   const colorOf = (s: TrendSeries, i: number) => s.color ?? c.series[i % c.series.length]!;
   const axis = { stroke: c.text, fontSize: 12, tickLine: false, axisLine: false } as const;
   const tooltip = (
     <Tooltip
-      cursor={kind === "line" ? { stroke: c.ref, strokeWidth: 1 } : { fill: dark ? "rgba(255,255,255,0.04)" : "rgba(16,17,20,0.04)" }}
+      cursor={kind === "line" ? { stroke: c.ref, strokeWidth: 1 } : { fill: c.hover }}
       contentStyle={{
         background: c.panel,
         border: "none",
-        borderRadius: 10,
-        boxShadow: dark ? "0 0 0 1px rgba(255,255,255,0.1), 0 12px 28px -8px rgba(0,0,0,0.8)" : "0 0 0 1px rgba(16,17,20,0.08), 0 12px 28px -8px rgba(16,17,20,0.2)",
+        borderRadius: 12,
+        boxShadow: c.shadow,
+        color: c.ink,
         fontSize: 13,
         padding: "8px 10px",
       }}
-      labelStyle={{ color: c.text, fontWeight: 600, marginBottom: 2 }}
+      labelStyle={{ color: c.text, fontWeight: 700, marginBottom: 2 }}
       itemStyle={{ padding: 0 }}
       labelFormatter={(v) => xFormat(v as number | string)}
       formatter={(v, name) => [yFormat(Number(v)), name]}

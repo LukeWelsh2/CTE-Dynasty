@@ -75,12 +75,12 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
         {nd && (
           <Link href="/draft/rookie" className="card flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-sunken/70">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm">{nd.name}</span>
-              <span className="block truncate text-[13px] text-muted">
+              <span className="block truncate text-headline text-ink sm:text-sm">{nd.name}</span>
+              <span className="block truncate text-footnote text-muted">
                 {nd.status === "LIVE" ? <span className="font-semibold text-live">Live now</span> : nd.status === "COMPLETE" ? "Complete" : nd.startTime ? `Starts ${formatDate(nd.startTime, tz)}` : "Date to be announced"}
               </span>
             </span>
-            <span className="shrink-0 text-[13px] font-semibold text-brand-600 dark:text-brand-400">Draft room</span>
+            <span className="shrink-0 text-footnote font-semibold text-brand-600 dark:text-brand-400">Draft room</span>
             <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
           </Link>
         )}
@@ -103,7 +103,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
                 noPad
               >
                 {mine.length === 0 && gone.length === 0 ? (
-                  <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No picks in the {season} draft.</p>
+                  <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No picks in the {season} draft.</p>
                 ) : (
                   <ul className="divide-y divide-line/70 border-t border-line/70">
                     {Array.from({ length: rounds }, (_, i) => i + 1).flatMap((round) => [
@@ -119,7 +119,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
 
         <Panel title="Picks traded away" subtitle={data.tradedAway.length ? "Your original picks held by other teams" : undefined} noPad>
           {data.tradedAway.length === 0 ? (
-            <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">You still own all of your picks</p>
+            <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">You still own all of your picks</p>
           ) : (
             <ul className="divide-y divide-line/70 border-t border-line/70">
               {data.tradedAway.map((p) => (
@@ -127,15 +127,15 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
                   <Link href={`/teams/${p.owner.id}`} className="flex min-h-[56px] items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70">
                     <TeamLogo team={p.owner} size={32} round />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm">
+                      <span className="block truncate text-headline text-ink sm:text-sm">
                         {p.season} {ordinal(p.round)}
                       </span>
-                      <span className="block truncate text-[13px] text-muted">
+                      <span className="block truncate text-footnote text-muted">
                         {p.owner.name}
                         {p.acquiredAt ? ` · ${formatDate(p.acquiredAt, tz)}` : ""}
                       </span>
                     </span>
-                    <span className="numeral shrink-0 text-right text-[13px] text-muted">{p.pickInRound ? `${p.round}.${String(p.pickInRound).padStart(2, "0")}` : "TBD"}</span>
+                    <span className="numeral shrink-0 text-right text-footnote text-muted">{p.pickInRound ? `${p.round}.${String(p.pickInRound).padStart(2, "0")}` : "TBD"}</span>
                     <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
                   </Link>
                 </li>
@@ -151,8 +151,8 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
 function PickSquare({ p, dim }: { p: PickRow; dim?: boolean }) {
   return (
     <span className={cn("flex h-12 w-14 shrink-0 flex-col items-center justify-center rounded-lg", dim ? "border border-dashed border-line text-muted" : "bg-sunken text-ink")}>
-      <span className="numeral text-[17px] font-semibold leading-5">{p.pickInRound && !dim ? `${p.round}.${String(p.pickInRound).padStart(2, "0")}` : ordinal(p.round)}</span>
-      <span className="text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{dim ? "traded" : p.pickInRound ? (p.projected ? "proj" : "set") : "round"}</span>
+      <span className="numeral text-title-2 font-semibold leading-5">{p.pickInRound && !dim ? `${p.round}.${String(p.pickInRound).padStart(2, "0")}` : ordinal(p.round)}</span>
+      <span className="text-badge font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{dim ? "traded" : p.pickInRound ? (p.projected ? "proj" : "set") : "round"}</span>
     </span>
   );
 }
@@ -164,7 +164,7 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
       <PickSquare p={p} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[15px] font-semibold text-ink sm:text-sm">{ordinal(p.round)} round</span>
+          <span className="truncate text-headline text-ink sm:text-sm">{ordinal(p.round)} round</span>
           {via && <Badge tone="brand">via {p.originalTeam.abbrev}</Badge>}
           {p.conditional ? (
             <Badge tone="amber" title={p.note ?? undefined}>
@@ -176,7 +176,7 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
             </Badge>
           ) : null}
         </span>
-        <span className="block truncate text-[13px] text-muted">
+        <span className="block truncate text-footnote text-muted">
           {p.pickInRound ? (
             <>
               {p.tier}
@@ -188,12 +188,12 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
           )}
         </span>
         {via && (
-          <span className="block truncate text-[12px] text-muted" title={p.originalTeam.name}>
+          <span className="block truncate text-footnote text-muted" title={p.originalTeam.name}>
             From {p.originalTeam.name}
             {p.acquiredAt && <> · {formatDate(p.acquiredAt, tz)}</>}
           </span>
         )}
-        {(p.conditional || p.needsReview) && p.note && <span className="mt-0.5 block text-[12px] leading-4 text-muted">{p.note}</span>}
+        {(p.conditional || p.needsReview) && p.note && <span className="mt-0.5 block text-footnote leading-4 text-muted">{p.note}</span>}
       </span>
     </li>
   );
@@ -206,10 +206,10 @@ function TradedItem({ p }: { p: PickRow }) {
         <PickSquare p={p} dim />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold sm:text-sm">{ordinal(p.round)} round</span>
+            <span className="truncate text-headline sm:text-sm">{ordinal(p.round)} round</span>
             {p.conditional ? <Badge tone="amber">Conditional</Badge> : p.needsReview ? <Badge tone="amber">To confirm</Badge> : null}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+          <span className="flex min-w-0 items-center gap-1.5 text-footnote">
             <span className="shrink-0">Owned by</span>
             <TeamLogo team={p.owner} size={16} />
             <span className="truncate font-medium text-ink">{p.owner.name}</span>

@@ -25,7 +25,7 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
             {kind} · <span className="text-win">Complete</span>
           </div>
           <h1 className="break-words text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">{draft.name}</h1>
-          {draft.completedAt && <p className="mt-1 text-[15px] text-muted">Finished {fmtDateTime(draft.completedAt, timezone)}</p>}
+          {draft.completedAt && <p className="mt-1 text-callout text-muted">Finished {fmtDateTime(draft.completedAt, timezone)}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={`/draft/results?id=${draft.id}`} size="md">
@@ -41,7 +41,7 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
         <section className="card px-4 py-3" aria-label="Commissioner controls">
           <div className="eyebrow mb-2">Commissioner</div>
           <DraftControls draftId={draft.id} status={draft.status} type="AUCTION" hasActivity={rows.length > 0} compact />
-          <p className="mt-2 text-[13px] text-muted">Undoing a sale re-opens the auction (paused).</p>
+          <p className="mt-2 text-footnote text-muted">Undoing a sale re-opens the auction (paused).</p>
         </section>
       )}
 
@@ -57,18 +57,18 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Top sales" noPad actions={<Link href={`/draft/results?id=${draft.id}`} className="inline-flex min-h-8 items-center text-[13px] font-semibold text-brand-600 dark:text-brand-400">All {rows.length}</Link>}>
+        <Panel title="Top sales" noPad actions={<Link href={`/draft/results?id=${draft.id}`} className="inline-flex min-h-8 items-center text-footnote font-semibold text-brand-600 dark:text-brand-400">All {rows.length}</Link>}>
           <ShowMore as="ol" initial={5} className="divide-y divide-line/70 border-t border-line/70" moreLabel={`Show ${Math.min(12, rows.length) - 5} more`}>
             {rows.slice(0, 12).map((r, i) => (
               <li key={r.key} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{i + 1}</span>
+                <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <PlayerCell player={{ ...r.player, position: r.position }} size={36} short />
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-ink" title={r.team.name}>
+                <span className="inline-flex shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={r.team.name}>
                   <TeamLogo team={r.team} size={20} /> {r.team.abbrev}
                 </span>
-                <span className="numeral w-11 shrink-0 text-right text-[17px] font-semibold text-ink">${r.price}</span>
+                <span className="numeral w-11 shrink-0 text-right text-title-2 font-semibold text-ink">${r.price}</span>
               </li>
             ))}
           </ShowMore>

@@ -30,7 +30,7 @@ export function VoteBar({ tally, thresholdPercent, className, showLegend = true 
         <div className="absolute inset-y-[-2px] w-0.5 bg-ink/70" style={{ left: `calc(${Math.min(100, thresholdPercent)}% - 1px)` }} title={`${thresholdPercent}% needed to pass`} />
       </div>
       {showLegend && (
-        <div className="mt-1 flex items-center justify-between gap-2 text-[12px] tabular-nums text-muted">
+        <div className="mt-1 flex items-center justify-between gap-2 text-footnote tabular-nums text-muted">
           <span className={cn(tally.support && "font-semibold text-win")}>{s}% support</span>
           <span>
             {tally.cast}/{tally.managers} voted

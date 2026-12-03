@@ -68,7 +68,7 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
         )}
 
         {myStartersInjured.length > 0 && (
-          <Link href="/team" className="flex min-h-12 items-start gap-2 rounded-card bg-red-500/[0.07] px-4 py-3 text-[15px] text-ink transition-colors hover:bg-red-500/10 dark:bg-red-400/10 sm:text-sm">
+          <Link href="/team" className="flex min-h-12 items-start gap-2 rounded-card bg-red-500/[0.07] px-4 py-3 text-callout text-ink transition-colors hover:bg-red-500/10 dark:bg-red-400/10 sm:text-sm">
             <AlertTriangle size={17} className="mt-0.5 shrink-0 text-loss" aria-hidden />
             <span className="min-w-0">
               <b className="text-loss">Check your lineup:</b> {myStartersInjured.map((r) => `${r.player.fullName} (${r.injury.status})`).join(", ")}{" "}
@@ -78,7 +78,7 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
         )}
 
         <SegmentedLinks options={scopes.map((s) => ({ key: s.key, label: s.label, href: href(f, { scope: s.key }) }))} active={f.scope} full ariaLabel="Scope" scroll={false} />
-        <ScrollRow aria-label="Position" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           {positions.map((p) => (
             <Chip key={p} href={href(f, { pos: p as InjuryFilters["pos"] })} active={f.pos === p} scroll={false} className="min-w-[48px]">
               {p === "ALL" ? "All" : p}
@@ -98,7 +98,7 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
               return (
                 <Panel key={g.key} title={`${g.label} · ${list.length}`} noPad>
                   <div className="scroll-thin hidden overflow-x-auto border-t border-line/70 md:block">
-                    <table className="tbl text-[13px]">
+                    <table className="tbl text-footnote">
                       <thead>
                         <tr>
                           <th className="tbl-sticky min-w-[200px]">Player</th>
@@ -126,7 +126,7 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
                                     {r.player.fullName}
                                   </Link>
                                   {r.myStarter && <Badge tone="red">My starter · Wk {ctx.week}</Badge>}
-                                  {!r.myStarter && r.starterFor && <span className="block text-[12px] text-muted">Starting for {r.starterFor}</span>}
+                                  {!r.myStarter && r.starterFor && <span className="block text-footnote text-muted">Starting for {r.starterFor}</span>}
                                 </div>
                               </div>
                             </td>
@@ -144,7 +144,7 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
                             </td>
                             <td className="whitespace-nowrap">
                               <OwnerTag owner={r.owner} />
-                              {r.rosterStatus && r.rosterStatus !== "ACTIVE" && <span className="ml-1 text-[11px] font-bold text-muted">{r.rosterStatus}</span>}
+                              {r.rosterStatus && r.rosterStatus !== "ACTIVE" && <span className="ml-1 text-badge font-bold text-muted">{r.rosterStatus}</span>}
                             </td>
                             <td className="whitespace-nowrap">
                               <span className="inline-flex items-center gap-1">
@@ -163,13 +163,13 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
                                   <p>{r.injury.note}</p>
                                   {r.injury.detail && (
                                     <details className="mt-0.5">
-                                      <summary className="cursor-pointer text-[12px] font-semibold text-brand-600 dark:text-brand-400">More</summary>
+                                      <summary className="cursor-pointer text-footnote font-semibold text-brand-600 dark:text-brand-400">More</summary>
                                       <p className="mt-0.5 text-muted">{r.injury.detail}</p>
                                     </details>
                                   )}
                                 </>
                               ) : (
-                                <span className="text-faint">—</span>
+                                <span className="text-muted">—</span>
                               )}
                             </td>
                             <td className="whitespace-nowrap text-muted" title={r.injury.updatedAt ? fmtDateTime(r.injury.updatedAt, tz) : undefined}>
@@ -189,14 +189,14 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
                         </PlayerCardButton>
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-2">
-                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="min-w-0 truncate text-[15px] font-bold leading-5 text-ink hover:underline">
+                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="min-w-0 truncate text-headline leading-5 text-ink hover:underline">
                               {r.player.fullName}
                             </Link>
                             <span className="ml-auto shrink-0">
                               <OwnerTag owner={r.owner} />
                             </span>
                           </div>
-                          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-4">
+                          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote leading-4">
                             <PosPill pos={r.player.position} />
                             <span className="font-medium text-ink">{r.player.team ?? "FA"}</span>
                             <span className="font-bold text-loss">{r.injury.status}</span>
@@ -208,9 +208,9 @@ export default async function InjuriesPage({ searchParams }: { searchParams: Pro
                               <Badge tone="red">My starter · Wk {ctx.week}</Badge>
                             </div>
                           )}
-                          {r.injury.note && <p className="mt-1 line-clamp-2 text-[13px] leading-[18px] text-muted">{r.injury.note}</p>}
+                          {r.injury.note && <p className="mt-1 line-clamp-2 text-footnote leading-[18px] text-muted">{r.injury.note}</p>}
                           {/* the owner is on the right already, so "starter" is enough here (full team name in the title) */}
-                          <div className="mt-1 truncate text-[12px] text-muted" title={!r.myStarter && r.starterFor ? `Starting for ${r.starterFor} in week ${ctx.week}` : undefined}>
+                          <div className="mt-1 truncate text-footnote text-muted" title={!r.myStarter && r.starterFor ? `Starting for ${r.starterFor} in week ${ctx.week}` : undefined}>
                             {r.injury.updatedAt ? `Updated ${timeAgo(r.injury.updatedAt)}` : "Official designation"}
                             {r.injury.returnDate ? ` · est. return ${fmtCalendarDate(r.injury.returnDate)}` : ""}
                             {!r.myStarter && r.starterFor ? (

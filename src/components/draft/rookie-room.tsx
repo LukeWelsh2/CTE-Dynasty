@@ -139,7 +139,7 @@ export function RookieRoom({ initial }: { initial: RookieRoomState }) {
           <div className="eyebrow mb-2">Commissioner</div>
           <DraftControls draftId={d.id} status={d.status} type="ROOKIE" hasActivity={made > 0} onChanged={refetch} onBeforeAction={markActed} compact />
           {d.status === "LIVE" && (current || skippedPicks.length > 0) && (
-            <p className="mt-2 text-[13px] text-muted">
+            <p className="mt-2 text-footnote text-muted">
               {current && !mineOnClock ? `Draft on any player picks for ${onClockTeam?.abbrev ?? "the team on the clock"}.` : ""}
               {skippedPicks.length > 0 ? ` ${skippedPicks.length} skipped pick${skippedPicks.length === 1 ? "" : "s"} can be made for their teams.` : ""}
             </p>
@@ -186,7 +186,7 @@ export function RookieRoom({ initial }: { initial: RookieRoomState }) {
               <HeadshotBadge player={confirm} nflTeam={confirm.team} size={56} />
               <div className="min-w-0">
                 <div className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em]">{confirm.fullName}</div>
-                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                   <PosPill pos={confirm.position} />
                   <span className="font-medium text-ink">{confirm.team ?? "FA"}</span>
                   {confirm.college && <span className="truncate">· {confirm.college}</span>}
@@ -259,8 +259,8 @@ function OnClockCard({
           <Check size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[17px] font-bold">Draft complete</div>
-          <div className="text-[13px] text-muted">{d.completedAt ? `Finished ${fmtDateTime(d.completedAt, state.timezone)}` : "Every pick is in."}</div>
+          <div className="text-title-2 font-bold">Draft complete</div>
+          <div className="text-footnote text-muted">{d.completedAt ? `Finished ${fmtDateTime(d.completedAt, state.timezone)}` : "Every pick is in."}</div>
         </div>
         <ButtonLink href={`/draft/results?id=${d.id}`} size="md">
           Full results
@@ -281,8 +281,8 @@ function OnClockCard({
       <div className="card flex items-start gap-3 px-4 py-4" role="status" aria-live="polite">
         <Clock size={20} className="mt-0.5 shrink-0 text-muted" />
         <div>
-          <div className="text-[17px] font-bold">Waiting on skipped picks</div>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <div className="text-title-2 font-bold">Waiting on skipped picks</div>
+          <p className="mt-0.5 text-footnote text-muted">
             {skippedLeft} skipped pick{skippedLeft === 1 ? "" : "s"} left · the draft completes when the last one is in (or the commissioner ends it).
           </p>
         </div>
@@ -333,7 +333,7 @@ function OnClockCard({
               {team?.name ?? "—"}
             </div>
             {current && (
-              <div className="mt-0.5 truncate text-[13px] text-muted">
+              <div className="mt-0.5 truncate text-footnote text-muted">
                 <span className="numeral font-semibold text-ink">{roundPickLabel(current.round, current.pickInRound)}</span> · #{current.overall} · ${current.salary}
                 {orig ? ` · via ${orig.abbrev}` : ""}
               </div>
@@ -347,14 +347,14 @@ function OnClockCard({
               {d.status === "LIVE" && left !== null && total > 0 && !pausedUntil && (
                 <Meter value={Math.max(0, left)} max={total} tone={urgent ? "bad" : mine ? "brand" : "neutral"} size="sm" label="Time left on the clock" />
               )}
-              <div className="mt-1.5 truncate text-[12px] font-medium text-muted">{timerSub}</div>
+              <div className="mt-1.5 truncate text-footnote font-medium text-muted">{timerSub}</div>
             </div>
           </div>
         ) : (
-          timerSub && <p className="mt-2 text-[13px] text-muted">{timerSub}</p>
+          timerSub && <p className="mt-2 text-footnote text-muted">{timerSub}</p>
         )}
         {(nextMine || (d.pause && d.status === "LIVE" && !pausedUntil)) && (
-          <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5 text-[13px]">
+          <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5 text-footnote">
             {nextMine && !mine ? (
               <span className="min-w-0 truncate text-muted">
                 My next pick <span className="numeral font-semibold text-ink">{roundPickLabel(nextMine.round, nextMine.pickInRound)}</span>
@@ -374,8 +374,8 @@ function OnClockCard({
       <FixedClockBar show={past && d.status !== "SCHEDULED"} tone={mine ? "mine" : urgent ? "urgent" : undefined} label="Back to the clock" onTap={() => ref.current?.scrollIntoView({ behavior: "smooth", block: "center" })}>
         {team && <TeamLogo team={team} size={28} round />}
         <span className="min-w-0 flex-1">
-          <span className={cn("block truncate text-[12px] font-semibold uppercase leading-4 tracking-[0.04em]", mine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{mine ? "You're up" : eyebrow}</span>
-          <span className="block truncate text-[15px] font-bold leading-5 text-ink">
+          <span className={cn("block truncate text-footnote font-semibold uppercase leading-4 tracking-[0.04em]", mine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{mine ? "You're up" : eyebrow}</span>
+          <span className="block truncate text-headline leading-5 text-ink">
             {current ? <span className="numeral">{roundPickLabel(current.round, current.pickInRound)}</span> : null} {team?.abbrev}
           </span>
         </span>
@@ -391,7 +391,7 @@ function PickTracker({ picks, currentIndex, teamsById, myTeamId, skipped }: { pi
   const slice = picks.slice(start, currentIndex + 6);
   if (!slice.length) return null;
   return (
-    <div className="scroll-thin scroll-fade -mx-3 flex snap-x gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0" aria-label="Pick tracker: last 5 and next 5 picks">
+    <div className="scroll-thin scroll-fade -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Pick tracker: last 5 and next 5 picks">
       {slice.map((p) => {
         const team = teamsById.get(p.ownerTeamId);
         const isCur = p.index === currentIndex;
@@ -408,24 +408,24 @@ function PickTracker({ picks, currentIndex, teamsById, myTeamId, skipped }: { pi
             )}
           >
             <div className="w-9 shrink-0">
-              <div className="numeral text-[15px] font-semibold leading-5 text-ink">{roundPickLabel(p.round, p.pickInRound)}</div>
+              <div className="numeral text-headline leading-5 text-ink">{roundPickLabel(p.round, p.pickInRound)}</div>
               {team && <TeamLogo team={team} size={18} className="mt-0.5" />}
             </div>
             <div className="min-w-0 leading-tight">
               {p.selection ? (
                 <>
-                  <div className="truncate text-[13px] font-semibold text-ink" title={p.selection.fullName}>
+                  <div className="truncate text-footnote font-semibold text-ink" title={p.selection.fullName}>
                     {shortName(p.selection.fullName, p.selection.position)}
                   </div>
-                  <div className="truncate text-[12px] text-muted">
+                  <div className="truncate text-footnote text-muted">
                     {p.selection.position} · {p.selection.team ?? "FA"}
                     {p.selection.isAutopick ? " · auto" : ""}
                   </div>
                 </>
               ) : (
                 <>
-                  <div className={cn("truncate text-[13px] font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{team?.abbrev}</div>
-                  <div className={cn("text-[12px]", isCur ? "font-semibold text-live" : skipped.has(p.pickId) ? "font-semibold text-loss" : "text-muted")}>
+                  <div className={cn("truncate text-footnote font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{team?.abbrev}</div>
+                  <div className={cn("text-footnote", isCur ? "font-semibold text-live" : skipped.has(p.pickId) ? "font-semibold text-loss" : "text-muted")}>
                     {isCur ? "On the clock" : skipped.has(p.pickId) ? "Skipped" : `#${p.overall}`}
                   </div>
                 </>
@@ -526,7 +526,7 @@ function AvailablePlayers({
           </label>
           <label className="relative shrink-0">
             <span className="sr-only">Sort by</span>
-            <select className="input h-10 w-auto rounded-full pr-8 text-[15px] font-semibold sm:text-sm" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <select className="input h-10 w-auto rounded-full pr-8 text-headline sm:text-sm" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
               {SORTS.map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
@@ -535,7 +535,7 @@ function AvailablePlayers({
             </select>
           </label>
         </div>
-        <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
+        <div className="flex items-center justify-between gap-3 text-footnote text-muted">
           <span className="truncate">
             {remote ? `${remote.length} result${remote.length === 1 ? "" : "s"} for “${q}”` : `${state.availableTotal} eligible${state.availableTotal > state.available.length ? ` · top ${state.available.length} loaded` : ""}`}
           </span>
@@ -563,12 +563,12 @@ function AvailablePlayers({
       ) : (
         <>
           {/* phones: one white sheet of roster-style rows */}
-          <ul className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
+          <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
             {list.slice(0, limit).map((p) => (
               <li key={p.id} className="flex min-h-[72px] items-center gap-2 border-b border-line/70 py-2 last:border-b-0">
                 <span className="w-7 shrink-0 text-center leading-tight">
-                  <span className="numeral block text-[15px] font-semibold text-ink">{p.rank ?? "—"}</span>
-                  {p.tier ? <span className="block text-[12px] text-muted">T{p.tier}</span> : null}
+                  <span className="numeral block text-headline text-ink">{p.rank ?? "—"}</span>
+                  {p.tier ? <span className="block text-footnote text-muted">T{p.tier}</span> : null}
                 </span>
                 <span className="min-w-0 flex-1">
                   <PlayerCell
@@ -584,8 +584,8 @@ function AvailablePlayers({
                   />
                 </span>
                 <span className="w-10 shrink-0 text-right leading-tight" title="Dynasty ADP">
-                  <span className="block text-[11px] font-medium uppercase tracking-[0.04em] text-muted">ADP</span>
-                  <span className="numeral block text-[15px] font-semibold text-ink">{p.adp ? Math.round(p.adp) : "—"}</span>
+                  <span className="block text-badge font-medium uppercase tracking-[0.04em] text-muted">ADP</span>
+                  <span className="numeral block text-headline text-ink">{p.adp ? Math.round(p.adp) : "—"}</span>
                 </span>
                 {queueBtn(p)}
                 {canPick && (
@@ -597,7 +597,7 @@ function AvailablePlayers({
             ))}
             {list.length > limit && (
               <li>
-                <button type="button" onClick={() => setLimit((n) => n + 40)} className="flex min-h-12 w-full items-center justify-center gap-1 text-[14px] font-semibold text-brand-600 dark:text-brand-400">
+                <button type="button" onClick={() => setLimit((n) => n + 40)} className="flex min-h-12 w-full items-center justify-center gap-1 text-callout font-semibold text-brand-600 dark:text-brand-400">
                   Show {Math.min(40, list.length - limit)} more <span className="font-normal text-muted">· {list.length - limit} left</span>
                 </button>
               </li>
@@ -625,7 +625,7 @@ function AvailablePlayers({
                     <tr key={p.id}>
                       <td className="num">
                         <span className="font-semibold">{p.rank ?? "—"}</span>
-                        {p.tier ? <span className="block text-[12px] text-muted">T{p.tier}</span> : null}
+                        {p.tier ? <span className="block text-footnote text-muted">T{p.tier}</span> : null}
                       </td>
                       <td className="max-w-[280px]">
                         <PlayerCell player={p} size={32} sub={!p.isRookie ? <Badge>Vet</Badge> : null} />
@@ -693,10 +693,10 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                 <th key={t.id} className="px-1 pb-1 text-center align-bottom">
                   <div className="flex flex-col items-center gap-0.5">
                     <TeamLogo team={t} size={28} />
-                    <span className={cn("max-w-[104px] truncate text-[12px] font-semibold", t.id === state.myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.name}>
+                    <span className={cn("max-w-[104px] truncate text-footnote font-semibold", t.id === state.myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.name}>
                       {t.abbrev}
                     </span>
-                    <span className="text-[11px] font-medium text-muted">Slot {i + 1}</span>
+                    <span className="text-badge font-medium text-muted">Slot {i + 1}</span>
                   </div>
                 </th>
               ))}
@@ -705,7 +705,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
           <tbody>
             {rounds.map((r) => (
               <tr key={r}>
-                <th className="sticky left-0 z-10 bg-panel text-center text-[13px] font-semibold text-muted">R{r}</th>
+                <th className="sticky left-0 z-10 bg-panel text-center text-footnote font-semibold text-muted">R{r}</th>
                 {state.teams.map((t) => {
                   const p = cell.get(`${t.id}|${r}`);
                   if (!p) return <td key={t.id} className="rounded-lg border border-dashed border-line" />;
@@ -718,13 +718,13 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                       key={t.id}
                       data-current={isCur || undefined}
                       className={cn(
-                        "h-[78px] w-[108px] rounded-lg border-l-[3px] bg-sunken/60 p-2 align-top text-[12px]",
+                        "h-[78px] w-[108px] rounded-lg border-l-[3px] bg-sunken/60 p-2 align-top text-footnote",
                         p.selection ? POS_TINT[p.selection.position] ?? "border-l-line" : "border-l-transparent",
                         isCur && "shadow-[0_0_0_2px_rgb(var(--c-live))]",
                         mine && !isCur && "shadow-[0_0_0_1.5px_rgb(var(--c-accent))]",
                       )}
                     >
-                      <div className="flex items-center justify-between gap-1 text-[12px] leading-4 text-muted">
+                      <div className="flex items-center justify-between gap-1 text-footnote leading-4 text-muted">
                         <span className="numeral font-semibold text-ink">{roundPickLabel(p.round, p.pickInRound)}</span>
                         {state.pickTradingOpen && !p.selection && !isCur ? (
                           <Link
@@ -740,7 +740,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                         )}
                       </div>
                       {traded && owner && (
-                        <div className="truncate text-[12px] font-semibold leading-4 text-brand-600 dark:text-brand-400" title={`${owner.name} (via ${t.name})`}>
+                        <div className="truncate text-footnote font-semibold leading-4 text-brand-600 dark:text-brand-400" title={`${owner.name} (via ${t.name})`}>
                           {owner.abbrev} <span className="font-normal text-muted">via {t.abbrev}</span>
                         </div>
                       )}
@@ -800,7 +800,7 @@ function QueuePanel({ state, canPick, onDraft, refetch }: { state: RookieRoomSta
       noPad
     >
       {queue.length === 0 ? (
-        <p className="border-t border-line/70 px-4 py-4 text-[13px] text-muted">
+        <p className="border-t border-line/70 px-4 py-4 text-footnote text-muted">
           Tap <Star size={13} className="inline align-[-2px]" aria-label="star" /> on a player to queue him.
         </p>
       ) : (
@@ -817,7 +817,7 @@ function QueuePanel({ state, canPick, onDraft, refetch }: { state: RookieRoomSta
               }}
               className={cn("flex min-h-[64px] items-center gap-1.5 py-2 pl-3 pr-2 sm:pl-4", drag === i && "opacity-50")}
             >
-              <span className="numeral w-5 shrink-0 cursor-grab text-center text-[15px] font-semibold text-muted" title="Drag to reorder (desktop)">
+              <span className="numeral w-5 shrink-0 cursor-grab text-center text-headline text-muted" title="Drag to reorder (desktop)">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -848,29 +848,29 @@ function QueuePanel({ state, canPick, onDraft, refetch }: { state: RookieRoomSta
 function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomState; teamsById: Map<string, RoomTeam>; upcoming: RookieBoardPick[]; mine: RookieBoardPick[] }) {
   const recent = state.picks.filter((p) => p.selection).slice(-8).reverse();
   const pickBox = (label: string, tone?: "live" | "loss") => (
-    <span className={cn("numeral inline-flex h-9 w-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-[15px] font-semibold", tone === "live" ? "text-live" : tone === "loss" ? "text-loss" : "text-ink")}>{label}</span>
+    <span className={cn("numeral inline-flex h-9 w-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-headline", tone === "live" ? "text-live" : tone === "loss" ? "text-loss" : "text-ink")}>{label}</span>
   );
   return (
     <div className="space-y-4">
       {state.myTeamId && (
         <Panel title="My picks" subtitle={`${mine.length} made · ${upcoming.length} to go`} noPad>
           {upcoming.length === 0 && mine.length === 0 ? (
-            <p className="border-t border-line/70 px-4 py-4 text-[13px] text-muted">You don&apos;t own a pick in this draft.</p>
+            <p className="border-t border-line/70 px-4 py-4 text-footnote text-muted">You don&apos;t own a pick in this draft.</p>
           ) : (
             <ul className="divide-y divide-line/70 border-t border-line/70">
               {mine.map((p) => (
                 <li key={p.pickId} className="flex min-h-14 items-center gap-3 px-4 py-2">
                   {pickBox(roundPickLabel(p.round, p.pickInRound))}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm">{p.selection!.fullName}</span>
-                    <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                    <span className="block truncate text-headline text-ink sm:text-sm">{p.selection!.fullName}</span>
+                    <span className="flex items-center gap-1.5 text-footnote text-muted">
                       <PosPill pos={p.selection!.position} /> {p.selection!.team ?? "FA"}
                       {p.selection!.isAutopick ? " · auto" : ""}
                     </span>
                   </span>
-                  <span className="numeral shrink-0 text-[15px] font-semibold text-ink">
+                  <span className="numeral shrink-0 text-headline text-ink">
                     ${p.selection!.salary}
-                    <span className="text-[13px] font-normal text-muted"> × {p.selection!.contractYears}</span>
+                    <span className="text-footnote font-normal text-muted"> × {p.selection!.contractYears}</span>
                   </span>
                 </li>
               ))}
@@ -881,15 +881,15 @@ function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomSta
                   <li key={p.pickId} className="flex min-h-14 items-center gap-3 px-4 py-2">
                     {pickBox(roundPickLabel(p.round, p.pickInRound), away === 0 ? "live" : away < 0 ? "loss" : undefined)}
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-[15px] font-semibold sm:text-sm", away === 0 ? "text-live" : away < 0 ? "text-loss" : "text-ink")}>
+                      <span className={cn("block truncate text-headline sm:text-sm", away === 0 ? "text-live" : away < 0 ? "text-loss" : "text-ink")}>
                         {away === 0 ? "On the clock" : away < 0 ? "Skipped · pick any time" : `In ${away} pick${away === 1 ? "" : "s"}`}
                       </span>
-                      <span className="block truncate text-[13px] text-muted">
+                      <span className="block truncate text-footnote text-muted">
                         #{p.overall}
                         {orig ? ` · via ${orig.abbrev}` : ""}
                       </span>
                     </span>
-                    <span className="numeral shrink-0 text-[15px] font-semibold text-muted">${p.salary}</span>
+                    <span className="numeral shrink-0 text-headline text-muted">${p.salary}</span>
                   </li>
                 );
               })}
@@ -897,22 +897,22 @@ function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomSta
           )}
         </Panel>
       )}
-      <Panel title="Recent picks" noPad actions={<Link href={`/draft/results?id=${state.draft.id}`} className="inline-flex min-h-8 items-center gap-0.5 text-[13px] font-semibold text-brand-600 dark:text-brand-400">All <ChevronRight size={14} /></Link>}>
+      <Panel title="Recent picks" noPad actions={<Link href={`/draft/results?id=${state.draft.id}`} className="inline-flex min-h-8 items-center gap-0.5 text-footnote font-semibold text-brand-600 dark:text-brand-400">All <ChevronRight size={14} /></Link>}>
         {recent.length === 0 ? (
-          <p className="border-t border-line/70 px-4 py-4 text-[13px] text-muted">No picks yet.</p>
+          <p className="border-t border-line/70 px-4 py-4 text-footnote text-muted">No picks yet.</p>
         ) : (
           <ul className="divide-y divide-line/70 border-t border-line/70">
             {recent.map((p) => {
               const team = teamsById.get(p.ownerTeamId);
               return (
                 <li key={p.pickId} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-                  <span className="numeral w-9 shrink-0 text-[15px] font-semibold text-ink">{roundPickLabel(p.round, p.pickInRound)}</span>
+                  <span className="numeral w-9 shrink-0 text-headline text-ink">{roundPickLabel(p.round, p.pickInRound)}</span>
                   {team && <TeamLogo team={team} size={24} />}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-ink sm:text-sm" title={p.selection!.fullName}>
+                    <span className="block truncate text-headline text-ink sm:text-sm" title={p.selection!.fullName}>
                       {p.selection!.fullName}
                     </span>
-                    <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                    <span className="flex items-center gap-1.5 text-footnote text-muted">
                       <PosPill pos={p.selection!.position} /> {p.selection!.team ?? "FA"}
                     </span>
                   </span>

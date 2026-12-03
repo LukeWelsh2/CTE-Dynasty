@@ -177,8 +177,8 @@ export default async function WaiversPage() {
                 {runs.map((run) => (
                   <section key={run.at.toISOString()} className="border-b border-line/70 last:border-b-0">
                     <h3 className="flex min-h-9 items-center justify-between gap-2 bg-sunken px-4 py-1.5">
-                      <span className="truncate text-[13px] font-semibold text-ink">{fmtDateTime(run.at, tz)}</span>
-                      <span className="shrink-0 text-[12px] text-muted">
+                      <span className="truncate text-footnote font-semibold text-ink">{fmtDateTime(run.at, tz)}</span>
+                      <span className="shrink-0 text-footnote text-muted">
                         {run.players.filter((p) => p.winner).length} awarded · {run.total} claim{run.total === 1 ? "" : "s"}
                       </span>
                     </h3>
@@ -191,12 +191,12 @@ export default async function WaiversPage() {
                             <div className="flex min-h-10 items-center gap-3">
                               <div className="min-w-0 flex-1">
                                 <div className="flex min-w-0 items-center gap-1.5">
-                                  <Link href={`/players/${player.id}`} title={player.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+                                  <Link href={`/players/${player.id}`} title={player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                                     {player.fullName}
                                   </Link>
-                                  <InjuryLetter status={player.injuryStatus} className="text-[13px]" />
+                                  <InjuryLetter status={player.injuryStatus} className="text-footnote" />
                                 </div>
-                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                                   <PosPill pos={player.position} />
                                   <span className="min-w-0 truncate">
                                     {player.team ?? "FA"}
@@ -208,7 +208,7 @@ export default async function WaiversPage() {
                                 <span className="flex shrink-0 flex-col items-end gap-0.5">
                                   <span className="flex items-center gap-1.5">
                                     <TeamLogo team={p.winner.team} size={20} />
-                                    <span className={cn("max-w-[7.5rem] truncate text-[14px] font-semibold", p.winner.teamId === myTeam?.id ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={p.winner.team.name}>
+                                    <span className={cn("max-w-[7.5rem] truncate text-callout font-semibold", p.winner.teamId === myTeam?.id ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={p.winner.team.name}>
                                       {p.winner.team.name}
                                     </span>
                                   </span>
@@ -219,7 +219,7 @@ export default async function WaiversPage() {
                               )}
                             </div>
                             {p.others.length > 0 && (
-                              <ul className="mt-1.5 space-y-1 text-[13px]">
+                              <ul className="mt-1.5 space-y-1 text-footnote">
                                 {p.others.map((o) => (
                                   <li key={o.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                     <Badge tone={o.status === "LOST" ? "neutral" : "amber"}>{o.status === "LOST" ? "Lost" : "Invalid"}</Badge>
@@ -258,13 +258,13 @@ export default async function WaiversPage() {
                   <li key={o.player.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <Link href={`/players/${o.player.id}`} title={o.player.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+                        <Link href={`/players/${o.player.id}`} title={o.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
                           {o.player.fullName}
                         </Link>
-                        <InjuryLetter status={o.player.injuryStatus} className="text-[13px]" />
+                        <InjuryLetter status={o.player.injuryStatus} className="text-footnote" />
                         {myClaimPlayers.has(o.player.id) && <Badge tone="green">Claimed</Badge>}
                       </span>
-                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                         <PosPill pos={o.player.position} />
                         <span className="min-w-0 truncate">
                           {o.player.team ?? "FA"}
@@ -273,16 +273,16 @@ export default async function WaiversPage() {
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="flex items-center justify-end gap-1 text-[12px] leading-4 text-muted">
+                      <span className="flex items-center justify-end gap-1 text-footnote leading-4 text-muted">
                         <Clock size={12} aria-hidden /> clears
                       </span>
-                      <span className="numeral block text-[13px] font-semibold leading-5 text-ink">{fmtDateTime(o.clearsAt, tz)}</span>
+                      <span className="numeral block text-footnote font-semibold leading-5 text-ink">{fmtDateTime(o.clearsAt, tz)}</span>
                     </span>
                   </li>
                 ))}
               </ShowMore>
             ) : (
-              <p className="border-t border-line/70 px-4 py-4 text-[14px] text-muted">Nobody is on waivers. Dropped players wait here for {w.waiverPeriodHours} hours.</p>
+              <p className="border-t border-line/70 px-4 py-4 text-callout text-muted">Nobody is on waivers. Dropped players wait here for {w.waiverPeriodHours} hours.</p>
             )}
           </Panel>
 
@@ -341,9 +341,9 @@ export default async function WaiversPage() {
                   const mine = r.team.id === myTeam?.id;
                   return (
                     <li key={r.team.id} className={cn("flex min-h-11 items-center gap-3 px-4 py-1.5", mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
-                      <span className="numeral w-6 text-right text-[15px] font-semibold text-muted">{r.waiverPriority}</span>
+                      <span className="numeral w-6 text-right text-headline text-muted">{r.waiverPriority}</span>
                       <TeamLogo team={r.team} size={24} />
-                      <span className={cn("truncate text-[15px] font-medium sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
+                      <span className={cn("truncate text-callout font-medium sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
                     </li>
                   );
                 })}
@@ -380,7 +380,7 @@ export default async function WaiversPage() {
                 )}
                 <RuleLine label="After waivers">{w.continuousFreeAgency ? "Free agent (first come, first served)" : "Claims only"}</RuleLine>
               </dl>
-              <p className="mt-2 flex items-start gap-2 text-[13px] text-muted">
+              <p className="mt-2 flex items-start gap-2 text-footnote text-muted">
                 <ShieldCheck size={15} className="mt-px shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
                 <span>
                   {fab ? "Highest valid bid wins each player." : "Highest waiver priority wins each player."} Each claim is re-checked when it runs: {fab ? "FAB balance, " : ""}roster room after the drop, cap space and limits.

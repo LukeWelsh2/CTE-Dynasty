@@ -31,12 +31,12 @@ const GROUP_LABEL: Record<string, string> = { LOTTERY: "Lottery", PLAYOFF: "Play
 
 /** The pick label with the new owner under it ("2.01" / "→ LO"). */
 function PickCell({ c, compact }: { c: OrderPickCell; compact?: boolean }) {
-  if (c.missing) return <span className="text-[13px] text-faint">—</span>;
+  if (c.missing) return <span className="text-footnote text-muted">—</span>;
   return (
     <span className="flex flex-col items-end leading-tight">
-      <span className={cn("numeral text-[15px] font-semibold sm:text-sm", c.owner ? "text-muted line-through decoration-1" : "text-ink", c.used && "text-muted")}>{c.label}</span>
+      <span className={cn("numeral text-headline sm:text-sm", c.owner ? "text-muted line-through decoration-1" : "text-ink", c.used && "text-muted")}>{c.label}</span>
       {c.owner && (
-        <span className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${c.owner.name}`}>
+        <span className="mt-0.5 inline-flex items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${c.owner.name}`}>
           <TeamLogo team={c.owner} size={14} />
           {!compact && c.owner.abbrev}
         </span>
@@ -50,7 +50,7 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
   const shown = Math.min(rounds, 3);
   return (
     <div>
-      <div className="flex items-center gap-2.5 border-y border-line/70 bg-sunken/60 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted sm:px-4">
+      <div className="flex items-center gap-2.5 border-y border-line/70 bg-sunken/60 px-3 py-1.5 text-footnote font-semibold uppercase tracking-[0.04em] text-muted sm:px-4">
         <span className="w-6 text-center">#</span>
         <span className="w-[30px]" aria-hidden />
         <span className="flex-1">Team</span>
@@ -69,13 +69,13 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
             <li key={r.team.id}>
               <details className={cn("group", mine && "shadow-[inset_3px_0_0_rgb(var(--c-accent))]")}>
                 <summary className={cn("flex min-h-[60px] cursor-pointer list-none items-center gap-2.5 px-3 py-2 sm:px-4 [&::-webkit-details-marker]:hidden", mine && "bg-brand-600/[0.05] dark:bg-brand-400/[0.08]")}>
-                  <span className="numeral w-6 shrink-0 text-center text-[17px] font-semibold text-ink">{r.slot}</span>
+                  <span className="numeral w-6 shrink-0 text-center text-title-2 font-semibold text-ink">{r.slot}</span>
                   <TeamLogo team={r.team} size={30} />
                   <span className="min-w-0 flex-1">
-                    <span title={r.team.name} className={cn("block truncate text-[15px] font-semibold leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                    <span title={r.team.name} className={cn("block truncate text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                       {r.team.name}
                     </span>
-                    {sub && <span className="block truncate text-[13px] leading-[18px] text-muted">{sub}</span>}
+                    {sub && <span className="block truncate text-footnote leading-[18px] text-muted">{sub}</span>}
                   </span>
                   {r.picks.slice(0, shown).map((c) => (
                     <span key={c.round} className="flex w-11 shrink-0 justify-end">
@@ -93,10 +93,10 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
                       { label: "Max PF", value: r.potential ?? "—" },
                     ]}
                   />
-                  {r.basis && <p className="text-[13px] text-muted">{r.basis}</p>}
+                  {r.basis && <p className="text-footnote text-muted">{r.basis}</p>}
                   <ul className="divide-y divide-line/70 rounded-lg bg-panel px-3">
                     {r.picks.map((c) => (
-                      <li key={c.round} className="flex min-h-10 items-center justify-between gap-3 text-[14px]">
+                      <li key={c.round} className="flex min-h-10 items-center justify-between gap-3 text-callout">
                         <span className="text-muted">Round {c.round}</span>
                         <span className="numeral font-semibold text-ink">
                           {c.missing ? "No pick" : c.label}
@@ -144,7 +144,7 @@ export function DraftOrderTable({ rows, myTeamId, rounds }: { rows: OrderListRow
         <tbody>
           {rows.map((r) => (
             <tr key={r.team.id} className={cn(r.team.id === myTeamId && "row-mine")}>
-              <td className="num text-[15px] font-semibold">{r.slot}</td>
+              <td className="num text-headline">{r.slot}</td>
               <td className="max-w-[240px]">
                 <span className="flex min-w-0 items-center gap-2">
                   <TeamLogo team={r.team} size={24} />
@@ -195,8 +195,8 @@ export function LiveDraftBanner({ href, name, status, sub }: { href: string; nam
           {live && <span aria-hidden className="live-dot h-2 w-2 bg-live" />}
           {live ? "Live now" : "Paused"}
         </span>
-        <span className="block truncate text-[17px] font-bold leading-6 text-ink">{name}</span>
-        <span className="block truncate text-[13px] text-muted">{sub}</span>
+        <span className="block truncate text-title-2 font-bold leading-6 text-ink">{name}</span>
+        <span className="block truncate text-footnote text-muted">{sub}</span>
       </span>
       <span className="inline-flex h-10 shrink-0 items-center gap-1 rounded-control bg-brand-600 px-4 text-sm font-semibold text-white">
         Enter room <ChevronRight size={16} />

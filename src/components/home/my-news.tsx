@@ -19,12 +19,12 @@ function InjuryRow({ i }: { i: InjuryLite }) {
       </PlayerCardButton>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Link href={`/players/${i.player.id}`} title={i.player.fullName} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm">
+          <Link href={`/players/${i.player.id}`} title={i.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
             {i.player.fullName}
           </Link>
           <InjuryTag status={i.player.injuryStatus} />
         </div>
-        <div className="truncate text-[13px] leading-[18px] text-muted">
+        <div className="truncate text-footnote leading-[18px] text-muted">
           {[i.player.position + (i.player.team ? ` · ${i.player.team}` : ""), i.bodyPart, i.practice ? `Practice: ${i.practice}` : null].filter(Boolean).join(" · ")}
         </div>
       </div>
@@ -41,7 +41,7 @@ function NewsRow({ n }: { n: NewsLite }) {
   const external = !!n.url && /^https?:\/\//i.test(n.url);
   const p = n.players[0];
   const headline = (
-    <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink group-hover:underline sm:text-sm">
+    <span className="line-clamp-2 text-headline leading-5 text-ink group-hover:underline sm:text-sm">
       {n.headline}
       {external && <ExternalLink size={11} className="ml-1 inline align-baseline text-muted" aria-label="(opens in a new tab)" />}
     </span>
@@ -67,7 +67,7 @@ function NewsRow({ n }: { n: NewsLite }) {
             {headline}
           </Link>
         )}
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
           {n.category === "INJURY" && <Badge tone="red">Injury</Badge>}
           <span className="truncate">
             {n.players

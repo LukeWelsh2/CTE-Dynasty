@@ -83,19 +83,19 @@ export function TradeRulesStrip({ rules, className }: { rules: TradeRulesSummary
       <span
         title={windowText}
         className={cn(
-          "inline-flex min-w-0 items-start gap-2 rounded-xl px-3 py-1.5 text-[13px] font-semibold leading-[18px]",
+          "inline-flex min-w-0 items-start gap-2 rounded-xl px-3 py-1.5 text-footnote font-semibold leading-[18px]",
           !rules.windowOpen ? "bg-red-500/10 text-red-700 dark:bg-red-400/15 dark:text-red-300" : urgent ? "bg-amber-400/15 text-amber-800 dark:text-amber-300" : "bg-green-500/10 text-green-700 dark:bg-green-400/15 dark:text-green-300",
         )}
       >
         <span aria-hidden className={cn("mt-[5px] h-2 w-2 shrink-0 rounded-full", !rules.windowOpen ? "bg-loss" : urgent ? "bg-amber-500" : "bg-win")} />
         <span className="line-clamp-2 min-w-0">{windowText}</span>
       </span>
-      <span className="ml-auto flex shrink-0 items-center text-[13px] font-medium text-muted">
+      <span className="ml-auto flex shrink-0 items-center text-footnote font-medium text-muted">
         Rules
         <InfoButton title="Trade rules" label="League trade rules">
           <ul className="divide-y divide-line/70">
             {items.map((it) => (
-              <li key={it.label} className="flex min-h-11 items-center gap-3 py-2 text-[14px]">
+              <li key={it.label} className="flex min-h-11 items-center gap-3 py-2 text-callout font-normal">
                 <span className="shrink-0 text-muted">{it.icon}</span>
                 <span className="w-28 shrink-0 text-muted">{it.label}</span>
                 <span className="min-w-0 flex-1 text-right font-medium text-ink">{it.text}</span>

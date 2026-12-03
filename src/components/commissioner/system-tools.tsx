@@ -59,7 +59,7 @@ export function EmailPreviewButton({ id, size = "xs", iconOnly }: { id: string; 
       <Modal open={open} onClose={() => setOpen(false)} title="Email preview" size="xl">
         {data && (
           <div className="space-y-2">
-            <dl className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-[14px]">
+            <dl className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-callout">
               <dt className="eyebrow pt-0.5">To</dt>
               <dd className="break-all text-ink">{data.to}</dd>
               <dt className="eyebrow pt-0.5">Subject</dt>
@@ -101,7 +101,7 @@ export function AnnouncementForm({ notifyDefault, chatDefault }: { notifyDefault
         <textarea className="input min-h-[96px]" value={f.body} maxLength={4000} onChange={(e) => setF({ ...f, body: e.target.value })} />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-x-4 text-[15px] sm:text-sm">
+        <div className="flex flex-wrap gap-x-4 text-callout sm:text-sm">
           <label className="flex min-h-10 items-center gap-2">
             <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.pinned} onChange={(e) => setF({ ...f, pinned: e.target.checked })} />
             Pin to home page

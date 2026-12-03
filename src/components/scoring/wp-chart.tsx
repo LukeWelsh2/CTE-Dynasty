@@ -86,7 +86,7 @@ export function WinProbChart({
     const msg =
       status === "UPCOMING" ? "Starts at the first kickoff" : status === "FINAL" ? "No in-game history recorded" : "Fills in as scores change";
     return (
-      <p className="flex items-center gap-2 text-[13px] text-muted">
+      <p className="flex items-center gap-2 text-footnote text-muted">
         <Activity size={15} className="shrink-0" aria-hidden />
         {msg}
       </p>
@@ -104,7 +104,7 @@ export function WinProbChart({
           <span className="truncate">{leftName} win probability</span>
         </span>
         <span className="shrink-0">
-          Now <span className="numeral text-[15px] font-semibold text-ink">{Math.round(last.wp)}%</span>
+          Now <span className="numeral text-headline text-ink">{Math.round(last.wp)}%</span>
         </span>
       </figcaption>
       {/* touch: a horizontal drag scrubs the crosshair, a vertical one still scrolls the page; a tap shows the tooltip */}
@@ -153,7 +153,7 @@ export function WinProbChart({
       {swings.length > 0 && (
         <div className="mt-3 border-t border-line/70 pt-3">
           <h3 className="eyebrow mb-1.5">Biggest swings</h3>
-          <ul className="space-y-1.5 text-[13px]">
+          <ul className="space-y-1.5 text-footnote">
             {swings.map((s) => (
               <li key={s.t} className="flex items-start gap-2.5">
                 <span className={`numeral w-11 shrink-0 text-right font-semibold ${s.delta >= 0 ? "text-win" : "text-loss"}`}>

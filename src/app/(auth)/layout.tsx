@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="mb-6 flex flex-col items-center text-center">
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-[16px] bg-brand-600 text-[19px] font-extrabold tracking-[-0.04em] text-white">CTE</div>
           <p className="text-[28px] font-bold leading-none tracking-[-0.02em] text-ink">CTE Dynasty</p>
-          <p className="mt-2 text-[13px] text-muted">Dynasty · Salary cap · Est. forever</p>
+          <p className="mt-2 text-footnote text-muted">Dynasty · Salary cap · Est. forever</p>
         </div>
         <div className="card p-5 sm:p-7">{children}</div>
       </div>

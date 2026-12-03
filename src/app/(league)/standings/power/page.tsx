@@ -94,16 +94,16 @@ export default async function PowerRankingsPage() {
             <Panel title="About power rankings" noPad>
               <div className="divide-y divide-line/70 border-t border-line/70 px-4">
                 <Collapsible summary="Power score" meta="0–100">
-                  <p className="text-[13px] leading-5 text-muted">
+                  <p className="text-footnote leading-5 text-muted">
                     {formula.join(" + ")}. Points are scaled to the league&apos;s top scorer. Arrows compare with last week&apos;s ranking.
                   </p>
                 </Collapsible>
                 <Collapsible summary="All-play">
-                  <p className="text-[13px] leading-5 text-muted">The record a team would have playing every opponent every week — it strips out schedule luck.</p>
+                  <p className="text-footnote leading-5 text-muted">The record a team would have playing every opponent every week — it strips out schedule luck.</p>
                 </Collapsible>
                 {rosLabel && (
                   <Collapsible summary="ROS/wk" meta={rosLabel}>
-                    <p className="text-[13px] leading-5 text-muted">The average optimal-lineup projection for {rosLabel} from current rosters, with injured players removed.</p>
+                    <p className="text-footnote leading-5 text-muted">The average optimal-lineup projection for {rosLabel} from current rosters, with injured players removed.</p>
                   </Collapsible>
                 )}
                 <Collapsible summary="Legend">

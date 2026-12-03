@@ -86,7 +86,7 @@ export default async function SeasonControlPage() {
         items={[
           {
             label: "Phase",
-            value: <span className={cn(phaseShort.length > 7 && "text-[17px] sm:text-[24px]")}>{phaseShort}</span>,
+            value: <span className={cn(phaseShort.length > 7 && "text-title-2 sm:text-[24px]")}>{phaseShort}</span>,
             sub: PHASES.indexOf(phase) >= 0 ? `step ${PHASES.indexOf(phase) + 1} of ${PHASES.length}` : undefined,
             title: `${phaseLabel} · ${league.season} season · NFL ${nfl.season} ${nfl.seasonType}`,
           },
@@ -123,7 +123,7 @@ export default async function SeasonControlPage() {
                 ]}
               />
               {keeperProblems.length > 0 && (
-                <ul className="mb-4 space-y-1.5 text-[13px]">
+                <ul className="mb-4 space-y-1.5 text-footnote">
                   {keeperProblems.map((t) => (
                     <li key={t.team.id} className="flex flex-wrap items-center gap-1.5">
                       <TeamLogo team={t.team} size={18} />
@@ -203,22 +203,22 @@ export default async function SeasonControlPage() {
                     <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                       <TeamLogo team={t.team} size={28} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold leading-5 text-ink" title={t.team.name}>
+                        <span className="block truncate text-headline leading-5 text-ink" title={t.team.name}>
                           {t.team.name}
                         </span>
-                        <span className="block truncate text-[13px] leading-[18px] text-muted">
+                        <span className="block truncate text-footnote leading-[18px] text-muted">
                           {t.record} · {t.kept.length} kept · <span className={cn(t.released.length && "text-loss")}>{t.released.length} cut</span>
                         </span>
                       </span>
                       {settings.salaryCap.enabled && (
                         <span className="shrink-0 text-right">
-                          <span className={cn("numeral block text-[15px] font-semibold leading-5", t.payrollNext > preview.capNext ? "text-loss" : "text-ink")}>${t.payrollNext}</span>
-                          <span className="block text-[12px] leading-4 text-muted">payroll</span>
+                          <span className={cn("numeral block text-headline leading-5", t.payrollNext > preview.capNext ? "text-loss" : "text-ink")}>${t.payrollNext}</span>
+                          <span className="block text-footnote leading-4 text-muted">payroll</span>
                         </span>
                       )}
                       <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                     </summary>
-                    <div className="space-y-1.5 bg-sunken px-4 py-3 text-[13px]">
+                    <div className="space-y-1.5 bg-sunken px-4 py-3 text-footnote">
                       <p>
                         <span className="eyebrow mr-1.5">Kept</span>
                         {t.kept.length ? t.kept.map((k) => `${k.name} ($${k.salary})`).join(", ") : <span className="text-muted">None</span>}
@@ -267,11 +267,11 @@ export default async function SeasonControlPage() {
                           <TeamLogo team={t.team} size={22} />
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-ink">{t.team.name}</div>
-                            <div className="text-[12px] text-muted">{t.record}</div>
+                            <div className="text-footnote text-muted">{t.record}</div>
                           </div>
                         </div>
                         {(t.released.length > 0 || t.promoted.length > 0) && (
-                          <details className="mt-1 text-[12px] text-muted">
+                          <details className="mt-1 text-footnote text-muted">
                             <summary className="inline-flex min-h-6 cursor-pointer select-none items-center font-semibold text-brand-600 dark:text-brand-400">Details</summary>
                             {t.kept.length > 0 && <p>Kept: {t.kept.map((k) => `${k.name} ($${k.salary})`).join(", ")}</p>}
                             {t.released.length > 0 && <p className="text-loss">Released: {t.released.map((k) => `${k.name} ($${k.salary})`).join(", ")}</p>}
@@ -309,12 +309,12 @@ export default async function SeasonControlPage() {
             <ol className="border-t border-line/70 px-4 py-2">
               {PHASES.map((p, i) => (
                 <li key={p} className="flex items-start gap-3 py-2">
-                  <span className={cn("mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold", p === phase ? "bg-brand-600 text-white" : PHASES.indexOf(phase) > i ? "bg-green-700 text-white" : "bg-sunken text-muted")}>
+                  <span className={cn("mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-footnote font-bold", p === phase ? "bg-brand-600 text-white" : PHASES.indexOf(phase) > i ? "bg-green-700 text-white" : "bg-sunken text-muted")}>
                     {PHASES.indexOf(phase) > i ? <CheckCircle2 size={14} aria-label="done" /> : i + 1}
                   </span>
                   <span className="min-w-0">
-                    <span className={cn("block text-[15px] font-semibold sm:text-sm", p === phase ? "text-ink" : "text-muted")}>{PHASE_INFO[p].label}</span>
-                    <span className="block text-[13px] leading-snug text-muted">{PHASE_INFO[p].description}</span>
+                    <span className={cn("block text-headline sm:text-sm", p === phase ? "text-ink" : "text-muted")}>{PHASE_INFO[p].label}</span>
+                    <span className="block text-footnote leading-snug text-muted">{PHASE_INFO[p].description}</span>
                   </span>
                 </li>
               ))}
@@ -322,7 +322,7 @@ export default async function SeasonControlPage() {
                 <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
                   <CalendarRange size={14} aria-hidden />
                 </span>
-                <span className="text-[13px] text-muted">Rollover → {league.season + 1} Preseason</span>
+                <span className="text-footnote text-muted">Rollover → {league.season + 1} Preseason</span>
               </li>
             </ol>
           </Panel>
@@ -333,10 +333,10 @@ export default async function SeasonControlPage() {
                 {audits.map((a) => (
                   <li key={a.id} className="px-4 py-2.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[15px] font-semibold text-ink sm:text-sm">{ACTION_LABEL[a.action] ?? a.action}</span>
-                      <span className="shrink-0 text-[12px] text-muted">{fmtDateTime(a.createdAt, tz)}</span>
+                      <span className="text-headline text-ink sm:text-sm">{ACTION_LABEL[a.action] ?? a.action}</span>
+                      <span className="shrink-0 text-footnote text-muted">{fmtDateTime(a.createdAt, tz)}</span>
                     </div>
-                    <div className="text-[13px] text-muted">
+                    <div className="text-footnote text-muted">
                       {auditText(a.action, (a.details ?? {}) as Record<string, unknown>, tz)}
                       {a.actor ? ` · ${a.actor.name}` : " · automatic"}
                     </div>
@@ -344,7 +344,7 @@ export default async function SeasonControlPage() {
                 ))}
               </ShowMore>
             ) : (
-              <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No season actions yet.</p>
+              <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No season actions yet.</p>
             )}
           </Panel>
         </aside>
@@ -357,8 +357,8 @@ export default async function SeasonControlPage() {
 function Line({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="px-3 py-2.5 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
-      <dt className="eyebrow sm:shrink-0 sm:text-[13px] sm:font-normal sm:normal-case sm:tracking-normal">{label}</dt>
-      <dd className="mt-0.5 min-w-0 text-[15px] text-ink sm:mt-0 sm:text-right sm:text-sm">{children}</dd>
+      <dt className="eyebrow sm:shrink-0 sm:text-footnote sm:font-normal sm:normal-case sm:tracking-normal">{label}</dt>
+      <dd className="mt-0.5 min-w-0 text-callout text-ink sm:mt-0 sm:text-right sm:text-sm">{children}</dd>
     </div>
   );
 }

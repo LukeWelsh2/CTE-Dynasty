@@ -157,18 +157,18 @@ export function MatchupView(props: MatchupViewProps) {
   return (
     <div className="space-y-4">
       {/* ── One white sheet on phones (edge to edge, hairlines only); a card from sm */}
-      <section aria-label="Matchup" className="-mx-3 bg-panel px-4 pb-1 pt-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
+      <section aria-label="Matchup" className="-mx-4 bg-panel px-4 pb-1 pt-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
         <WeekBanner>
           <span>
             Week {m.week}
             {m.label ? ` · ${m.label}` : ""}
           </span>
           {live && (
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.04em]">
+            <span className="inline-flex items-center gap-1.5 text-footnote font-semibold uppercase tracking-[0.04em]">
               · <LiveDot className="bg-white" /> Live
             </span>
           )}
-          {final && <span className="text-[13px] font-semibold uppercase tracking-[0.04em] opacity-90">· Final</span>}
+          {final && <span className="text-footnote font-semibold uppercase tracking-[0.04em] opacity-90">· Final</span>}
         </WeekBanner>
 
         <div ref={headerRef} className="mx-auto mt-4 max-w-[560px]">
@@ -186,18 +186,18 @@ export function MatchupView(props: MatchupViewProps) {
               showNames={!players}
             />
           ) : (
-            <p className="py-6 text-center text-[15px] font-semibold text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
+            <p className="py-6 text-center text-headline text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
           )}
         </div>
         {m.game && left && right && (
           <PlayoffGameLine
             game={m.game}
             sides={leftIsHome ? { homeId: left.team.id, homeName: left.team.name, awayName: right.team.name } : { homeId: right.team.id, homeName: right.team.name, awayName: left.team.name }}
-            className="mx-auto mt-3 max-w-[560px] rounded-lg bg-sunken px-3 py-2 text-center text-[13px]"
+            className="mx-auto mt-3 max-w-[560px] rounded-lg bg-sunken px-3 py-2 text-center text-footnote"
           />
         )}
         {imported && (
-          <div className="mx-auto mt-4 flex max-w-[560px] items-start gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-5 text-muted">
+          <div className="mx-auto mt-4 flex max-w-[560px] items-start gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-footnote leading-5 text-muted">
             <Info size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
             <p>
               <span className="font-semibold text-ink">Imported result: final score only.</span> This week&apos;s lineups weren&apos;t
@@ -206,7 +206,7 @@ export function MatchupView(props: MatchupViewProps) {
           </div>
         )}
         {players && adjustments.length > 0 && (
-          <p className="mt-2 text-center text-[12px] text-muted">
+          <p className="mt-2 text-center text-footnote text-muted">
             Includes commissioner adjustments:{" "}
             {adjustments.map((s, i) => (
               <span key={s.team.id} className="numeral font-semibold text-ink">
@@ -223,7 +223,7 @@ export function MatchupView(props: MatchupViewProps) {
             full
             ariaLabel="View"
             // equal thirds; long team names end in "…" instead of scrolling the control
-            className="mt-4 [&>.segmented-item]:min-w-0 [&>.segmented-item]:px-2.5"
+            className="mt-4"
             value={view}
             onChange={setView}
             options={[
@@ -253,7 +253,7 @@ export function MatchupView(props: MatchupViewProps) {
 
       {/* ── Bench and reserve (Matchup view): grey section bars, open on tap; their totals stay on the bar */}
       {players && view === "matchup" && left && right && benchCount > 0 && (
-        <section aria-label="Bench" className="-mx-3 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
+        <section aria-label="Bench" className="-mx-4 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
           <button type="button" onClick={() => setShowBench((v) => !v)} aria-expanded={showBench} className="block w-full text-left">
             <SectionBar
               as="div"
@@ -269,7 +269,7 @@ export function MatchupView(props: MatchupViewProps) {
           {showBench && (
             <>
               {!upcoming && (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-3 border-b border-line/70 px-1 py-2.5 text-[13px]">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-3 border-b border-line/70 px-1 py-2.5 text-footnote">
                   <span className={cn("numeral text-right font-semibold", leftOnBench(left) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(left.optimalPoints)}`}>
                     {leftOnBench(left) > 0 ? fmtScore(leftOnBench(left)) : "Optimal"}
                   </span>
@@ -318,14 +318,14 @@ export function MatchupView(props: MatchupViewProps) {
 
       {/* ── Compact score bar: only while the header is off screen */}
       {left && right && headerGone && (
-        <div className="bar-top fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)] motion-safe:animate-fade-in" aria-hidden>
+        <div className="bar-top fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)] max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:pt-0 motion-safe:animate-fade-in" aria-hidden>
           <div className="mx-auto flex h-12 max-w-[560px] items-center gap-2 px-4">
             <TeamLogo team={left.team} size={26} round />
-            <span className="truncate text-[14px] font-semibold text-ink">{left.team.abbrev}</span>
+            <span className="truncate text-callout font-semibold text-ink">{left.team.abbrev}</span>
             <LiveNumber value={totals.left.score} format={(n) => fmtPoints(n)} className="ml-auto font-score text-[24px] font-bold leading-none text-ink" />
             <VsBadge size={22} className="mx-1" />
             <LiveNumber value={totals.right.score} format={(n) => fmtPoints(n)} className="font-score text-[24px] font-bold leading-none text-ink" />
-            <span className="ml-auto truncate text-[14px] font-semibold text-ink">{right.team.abbrev}</span>
+            <span className="ml-auto truncate text-callout font-semibold text-ink">{right.team.abbrev}</span>
             <TeamLogo team={right.team} size={26} round />
           </div>
         </div>
@@ -425,7 +425,7 @@ function gameInfo(c: PlayerCell, games: Record<string, GameLite>, tz: string, fi
     const text = `${when}${opp ? ` ${opp}` : ""}`;
     return {
       line: (
-        <span title={text} className="max-[379px]:text-[12px]">
+        <span title={text} className="max-[379px]:text-footnote">
           {text}
         </span>
       ),
@@ -454,7 +454,7 @@ function gameInfo(c: PlayerCell, games: Record<string, GameLite>, tz: string, fi
               ●
             </span>
           )}
-          {hasBall && g.redZone && <span className="ml-1 rounded bg-live/15 px-1 text-[11px] font-bold uppercase text-live">RZ</span>}
+          {hasBall && g.redZone && <span className="ml-1 rounded bg-live/15 px-1 text-badge font-bold uppercase text-live">RZ</span>}
         </span>
         <span className={cn(twoLine && "hidden sm:inline")}> · </span>
         <span className={cn(twoLine && "block truncate sm:inline")}>{score}</span>
@@ -527,7 +527,7 @@ function Row({ left, right, slotLabel, expanded, onToggle, ...ctx }: CellCtx & {
         {block(right, "right")}
       </div>
       {expanded && hasDetail && (
-        <div className="-mx-4 grid grid-cols-1 gap-3 border-t border-line/70 bg-sunken px-4 py-3 text-[13px] motion-safe:animate-fade-in sm:-mx-5 sm:grid-cols-2 sm:gap-6 sm:px-5">
+        <div className="-mx-4 grid grid-cols-1 gap-3 border-t border-line/70 bg-sunken px-4 py-3 text-footnote motion-safe:animate-fade-in sm:-mx-5 sm:grid-cols-2 sm:gap-6 sm:px-5">
           <div className="eyebrow sm:col-span-2">{slotLabel}</div>
           <Breakdown c={left} />
           <Breakdown c={right} alignRight />
@@ -594,7 +594,7 @@ function Breakdown({ c, alignRight }: { c?: PlayerCell; alignRight?: boolean }) 
       </div>
       {c.statLine && <p className="mb-1 text-muted">{c.statLine}</p>}
       {c.breakdown.length ? (
-        <table className="w-full text-[13px]">
+        <table className="w-full text-footnote">
           <tbody>
             {c.breakdown.map((b) => (
               <tr key={b.label} className="border-b border-line/70 last:border-0">

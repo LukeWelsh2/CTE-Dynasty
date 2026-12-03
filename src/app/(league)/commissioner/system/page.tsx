@@ -123,8 +123,8 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 <details className="group">
                   <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-mono text-[14px] font-semibold leading-5 text-ink">{j.name}</span>
-                      <span className="block truncate text-[13px] leading-[18px] text-muted">
+                      <span className="block truncate font-mono text-callout font-semibold leading-5 text-ink">{j.name}</span>
+                      <span className="block truncate text-footnote leading-[18px] text-muted">
                         {r ? `${timeAgo(r.startedAt)}${dur ? ` · ${dur}s` : ""}` : j.quiet ? "Not logged" : "No runs in 14 days"}
                         {errs ? <span className="font-semibold text-loss"> · {errs} error{errs === 1 ? "" : "s"}</span> : null}
                       </span>
@@ -132,11 +132,11 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                     {r && <Badge tone={r.status === "OK" ? "green" : r.status === "ERROR" ? "red" : "amber"}>{r.status}</Badge>}
                     <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <div className="space-y-2 bg-sunken px-4 py-3 text-[14px]">
+                  <div className="space-y-2 bg-sunken px-4 py-3 text-callout">
                     <p className="text-ink">{j.description}</p>
                     <p>
                       <span className="eyebrow mr-1.5">Schedule</span>
-                      {describeCron(j.schedule)} <span className="font-mono text-[12px] text-muted">{j.schedule}</span>
+                      {describeCron(j.schedule)} <span className="font-mono text-footnote text-muted">{j.schedule}</span>
                     </p>
                     {r?.status === "ERROR" && ok && (
                       <p>
@@ -144,7 +144,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                         {timeAgo(ok.startedAt)}
                       </p>
                     )}
-                    {r?.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-panel px-3 py-2 font-mono text-[12px] leading-relaxed text-muted">{r.message}</p>}
+                    {r?.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-panel px-3 py-2 font-mono text-footnote leading-relaxed text-muted">{r.message}</p>}
                     <RunJobButton name={j.name} heavy={HEAVY.has(j.name)} size="sm" />
                   </div>
                 </details>
@@ -172,14 +172,14 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 return (
                   <tr key={j.name}>
                     <td className="max-w-[22rem]">
-                      <div className="font-mono text-[13px] font-semibold">{j.name}</div>
-                      <div className="text-[12px] text-muted">{j.description}</div>
+                      <div className="font-mono text-footnote font-semibold">{j.name}</div>
+                      <div className="text-footnote text-muted">{j.description}</div>
                     </td>
-                    <td className="whitespace-nowrap text-[13px]">
+                    <td className="whitespace-nowrap text-footnote">
                       {describeCron(j.schedule)}
-                      <div className="font-mono text-[12px] text-muted">{j.schedule}</div>
+                      <div className="font-mono text-footnote text-muted">{j.schedule}</div>
                     </td>
-                    <td className="whitespace-nowrap text-[13px]">
+                    <td className="whitespace-nowrap text-footnote">
                       {r ? (
                         <span title={fmtDateTime(r.startedAt, tz)}>
                           {timeAgo(r.startedAt)}
@@ -190,9 +190,9 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                       ) : (
                         <span className="text-muted">No runs in 14 days</span>
                       )}
-                      {r?.status === "ERROR" && ok && <div className="text-[12px] text-muted">last success {timeAgo(ok.startedAt)}</div>}
+                      {r?.status === "ERROR" && ok && <div className="text-footnote text-muted">last success {timeAgo(ok.startedAt)}</div>}
                     </td>
-                    <td className="max-w-[18rem] text-[13px]">
+                    <td className="max-w-[18rem] text-footnote">
                       {r ? (
                         <span className="flex items-start gap-1.5">
                           <Badge tone={r.status === "OK" ? "green" : r.status === "ERROR" ? "red" : "amber"}>{r.status}</Badge>
@@ -228,10 +228,10 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
             {dataRows.map((d) => (
               <div key={d.label} className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line/70 px-4 py-2 sm:odd:border-r">
                 <dt className="min-w-0">
-                  <span className="block text-[15px] font-semibold text-ink sm:text-sm">{d.label}</span>
-                  <span className="block truncate text-[13px] text-muted">{d.sub}</span>
+                  <span className="block text-headline text-ink sm:text-sm">{d.label}</span>
+                  <span className="block truncate text-footnote text-muted">{d.sub}</span>
                 </dt>
-                <dd className={cn("numeral shrink-0 text-[17px] font-semibold", d.stale ? "text-amber-700 dark:text-amber-300" : "text-ink")}>{d.value}</dd>
+                <dd className={cn("numeral shrink-0 text-title-2 font-semibold", d.stale ? "text-amber-700 dark:text-amber-300" : "text-ink")}>{d.value}</dd>
               </div>
             ))}
           </dl>
@@ -240,15 +240,15 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
         <Panel title="Delivery tests" info={<p>Send yourself a test to check email and phone alerts. {process.env.SMTP_HOST ? `SMTP: ${process.env.SMTP_HOST}.` : "No SMTP server is configured: emails are saved to the log as previews."}</p>}>
           <div className="space-y-4">
             <div>
-              <div className="mb-1 text-[15px] font-semibold text-ink sm:text-sm">Email</div>
-              <p className="mb-2 text-[13px] text-muted">{process.env.SMTP_HOST ? `SMTP: ${process.env.SMTP_HOST}` : "No SMTP: saved to the log as previews."}</p>
+              <div className="mb-1 text-headline text-ink sm:text-sm">Email</div>
+              <p className="mb-2 text-footnote text-muted">{process.env.SMTP_HOST ? `SMTP: ${process.env.SMTP_HOST}` : "No SMTP: saved to the log as previews."}</p>
               <ActionButton action={sendTestEmail} size="md">
                 Send test email
               </ActionButton>
             </div>
             <div>
-              <div className="mb-1 text-[15px] font-semibold text-ink sm:text-sm">Phone push</div>
-              <p className="mb-2 text-[13px] text-muted">
+              <div className="mb-1 text-headline text-ink sm:text-sm">Phone push</div>
+              <p className="mb-2 text-footnote text-muted">
                 {push ? `${mySubs} device${mySubs === 1 ? "" : "s"} subscribed for you · ` : "Not configured (VAPID keys missing) · "}
                 <Link href="/settings/notifications" className="link">
                   Alert settings
@@ -283,10 +283,10 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 {emails.map((e) => (
                   <li key={e.id} className="flex min-h-[60px] items-center gap-2 py-2 pl-4 pr-2">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold leading-5 text-ink" title={e.subject}>
+                      <span className="block truncate text-headline leading-5 text-ink" title={e.subject}>
                         {e.subject}
                       </span>
-                      <span className="block truncate text-[13px] leading-[18px] text-muted" title={e.error ?? undefined}>
+                      <span className="block truncate text-footnote leading-[18px] text-muted" title={e.error ?? undefined}>
                         <span className={cn("font-semibold", e.status === "SENT" ? "text-win" : e.status === "FAILED" ? "text-loss" : "text-muted")}>{e.status.charAt(0) + e.status.slice(1).toLowerCase()}</span> · {timeAgo(e.createdAt)} · {e.to}
                       </span>
                     </span>
@@ -310,12 +310,12 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 <tbody>
                   {emails.map((e) => (
                     <tr key={e.id}>
-                      <td className="whitespace-nowrap text-[13px] text-muted" title={fmtDateTime(e.createdAt, tz)}>
+                      <td className="whitespace-nowrap text-footnote text-muted" title={fmtDateTime(e.createdAt, tz)}>
                         {timeAgo(e.createdAt)}
                       </td>
-                      <td className="text-[13px]">{e.to}</td>
+                      <td className="text-footnote">{e.to}</td>
                       <td className="max-w-[22rem] truncate text-sm">{e.subject}</td>
-                      <td className="text-[13px]">{e.type.toLowerCase()}</td>
+                      <td className="text-footnote">{e.type.toLowerCase()}</td>
                       <td>
                         <Badge tone={e.status === "SENT" ? "green" : e.status === "FAILED" ? "red" : "neutral"} title={e.error ?? undefined}>
                           {e.status}
@@ -336,7 +336,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
           </div>
         )}
         {emailCount > EMAIL_PAGE && (
-          <div className="flex justify-between border-t border-line/70 px-4 text-[15px] sm:text-sm">
+          <div className="flex justify-between border-t border-line/70 px-4 text-callout sm:text-sm">
             {epage > 1 ? (
               <Link className="link inline-flex min-h-11 items-center" href={qs(base, { epage: String(epage - 1) })}>
                 ← Newer
@@ -364,13 +364,13 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 <li key={a.id} className="px-4 py-3">
                   <div className="flex min-w-0 items-center gap-1.5">
                     {a.pinned && <Badge tone="brand">Pinned</Badge>}
-                    <span className="truncate text-[15px] font-semibold text-ink sm:text-sm" title={a.title}>
+                    <span className="truncate text-headline text-ink sm:text-sm" title={a.title}>
                       {a.title}
                     </span>
                   </div>
-                  <p className="mt-0.5 line-clamp-3 whitespace-pre-line text-[13px] text-muted">{a.body}</p>
+                  <p className="mt-0.5 line-clamp-3 whitespace-pre-line text-footnote text-muted">{a.body}</p>
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] text-muted">
+                    <span className="text-footnote text-muted">
                       {a.author?.name ?? "Commissioner"} · {timeAgo(a.createdAt)}
                     </span>
                     <span className="flex gap-1.5">
@@ -386,7 +386,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
               ))}
             </ShowMore>
           ) : (
-            <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No announcements yet.</p>
+            <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No announcements yet.</p>
           )}
         </Panel>
       </div>
@@ -415,12 +415,12 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
               {auditRows.map((a) => (
                 <li key={a.id} className="px-4 py-2.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-[15px] font-semibold text-ink">{auditLabel(a.action)}</span>
-                    <span className="shrink-0 text-[12px] text-muted" title={fmtDateTime(a.createdAt, tz)}>
+                    <span className="min-w-0 truncate text-headline text-ink">{auditLabel(a.action)}</span>
+                    <span className="shrink-0 text-footnote text-muted" title={fmtDateTime(a.createdAt, tz)}>
                       {timeAgo(a.createdAt)}
                     </span>
                   </div>
-                  <div className="break-words text-[13px] leading-snug text-muted">
+                  <div className="break-words text-footnote leading-snug text-muted">
                     {a.actor?.name ?? "System"}
                     {auditDetail(a.details) ? ` · ${auditDetail(a.details)}` : ""}
                   </div>
@@ -440,10 +440,10 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 <tbody>
                   {auditRows.map((a) => (
                     <tr key={a.id}>
-                      <td className="whitespace-nowrap text-[13px] text-muted">{fmtDateTime(a.createdAt, tz)}</td>
-                      <td className="whitespace-nowrap text-[13px]">{a.actor?.name ?? "System"}</td>
+                      <td className="whitespace-nowrap text-footnote text-muted">{fmtDateTime(a.createdAt, tz)}</td>
+                      <td className="whitespace-nowrap text-footnote">{a.actor?.name ?? "System"}</td>
                       <td className="whitespace-nowrap text-sm font-semibold">{auditLabel(a.action)}</td>
-                      <td className="break-words text-[13px] text-muted">{auditDetail(a.details)}</td>
+                      <td className="break-words text-footnote text-muted">{auditDetail(a.details)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -451,10 +451,10 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
             </div>
           </>
         ) : (
-          <p className="border-t border-line/70 px-4 py-4 text-[15px] text-muted sm:text-sm">No matching actions.</p>
+          <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No matching actions.</p>
         )}
         {auditCount > AUDIT_PAGE && (
-          <div className="flex justify-between border-t border-line/70 px-4 text-[15px] sm:text-sm">
+          <div className="flex justify-between border-t border-line/70 px-4 text-callout sm:text-sm">
             {apage > 1 ? (
               <Link className="link inline-flex min-h-11 items-center" href={qs(base, { apage: String(apage - 1) })}>
                 ← Newer

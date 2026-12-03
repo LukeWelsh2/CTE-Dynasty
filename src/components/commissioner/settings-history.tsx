@@ -67,7 +67,7 @@ export function SettingsHistory({
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-3.5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">Version {r.version}</h2>
+                    <h2 className="text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">Version {r.version}</h2>
                     {isCurrent && <Badge tone="green">Current</Badge>}
                     {sections.map((s) => (
                       <Badge key={s} tone="neutral">
@@ -75,7 +75,7 @@ export function SettingsHistory({
                       </Badge>
                     ))}
                   </div>
-                  <p className="mt-0.5 text-[13px] text-muted">
+                  <p className="mt-0.5 text-footnote text-muted">
                     {fmtDateTime(r.createdAt, tz, { withYear: true })} · {r.changedBy ?? "System"}
                     {raw.length ? ` · ${raw.length} change${raw.length === 1 ? "" : "s"}` : ""}
                   </p>
@@ -102,9 +102,9 @@ export function SettingsHistory({
                 )}
               </div>
               <div className="px-4 pb-3.5 pt-2">
-                {r.note && <p className="mb-1.5 text-[15px] italic text-ink sm:text-sm">“{r.note}”</p>}
-                {!raw.length && <p className="text-[13px] text-muted">Snapshot of every setting at this version.</p>}
-                <ul className="space-y-1 text-[14px] leading-snug sm:text-[13px]">
+                {r.note && <p className="mb-1.5 text-post italic text-ink sm:text-sm">“{r.note}”</p>}
+                {!raw.length && <p className="text-footnote text-muted">Snapshot of every setting at this version.</p>}
+                <ul className="space-y-1 text-callout leading-snug sm:text-footnote">
                   {grouped.slice(0, 12).map((c, i) => (
                     <li key={i} className="break-words text-muted">
                       {describeChange(c, lookups)}
@@ -112,8 +112,8 @@ export function SettingsHistory({
                   ))}
                 </ul>
                 {grouped.length > 12 && (
-                  <details className="mt-1 text-[14px] leading-snug sm:text-[13px]">
-                    <summary className="inline-flex min-h-10 cursor-pointer items-center text-[13px] font-semibold text-brand-600 dark:text-brand-400">Show {grouped.length - 12} more</summary>
+                  <details className="mt-1 text-callout leading-snug sm:text-footnote">
+                    <summary className="inline-flex min-h-10 cursor-pointer items-center text-footnote font-semibold text-brand-600 dark:text-brand-400">Show {grouped.length - 12} more</summary>
                     <ul className="space-y-1">
                       {grouped.slice(12).map((c, i) => (
                         <li key={i} className="break-words text-muted">
@@ -128,7 +128,7 @@ export function SettingsHistory({
           );
         })}
       </ol>
-      <div className="flex justify-between text-[15px] sm:text-sm">
+      <div className="flex justify-between text-callout sm:text-sm">
         {page > 1 ? (
           <Link className="link inline-flex min-h-10 items-center" href={`/commissioner/settings?tab=history&page=${page - 1}`}>
             ← Newer

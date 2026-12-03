@@ -41,7 +41,7 @@ export async function ImportedTradeHistory({ leagueId, teamId, tz, season }: { l
           <Collapsible key={s.name} summary={s.name} meta={`${s.rows.length}`} defaultOpen={i === 0 && rows.length <= 25}>
             <ul className="space-y-2 pb-3">
               {s.rows.map((r) => (
-                <li key={r.id} className="text-[13px] leading-[18px] text-ink/90">
+                <li key={r.id} className="text-footnote leading-[18px] text-ink/90">
                   <span className="mr-1.5 inline-flex items-center gap-1 align-middle">
                     <Badge tone="neutral">Imported</Badge>
                   </span>

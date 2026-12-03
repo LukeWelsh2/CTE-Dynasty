@@ -137,7 +137,7 @@ export function RescheduleButton({ draftId, current, timezone }: { draftId: stri
           <span className="label">Start time ({timezone.replace("_", " ")})</span>
           <input type="datetime-local" className="input" value={value} onChange={(e) => setValue(e.target.value)} />
         </label>
-        <p className="mt-2 text-[13px] text-muted">Starts automatically at this time and notifies every manager. You can still start it early.</p>
+        <p className="mt-2 text-footnote text-muted">Starts automatically at this time and notifies every manager. You can still start it early.</p>
       </Modal>
     </>
   );
@@ -200,7 +200,7 @@ export function OrderEditor({ draftId, teams, label = "Edit order", canReset = t
           </>
         }
       >
-        <p className="mb-2 text-[13px] text-muted">Use the arrows (or drag on desktop). Slot 1 picks first.</p>
+        <p className="mb-2 text-footnote text-muted">Use the arrows (or drag on desktop). Slot 1 picks first.</p>
         <ol className="divide-y divide-line/70">
           {order.map((t, i) => (
             <li
@@ -215,9 +215,9 @@ export function OrderEditor({ draftId, teams, label = "Edit order", canReset = t
               className={cn("flex min-h-12 items-center gap-2 py-1", drag === i && "opacity-50")}
             >
               <GripVertical size={14} className="hidden cursor-grab text-muted sm:block" aria-hidden />
-              <span className="numeral w-6 text-right text-[15px] font-semibold text-muted">{i + 1}</span>
+              <span className="numeral w-6 text-right text-headline text-muted">{i + 1}</span>
               <TeamLogo team={t} size={28} />
-              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold sm:text-sm" title={t.name}>
+              <span className="min-w-0 flex-1 truncate text-headline sm:text-sm" title={t.name}>
                 {t.name}
               </span>
               <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => setOrder((o) => moveItem(o, i, i - 1))}>

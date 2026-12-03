@@ -72,14 +72,14 @@ export function NumberInput({
   }, [value]);
   const shownPrefix = prefix === "Wk" ? "Week" : prefix;
   return (
-    <div className={cn("flex items-stretch overflow-hidden rounded-control border border-line bg-panel focus-within:border-brand-600 focus-within:ring-4 focus-within:ring-brand-600/15 dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:border-brand-400", disabled && "opacity-60", className)}>
-      {shownPrefix && <span className="flex items-center border-r border-line bg-sunken px-2 text-[13px] font-semibold text-muted dark:border-white/10">{shownPrefix}</span>}
+    <div className={cn("flex items-stretch overflow-hidden rounded-field bg-sunken focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-600 dark:focus-within:ring-brand-400", disabled && "opacity-60", className)}>
+      {shownPrefix && <span className="flex items-center whitespace-nowrap pl-3 text-callout text-muted">{shownPrefix}</span>}
       <input
         id={id}
         type="number"
         inputMode={int ? "numeric" : "decimal"}
         aria-label={ariaLabel}
-        className="w-full min-w-0 bg-transparent px-2.5 py-2 text-base tabular-nums text-ink outline-none placeholder:text-muted/60 sm:py-1.5 sm:text-sm"
+        className={cn("w-full min-w-0 bg-transparent py-2.5 text-base tabular-nums text-ink outline-none placeholder:text-muted", shownPrefix ? "pl-2 pr-2.5" : "px-2.5")}
         value={text}
         min={min}
         max={max}
@@ -93,8 +93,8 @@ export function NumberInput({
           onChange(n);
         }}
       />
-      {suffix && suffix !== ":00" && <span className="flex items-center whitespace-nowrap border-l border-line bg-sunken px-2 text-[13px] font-semibold text-muted dark:border-white/10">{suffix}</span>}
-      {suffix === ":00" && <span className="flex items-center whitespace-nowrap border-l border-line bg-sunken px-2 text-[13px] font-semibold text-muted dark:border-white/10">{hourText(value)}</span>}
+      {suffix && suffix !== ":00" && <span className="flex items-center whitespace-nowrap pr-3 text-callout text-muted">{suffix}</span>}
+      {suffix === ":00" && <span className="flex items-center whitespace-nowrap pr-3 text-callout text-muted">{hourText(value)}</span>}
     </div>
   );
 }
@@ -215,7 +215,7 @@ export function FieldControl({
             className={inline ? "w-full" : "max-w-[16rem]"}
           />
           {field.nullable && (
-            <label className="flex min-h-8 w-fit items-center gap-2 text-[13px] text-muted">
+            <label className="flex min-h-8 w-fit items-center gap-2 text-footnote text-muted">
               <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={isNull} disabled={disabled} onChange={(e) => onChange(e.target.checked ? null : Math.max(field.min, Math.min(field.max, field.min)))} />
               {field.nullLabel ?? "None"}
             </label>
@@ -226,7 +226,7 @@ export function FieldControl({
     case "toggle":
       return (
         <div className={cn(disabled && "pointer-events-none opacity-50")}>
-          <Toggle checked={!!value} onChange={(v) => onChange(v)} label={<span className="text-[13px] text-muted">{value ? "On" : "Off"}</span>} />
+          <Toggle checked={!!value} onChange={(v) => onChange(v)} label={<span className="text-footnote text-muted">{value ? "On" : "Off"}</span>} />
         </div>
       );
     case "select":
@@ -257,7 +257,7 @@ export function FieldControl({
       return (
         <div className="space-y-1.5">
           <Chips ariaLabel={field.label} options={lookups.teams.map((t) => ({ value: t.id, label: t.abbrev }))} value={arr} disabled={disabled} onChange={(v) => onChange(v)} />
-          <p className="text-[13px] text-muted">
+          <p className="text-footnote text-muted">
             {arr.length} of {lookups.teams.length} teams
           </p>
         </div>
@@ -278,7 +278,7 @@ export function FieldControl({
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
           />
-          <div className="mt-0.5 text-right text-[12px] text-muted">
+          <div className="mt-0.5 text-right text-footnote text-muted">
             {String(value ?? "").length.toLocaleString()} / {field.maxLength.toLocaleString()}
           </div>
         </div>
@@ -301,7 +301,7 @@ export function FieldControl({
               <X size={13} />
             </button>
           ) : (
-            <span className="whitespace-nowrap text-[13px] text-muted">Not set</span>
+            <span className="whitespace-nowrap text-footnote text-muted">Not set</span>
           )}
         </div>
       );
@@ -334,8 +334,8 @@ function OrderedEditor({ options, value, onChange, disabled, label }: { options:
       <ol className="space-y-1">
         {value.map((v, i) => (
           <li key={v} className="flex min-h-11 items-center gap-2 rounded-lg bg-sunken px-2 py-1 sm:min-h-9">
-            <span className="numeral w-5 text-center text-[13px] font-bold text-muted">{i + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-[15px] sm:text-sm" title={name(v)}>
+            <span className="numeral w-5 text-center text-footnote font-bold text-muted">{i + 1}</span>
+            <span className="min-w-0 flex-1 truncate text-callout sm:text-sm" title={name(v)}>
               {name(v)}
             </span>
             {!disabled && <RowActions index={i} count={value.length} label={name(v)} onMove={(a, b) => onChange(move(value, a, b))} onRemove={() => onChange(value.filter((x) => x !== v))} />}
@@ -365,7 +365,7 @@ function NumberListEditor({ field, value, onChange, disabled, full }: { field: E
       <div className="flex flex-wrap gap-2">
         {value.map((v, i) => (
           <div key={i} className="flex items-center gap-1">
-            <span className="numeral w-7 text-right text-[12px] font-semibold text-muted">#{i + 1}</span>
+            <span className="numeral w-7 text-right text-footnote font-semibold text-muted">#{i + 1}</span>
             <NumberInput value={v} min={field.min} max={field.max} step={field.step} suffix={field.suffix} disabled={disabled} className="w-28" ariaLabel={`${field.label} ${i + 1}`} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />
             <button type="button" className={cn(iconBtn, "hover:text-loss")} disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Remove value ${i + 1}`}>
               <X size={12} />
@@ -373,7 +373,7 @@ function NumberListEditor({ field, value, onChange, disabled, full }: { field: E
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2 text-footnote">
         {value.length < field.maxItems && (
           <button type="button" className={addBtnClass} disabled={disabled} onClick={() => onChange([...value, 0])}>
             <Plus size={12} /> Add
@@ -412,7 +412,7 @@ function ConferenceEditor({ value, onChange, divisions, disabled }: { value: Con
   const unassigned = divisions.filter((d) => !value.some((c) => c.divisionIds.includes(d.id)));
   return (
     <div className="space-y-2">
-      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-muted">No conferences: divisions stand on their own.</p>}
+      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-footnote text-muted">No conferences: divisions stand on their own.</p>}
       {value.map((c, i) => {
         const taken = takenElsewhere(i);
         const options = divisions.filter((d) => !taken.has(d.id)).map((d) => ({ value: d.id, label: d.name }));
@@ -430,10 +430,10 @@ function ConferenceEditor({ value, onChange, divisions, disabled }: { value: Con
                   {options.length ? (
                     <Chips ariaLabel={`Divisions in ${c.name || "this conference"}`} options={options} value={c.divisionIds} disabled={disabled} onChange={(v) => set(i, { divisionIds: divisions.map((d) => d.id).filter((id) => v.includes(id)) })} />
                   ) : (
-                    <p className="text-[13px] text-muted">Every division is already in another conference.</p>
+                    <p className="text-footnote text-muted">Every division is already in another conference.</p>
                   )}
                   {stale.length > 0 && (
-                    <button type="button" className="mt-1 text-[13px] font-semibold text-brand-600 hover:underline dark:text-brand-400" disabled={disabled} onClick={() => set(i, { divisionIds: c.divisionIds.filter((id) => !stale.includes(id)) })}>
+                    <button type="button" className="mt-1 text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400" disabled={disabled} onClick={() => set(i, { divisionIds: c.divisionIds.filter((id) => !stale.includes(id)) })}>
                       Remove {stale.length} deleted division{stale.length === 1 ? "" : "s"}
                     </button>
                   )}
@@ -444,7 +444,7 @@ function ConferenceEditor({ value, onChange, divisions, disabled }: { value: Con
           </div>
         );
       })}
-      {unassigned.length > 0 && value.length > 0 && <p className="text-[13px] text-muted">Not in a conference: {unassigned.map((d) => d.name).join(", ")}</p>}
+      {unassigned.length > 0 && value.length > 0 && <p className="text-footnote text-muted">Not in a conference: {unassigned.map((d) => d.name).join(", ")}</p>}
       {value.length < 4 && !disabled && (
         <button
           type="button"
@@ -475,7 +475,7 @@ function ListEditor({ field, value, onChange, disabled, teams }: { field: Extrac
   const wide = field.item.some((i) => i.kind === "text" && i.multiline);
   return (
     <div className="space-y-2">
-      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-muted">{field.emptyText}</p>}
+      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-footnote text-muted">{field.emptyText}</p>}
       {value.map((row, i) => (
         <div key={(field.autoId ? String(row[field.autoId]) : "") + i} className="rounded-lg bg-sunken p-2.5">
           <div className="flex items-start gap-2">
@@ -541,12 +541,12 @@ function RivalryEditor({ value, onChange, teams, disabled }: { value: [string, s
   const free = teams.filter((t) => !used.has(t.id));
   return (
     <div className="space-y-2">
-      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-muted">No rivalries yet.</p>}
+      {!value.length && <p className="rounded-lg border border-dashed border-line px-3 py-2 text-footnote text-muted">No rivalries yet.</p>}
       {value.map(([a, b], i) => (
         <div key={i} className="flex items-center gap-2">
           <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto_1fr] items-center gap-2">
             <TeamSelect ariaLabel={`Rivalry ${i + 1} team A`} value={a} teams={teams} disabled={disabled} onChange={(v) => onChange(value.map((p, j) => (j === i ? [v, p[1]] : p)))} />
-            <span className="text-[13px] font-bold text-muted">vs</span>
+            <span className="text-footnote font-bold text-muted">vs</span>
             <TeamSelect ariaLabel={`Rivalry ${i + 1} team B`} value={b} teams={teams} disabled={disabled} onChange={(v) => onChange(value.map((p, j) => (j === i ? [p[0], v] : p)))} />
           </div>
           {!disabled && (
@@ -612,7 +612,7 @@ export function PlayerSearchBox({ onPick, placeholder = "Search players…", exc
             <li key={p.id} role="option" aria-selected={false}>
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[15px] hover:bg-sunken sm:min-h-9 sm:text-sm"
+                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-callout hover:bg-sunken sm:min-h-9 sm:text-sm"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   onPick(p);
@@ -622,9 +622,9 @@ export function PlayerSearchBox({ onPick, placeholder = "Search players…", exc
                 }}
               >
                 <span className="min-w-0 truncate">
-                  <span className="font-semibold">{p.name}</span> <span className="text-[13px] text-muted">{p.position} · {p.nflTeam ?? "FA"}</span>
+                  <span className="font-semibold">{p.name}</span> <span className="text-footnote text-muted">{p.position} · {p.nflTeam ?? "FA"}</span>
                 </span>
-                <span className="shrink-0 text-[12px] text-muted">{p.rosteredBy ? `${p.rosteredBy.abbrev} · $${p.rosteredBy.salary}` : "Free agent"}</span>
+                <span className="shrink-0 text-footnote text-muted">{p.rosteredBy ? `${p.rosteredBy.abbrev} · $${p.rosteredBy.salary}` : "Free agent"}</span>
               </button>
             </li>
           ))}
@@ -640,9 +640,9 @@ function PlayerPicker({ value, onChange, names, disabled }: { value: string[]; o
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1.5">
-        {!value.length && <span className="text-[13px] text-muted">No undroppable players.</span>}
+        {!value.length && <span className="text-footnote text-muted">No undroppable players.</span>}
         {value.map((id) => (
-          <span key={id} className="chip max-w-full py-1 text-[13px]">
+          <span key={id} className="chip max-w-full py-1 text-footnote font-medium">
             {label(id)}
             {!disabled && (
               <button type="button" className="-my-1 -mr-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss" onClick={() => onChange(value.filter((x) => x !== id))} aria-label={`Remove ${label(id)}`}>
@@ -721,7 +721,7 @@ function SlotEditor({ value, onChange, idp, disabled }: { value: RosterSlotDef[]
         ))}
       </ol>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[13px] font-semibold text-muted">{starters} starters · add:</span>
+        <span className="mr-1 text-footnote font-semibold text-muted">{starters} starters · add:</span>
         {!disabled &&
           templates.map((t) => (
             <button key={t.key} type="button" className={addBtnClass} onClick={() => onChange([...value, { ...t, eligible: [...t.eligible] }])}>
@@ -774,7 +774,7 @@ function PositionLimitsEditor({ value, onChange, idp, disabled }: { value: Recor
                   />
                   </label>
                 </td>
-                <td>{lim ? <NumberInput ariaLabel={`${p.label} minimum`} value={lim.min} min={0} max={40} int disabled={disabled} onChange={(n) => onChange({ ...value, [p.value]: { ...lim, min: n } })} /> : <span className="text-[13px] text-muted">—</span>}</td>
+                <td>{lim ? <NumberInput ariaLabel={`${p.label} minimum`} value={lim.min} min={0} max={40} int disabled={disabled} onChange={(n) => onChange({ ...value, [p.value]: { ...lim, min: n } })} /> : <span className="text-footnote text-muted">—</span>}</td>
                 <td>
                   {lim ? (
                     <NumberInput
@@ -788,7 +788,7 @@ function PositionLimitsEditor({ value, onChange, idp, disabled }: { value: Recor
                       onChange={(n) => onChange({ ...value, [p.value]: { ...lim, max: Number.isNaN(n) ? null : n } })}
                     />
                   ) : (
-                    <span className="whitespace-nowrap text-[13px] text-muted">No limit</span>
+                    <span className="whitespace-nowrap text-footnote text-muted">No limit</span>
                   )}
                 </td>
               </tr>
@@ -835,7 +835,7 @@ function RookieScaleEditor({ value, onChange, full, teamCount, disabled }: { val
                 <tr key={r} className={beyond ? "opacity-60" : undefined}>
                   <td className="tbl-sticky whitespace-nowrap font-semibold">
                     Rd {r}
-                    {beyond && <span className="ml-1 text-[12px] font-normal text-muted">(unused)</span>}
+                    {beyond && <span className="ml-1 text-footnote font-normal text-muted">(unused)</span>}
                   </td>
                   {arr ? (
                     Array.from({ length: picks }, (_, pi) => (
@@ -857,7 +857,7 @@ function RookieScaleEditor({ value, onChange, full, teamCount, disabled }: { val
                       </td>
                     ))
                   ) : (
-                    <td colSpan={picks} className="text-[13px] text-muted">
+                    <td colSpan={picks} className="text-footnote text-muted">
                       No scale (picks sign at the ${min} minimum).{" "}
                       {!disabled && (
                         <button type="button" className="link" onClick={() => setRound(r, Array.from({ length: picks }, () => min))}>
@@ -870,7 +870,7 @@ function RookieScaleEditor({ value, onChange, full, teamCount, disabled }: { val
                     {arr && !disabled && (
                       <div className="flex items-center gap-1">
                         <NumberInput ariaLabel={`Round ${r} first pick salary`} className="w-16" value={fillFrom[r]?.a ?? arr[0] ?? min} min={0} max={100000} int onChange={(n) => setFillFrom((f) => ({ ...f, [r]: { a: n, b: f[r]?.b ?? arr[arr.length - 1] ?? min } }))} />
-                        <span className="text-[13px] text-muted">→</span>
+                        <span className="text-footnote text-muted">→</span>
                         <NumberInput ariaLabel={`Round ${r} last pick salary`} className="w-16" value={fillFrom[r]?.b ?? arr[arr.length - 1] ?? min} min={0} max={100000} int onChange={(n) => setFillFrom((f) => ({ ...f, [r]: { a: f[r]?.a ?? arr[0] ?? min, b: n } }))} />
                         <button
                           type="button"
@@ -895,7 +895,7 @@ function RookieScaleEditor({ value, onChange, full, teamCount, disabled }: { val
           </tbody>
         </table>
       </div>
-      <p className="text-[13px] text-muted">Pick salaries in whole dollars. Rounds come from Drafts › Rookie draft rounds ({full.draft.rookie.rounds}).</p>
+      <p className="text-footnote text-muted">Pick salaries in whole dollars. Rounds come from Drafts › Rookie draft rounds ({full.draft.rookie.rounds}).</p>
     </div>
   );
 }

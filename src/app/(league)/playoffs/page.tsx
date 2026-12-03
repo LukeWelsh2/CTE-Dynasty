@@ -139,7 +139,7 @@ export default async function PlayoffsPage() {
           <div className="min-w-0">
             <div className="eyebrow">{season} champion</div>
             <div className="truncate text-[20px] font-bold tracking-[-0.01em] text-ink">{view.champion.name}</div>
-            <div className="truncate text-[13px] text-muted">Winners of {trophy}</div>
+            <div className="truncate text-footnote text-muted">Winners of {trophy}</div>
           </div>
         </section>
       )}

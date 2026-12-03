@@ -38,18 +38,18 @@ export function WinProbRow({
   const l = wpPercent(leftProb, final);
   const r = final ? 100 - l : wpPercent(1 - leftProb, false);
   const label = caption ?? (final ? "Result" : "Win probability");
-  const pct = size === "md" ? "text-[15px]" : "text-[13px]";
+  const pct = size === "md" ? "text-headline" : "text-footnote";
   return (
     <div className={className}>
       <div className={cn("flex items-center justify-between gap-2", size === "md" ? "mb-1.5" : "mb-1")}>
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <span className="h-2 w-2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: lc }} aria-hidden />
           <span className={cn("numeral font-semibold text-ink", pct)}>{l}%</span>
-          {size === "sm" && <span className="truncate text-[12px] font-semibold text-muted">{left.abbrev}</span>}
+          {size === "sm" && <span className="truncate text-footnote font-semibold text-muted">{left.abbrev}</span>}
         </span>
         <span className="eyebrow truncate">{label}</span>
         <span className="inline-flex min-w-0 items-center justify-end gap-1.5">
-          {size === "sm" && <span className="truncate text-[12px] font-semibold text-muted">{right.abbrev}</span>}
+          {size === "sm" && <span className="truncate text-footnote font-semibold text-muted">{right.abbrev}</span>}
           <span className={cn("numeral font-semibold text-ink", pct)}>{r}%</span>
           <span className="h-2 w-2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: rc }} aria-hidden />
         </span>
@@ -120,11 +120,11 @@ export function WeekPills({
   hash?: boolean;
 }) {
   return (
-    <ScrollRow as="nav" aria-label={`${label} selector`} className="-mx-3 mb-3 scroll-px-3 gap-1.5 px-3 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+    <ScrollRow as="nav" aria-label={`${label} selector`} className="-mx-4 mb-3 scroll-px-4 gap-1.5 px-4 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
       {weeks.map((w) => {
         const on = w === active;
         const cls = cn(
-          "relative inline-flex h-10 min-w-10 shrink-0 select-none items-center justify-center rounded-full px-3 text-[13px] font-semibold tabular-nums transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] sm:h-8 sm:min-w-9 sm:px-2.5",
+          "relative inline-flex h-10 min-w-10 shrink-0 select-none items-center justify-center rounded-full px-3 text-footnote font-semibold tabular-nums transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] sm:h-8 sm:min-w-9 sm:px-2.5",
           on
             ? "bg-brand-600 text-white"
             : markers?.[w]

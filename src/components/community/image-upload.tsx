@@ -119,7 +119,7 @@ export function ImageUpload({
             </button>
           )}
         </div>
-        {hint !== "" && <p className="mt-1 text-[12px] text-muted">{hint ?? "PNG, JPEG, WebP or GIF · up to 2 MB"}</p>}
+        {hint !== "" && <p className="mt-1 text-footnote text-muted">{hint ?? "PNG, JPEG, WebP or GIF · up to 2 MB"}</p>}
       </div>
       <input
         ref={input}
@@ -157,11 +157,11 @@ export function CoverUpload({ current, fallbackStyle }: { current: string | null
       )}
       <div className="absolute bottom-2 right-2 flex gap-1.5">
         {current && (
-          <button type="button" onClick={() => remove()} disabled={working} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-black/60 px-3 text-[13px] font-semibold text-white hover:bg-black/75">
+          <button type="button" onClick={() => remove()} disabled={working} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-black/60 px-3 text-footnote font-semibold text-white hover:bg-black/75">
             <Trash2 size={14} /> Remove
           </button>
         )}
-        <button type="button" onClick={() => input.current?.click()} disabled={working} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-black/60 px-3 text-[13px] font-semibold text-white hover:bg-black/75">
+        <button type="button" onClick={() => input.current?.click()} disabled={working} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-black/60 px-3 text-footnote font-semibold text-white hover:bg-black/75">
           <Camera size={14} /> {current ? "Change cover" : "Add cover photo"}
         </button>
       </div>

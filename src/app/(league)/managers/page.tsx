@@ -59,11 +59,11 @@ export default async function ManagersPage() {
                     href={`/managers/${m.userId}`}
                     className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 pl-4 pr-1 transition-colors hover:bg-sunken/70 active:bg-sunken sm:gap-3"
                   >
-                    <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{played ? s!.standing!.rank : "—"}</span>
+                    <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{played ? s!.standing!.rank : "—"}</span>
                     <Avatar name={name} src={m.user.avatarUrl} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className={cn("truncate text-[15px] font-semibold leading-5 sm:text-sm", me ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={name}>
+                        <span className={cn("truncate text-headline leading-5 sm:text-sm", me ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={name}>
                           {name}
                         </span>
                         {commish && (
@@ -72,12 +72,12 @@ export default async function ManagersPage() {
                           </span>
                         )}
                         {titles > 0 && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-gold-700 sm:hidden dark:text-gold-400" title={`${titles} × ${trophy}`}>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-footnote font-semibold text-gold-700 sm:hidden dark:text-gold-400" title={`${titles} × ${trophy}`}>
                             <Trophy size={13} aria-hidden /> {titles}
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted" title={team?.name}>
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted" title={team?.name}>
                         {team ? (
                           <>
                             <TeamLogo team={team} size={16} className="shrink-0" /> <span className="truncate">{team.name}</span>
@@ -87,9 +87,9 @@ export default async function ManagersPage() {
                         )}
                       </span>
                     </span>
-                    <span className="numeral w-11 shrink-0 text-right text-[15px] font-semibold text-ink sm:w-16 sm:text-sm">{season}</span>
-                    <span className="numeral w-[52px] shrink-0 text-right text-[15px] text-muted sm:w-20 sm:text-sm sm:text-ink">{allTime}</span>
-                    <span className="numeral hidden w-14 shrink-0 items-center justify-end gap-1 text-[15px] sm:flex sm:text-sm" title={`${titles} × ${trophy}`}>
+                    <span className="numeral w-11 shrink-0 text-right text-headline text-ink sm:w-16 sm:text-sm">{season}</span>
+                    <span className="numeral w-[52px] shrink-0 text-right text-callout text-muted sm:w-20 sm:text-sm sm:text-ink">{allTime}</span>
+                    <span className="numeral hidden w-14 shrink-0 items-center justify-end gap-1 text-callout sm:flex sm:text-sm" title={`${titles} × ${trophy}`}>
                       {titles > 0 && <Trophy size={13} className="text-gold-700 dark:text-gold-400" aria-hidden />}
                       {titles}
                     </span>

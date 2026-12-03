@@ -53,7 +53,7 @@ export function FeedbackStatusForm({ id, status, sender, notifies }: { id: strin
         <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={!changed || pending}>
           {pending && <Loader2 size={14} className="animate-spin" />} Save status
         </button>
-        {alertsSender && sender && <span className="text-[13px] text-muted">{sender} gets an alert when you save.</span>}
+        {alertsSender && sender && <span className="text-footnote text-muted">{sender} gets an alert when you save.</span>}
       </div>
     </form>
   );

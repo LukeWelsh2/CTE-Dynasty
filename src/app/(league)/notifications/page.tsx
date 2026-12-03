@@ -111,7 +111,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               { key: "unread", label: `Unread${(group ? countOf(group.types, unreadCounts) : totalUnread) ? ` · ${group ? countOf(group.types, unreadCounts) : totalUnread}` : ""}`, href: href({ unread: true, page: 1 }) },
             ]}
           />
-          <ScrollRow as="nav" aria-label="Filter by type" snap={false} className="-mx-3 gap-2 px-3 lg:mx-0 lg:flex-wrap lg:px-0">
+          <ScrollRow as="nav" aria-label="Filter by type" snap={false} className="-mx-4 gap-2 px-4 lg:mx-0 lg:flex-wrap lg:px-0">
             <Chip href={href({ group: null, page: 1 })} active={!group} count={unreadOnly ? totalUnread : total} scroll={false}>
               Everything
             </Chip>
@@ -148,7 +148,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           ) : (
             <>
               <NotificationList days={days} userId={ctx.user.id} />
-              <div className="mt-3 flex items-center justify-between text-[13px] text-muted">
+              <div className="mt-3 flex items-center justify-between text-footnote text-muted">
                 <span>
                   Showing {rows.length} of {matching}
                 </span>

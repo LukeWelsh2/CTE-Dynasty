@@ -86,7 +86,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
 
       <div className="space-y-3">
         <SegmentedLinks options={VIEWS.map((v) => ({ key: v.key, label: v.label, href: trendsHref(f, { view: v.key }) }))} active={f.view} full ariaLabel="Trend" scroll={false} />
-        <ScrollRow aria-label="Position" className="-mx-3 scroll-px-3 gap-2 px-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        <ScrollRow aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
           {positionFilterOptions(ctx.settings).map((p) => (
             <Chip key={p} href={trendsHref(f, { pos: p })} active={f.pos === p} scroll={false} className="min-w-[48px]">
               {p === "ALL" ? "All" : p}
@@ -106,13 +106,13 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
           </EmptyState>
         ) : (
           <>
-            <ul className="-mx-3 bg-panel px-3 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
+            <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card md:hidden">
               {res.rows.map((r) => (
                 <li
                   key={r.player.id}
-                  className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", r.owner?.isMine && "-mx-3 bg-brand-600/[0.04] px-3 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}
+                  className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", r.owner?.isMine && "-mx-4 bg-brand-600/[0.04] px-4 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}
                 >
-                  <span className="numeral w-6 shrink-0 text-center text-[13px] font-semibold text-muted">{r.rank}</span>
+                  <span className="numeral w-6 shrink-0 text-center text-footnote font-semibold text-muted">{r.rank}</span>
                   <PlayerCell
                     player={r.player}
                     injury={r.injury}
@@ -146,7 +146,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
               ))}
             </ul>
             <div className="card scroll-thin hidden overflow-x-auto md:block">
-              <table className="tbl text-[13px]">
+              <table className="tbl text-footnote">
                 <thead>
                   <tr>
                     <th className="num w-10">#</th>

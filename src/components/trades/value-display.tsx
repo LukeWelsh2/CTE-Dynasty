@@ -19,7 +19,7 @@ export function ValueBar({ value, max, components, className, label }: { value: 
       tabIndex={components?.length ? 0 : -1}
       aria-label={label ? `${label} value ${fmtValue(value)}` : undefined}
     >
-      <span className={cn("numeral text-[15px] font-semibold leading-5", value < 0 ? "text-loss" : "text-ink")}>{fmtValue(value)}</span>
+      <span className={cn("numeral text-headline leading-5", value < 0 ? "text-loss" : "text-ink")}>{fmtValue(value)}</span>
       <span className="flex h-1 w-full justify-start overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" aria-hidden>
         <span className="flex h-full overflow-hidden rounded-full" style={{ width: `${width}%` }}>
           {pos.length ? (
@@ -30,7 +30,7 @@ export function ValueBar({ value, max, components, className, label }: { value: 
         </span>
       </span>
       {components && components.length > 0 && (
-        <span role="tooltip" className="pointer-events-none absolute bottom-full right-0 z-30 mb-2 hidden w-72 max-w-[85vw] rounded-xl bg-raised p-3 text-left text-[13px] shadow-pop md:group-hover:block md:group-focus:block">
+        <span role="tooltip" className="pointer-events-none absolute bottom-full right-0 z-30 mb-2 hidden w-72 max-w-[85vw] rounded-xl bg-raised p-3 text-left text-footnote shadow-pop md:group-hover:block md:group-focus:block">
           {label && <span className="mb-1.5 block font-semibold text-ink">{label}</span>}
           <ComponentList components={components} />
           <span className="mt-1.5 flex justify-between border-t border-line/70 pt-1.5 font-semibold text-ink">
@@ -49,14 +49,14 @@ export function ComponentList({ components, className }: { components: ValueComp
   return (
     <ul className={cn("space-y-1.5", className)}>
       {components.map((c) => (
-        <li key={c.key} className="flex items-start gap-2 text-[13px] leading-[18px]">
+        <li key={c.key} className="flex items-start gap-2 text-footnote leading-[18px]">
           <span className={cn("mt-[5px] h-2 w-2 shrink-0 rounded-sm", COMPONENT_COLORS[c.key] ?? "bg-brand-600")} aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="flex justify-between gap-2">
               <span className="font-medium text-ink">{c.label}</span>
               <span className={cn("numeral shrink-0 font-semibold", c.value < 0 ? "text-loss" : "text-ink")}>{signed(c.value, 1)}</span>
             </span>
-            {c.note && <span className="block text-[12px] leading-4 text-muted">{c.note}</span>}
+            {c.note && <span className="block text-footnote leading-4 text-muted">{c.note}</span>}
           </span>
         </li>
       ))}
@@ -104,10 +104,10 @@ export function FairnessMeter({
   return (
     <div className={cn("min-w-0", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className={cn("min-w-0 truncate font-semibold", compact ? "text-[14px]" : "text-[15px]", VERDICT_TONE[tone])} title={verdict}>
+        <span className={cn("min-w-0 truncate font-semibold", compact ? "text-callout" : "text-headline", VERDICT_TONE[tone])} title={verdict}>
           {verdict}
         </span>
-        <span className="shrink-0 text-[13px] text-muted">
+        <span className="shrink-0 text-footnote text-muted">
           Fairness <span className="numeral font-semibold text-ink">{Math.round(fairness * 100)}%</span>
         </span>
       </div>
@@ -130,13 +130,13 @@ export function FairnessMeter({
             const right = two && i === 1;
             return (
               <div key={t.teamId} className={cn("min-w-0", right && "text-right")}>
-                <div className={cn("flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink", right && "justify-end")}>
+                <div className={cn("flex min-w-0 items-center gap-1.5 text-footnote font-semibold text-ink", right && "justify-end")}>
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.color ?? sideColor(i) }} aria-hidden />
                   <span className="truncate" title={t.name}>
                     {t.name}
                   </span>
                 </div>
-                <div className="numeral text-[13px] text-muted">
+                <div className="numeral text-footnote text-muted">
                   gets <span className="font-semibold text-ink">{fmtValue(t.received)}</span> <span className={t.net >= 0 ? "text-win" : "text-loss"}>{signed(t.net, 1)}</span>
                   {t.outlook && <span className="hidden sm:inline"> · {OUTLOOK_LABEL[t.outlook]}</span>}
                 </div>
@@ -154,7 +154,7 @@ export function CapLine({ before, after, cap, label = "Cap" }: { before: number;
   const delta = after - before;
   const over = after > cap;
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-1 text-[13px] leading-5">
+    <span className="inline-flex flex-wrap items-baseline gap-x-1 text-footnote leading-5">
       <span className="text-muted">{label}</span>
       <span className="numeral text-ink">{money(before)}</span>
       <span className="text-faint" aria-hidden>

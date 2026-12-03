@@ -20,7 +20,7 @@ export function GameLogTable({ rows, columns, totals, games }: { rows: GameLogRo
   const totalPts = rows.reduce((a, r) => a + (r.pts ?? 0), 0);
   return (
     <div className="scroll-thin overflow-x-auto">
-      <table className="tbl text-[13px]">
+      <table className="tbl text-footnote">
         <thead>
           <tr>
             <th className="tbl-sticky">Wk</th>
@@ -72,7 +72,7 @@ export function GameLogTable({ rows, columns, totals, games }: { rows: GameLogRo
                 {isOpen && (
                   <tr>
                     <td colSpan={columns.length + 5} className="!bg-sunken">
-                      <ul className="sticky left-3 grid max-w-[calc(100vw-3.5rem)] gap-x-6 gap-y-1 py-1.5 text-[13px] sm:max-w-none sm:grid-cols-2 lg:grid-cols-3">
+                      <ul className="sticky left-3 grid max-w-[calc(100vw-3.5rem)] gap-x-6 gap-y-1 py-1.5 text-footnote sm:max-w-none sm:grid-cols-2 lg:grid-cols-3">
                         {r.breakdown.map((b) => (
                           <li key={b.key} className="flex justify-between gap-3">
                             <span className="text-muted">
@@ -95,7 +95,7 @@ export function GameLogTable({ rows, columns, totals, games }: { rows: GameLogRo
         <tfoot>
           <tr className="border-t-2 border-line font-semibold">
             <td className="tbl-sticky bg-panel px-2 py-2 pl-3 sm:pl-4">Tot</td>
-            <td className="px-2 py-2 text-[12px] text-muted" colSpan={2}>
+            <td className="px-2 py-2 text-footnote font-semibold text-muted" colSpan={2}>
               {games} game{games === 1 ? "" : "s"}
             </td>
             <td className="px-2 py-1.5 text-right tabular-nums">{fmtPts(totalPts, 2)}</td>

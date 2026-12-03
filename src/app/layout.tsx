@@ -11,26 +11,33 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // the white top bar (light) / near-black chrome (dark) continue into the browser UI
+  // The browser UI continues the page: white in light (the default theme), the near-black page in dark. The theme is a
+  // saved choice, not the OS setting, so `themeScript` below puts the chosen theme's colour first in <head> (the first
+  // matching theme-color meta wins); these two only apply until it runs.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#111214" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
   ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-// Applies the saved theme before first paint to avoid a flash
-const themeScript = `try{var t=localStorage.getItem('cte-theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+// Applies the saved theme before first paint (no flash). localStorage 'cte-theme': 'dark' → dark; 'system' → follow
+// the OS (prefers-color-scheme), live; 'light' or nothing → light (the default). Must give the same answer as
+// resolveTheme() in src/lib/ui/theme.ts. It also writes the theme's browser-UI colour into its own
+// <meta id="cte-theme-color"> at the top of <head>; the theme control updates that meta when the choice changes.
+const themeScript = `(function(){try{var d=document,h=d.documentElement,q=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;var a=function(){var t=null;try{t=localStorage.getItem('cte-theme')}catch(e){}var k=t==='dark'||(t==='system'&&!!q&&q.matches);h.classList.toggle('dark',k);var m=d.getElementById('cte-theme-color');if(!m){m=d.createElement('meta');m.id='cte-theme-color';m.name='theme-color';d.head.insertBefore(m,d.head.firstChild)}m.content=k?'#0b0b0c':'#ffffff'};a();if(q){var f=function(){var t=null;try{t=localStorage.getItem('cte-theme')}catch(e){}if(t==='system')a()};q.addEventListener?q.addEventListener('change',f):q.addListener&&q.addListener(f)}}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {/* self-hosted Inter (globals.css) is preloaded so phones never flash the fallback */}
-        <link rel="preload" href="/fonts/inter-latin-opsz.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        {/* the self-hosted v4 faces (globals.css): Figtree for all text and Saira 800 for scores are preloaded so phones
+            never flash the fallback */}
+        <link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/saira-extra-condensed-latin-800.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen bg-surface font-sans text-ink">
         {children}

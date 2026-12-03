@@ -52,11 +52,11 @@ function PlayersLeft({ side, status, decimals, timezone, align }: { side: Matchu
   const right = align === "right";
   return (
     <div className={cn("min-w-0 space-y-2", right && "text-right")}>
-      <div className="truncate text-[13px] font-semibold text-ink" title={side.team.name}>
+      <div className="truncate text-footnote font-semibold text-ink" title={side.team.name}>
         {side.team.abbrev}
       </div>
       {side.top && (status === "UPCOMING" || side.top.points !== 0) && (
-        <p className="truncate text-[13px] text-muted">
+        <p className="truncate text-footnote text-muted">
           {status === "UPCOMING" ? "Top proj " : "Top "}
           <Link href={`/players/${side.top.id}`} className="font-semibold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400">
             {shortPlayerName(side.top.name)}
@@ -69,7 +69,7 @@ function PlayersLeft({ side, status, decimals, timezone, align }: { side: Matchu
           {side.pending.map((p) => (
             <li
               key={p.id}
-              className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-[12px]"
+              className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-footnote"
               title={p.kickoff ? `${p.name} · kickoff ${formatWhen(p.kickoff, timezone, new Date())}` : p.name}
               suppressHydrationWarning
             >
@@ -79,7 +79,7 @@ function PlayersLeft({ side, status, decimals, timezone, align }: { side: Matchu
           ))}
         </ul>
       ) : (
-        <p className="text-[13px] text-muted">{status === "FINAL" ? "All done" : "No one left to play"}</p>
+        <p className="text-footnote text-muted">{status === "FINAL" ? "All done" : "No one left to play"}</p>
       )}
     </div>
   );
@@ -103,7 +103,7 @@ function GameBanner({ m, game }: { m: MyMatchup; game: PlayoffGameContext }) {
   return (
     <div
       className={cn(
-        "rounded-lg px-3 py-2 text-center text-[14px] font-semibold",
+        "rounded-lg px-3 py-2 text-center text-callout font-semibold",
         decided ? (won ? "bg-win/10 text-win" : "bg-loss/10 text-loss") : "bg-sunken text-ink",
       )}
     >
@@ -128,8 +128,8 @@ function MatchupBody({ m, timezone }: { m: MyMatchup; timezone: string }) {
       <div className="flex items-center gap-3">
         <TeamLogo team={me.team} size={40} />
         <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold">{me.team.name}</div>
-          <p className="text-[13px] text-muted">{m.isPlayoff ? "First-round bye · you advance" : "Bye week"}</p>
+          <div className="truncate text-headline">{me.team.name}</div>
+          <p className="text-footnote text-muted">{m.isPlayoff ? "First-round bye · you advance" : "Bye week"}</p>
         </div>
       </div>
     );
@@ -152,7 +152,7 @@ function MatchupBody({ m, timezone }: { m: MyMatchup; timezone: string }) {
         <GameBanner m={m} game={game} />
       ) : (
         final && (
-          <div className={cn("rounded-lg px-3 py-2 text-center text-[14px] font-semibold", tied ? "bg-sunken text-ink" : iWon ? "bg-win/10 text-win" : "bg-loss/10 text-loss")}>
+          <div className={cn("rounded-lg px-3 py-2 text-center text-callout font-semibold", tied ? "bg-sunken text-ink" : iWon ? "bg-win/10 text-win" : "bg-loss/10 text-loss")}>
             {tied ? "Tie game" : iWon ? `Won by ${Math.abs(diff).toFixed(m.decimals)}` : `Lost by ${Math.abs(diff).toFixed(m.decimals)}`}
           </div>
         )
@@ -286,7 +286,7 @@ export function MyMatchupCard({ data, leagueId, timezone, className }: { data: M
         )}
       </div>
       {data.nextUp && (
-        <div className="mt-2 border-t border-line/70 pt-2 text-[13px]">
+        <div className="mt-2 border-t border-line/70 pt-2 text-footnote">
           <Link href={`/scoring/${data.nextUp.matchupId}`} className="-my-1 inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 font-semibold text-ink hover:underline">
             <span className="shrink-0 text-muted">Next · Wk {data.nextUp.week}</span>
             {data.nextUp.opponent ? (

@@ -146,7 +146,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
               </button>
             </noscript>
           </form>
-          <div className="flex min-h-8 items-center justify-between gap-3 px-1 text-[13px] text-muted">
+          <div className="flex min-h-8 items-center justify-between gap-3 px-1 text-footnote text-muted">
             <span className="min-w-0 truncate">
               {total} trade{total === 1 ? "" : "s"}
               {teamFilter ? ` · ${teamName.get(teamFilter)}` : ""}
@@ -170,9 +170,9 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                     <div className="mb-3 rounded-lg bg-sunken px-3 py-2">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="eyebrow">Results so far</span>
-                        <span className="numeral text-[13px] font-semibold text-ink">{fmtPts(results.teamTotals.get(`${t.id}:${tm.teamId}`) ?? 0, 1)} starter pts</span>
+                        <span className="numeral text-footnote font-semibold text-ink">{fmtPts(results.teamTotals.get(`${t.id}:${tm.teamId}`) ?? 0, 1)} starter pts</span>
                       </div>
-                      <ul className="mt-1 space-y-1 text-[13px] leading-[18px]">
+                      <ul className="mt-1 space-y-1 text-footnote leading-[18px]">
                         {incoming.map((a) => {
                           if (a.type === "PLAYER" && a.player) {
                             const r = results.players.get(`${t.id}:${a.player.id}`);
@@ -227,7 +227,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                   Newer
                 </ButtonLink>
               )}
-              <span className="text-[13px] text-muted">
+              <span className="text-footnote text-muted">
                 Page {page} of {pages}
               </span>
               {page < pages && (
@@ -257,7 +257,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                     key={r.team.id}
                     leading={
                       <span className="flex items-center gap-3">
-                        <span className="numeral w-5 text-center text-[15px] font-semibold text-muted">{i + 1}</span>
+                        <span className="numeral w-5 text-center text-headline text-muted">{i + 1}</span>
                         <TeamLogo team={r.team} size={28} />
                       </span>
                     }

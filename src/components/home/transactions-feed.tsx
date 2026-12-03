@@ -24,15 +24,15 @@ function TradeEntry({ e }: { e: FeedTrade }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-[15px] font-semibold leading-5 text-ink sm:text-sm">Trade</span>
+            <span className="text-headline leading-5 text-ink sm:text-sm">Trade</span>
             {status && <Badge tone={status.tone}>{status.label}</Badge>}
-            <span className="ml-auto shrink-0 text-[12px] text-muted" suppressHydrationWarning>
+            <span className="ml-auto shrink-0 text-footnote text-muted" suppressHydrationWarning>
               {timeAgo(e.at)}
             </span>
           </div>
           <ul className="mt-0.5 space-y-0.5">
             {e.sides.map((s, i) => (
-              <li key={s.team?.id ?? i} className="flex min-w-0 items-start gap-1.5 text-[13px] leading-[18px]">
+              <li key={s.team?.id ?? i} className="flex min-w-0 items-start gap-1.5 text-footnote leading-[18px]">
                 {s.team && <TeamLogo team={s.team} size={16} className="mt-px" />}
                 <span className="line-clamp-2 min-w-0">
                   <span className="font-semibold text-ink">{s.team?.abbrev ?? s.team?.name ?? "Team"}</span>
@@ -70,19 +70,19 @@ function MoveEntry({ e }: { e: FeedMove }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {e.team ? (
-            <Link href={`/teams/${e.team.id}`} title={e.team.name} className="min-w-0 truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm">
+            <Link href={`/teams/${e.team.id}`} title={e.team.name} className="min-w-0 truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
               {e.team.name}
             </Link>
           ) : (
-            <span className="text-[15px] font-semibold leading-5 text-ink sm:text-sm">League</span>
+            <span className="text-headline leading-5 text-ink sm:text-sm">League</span>
           )}
-          <span className="ml-auto shrink-0 text-[12px] text-muted" suppressHydrationWarning>
+          <span className="ml-auto shrink-0 text-footnote text-muted" suppressHydrationWarning>
             {timeAgo(e.at)}
           </span>
         </div>
         <ul className="mt-0.5 space-y-1">
           {e.lines.map((l, i) => (
-            <li key={i} className="flex min-w-0 items-start gap-1.5 text-[13px] leading-[18px]">
+            <li key={i} className="flex min-w-0 items-start gap-1.5 text-footnote leading-[18px]">
               <Badge tone={txTone(l.type)} className="mt-px shrink-0">
                 {txLabel(l.type)}
               </Badge>

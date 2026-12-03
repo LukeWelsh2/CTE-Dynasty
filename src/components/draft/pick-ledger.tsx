@@ -52,7 +52,7 @@ export function PickLedger({ teams, picks, seasons, rounds, myTeamId }: { teams:
                 const first = c.round === 1 && "border-l border-line/70";
                 if (!p)
                   return (
-                    <td key={`${c.season}-${c.round}`} className={cn("text-center text-faint", first)}>
+                    <td key={`${c.season}-${c.round}`} className={cn("text-center text-muted", first)}>
                       —
                     </td>
                   );
@@ -63,13 +63,13 @@ export function PickLedger({ teams, picks, seasons, rounds, myTeamId }: { teams:
                   <td key={`${c.season}-${c.round}`} className={cn("text-center", first)}>
                     <div className="flex min-h-9 flex-col items-center justify-center leading-tight">
                       {traded && owner ? (
-                        <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${owner.name} (via ${t.name})`}>
+                        <span className="inline-flex items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${owner.name} (via ${t.name})`}>
                           <TeamLogo team={owner} size={16} /> {owner.abbrev}
                         </span>
                       ) : (
                         <span className="inline-block h-1.5 w-1.5 rounded-full bg-ink/25 dark:bg-white/30" title={`Still owned by ${t.name}`} aria-label="Own" />
                       )}
-                      {label && <span className="numeral mt-0.5 text-[12px] text-muted">{label}</span>}
+                      {label && <span className="numeral mt-0.5 text-footnote text-muted">{label}</span>}
                     </div>
                   </td>
                 );

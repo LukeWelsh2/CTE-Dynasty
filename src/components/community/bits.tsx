@@ -47,7 +47,7 @@ export function ManagerChip({ m, size = 28, showTeam = true, className }: { m: M
           {m.name}
         </span>
         {showTeam && m.team && (
-          <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted" title={m.team.name}>
+          <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-muted" title={m.team.name}>
             <TeamLogo team={m.team} size={14} className="shrink-0 rounded-[3px]" /> <span className="truncate">{m.team.name}</span>
           </span>
         )}
@@ -79,8 +79,8 @@ export function signed(n: number, d = 1) {
 /** Sticky in-page section navigation (anchor chips) for long pages: scrolls sideways with a fade on phones. */
 export function SectionNav({ items, className }: { items: { id: string; label: string }[]; className?: string }) {
   return (
-    <div className={cn("sticky top-0 z-20 -mx-3 mb-4 border-b border-line/70 bg-surface sm:-mx-4", className)}>
-      <ScrollRow as="nav" snap={false} aria-label="On this page" className="gap-2 px-3 py-2 sm:px-4">
+    <div className={cn("sticky top-0 max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] z-20 -mx-4 mb-4 border-b border-line/70 bg-surface sm:-mx-4", className)}>
+      <ScrollRow as="nav" snap={false} aria-label="On this page" className="gap-2 px-4 py-2 sm:px-4">
         {items.map((i) => (
           <a key={i.id} href={`#${i.id}`} className={chipClass(false, "md")}>
             {i.label}

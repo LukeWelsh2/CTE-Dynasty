@@ -91,7 +91,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
           />
           {capOn && (
             <div className="mt-3 px-1">
-              <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+              <div className="mb-1.5 flex items-baseline justify-between gap-3 text-footnote">
                 <span className="text-muted">
                   Cap used
                   {underFloor && <span className="font-semibold text-loss"> · {fmtMoney(settings.salaryCap.floor - cap.committed)} under the floor</span>}
@@ -160,9 +160,9 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                                 <Link href={`/players/${r.playerId}`} title={r.name} className="truncate font-semibold text-ink hover:underline">
                                   {r.name}
                                 </Link>
-                                <InjuryLetter status={r.injuryStatus} className="text-[12px]" />
+                                <InjuryLetter status={r.injuryStatus} className="text-footnote" />
                               </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
+                              <div className="mt-0.5 flex items-center gap-1.5 text-footnote text-muted">
                                 <PosPill pos={r.position} />
                                 {r.nflTeam ?? "FA"}
                                 {r.age ? ` · ${r.age}y` : ""}
@@ -172,22 +172,22 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                             </td>
                             <td className="num whitespace-nowrap">
                               <b className="font-semibold">{fmtMoney(r.salary)}</b>
-                              {r.capHit !== r.salary && <span className="block text-[12px] text-muted">hit {fmtMoney(r.capHit)}</span>}
+                              {r.capHit !== r.salary && <span className="block text-footnote text-muted">hit {fmtMoney(r.capHit)}</span>}
                             </td>
                             <td className="num whitespace-nowrap">
                               {r.contractYears}
-                              <span className="block text-[12px] text-muted">thru {r.contractEnd}</span>
+                              <span className="block text-footnote text-muted">thru {r.contractEnd}</span>
                             </td>
                             {r.bySeason.map((v, i) => (
-                              <td key={i} className={cn("num", v === null && "text-faint", i === r.contractYears - 1 && "font-semibold")}>
+                              <td key={i} className={cn("num", v === null && "text-muted", i === r.contractYears - 1 && "font-semibold")}>
                                 {v === null ? "—" : fmtMoney(i === 0 ? r.capHit : v)}
                               </td>
                             ))}
-                            <td className="hidden whitespace-nowrap text-[13px] lg:table-cell">
+                            <td className="hidden whitespace-nowrap text-footnote lg:table-cell">
                               {VIA[r.acquiredVia] ?? r.acquiredVia}
-                              <span className="block text-[12px] text-muted">{formatDate(r.acquiredAt, settings.general.timezone)}</span>
+                              <span className="block text-footnote text-muted">{formatDate(r.acquiredAt, settings.general.timezone)}</span>
                             </td>
-                            <td className={cn("num whitespace-nowrap", cut > 0 ? "text-loss" : "text-faint")} title={r.cutCost.map((d) => `${d.season}: ${fmtMoney(d.amount)}`).join(", ") || "No dead money"}>
+                            <td className={cn("num whitespace-nowrap", cut > 0 ? "text-loss" : "text-muted")} title={r.cutCost.map((d) => `${d.season}: ${fmtMoney(d.amount)}`).join(", ") || "No dead money"}>
                               {cut > 0 ? fmtMoney(cut) : "—"}
                             </td>
                             {anyActions && (
@@ -229,15 +229,15 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                     <tr key={row.season}>
                       <td className="font-semibold">
                         {row.season}
-                        <span className="block text-[12px] font-normal text-muted">
+                        <span className="block text-footnote font-normal text-muted">
                           {data.rows.filter((r) => r.contractYears > i).length} players
                         </span>
                       </td>
                       <td className="num">{fmtMoney(row.contracts)}</td>
-                      <td className={cn("num", row.dead > 0 ? "text-loss" : "text-faint")}>{row.dead > 0 ? fmtMoney(row.dead) : "—"}</td>
+                      <td className={cn("num", row.dead > 0 ? "text-loss" : "text-muted")}>{row.dead > 0 ? fmtMoney(row.dead) : "—"}</td>
                       <td className="num">
                         <b className={cn("font-semibold", row.cap - row.contracts - row.dead < 0 ? "text-loss" : "text-win")}>{fmtMoney(row.cap - row.contracts - row.dead)}</b>
-                        <span className="block text-[12px] text-muted">of {fmtMoney(row.cap)}</span>
+                        <span className="block text-footnote text-muted">of {fmtMoney(row.cap)}</span>
                       </td>
                     </tr>
                   ))}
@@ -247,7 +247,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
 
             <Panel title="Dead money" subtitle={data.deadCap.length ? `${data.deadCap.length} released contract${data.deadCap.length === 1 ? "" : "s"}` : undefined} noPad>
               {data.deadCap.length === 0 ? (
-                <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No dead money</p>
+                <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No dead money</p>
               ) : (
                 <ul className="divide-y divide-line/70 border-t border-line/70">
                   {data.deadCap.map((d) => {
@@ -256,21 +256,21 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                     return (
                       <li key={d.playerId} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
                         <span className="min-w-0 flex-1">
-                          <Link href={`/players/${d.playerId}`} className="block truncate text-[15px] font-semibold text-ink hover:underline sm:text-sm">
+                          <Link href={`/players/${d.playerId}`} className="block truncate text-headline text-ink hover:underline sm:text-sm">
                             {d.name}
                           </Link>
-                          <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+                          <span className="mt-0.5 flex items-center gap-1.5 text-footnote text-muted">
                             <PosPill pos={d.position} /> {d.nflTeam ?? "FA"}
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          <span className={cn("numeral block text-[15px] font-semibold", now ? "text-loss" : "text-faint")}>{now ? fmtMoney(now) : "—"}</span>
-                          {later.length > 0 && <span className="numeral block text-[12px] text-muted">+{later.map((x) => `${fmtMoney(x.amount)} '${String(x.season).slice(2)}`).join(", ")}</span>}
+                          <span className={cn("numeral block text-headline", now ? "text-loss" : "text-muted")}>{now ? fmtMoney(now) : "—"}</span>
+                          {later.length > 0 && <span className="numeral block text-footnote text-muted">+{later.map((x) => `${fmtMoney(x.amount)} '${String(x.season).slice(2)}`).join(", ")}</span>}
                         </span>
                       </li>
                     );
                   })}
-                  <li className="flex min-h-11 items-center justify-between gap-3 px-4 text-[13px] font-semibold">
+                  <li className="flex min-h-11 items-center justify-between gap-3 px-4 text-footnote font-semibold">
                     <span>Total</span>
                     <span className="numeral text-muted">{data.deadBySeason.map((v, i) => `${fmtMoney(v)} '${String(data.seasons[i]).slice(2)}`).join(" · ")}</span>
                   </li>
@@ -294,31 +294,31 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                   </div>
                 </Collapsible>
                 <Collapsible summary="Extensions" meta={c.extensionsAllowed ? (c.extensionsPerTeamPerSeason !== null ? `${data.extensionsUsed} of ${c.extensionsPerTeamPerSeason} used` : "Allowed") : "Off"}>
-                  <p className="text-[13px] leading-5 text-muted">
+                  <p className="text-footnote leading-5 text-muted">
                     {c.extensionsAllowed
                       ? `Up to +${c.extensionMaxYearsAdded} years at +${c.extensionRaisePercent}% per year, ${windowLabel}${c.extensionsPerTeamPerSeason !== null ? ` · ${c.extensionsPerTeamPerSeason} per team per season` : ""}.`
                       : "Not allowed in this league."}
                   </p>
                 </Collapsible>
                 <Collapsible summary="Franchise tag" meta={ft.enabled ? `${data.tagsUsed} of ${ft.perTeam} used` : "Off"}>
-                  <p className="text-[13px] leading-5 text-muted">
+                  <p className="text-footnote leading-5 text-muted">
                     {ft.enabled
                       ? `${ft.perTeam} per season · ${ft.years} year · ${ft.costMethod === "TOP5_AVG_AT_POSITION" ? `average of the top ${ft.topN} salaries at the position` : `+${ft.raisePercent}% raise`}${ft.eligibility === "ANY_PLAYER" ? " · any player" : ""} · repeat tags ×${ft.consecutiveMultiplier} (max ${ft.maxConsecutive}).`
                       : "Not used in this league."}
                   </p>
                 </Collapsible>
                 <Collapsible summary="Rookie option" meta={c.rookieFourthYearOption ? `+${c.rookieOptionRaisePercent}%` : "Off"}>
-                  <p className="text-[13px] leading-5 text-muted">
+                  <p className="text-footnote leading-5 text-muted">
                     {c.rookieFourthYearOption ? `An extra year at +${c.rookieOptionRaisePercent}% for round ${c.rookieOptionRounds.join("/") || "none"} rookie picks.` : "Not used in this league."}
                   </p>
                 </Collapsible>
                 {actionNote && (
                   <Collapsible summary="When you can act" meta={offseason ? "Offseason" : "In season"}>
-                    <p className="text-[13px] leading-5 text-muted">{actionNote}</p>
+                    <p className="text-footnote leading-5 text-muted">{actionNote}</p>
                   </Collapsible>
                 )}
               </div>
-              <Link href="/rules" className="flex min-h-12 items-center justify-center border-t border-line/70 text-[14px] font-semibold text-brand-600 hover:bg-sunken/70 dark:text-brand-400">
+              <Link href="/rules" className="flex min-h-12 items-center justify-center border-t border-line/70 text-callout font-semibold text-brand-600 hover:bg-sunken/70 dark:text-brand-400">
                 Full league rules
               </Link>
             </Panel>
@@ -337,12 +337,12 @@ function ContractListRow({ r, teamId, capSeason, season, showActions }: { r: Con
       <HeadshotBadge player={{ id: r.playerId, fullName: r.name, position: r.position }} nflTeam={r.nflTeam} size={40} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Link href={`/players/${r.playerId}`} title={r.name} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline">
+          <Link href={`/players/${r.playerId}`} title={r.name} className="truncate text-headline leading-5 text-ink hover:underline">
             {r.name}
           </Link>
-          <InjuryLetter status={r.injuryStatus} className="text-[13px]" />
+          <InjuryLetter status={r.injuryStatus} className="text-footnote" />
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted">
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
           <PosPill pos={r.position} />
           <span className="shrink-0">
             {r.nflTeam ?? "FA"}
@@ -351,15 +351,15 @@ function ContractListRow({ r, teamId, capSeason, season, showActions }: { r: Con
           {r.status !== "ACTIVE" && <Badge tone={r.status === "IR" ? "red" : "neutral"}>{r.status}</Badge>}
           <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} isExtended={r.isExtended} years={r.contractYears} className="shrink-0" />
         </span>
-        <span className="mt-0.5 block truncate text-[12px] text-muted">
+        <span className="mt-0.5 block truncate text-footnote text-muted">
           thru {r.contractEnd}
           {cut > 0 ? <span className="text-loss"> · cut {fmtMoney(cut)}</span> : " · no cut cost"}
           {r.capHit !== r.salary ? ` · hit ${fmtMoney(r.capHit)}` : ""}
         </span>
       </span>
       <span className="shrink-0 text-right">
-        <span className="numeral block text-[17px] font-semibold leading-6 text-ink">{fmtMoney(r.salary)}</span>
-        <span className="numeral block text-[12px] text-muted">
+        <span className="numeral block text-title-2 font-semibold leading-6 text-ink">{fmtMoney(r.salary)}</span>
+        <span className="numeral block text-footnote text-muted">
           {r.contractYears} yr{r.contractYears === 1 ? "" : "s"}
         </span>
       </span>

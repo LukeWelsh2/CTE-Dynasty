@@ -12,7 +12,7 @@ import { formatWhen, previewText, tzAbbrev, type WeekStatus } from "./logic";
 import type { HeroActionItem, HeroData } from "./types";
 
 function StatusChip({ status, week, timezone, now }: { status: WeekStatus; week: number; timezone: string; now: Date }) {
-  const base = "inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold";
+  const base = "inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-footnote font-semibold";
   const quiet = cn(base, "bg-sunken text-muted ring-1 ring-inset ring-line/70");
   const when = (iso: string) => `${formatWhen(iso, timezone, now)} ${tzAbbrev(timezone, new Date(iso))}`.trim();
   switch (status.state) {
@@ -71,12 +71,12 @@ export function HomeHeader({ data, timezone, now }: { data: HeroData; timezone: 
         {inSeason && <StatusChip status={data.weekStatus} week={data.week} timezone={timezone} now={now} />}
       </div>
       {/* To-do first (count badge), then shortcuts; one row that scrolls sideways on phones */}
-      <ScrollRow as="nav" aria-label="To do and shortcuts" className="-mx-3 mt-3 min-w-0 gap-2 px-3 scroll-px-3 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" aria-label="To do and shortcuts" className="-mx-4 mt-3 min-w-0 gap-2 px-4 scroll-px-4 sm:mx-0 sm:px-0">
         {data.actions.map((a) => (
           <Link
             key={a.key}
             href={a.href}
-            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-panel py-1 pl-1.5 pr-3.5 text-[14px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.35)] transition-colors hover:bg-brand-600/[0.05] active:scale-[0.98] sm:min-h-9 sm:text-[13px]"
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-panel py-1 pl-1.5 pr-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.35)] transition-colors hover:bg-brand-600/[0.05] active:scale-[0.98] sm:min-h-9 sm:text-footnote sm:font-semibold"
           >
             <span className={cn("numeral inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold", ACTION_DOT[a.tone])}>
               {a.count > 0 ? a.count : <LiveDot className="h-1.5 w-1.5 bg-white" />}
@@ -88,7 +88,7 @@ export function HomeHeader({ data, timezone, now }: { data: HeroData; timezone: 
           <Link
             key={q.href}
             href={q.href}
-            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-panel px-3.5 text-[14px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] transition-colors hover:bg-sunken active:scale-[0.98] sm:min-h-9 sm:text-[13px] dark:bg-white/[0.05]"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-panel px-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] transition-colors hover:bg-sunken active:scale-[0.98] sm:min-h-9 sm:text-footnote sm:font-semibold dark:bg-white/[0.05]"
           >
             <q.icon size={15} className="text-muted" aria-hidden />
             {q.label}
@@ -118,10 +118,10 @@ export function MyTeamStrip({ data, className }: { data: HeroData; className?: s
         <Link href="/team" className="group flex min-h-[52px] items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70">
           <TeamLogo team={t} size={32} />
           <span className="min-w-0 flex-1">
-            <span title={t.name} className="block truncate text-[15px] font-semibold leading-5 text-ink">
+            <span title={t.name} className="block truncate text-headline leading-5 text-ink">
               {t.name}
             </span>
-            <span className="block text-[13px] leading-[18px] text-muted">My team</span>
+            <span className="block text-footnote leading-[18px] text-muted">My team</span>
           </span>
           <ChevronRight size={18} className="shrink-0 text-faint transition-transform group-hover:translate-x-0.5" aria-hidden />
         </Link>
@@ -141,7 +141,7 @@ export function LeagueNotes({ data, className }: { data: HeroData; className?: s
             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600/[0.08] text-brand-600 dark:bg-brand-400/15 dark:text-brand-400" aria-hidden>
               <Megaphone size={16} />
             </span>
-            <p className="line-clamp-3 min-w-0 text-[15px] leading-[22px] text-ink/90 sm:text-sm">
+            <p className="line-clamp-3 min-w-0 text-post leading-[22px] text-ink/90 sm:text-sm">
               <span className="sr-only">Commissioner message: </span>
               {data.commissionerMessage}
             </p>
@@ -154,9 +154,9 @@ export function LeagueNotes({ data, className }: { data: HeroData; className?: s
                 <Pin size={15} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">{a.title}</span>
-                <span className="mt-0.5 line-clamp-1 text-[13px] leading-[18px] text-muted">{previewText(a.body, 160)}</span>
-                <span className="block text-[12px] leading-4 text-muted" suppressHydrationWarning>
+                <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{a.title}</span>
+                <span className="mt-0.5 line-clamp-1 text-footnote leading-[18px] text-muted">{previewText(a.body, 160)}</span>
+                <span className="block text-footnote leading-4 text-muted" suppressHydrationWarning>
                   {a.author ? `${a.author} · ` : ""}
                   {timeAgo(a.createdAt)}
                 </span>

@@ -64,12 +64,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     return `${g.season} · ${gameWeekLabel(g)}${opp ? ` vs ${opp.name}` : ""}${g.isChampionship ? " · Final" : g.isPlayoff ? (g.isConsolation ? " · Consolation" : " · Playoffs") : ""}`;
   };
 
-  const RankNum = ({ n }: { n: number }) => <span className={cn("numeral w-5 shrink-0 text-center text-[15px] font-semibold sm:text-sm", n === 1 ? "text-ink" : "text-muted")}>{n}</span>;
+  const RankNum = ({ n }: { n: number }) => <span className={cn("numeral w-5 shrink-0 text-center text-headline sm:text-sm", n === 1 ? "text-ink" : "text-muted")}>{n}</span>;
 
   const RecordList = ({ title, rows, unit = "pts", empty }: { title: string; rows: { game: GameRow; value: number }[]; unit?: string; empty?: string }) => (
     <Panel title={title} noPad>
       {rows.length === 0 ? (
-        <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">{empty ?? "No completed games yet."}</p>
+        <p className="px-4 pb-4 text-callout text-muted sm:text-sm">{empty ?? "No completed games yet."}</p>
       ) : (
         <div className="border-t border-line/70">
           <ShowMore as="ol" initial={3} className="divide-y divide-line/70">
@@ -81,19 +81,19 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <Avatar name={m.name} src={m.avatarUrl} size={28} />
                   <span className="min-w-0 flex-1">
                     {m.userId ? (
-                      <Link href={`/managers/${m.userId}`} className="block truncate text-[15px] font-semibold leading-5 hover:underline sm:text-sm" title={m.name}>
+                      <Link href={`/managers/${m.userId}`} className="block truncate text-headline leading-5 hover:underline sm:text-sm" title={m.name}>
                         {m.name}
                       </Link>
                     ) : (
-                      <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm">{m.name}</span>
+                      <span className="block truncate text-headline leading-5 sm:text-sm">{m.name}</span>
                     )}
-                    <span className="block truncate text-[13px] leading-[18px] text-muted" title={gameMeta(r.game)}>
+                    <span className="block truncate text-footnote leading-[18px] text-muted" title={gameMeta(r.game)}>
                       {gameMeta(r.game)}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="numeral block text-[15px] font-semibold leading-5">{fmtPts(r.value)}</span>
-                    <span className="block text-[12px] leading-4 text-muted">{unit}</span>
+                    <span className="numeral block text-headline leading-5">{fmtPts(r.value)}</span>
+                    <span className="block text-footnote leading-4 text-muted">{unit}</span>
                   </span>
                 </li>
               );
@@ -174,13 +174,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       key={s.season}
                       summary={
                         <>
-                          <span className="numeral w-12 shrink-0 text-[15px] font-semibold sm:text-sm">{s.season}</span>
+                          <span className="numeral w-12 shrink-0 text-headline sm:text-sm">{s.season}</span>
                           {champ && s.champion ? (
                             <>
                               {champTeam ? <TeamLogo team={champTeam} size={36} round /> : <Avatar name={champ.name} src={champ.avatarUrl} size={36} />}
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm">{s.champion.teamName || champTeam?.name}</span>
-                                <span className="block truncate text-[13px] leading-[18px] text-muted">{champ.name}</span>
+                                <span className="block truncate text-headline leading-5 sm:text-sm">{s.champion.teamName || champTeam?.name}</span>
+                                <span className="block truncate text-footnote leading-[18px] text-muted">{champ.name}</span>
                               </span>
                               <Trophy size={20} className="shrink-0 text-gold-700 dark:text-gold-400" aria-label={trophy} />
                             </>
@@ -188,14 +188,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             <>
                               <TeamLogo team={leader.team} size={36} round />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm">{leader.team.name}</span>
-                                <span className="numeral block truncate text-[13px] leading-[18px] text-muted">
+                                <span className="block truncate text-headline leading-5 sm:text-sm">{leader.team.name}</span>
+                                <span className="numeral block truncate text-footnote leading-[18px] text-muted">
                                   Leader · {fmtRecord(leader.wins, leader.losses, leader.ties)} · {fmtPts(leader.pointsFor, 1)} PF
                                 </span>
                               </span>
                             </>
                           ) : (
-                            <span className="min-w-0 flex-1 text-[15px] text-muted sm:text-sm">Not archived</span>
+                            <span className="min-w-0 flex-1 text-callout text-muted sm:text-sm">Not archived</span>
                           )}
                         </>
                       }
@@ -203,10 +203,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       <StatGrid
                         cols={3}
                         items={[
-                          { label: "Runner-up", value: <span className="block truncate text-[15px]">{s.runnerUp ? s.runnerUp.teamName || teamOf(s.runnerUp.teamId)?.name : "—"}</span> },
+                          { label: "Runner-up", value: <span className="block truncate text-headline">{s.runnerUp ? s.runnerUp.teamName || teamOf(s.runnerUp.teamId)?.name : "—"}</span> },
                           {
                             label: s.inProgress ? "1st now" : "Top seed",
-                            value: <span className="block truncate text-[15px]">{s.topSeed ? s.topSeed.teamName : "—"}</span>,
+                            value: <span className="block truncate text-headline">{s.topSeed ? s.topSeed.teamName : "—"}</span>,
                             sub: s.topSeed ? fmtRecord(s.topSeed.wins, s.topSeed.losses, s.topSeed.ties) : undefined,
                           },
                           {
@@ -217,7 +217,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         ]}
                       />
                       {s.inProgress && (
-                        <p className="mt-2 text-[13px] text-muted">
+                        <p className="mt-2 text-footnote text-muted">
                           {finalWeek ? `${/^the\s/i.test(trophy) ? trophy : `The ${trophy}`} is decided in Week ${finalWeek}.` : "No playoffs are configured for this season."}
                         </p>
                       )}
@@ -233,7 +233,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             {/* ── All-time standings ── */}
             <Panel title="All-time standings" subtitle="Regular season, every season" noPad>
               {allTime.length === 0 ? (
-                <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No seasons played yet.</p>
+                <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No seasons played yet.</p>
               ) : (
                 <>
                   {/* phones: rank · manager · record; tap for the rest */}
@@ -249,20 +249,20 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <RankNum n={i + 1} />
                               <Avatar name={m.name} src={m.avatarUrl} size={32} />
                               <span className="min-w-0 flex-1">
-                                <span className={cn("block truncate text-[15px] font-semibold leading-5", r.key === myKey ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                                <span className={cn("block truncate text-headline leading-5", r.key === myKey ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                                   {m.name}
                                   {r.titles > 0 && (
-                                    <span className="ml-1.5 inline-flex items-center gap-0.5 align-[-2px] text-[13px] text-gold-700 dark:text-gold-400">
+                                    <span className="ml-1.5 inline-flex items-center gap-0.5 align-[-2px] text-footnote font-semibold text-gold-700 dark:text-gold-400">
                                       <Trophy size={13} aria-label={`${r.titles} × ${trophy}`} />
                                       {r.titles}
                                     </span>
                                   )}
                                 </span>
-                                <span className="block truncate text-[13px] leading-[18px] text-muted">{m.isMember ? (m.team?.name ?? "—") : "Former manager"}</span>
+                                <span className="block truncate text-footnote leading-[18px] text-muted">{m.isMember ? (m.team?.name ?? "—") : "Former manager"}</span>
                               </span>
                               <span className="shrink-0 text-right">
-                                <span className="numeral block text-[15px] font-semibold leading-5">{fmtRecord(r.wins, r.losses, r.ties)}</span>
-                                <span className="numeral block text-[12px] leading-4 text-muted">{pct3(r.pct)}</span>
+                                <span className="numeral block text-headline leading-5">{fmtRecord(r.wins, r.losses, r.ties)}</span>
+                                <span className="numeral block text-footnote leading-4 text-muted">{pct3(r.pct)}</span>
                               </span>
                             </>
                           }
@@ -359,8 +359,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       const m = who(r.key);
                       return (
                         <li key={r.key} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
-                          <ManagerChip m={m} size={32} className="min-w-0 flex-1 text-[15px] sm:text-sm" />
-                          <span className="numeral flex shrink-0 items-center gap-2.5 text-[15px] font-semibold sm:text-sm">
+                          <ManagerChip m={m} size={32} className="min-w-0 flex-1 text-callout sm:text-sm" />
+                          <span className="numeral flex shrink-0 items-center gap-2.5 text-headline sm:text-sm">
                             {r.titles > 0 && (
                               <span className="inline-flex items-center gap-0.5 text-gold-700 dark:text-gold-400" title={`${r.titles} × ${trophy}`}>
                                 <Trophy size={15} aria-hidden /> {r.titles}
@@ -413,7 +413,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             <RecordList title="Highest combined" rows={book.highestCombined} unit="total" />
             <Panel title="Longest streaks" noPad>
               {streaks.length === 0 ? (
-                <p className="px-4 pb-4 text-[15px] text-muted sm:text-sm">No streaks yet.</p>
+                <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No streaks yet.</p>
               ) : (
                 <div className="border-t border-line/70">
                   <ShowMore as="ol" initial={3} className="divide-y divide-line/70">
@@ -424,7 +424,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         <li key={`${s.owner}-${s.kind}`} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
                           <span
                             className={cn(
-                              "numeral inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded-[6px] px-1 text-[13px] font-bold text-white",
+                              "numeral inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded-[6px] px-1 text-footnote font-bold text-white",
                               s.kind === "W" ? "bg-green-700 dark:bg-green-600" : "bg-[rgb(208_31_43)]",
                             )}
                           >
@@ -433,13 +433,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                           </span>
                           <span className="min-w-0 flex-1">
                             {m.userId ? (
-                              <Link href={`/managers/${m.userId}`} className="block truncate text-[15px] font-semibold leading-5 hover:underline sm:text-sm">
+                              <Link href={`/managers/${m.userId}`} className="block truncate text-headline leading-5 hover:underline sm:text-sm">
                                 {m.name}
                               </Link>
                             ) : (
-                              <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm">{m.name}</span>
+                              <span className="block truncate text-headline leading-5 sm:text-sm">{m.name}</span>
                             )}
-                            <span className="block truncate text-[13px] leading-[18px] text-muted" title={span}>
+                            <span className="block truncate text-footnote leading-[18px] text-muted" title={span}>
                               {s.kind === "W" ? "Wins" : "Losses"} · {span}
                             </span>
                           </span>
@@ -467,18 +467,18 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                           <Avatar name={m.name} src={m.avatarUrl} size={28} />
                           <span className="min-w-0 flex-1">
                             {m.userId ? (
-                              <Link href={`/managers/${m.userId}`} className="block truncate text-[15px] font-semibold leading-5 hover:underline sm:text-sm">
+                              <Link href={`/managers/${m.userId}`} className="block truncate text-headline leading-5 hover:underline sm:text-sm">
                                 {m.name}
                               </Link>
                             ) : (
-                              <span className="block truncate text-[15px] font-semibold leading-5 sm:text-sm">{m.name}</span>
+                              <span className="block truncate text-headline leading-5 sm:text-sm">{m.name}</span>
                             )}
-                            <span className="block truncate text-[13px] leading-[18px] text-muted">
+                            <span className="block truncate text-footnote leading-[18px] text-muted">
                               {r.season} · {r.teamName}
                               {inProgress ? " · in progress" : ""}
                             </span>
                           </span>
-                          <span className="numeral shrink-0 text-right text-[15px] font-semibold">{block.title.includes("regular") ? fmtRecord(r.wins, r.losses, r.ties) : fmtPts(r.pointsFor, 1)}</span>
+                          <span className="numeral shrink-0 text-right text-headline">{block.title.includes("regular") ? fmtRecord(r.wins, r.losses, r.ties) : fmtPts(r.pointsFor, 1)}</span>
                         </li>
                       );
                     })}
@@ -520,12 +520,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             <RankNum n={r.rank} />
                             <TeamLogo team={r.team} size={32} round />
                             <span className="min-w-0 flex-1">
-                              <span className={cn("block truncate text-[15px] font-semibold leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
-                              <span className="block truncate text-[13px] leading-[18px] text-muted">{m.name}</span>
+                              <span className={cn("block truncate text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{r.team.name}</span>
+                              <span className="block truncate text-footnote leading-[18px] text-muted">{m.name}</span>
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="numeral block text-[15px] font-semibold leading-5">{fmtRecord(r.wins, r.losses, r.ties)}</span>
-                              <span className={cn("block text-[12px] leading-4", bracket.has(r.team.id) ? "font-semibold text-win" : "text-muted")}>{bracket.has(r.team.id) ? "Playoffs" : "—"}</span>
+                              <span className="numeral block text-headline leading-5">{fmtRecord(r.wins, r.losses, r.ties)}</span>
+                              <span className={cn("block text-footnote leading-4", bracket.has(r.team.id) ? "font-semibold text-win" : "text-muted")}>{bracket.has(r.team.id) ? "Playoffs" : "—"}</span>
                             </span>
                           </>
                         }
@@ -552,15 +552,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         key={t.id}
                         summary={
                           <>
-                            <span className="numeral w-8 shrink-0 text-center text-[15px] font-semibold text-muted">{t.finalRank ? ordinal(t.finalRank) : "—"}</span>
+                            <span className="numeral w-8 shrink-0 text-center text-headline text-muted">{t.finalRank ? ordinal(t.finalRank) : "—"}</span>
                             {team ? <TeamLogo team={team} size={32} round /> : <Avatar name={t.teamName} size={32} />}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[15px] font-semibold leading-5">{t.teamName}</span>
-                              <span className="block truncate text-[13px] leading-[18px] text-muted">{m.name}</span>
+                              <span className="block truncate text-headline leading-5">{t.teamName}</span>
+                              <span className="block truncate text-footnote leading-[18px] text-muted">{m.name}</span>
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="numeral block text-[15px] font-semibold leading-5">{fmtRecord(t.wins, t.losses, t.ties)}</span>
-                              <span className="block text-[12px] leading-4">
+                              <span className="numeral block text-headline leading-5">{fmtRecord(t.wins, t.losses, t.ties)}</span>
+                              <span className="block text-footnote leading-4">
                                 {t.champion ? (
                                   <span className="inline-flex items-center gap-0.5 font-semibold text-gold-700 dark:text-gold-400">
                                     <Trophy size={11} aria-hidden /> Champion
@@ -585,11 +585,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             { label: "Reg. season", value: t.regularSeasonRank ? ordinal(t.regularSeasonRank) : "—" },
                           ]}
                         />
-                        {t.notes && <p className="mt-2 text-[13px] text-muted">{t.notes}</p>}
+                        {t.notes && <p className="mt-2 text-footnote text-muted">{t.notes}</p>}
                       </ExpandRow>
                     );
                   })}
-              {!isLive && archived.length === 0 && <li className="px-4 py-6 text-center text-[15px] text-muted">Final standings for {seasonSel} weren&apos;t archived.</li>}
+              {!isLive && archived.length === 0 && <li className="px-4 py-6 text-center text-callout text-muted">Final standings for {seasonSel} weren&apos;t archived.</li>}
             </ul>
             {/* md+ */}
             <div className="hidden overflow-x-auto md:block">

@@ -58,8 +58,8 @@ export function OwnerSignupLink({ initial }: { initial: { link: string; expires:
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-sunken p-3">
       <div>
-        <p className="text-[15px] font-semibold text-ink sm:text-sm">Create your own account to import with</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-[13px] text-muted">
+        <p className="text-headline text-ink sm:text-sm">Create your own account to import with</p>
+        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-footnote text-muted">
           <li>Make a sign-up link below. It works once, for 24 hours.</li>
           <li>Open the link in a private window, or here after signing out.</li>
           <li>Create your account with your own email. It joins this league as a co-commissioner without a team.</li>
@@ -74,10 +74,10 @@ export function OwnerSignupLink({ initial }: { initial: { link: string; expires:
       {link ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <input readOnly value={link.link} aria-label="Your sign-up link" className="input h-10 min-w-0 flex-1 font-mono text-[13px]" onFocus={(e) => e.currentTarget.select()} />
+            <input readOnly value={link.link} aria-label="Your sign-up link" className="input h-10 min-w-0 flex-1 font-mono text-footnote" onFocus={(e) => e.currentTarget.select()} />
             <CopyButton text={link.link} label="Copy link" />
           </div>
-          <p className="text-[13px] text-muted">One use · expires {link.expires}</p>
+          <p className="text-footnote text-muted">One use · expires {link.expires}</p>
         </div>
       ) : (
         <button
@@ -143,11 +143,11 @@ export function BundleUpload() {
           }}
         />
       </label>
-      {fileName && <p className="text-[13px] text-muted">{fileName}</p>}
+      {fileName && <p className="text-footnote text-muted">{fileName}</p>}
       <details className="group">
-        <summary className="cursor-pointer list-none text-[14px] font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">Or paste the file&apos;s text</summary>
+        <summary className="cursor-pointer list-none text-callout font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">Or paste the file&apos;s text</summary>
         <div className="mt-2 space-y-2">
-          <textarea className="input min-h-[120px] font-mono text-[12px]" value={text} onChange={(e) => setText(e.target.value)} placeholder='{"format":"cte-league-bundle","version":1,…}' aria-label="League file JSON" />
+          <textarea className="input min-h-[120px] font-mono text-footnote" value={text} onChange={(e) => setText(e.target.value)} placeholder='{"format":"cte-league-bundle","version":1,…}' aria-label="League file JSON" />
           <button type="button" className={buttonClass("secondary", "sm")} disabled={pending || text.trim().length < 2} onClick={() => submit(text)}>
             Check pasted file
           </button>
@@ -215,11 +215,11 @@ export function DeleteImportedLeague({ runId, leagueName, scope }: { runId: stri
         <Trash2 size={14} /> Delete imported league
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Delete imported league">
-        <div className="space-y-3 text-[14px]">
+        <div className="space-y-3 text-callout">
           <p>
             This permanently deletes <b>{leagueName}</b> and everything in it. Accounts are kept; members lose access to this league. Other leagues are not touched.
           </p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-[13px]">
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-footnote">
             {scope.map((s) => (
               <li key={s.label} className="flex justify-between gap-2">
                 <span className="text-muted">{s.label}</span>
@@ -310,10 +310,10 @@ export function PickReview({ pickId, ownerId, teams, note, conditional }: { pick
         )}
       </div>
       <details>
-        <summary className="cursor-pointer text-[13px] font-semibold text-brand-600 dark:text-brand-400">Edit note</summary>
+        <summary className="cursor-pointer text-footnote font-semibold text-brand-600 dark:text-brand-400">Edit note</summary>
         <div className="mt-2 space-y-2">
-          <textarea className="input min-h-[64px] text-[13px]" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Pick note" />
-          <label className="flex items-center gap-2 text-[13px]">
+          <textarea className="input min-h-[64px] text-footnote" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Pick note" />
+          <label className="flex items-center gap-2 text-footnote">
             <input type="checkbox" checked={cond} onChange={(e) => setCond(e.target.checked)} /> Conditional
           </label>
           <button type="button" className={buttonClass("secondary", "sm")} disabled={pending} onClick={() => run(() => updatePickNoteAction({ pickId, note: text, conditional: cond }))}>

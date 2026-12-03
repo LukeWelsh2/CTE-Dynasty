@@ -147,10 +147,10 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                     {expiring.map((r) => (
                       <li key={r.playerId} className="flex min-h-11 items-center gap-2 px-4">
                         <PosPill pos={r.pos} />
-                        <Link href={`/players/${r.playerId}`} title={r.name} className="min-w-0 truncate text-[15px] font-medium text-ink hover:underline sm:text-sm">
+                        <Link href={`/players/${r.playerId}`} title={r.name} className="min-w-0 truncate text-callout font-medium text-ink hover:underline sm:text-sm">
                           {r.name}
                         </Link>
-                        <span className="numeral ml-auto shrink-0 text-[15px] font-semibold text-ink sm:text-sm">{fmtMoney(r.salary)}</span>
+                        <span className="numeral ml-auto shrink-0 text-headline text-ink sm:text-sm">{fmtMoney(r.salary)}</span>
                       </li>
                     ))}
                   </ShowMore>
@@ -161,33 +161,33 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
           <Panel title="Draft picks" subtitle={`${picks.owned.length} owned · ${picks.seasons[0]}–${picks.seasons[picks.seasons.length - 1]}`} noPad>
             {picks.owned.length === 0 ? (
-              <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No rookie picks owned.</p>
+              <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No rookie picks owned.</p>
             ) : (
               <ShowMore as="ul" initial={4} className="divide-y divide-line/70 border-t border-line/70">
                 {picks.owned.map((p) => (
                   <li key={p.id} className="flex min-h-11 items-center justify-between gap-2 px-4">
-                    <span className="text-[15px] font-semibold text-ink sm:text-sm">
+                    <span className="text-headline text-ink sm:text-sm">
                       {p.season} {ordinal(p.round)}
                       {p.pickInRound && (
-                        <span className="numeral ml-1.5 text-[13px] font-normal text-muted">
+                        <span className="numeral ml-1.5 text-footnote font-normal text-muted">
                           {p.round}.{String(p.pickInRound).padStart(2, "0")}
                           {p.projected ? " proj" : ""}
                         </span>
                       )}
                     </span>
                     {p.originalTeam.id !== team.id ? (
-                      <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
+                      <span className="inline-flex items-center gap-1.5 text-footnote text-muted">
                         via <TeamLogo team={p.originalTeam} size={18} /> {p.originalTeam.abbrev}
                       </span>
                     ) : (
-                      <span className="text-[13px] text-muted">own</span>
+                      <span className="text-footnote text-muted">own</span>
                     )}
                   </li>
                 ))}
               </ShowMore>
             )}
             {picks.tradedAway.length > 0 && (
-              <p className="border-t border-line/70 px-4 py-2.5 text-[13px] text-muted">
+              <p className="border-t border-line/70 px-4 py-2.5 text-footnote text-muted">
                 Traded away: {picks.tradedAway.map((p) => `${p.season} ${ordinal(p.round)} (${p.owner.abbrev})`).join(", ")}
               </p>
             )}
@@ -195,13 +195,13 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
           <Panel title="Transactions" noPad actions={<MoreLink href={`/transactions?team=${team.id}`}>All</MoreLink>}>
             {txs.length === 0 ? (
-              <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No transactions yet.</p>
+              <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No transactions yet.</p>
             ) : (
               <ShowMore as="ul" initial={3} className="divide-y divide-line/70 border-t border-line/70">
                 {txs.map((t) => (
                   <li key={t.id} className="px-4 py-2.5">
-                    <div className="line-clamp-2 text-[15px] leading-5 text-ink sm:text-sm">{t.description}</div>
-                    <div className="mt-1 flex items-center gap-2 text-[12px] text-muted" title={formatDate(t.createdAt, tz)}>
+                    <div className="line-clamp-2 text-callout leading-5 text-ink sm:text-sm">{t.description}</div>
+                    <div className="mt-1 flex items-center gap-2 text-footnote text-muted" title={formatDate(t.createdAt, tz)}>
                       <Badge tone={TX_TONE[t.type] ?? "neutral"}>{t.type === "WAIVER" ? "Claim" : t.type === "ROOKIE_DRAFT" ? "Draft" : t.type.toLowerCase()}</Badge>
                       <span>
                         {t.week > 0 ? `Week ${t.week} · ` : ""}

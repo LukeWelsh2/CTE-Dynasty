@@ -58,7 +58,7 @@ export function RosterActionsMenu({ teamId, row, salaryCapOn }: { teamId: string
           </button>
         }
       >
-        <div className="truncate px-3 pb-1 pt-1.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">{row.name}</div>
+        <div className="truncate px-3 pb-1 pt-1.5 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">{row.name}</div>
         {items.map((it) => (
           <button
             key={it.key}
@@ -75,7 +75,7 @@ export function RosterActionsMenu({ teamId, row, salaryCapOn }: { teamId: string
             <span className="mt-0.5">{it.icon}</span>
             <span className="min-w-0">
               <span className="block font-medium">{it.label}</span>
-              {!it.ok && it.reason && <span className="block text-[12px] leading-snug">{it.reason}</span>}
+              {!it.ok && it.reason && <span className="block text-footnote leading-snug">{it.reason}</span>}
             </span>
           </button>
         ))}

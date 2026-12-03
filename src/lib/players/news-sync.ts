@@ -17,6 +17,7 @@ import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { resolveSettings } from "@/lib/settings/schema";
 import { notify } from "@/lib/notify";
 import { latestInjuryReports } from "@/lib/players/injury-data";
+import { stripOutletCredit } from "@/lib/players/news-text";
 import { espnIdFromUrl, injurySeverity, isInjuryText, nameKey, normalizeInjuryStatus, textKey } from "@/lib/players/logic";
 
 const NEWS_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/news?limit=50";
@@ -531,7 +532,7 @@ async function sendInjuryAlerts(transitions: { row: InjuryRow; from: string }[],
     const p = resolver.byId.get(t.row.playerId);
     if (!p) continue;
     const label = t.row.status === "IR" ? "on injured reserve" : t.row.status === "PUP" ? "on the PUP list" : t.row.status === "Sus" ? "suspended" : t.row.status.toLowerCase();
-    const body = [t.row.bodyPart, t.row.shortComment].filter(Boolean).join(" — ").slice(0, 240) || `${p.fullName} has been listed as ${t.row.status}.`;
+    const body = stripOutletCredit([t.row.bodyPart, t.row.shortComment].filter(Boolean).join(" — ")).slice(0, 240) || `${p.fullName} has been listed as ${t.row.status}.`;
     for (const s of spots.filter((x) => x.playerId === t.row.playerId)) {
       if (!settingsCache.has(s.leagueId)) settingsCache.set(s.leagueId, resolveSettings(s.league.settings).notifications.injuryAlerts);
       if (!settingsCache.get(s.leagueId)) continue;

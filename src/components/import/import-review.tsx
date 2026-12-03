@@ -191,7 +191,7 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
                       <details className="group">
                         <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                           <span className="min-w-0 flex-1">
-                            <span className={cn("block truncate text-[15px] font-semibold leading-5 sm:text-sm", t.key === res.myTeamKey ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                            <span className={cn("block truncate text-headline leading-5 sm:text-sm", t.key === res.myTeamKey ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                               {t.teamName}
                               {t.commissioner && (
                                 <Badge tone="brand" className="ml-1.5 align-middle">
@@ -199,13 +199,13 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
                                 </Badge>
                               )}
                             </span>
-                            <span className="block truncate text-[13px] text-muted">
+                            <span className="block truncate text-footnote text-muted">
                               {t.key === res.myTeamKey ? "You" : `Manager to invite: ${t.ownerFirstName}`} · {s.counts.active} active · {s.counts.bench} bench · {s.counts.ir} IR
                             </span>
                           </span>
                           <span className="shrink-0 text-right">
-                            <span className={cn("numeral block text-[15px] font-semibold", salaryOk ? "text-ink" : "text-loss")}>{money(s.importSalary)}</span>
-                            <span className="block text-[12px] text-muted">{salaryOk ? "= file" : `File ${money(s.bundleSalary)}`}</span>
+                            <span className={cn("numeral block text-headline", salaryOk ? "text-ink" : "text-loss")}>{money(s.importSalary)}</span>
+                            <span className="block text-footnote text-muted">{salaryOk ? "= file" : `File ${money(s.bundleSalary)}`}</span>
                           </span>
                           <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                         </summary>
@@ -261,7 +261,7 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
           </table>
         </div>
         {badStandings.length > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-[14px]">
+          <label className="mt-2 flex items-center gap-2 text-callout">
             <input type="checkbox" checked={!!res.acceptStandings} onChange={(e) => setRes((r) => ({ ...r, acceptStandings: e.target.checked }))} /> I&apos;ve checked these differences: import anyway
           </label>
         )}
@@ -306,16 +306,16 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
             .map((p) => (
               <li key={`${p.season}-${p.round}-${p.originalTeam}`} className={cn("px-4 py-2.5", p.needsReview && "bg-amber-400/[0.07]")}>
                 <div className="flex items-start gap-2">
-                  <span className="numeral w-16 shrink-0 pt-0.5 text-[13px] font-semibold text-muted">
+                  <span className="numeral w-16 shrink-0 pt-0.5 text-footnote font-semibold text-muted">
                     {p.season} R{p.round}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-muted">{teamName.get(p.originalTeam)}&apos;s pick</span>
-                    <span className="block truncate text-[14px] font-semibold text-ink">→ {teamName.get(p.owner)}</span>
+                    <span className="block truncate text-footnote text-muted">{teamName.get(p.originalTeam)}&apos;s pick</span>
+                    <span className="block truncate text-callout font-semibold text-ink">→ {teamName.get(p.owner)}</span>
                   </span>
                   {p.conditional ? <Badge tone="amber">Conditional</Badge> : p.status === "from-trade-log" ? <Badge tone="amber">Trade log</Badge> : <Badge tone="green">Confirmed</Badge>}
                 </div>
-                {p.note && <p className="mt-0.5 pl-[4.5rem] text-[12px] leading-4 text-muted">{p.note}</p>}
+                {p.note && <p className="mt-0.5 pl-[4.5rem] text-footnote leading-4 text-muted">{p.note}</p>}
               </li>
             ))}
         </ul>
@@ -328,7 +328,7 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
             const lines = plan.trades.filter((t) => t.section === sec);
             return (
               <Collapsible key={sec} summary={sec || "Trades"} meta={`${lines.length}`}>
-                <ul className="space-y-1.5 pb-3 text-[13px] text-ink/85">
+                <ul className="space-y-1.5 pb-3 text-footnote text-ink/85">
                   {lines.map((l, i) => (
                     <li key={i}>{l.text}</li>
                   ))}
@@ -357,8 +357,8 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
             const fab = res.fab[t.key];
             return (
               <li key={t.key} className="flex min-h-[52px] items-center gap-2 px-4 py-2">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{t.teamName}</span>
-                <label className="flex items-center gap-1 text-[13px] text-muted">
+                <span className="min-w-0 flex-1 truncate text-callout font-semibold text-ink">{t.teamName}</span>
+                <label className="flex items-center gap-1 text-footnote text-muted">
                   FAB $
                   <input
                     className="input h-9 w-14 px-2 text-right"
@@ -372,7 +372,7 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
                     }}
                   />
                 </label>
-                <label className="flex items-center gap-1 text-[13px] text-muted">
+                <label className="flex items-center gap-1 text-footnote text-muted">
                   #
                   <input
                     className="input h-9 w-12 px-2 text-right"
@@ -403,14 +403,14 @@ export function ImportReview({ runId, plan, initial, chosen: chosenInit, serverB
       <Panel title="Settings" subtitle="CTE rules preset" info={<p>The league starts with the CTE rules preset: roster, scoring, cap, contracts, waivers, trades, playoffs and the rookie draft as set up on the old site. Commissioners can change any of it later in Settings.</p>}>
         <div className="divide-y divide-line/70">
           {plan.settingsLines.map((l) => (
-            <StatRow key={l.label} label={l.label} value={<span className="whitespace-normal text-right text-[13px] font-medium">{l.value}</span>} />
+            <StatRow key={l.label} label={l.label} value={<span className="whitespace-normal text-right text-footnote font-medium">{l.value}</span>} />
           ))}
         </div>
-        {source && <p className="mt-2 text-[12px] text-muted">Source: {source}</p>}
+        {source && <p className="mt-2 text-footnote text-muted">Source: {source}</p>}
       </Panel>
 
       <StickyActionBar label="Import actions">
-        <span className="mr-auto hidden text-[13px] text-muted sm:inline">{blockers.length ? `${blockers.length} to resolve` : "Ready"}</span>
+        <span className="mr-auto hidden text-footnote text-muted sm:inline">{blockers.length ? `${blockers.length} to resolve` : "Ready"}</span>
         <button type="button" className={buttonClass("secondary", "md")} disabled={pending} onClick={save}>
           Save review
         </button>
@@ -448,16 +448,16 @@ function PlayerCheck({
     <li className="px-4 py-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold leading-5 text-ink sm:text-sm">
+          <p className="truncate text-headline leading-5 text-ink sm:text-sm">
             {row.cbsName} <span className="font-normal text-muted">{row.pos} · {row.nflTeam ?? "FA"}</span>
           </p>
-          <p className="truncate text-[13px] text-muted">
+          <p className="truncate text-footnote text-muted">
             {team} · {row.section.toLowerCase()} · {money(row.salary)}
           </p>
         </div>
         {value === SKIP ? <Badge tone="neutral">Left off</Badge> : value ? <Badge tone="green">Chosen</Badge> : <Badge tone={g.tone}>{g.label}</Badge>}
       </div>
-      <p className="mt-1 text-[12px] leading-4 text-muted">{row.match.method}</p>
+      <p className="mt-1 text-footnote leading-4 text-muted">{row.match.method}</p>
       <select
         className="input mt-2"
         value={current}
@@ -476,9 +476,9 @@ function PlayerCheck({
         ))}
         <option value={SKIP}>Leave him off the roster</option>
       </select>
-      {typeof resolved === "object" && resolved && <p className="mt-1 text-[12px] text-muted">Imports as {resolved.fullName} ({resolved.position}, {resolved.team ?? "FA"}).</p>}
+      {typeof resolved === "object" && resolved && <p className="mt-1 text-footnote text-muted">Imports as {resolved.fullName} ({resolved.position}, {resolved.team ?? "FA"}).</p>}
       <details className="mt-1.5">
-        <summary className="cursor-pointer text-[13px] font-semibold text-brand-600 dark:text-brand-400">Search another player</summary>
+        <summary className="cursor-pointer text-footnote font-semibold text-brand-600 dark:text-brand-400">Search another player</summary>
         <form
           className="mt-2 flex gap-2"
           onSubmit={(e) => {
@@ -493,19 +493,19 @@ function PlayerCheck({
         </form>
         {results && (
           <ul className="mt-2 divide-y divide-line/70 rounded-lg ring-1 ring-line">
-            {results.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">No players found.</li>}
+            {results.length === 0 && <li className="px-3 py-2 text-footnote text-muted">No players found.</li>}
             {results.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px] hover:bg-sunken"
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-callout hover:bg-sunken"
                   onClick={() => {
                     onChange(row.id, p.id, p);
                     setResults(null);
                   }}
                 >
                   <span className="truncate">{p.fullName}</span>
-                  <span className="shrink-0 text-[12px] text-muted">
+                  <span className="shrink-0 text-footnote text-muted">
                     {p.position} · {p.team ?? "FA"}
                   </span>
                 </button>
@@ -525,7 +525,7 @@ function TeamRoster({ rows, summary, chosen }: { rows: ReturnType<typeof resolve
   return (
     <div className="bg-sunken px-4 py-2">
       {summary.warnings.map((w) => (
-        <p key={w} className="py-1 text-[12px] text-amber-800 dark:text-amber-300">
+        <p key={w} className="py-1 text-footnote text-amber-800 dark:text-amber-300">
           {w}
         </p>
       ))}
@@ -534,13 +534,13 @@ function TeamRoster({ rows, summary, chosen }: { rows: ReturnType<typeof resolve
           const p = r.playerId ? chosen[r.id] : null;
           const slot = r.section === "ACTIVE" ? (slotOf.get(r.id) ?? "BN") : r.section === "IR" ? "IR" : "BN";
           return (
-            <li key={r.id} className="flex min-h-11 items-center gap-2 py-1.5 text-[13px]">
-              <span className={cn("w-11 shrink-0 rounded px-1 py-0.5 text-center text-[11px] font-semibold", slot === "IR" ? "bg-loss/10 text-loss" : slot === "BN" ? "bg-ink/[0.06] text-muted" : "bg-brand-600/10 text-brand-700 dark:text-brand-300")}>
+            <li key={r.id} className="flex min-h-11 items-center gap-2 py-1.5 text-footnote">
+              <span className={cn("w-11 shrink-0 rounded px-1 py-0.5 text-center text-badge font-semibold", slot === "IR" ? "bg-loss/10 text-loss" : slot === "BN" ? "bg-ink/[0.06] text-muted" : "bg-brand-600/10 text-brand-700 dark:text-brand-300")}>
                 {slot === "DEF" ? "DST" : slot}
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate font-semibold", r.skipped || !r.playerId ? "text-loss line-through" : "text-ink")}>{r.cbsName}</span>
-                <span className="block truncate text-[12px] text-muted">
+                <span className="block truncate text-footnote text-muted">
                   {p && p.fullName !== r.cbsName ? `as ${p.fullName} · ` : ""}
                   {r.pos} · {r.nflTeam ?? "FA"}
                   {r.extended ? " · extended" : ""}

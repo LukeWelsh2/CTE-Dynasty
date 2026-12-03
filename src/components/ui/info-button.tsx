@@ -1,12 +1,55 @@
 "use client";
-// ⓘ button that opens a sheet with "how this works" content — the place for explanations, rules and footnotes
-// that would otherwise sit as paragraphs in the page flow (docs/DESIGN.md §4.3 "Writing rules").
-// Phones: a bottom sheet; sm+: a centered dialog. Self-contained (no imports from ./core or ./client) so the
-// server-safe kit (Panel, SectionHeader) can render it without an import cycle.
-import { useEffect, useId, useState } from "react";
+// ⓘ button (design system v4 §7 "ⓘ info button"): explanations, rules and footnotes live behind it instead of sitting
+// as paragraphs in the page flow. A tap opens a grey tip IN PLACE, right under the heading it belongs to (bg-sunken,
+// radius 12, 12/16 grey text, bold terms in ink); a second tap (or Escape) closes it. Nothing moves to a sheet.
+//
+// Where the tip goes: under the nearest element marked `data-info-anchor` (Panel, PageHeader, SectionHeader and
+// SectionBar headers set it), otherwise under the nearest block that sits in a vertical flow around the button (a
+// heading line, a toolbar row, a form label line), never inside a link, button, label or table. The tip is portalled
+// into a slot inserted after that block, so its React tree (and context) stays the button's.
+//
+// Self-contained (no imports from ./core or ./client) so the server-safe kit (Panel, SectionHeader) can render it
+// without an import cycle.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Info, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** never put the tip inside one of these (a tap on the tip would follow the link / press the control) */
+const INTERACTIVE = "a, button, label, summary, select, [role='button'], [role='link'], [role='tab']";
+/** inline-level content models: the slot is a <span display:block> there, a <div> elsewhere */
+const PHRASING = new Set(["SPAN", "P", "LABEL", "A", "B", "STRONG", "EM", "SMALL", "H1", "H2", "H3", "H4", "H5", "H6", "BUTTON", "SUMMARY", "LEGEND", "DT", "TH", "TD"]);
+
+function stacksVertically(el: HTMLElement): boolean {
+  const s = getComputedStyle(el);
+  const d = s.display;
+  if (d === "block" || d === "flow-root" || d === "list-item") return true;
+  if (d === "flex" || d === "inline-flex") return s.flexDirection.startsWith("column");
+  if (d === "grid" || d === "inline-grid") return s.gridTemplateColumns.trim().split(/\s+/).length <= 1;
+  return false;
+}
+
+function isBlockLevel(el: HTMLElement): boolean {
+  const d = getComputedStyle(el).display;
+  return !(d.startsWith("inline") || d === "contents" || d.startsWith("table") || d === "none");
+}
+
+/** The block the tip is inserted after. */
+function findAnchor(button: HTMLElement): HTMLElement {
+  const marked = button.parentElement?.closest<HTMLElement>("[data-info-anchor]");
+  if (marked) return marked;
+  // inside a table: under the whole table
+  const table = button.closest<HTMLElement>("table");
+  if (table) return table;
+  let node: HTMLElement = button;
+  for (let depth = 0; depth < 10; depth++) {
+    const parent = node.parentElement;
+    if (!parent || parent === document.body) break;
+    if (isBlockLevel(node) && stacksVertically(parent) && !parent.closest(INTERACTIVE)) return node;
+    node = parent;
+  }
+  return node;
+}
 
 export function InfoButton({
   title,
@@ -15,7 +58,7 @@ export function InfoButton({
   className,
   size = 16,
 }: {
-  /** sheet title */
+  /** what the tip explains (read by screen readers before the tip) */
   title: React.ReactNode;
   children: React.ReactNode;
   /** accessible name of the button (defaults to "About <title>") */
@@ -24,73 +67,83 @@ export function InfoButton({
   size?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const titleId = useId();
-  useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const tipId = useId();
+
+  // open: insert a slot right after the anchor block; close / unmount: remove it
+  useIsoLayoutEffect(() => {
+    const button = buttonRef.current;
+    if (!open || !button) return;
+    const anchor = findAnchor(button);
+    const el = document.createElement(anchor.parentElement && PHRASING.has(anchor.parentElement.tagName) ? "span" : "div");
+    el.setAttribute("data-info-tip", "");
+    el.style.display = "block";
+    // its own line in a wrapping flex row or a grid (a header with actions), the full width in a block
+    el.style.flexBasis = "100%";
+    el.style.gridColumn = "1 / -1";
+    anchor.insertAdjacentElement("afterend", el);
+    setSlot(el);
     return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      el.remove();
+      setSlot(null);
     };
   }, [open]);
+
   const name = label ?? (typeof title === "string" ? `About ${title.toLowerCase()}` : "More info");
+
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={name}
         title={name}
-        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? tipId : undefined}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setOpen(true);
+          setOpen((o) => !o);
         }}
-        className={cn(
-          // 32px hit area around a 16px glyph
-          "-my-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-ink/[0.05] hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/50 dark:hover:text-brand-400",
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className={[
+          // a 24px box around the 16px glyph (layout stays 16 tall), grown to a 44px hit area
+          "relative -my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle text-muted transition-colors duration-150 after:absolute after:-inset-2.5 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 active:opacity-50 aria-expanded:text-brand-600 dark:aria-expanded:text-brand-400 [@media(hover:hover)]:hover:text-brand-600 dark:[@media(hover:hover)]:hover:text-brand-400",
           className,
-        )}
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
-        <Info size={size} strokeWidth={2} aria-hidden />
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden>
+          <circle cx="12" cy="12" r="9.2" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          <path d="M12 11v5.6" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          <circle cx="12" cy="7.7" r="1.15" fill="currentColor" stroke="none" />
+        </svg>
       </button>
       {open &&
-        mounted &&
+        slot &&
         createPortal(
-          <div className="scrim animate-backdrop fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={titleId}
-              className="animate-sheet max-h-sheet relative flex w-full flex-col overflow-hidden rounded-t-sheet bg-raised text-ink shadow-pop sm:max-w-md sm:rounded-2xl"
-            >
-              <span aria-hidden className="absolute left-1/2 top-1.5 h-[5px] w-9 -translate-x-1/2 rounded-full bg-ink/15 sm:hidden dark:bg-white/20" />
-              <div className="flex shrink-0 items-center justify-between gap-3 pb-1 pl-5 pr-2 pt-4 sm:pt-3">
-                <div id={titleId} className="min-w-0 text-[17px] font-bold leading-snug tracking-[-0.01em]">
-                  {title}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Close"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/[0.06] hover:text-ink"
-                >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink/[0.06] dark:bg-white/10">
-                    <X size={16} strokeWidth={2.4} />
-                  </span>
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1 text-[15px] leading-relaxed text-ink/90 sm:pb-5 sm:text-sm">
-                {children}
-              </div>
-            </div>
-          </div>,
-          document.body,
+          <span
+            id={tipId}
+            role="note"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+                buttonRef.current?.focus();
+              }
+            }}
+            className="my-2 block rounded-bcard bg-sunken px-4 py-3 text-left text-xs font-normal normal-case leading-4 tracking-normal text-muted [text-wrap:pretty] [&_a]:text-brand-600 [&_a]:underline-offset-2 hover:[&_a]:underline dark:[&_a]:text-brand-400 [&_b]:font-bold [&_b]:text-ink [&_li+li]:mt-1 [&_p+p]:mt-2 [&_strong]:font-bold [&_strong]:text-ink"
+          >
+            <span className="sr-only">{title}: </span>
+            {children}
+          </span>,
+          slot,
         )}
     </>
   );

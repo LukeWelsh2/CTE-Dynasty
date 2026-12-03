@@ -36,7 +36,7 @@ export function SectionNav({ c }: { c: C }) {
     c.nextWeek && !c.nextWeek.historical && { id: "injuries", label: "Injuries" },
   ].filter(Boolean) as { id: string; label: string }[];
   return (
-    <nav aria-label="Recap sections" className="bar-top sticky top-0 z-20 -mx-3 mb-4 px-3 py-2 sm:mx-0 sm:rounded-card sm:px-2">
+    <nav aria-label="Recap sections" className="bar-top sticky top-0 max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] z-20 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:rounded-card sm:px-2">
       <ScrollRow className="gap-2">
         {items.map((i) => (
           <Chip key={i.id} href={`#${i.id}`} size="sm">
@@ -58,25 +58,25 @@ export function RecapHero({ c, sentAt, prev, next }: { c: C; sentAt: Date | null
         {c.weekLabel} recap · {c.season}
       </div>
       <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">{c.headline}</h1>
-      <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-ink/85">{c.intro}</p>
-      {c.specialNote && <p className="mt-3 inline-block rounded-lg bg-gold-400/15 px-3 py-1.5 text-[14px] text-gold-700 dark:text-gold-400">{c.specialNote}</p>}
-      <p className="mt-2 text-[13px] text-muted">
+      <p className="mt-2 max-w-[70ch] text-callout leading-relaxed text-ink/85">{c.intro}</p>
+      {c.specialNote && <p className="mt-3 inline-block rounded-lg bg-gold-400/15 px-3 py-1.5 text-callout text-gold-700 dark:text-gold-400">{c.specialNote}</p>}
+      <p className="mt-2 text-footnote text-muted">
         Updated {fmtWhen(c.generatedAt, tz)}
         {sentAt ? ` · emailed ${fmtWhen(sentAt, tz, false)}` : ""}
       </p>
       <nav aria-label="Other weeks" className="mt-3 flex items-center justify-between gap-2">
         {prev ? (
-          <Link href={seasonQs(prev)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-[14px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
+          <Link href={seasonQs(prev)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
             ← Week {prev}
           </Link>
         ) : (
           <span />
         )}
-        <Link href={`/recaps?season=${c.season}`} className="inline-flex min-h-10 items-center text-[14px] font-semibold text-brand-600 hover:underline dark:text-brand-400">
+        <Link href={`/recaps?season=${c.season}`} className="inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
           All recaps
         </Link>
         {next ? (
-          <Link href={seasonQs(next)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-[14px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
+          <Link href={seasonQs(next)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
             Week {next} →
           </Link>
         ) : (
@@ -93,8 +93,8 @@ function GameLine({ c, m, className }: { c: C; m: RecapMatchup; className?: stri
   if (!g) return null;
   const line = recapGameLine(g, { id: m.home.teamId, name: teamOf(c.teams, m.home.teamId).name }, { id: m.away.teamId, name: teamOf(c.teams, m.away.teamId).name }, c.decimals);
   return (
-    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-[13px] leading-snug", className)}>
-      <span className={cn("shrink-0 rounded px-1.5 py-px text-[11px] font-bold uppercase tracking-[0.04em]", g.decided ? "bg-gold-400/20 text-gold-700 dark:text-gold-400" : "bg-sunken text-muted")}>
+    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-footnote leading-snug", className)}>
+      <span className={cn("shrink-0 rounded px-1.5 py-px text-badge font-bold uppercase tracking-[0.04em]", g.decided ? "bg-gold-400/20 text-gold-700 dark:text-gold-400" : "bg-sunken text-muted")}>
         {g.decided ? `${g.legs}-wk total` : `Wk ${g.leg} of ${g.legs}`}
       </span>
       <span className={cn("min-w-0", g.decided ? "font-semibold text-ink" : "text-muted")}>{line}</span>
@@ -109,9 +109,9 @@ function SideLine({ c, side, won, tie, top }: { c: C; side: RecapSide; won: bool
     <div className="flex min-h-12 items-center gap-3 py-1.5">
       <RecapLogo team={t} size={32} />
       <div className="min-w-0 flex-1">
-        <TeamName team={t} logo={false} showRecord className="text-[15px] sm:text-sm" />
+        <TeamName team={t} logo={false} showRecord className="text-callout sm:text-sm" />
         {top && side.top && (
-          <div className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[13px] text-muted">
+          <div className="mt-0.5 flex min-w-0 items-baseline gap-1 text-footnote text-muted">
             <span className="shrink-0">Top</span>
             <PlayerName p={side.top} className="min-w-0 truncate" />
             <span className="numeral shrink-0">{pts(side.top.points, c.decimals)}</span>
@@ -146,18 +146,18 @@ export function MatchupOfWeek({ c }: { c: C }) {
             <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} top />
           </div>
           <GameLine c={c} m={m} className="pb-1" />
-          <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-ink sm:text-sm">{motw.summary}</p>
-          {m.blurb !== motw.summary && <p className="mt-1.5 max-w-[70ch] text-[14px] leading-relaxed text-muted sm:text-[13px]">{m.blurb}</p>}
+          <p className="mt-2 max-w-[70ch] text-callout leading-relaxed text-ink sm:text-sm">{motw.summary}</p>
+          {m.blurb !== motw.summary && <p className="mt-1.5 max-w-[70ch] text-callout leading-relaxed text-muted sm:text-footnote">{m.blurb}</p>}
         </div>
         <div className="min-w-0 space-y-4 rounded-xl bg-sunken p-3">
           {m.wpSeries.length >= 2 ? (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[13px]">
+              <div className="mb-1 flex items-center justify-between text-footnote">
                 <span className="font-semibold text-ink">Win probability</span>
                 {motw.wpSwing !== null && <span className="text-muted">{pctText(motw.wpSwing)} swing</span>}
               </div>
               <WinProbChart series={m.wpSeries} homeColor={home.primaryColor} awayColor={away.primaryColor} homeName={home.name} awayName={away.name} />
-              <div className="mt-1 flex justify-between gap-2 text-[12px] text-muted">
+              <div className="mt-1 flex justify-between gap-2 text-footnote text-muted">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full" style={{ background: safeColor(home.primaryColor) }} aria-hidden /> {home.abbrev} above the line
                 </span>
@@ -165,13 +165,13 @@ export function MatchupOfWeek({ c }: { c: C }) {
               </div>
             </div>
           ) : m.game ? (
-            <p className="text-[13px] text-muted">Week {m.game.leg} of a {m.game.legs}-week game: decided on the combined score, so a single week&apos;s win-probability track isn&apos;t shown.</p>
+            <p className="text-footnote text-muted">Week {m.game.leg} of a {m.game.legs}-week game: decided on the combined score, so a single week&apos;s win-probability track isn&apos;t shown.</p>
           ) : (
-            <p className="text-[13px] text-muted">No live win-probability track was recorded for this game.</p>
+            <p className="text-footnote text-muted">No live win-probability track was recorded for this game.</p>
           )}
           {pre !== null && (
             <div>
-              <div className="mb-1.5 flex justify-between text-[12px] font-semibold text-muted">
+              <div className="mb-1.5 flex justify-between text-footnote font-semibold text-muted">
                 <span className="numeral">
                   {away.abbrev} {pctText(1 - pre)}
                 </span>
@@ -207,13 +207,13 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
           <AwardIcon k={a.key} size={16} />
           <div className="min-w-0 flex-1">
             <div className="eyebrow">{a.title}</div>
-            <TeamName team={t} logo={20} className="mt-1 text-[15px] sm:text-sm" />
+            <TeamName team={t} logo={20} className="mt-1 text-callout sm:text-sm" />
           </div>
           <div className="numeral shrink-0 text-[20px] font-semibold text-ink">{a.value}</div>
         </div>
-        <p className="mt-2 text-[14px] leading-snug text-muted sm:text-[13px]">{a.detail}</p>
+        <p className="mt-2 text-callout leading-snug text-muted sm:text-footnote">{a.detail}</p>
         {a.player && (
-          <div className="mt-2 flex items-center gap-2 border-t border-line/70 pt-2 text-[13px]">
+          <div className="mt-2 flex items-center gap-2 border-t border-line/70 pt-2 text-footnote">
             <PlayerHeadshot player={{ id: a.player.id, fullName: a.player.name, position: a.player.position }} size={28} />
             <PlayerName p={a.player} className="min-w-0 truncate" />
             <span className="shrink-0 text-muted">
@@ -251,7 +251,7 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
 function SideNotes({ c, side }: { c: C; side: RecapSide }) {
   const t = teamOf(c.teams, side.teamId);
   return (
-    <div className="min-w-0 space-y-1 text-[13px] leading-snug">
+    <div className="min-w-0 space-y-1 text-footnote leading-snug">
       <div className="truncate font-semibold text-ink" title={t.name}>
         {t.abbrev}
       </div>
@@ -293,10 +293,10 @@ function MatchupCard({ c, m }: { c: C; m: RecapMatchup }) {
         <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} tie={tie} />
       </div>
       <GameLine c={c} m={m} className="px-4 pb-1.5" />
-      <p className="px-4 pb-3 pt-1 text-[14px] leading-snug text-ink/85 sm:text-[13px]">{m.blurb}</p>
+      <p className="px-4 pb-3 pt-1 text-callout leading-snug text-ink/85 sm:text-footnote">{m.blurb}</p>
       {/* each team's top player, biggest bench miss and lineup efficiency: one tap away */}
       <details className="group mt-auto border-t border-line/70">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-[14px] font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-callout font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
           Top players, bench, efficiency
           <ChevronDown size={16} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
         </summary>
@@ -381,16 +381,16 @@ export function TopPerformers({ c }: { c: C }) {
           const owner = p.ownerTeamId ? teamOf(c.teams, p.ownerTeamId) : null;
           return (
             <li key={p.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
-              <span className="numeral w-5 shrink-0 text-center text-[15px] font-semibold text-muted">{i + 1}</span>
+              <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{i + 1}</span>
               <PlayerHeadshot player={{ id: p.id, fullName: p.name, position: p.position }} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <PlayerName p={p} className="min-w-0 truncate text-[15px] sm:text-sm" />
+                  <PlayerName p={p} className="min-w-0 truncate text-callout sm:text-sm" />
                   <PosBadge pos={p.position} />
-                  {p.nflTeam && <span className="shrink-0 text-[12px] text-muted">{p.nflTeam}</span>}
+                  {p.nflTeam && <span className="shrink-0 text-footnote text-muted">{p.nflTeam}</span>}
                 </div>
-                {p.statLine && <div className="truncate text-[13px] text-muted">{p.statLine}</div>}
-                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px]">
+                {p.statLine && <div className="truncate text-footnote text-muted">{p.statLine}</div>}
+                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-5">
                   {owner ? (
                     <>
                       <TeamName team={owner} logo={16} className="min-w-0" />
@@ -403,7 +403,7 @@ export function TopPerformers({ c }: { c: C }) {
               </div>
               <div className="shrink-0 text-right">
                 <div className="numeral text-[20px] font-semibold text-ink">{pts(p.points, c.decimals)}</div>
-                {p.projected > 0 && <div className="numeral text-[12px] text-muted">proj {pts(p.projected, c.decimals)}</div>}
+                {p.projected > 0 && <div className="numeral text-footnote text-muted">proj {pts(p.projected, c.decimals)}</div>}
               </div>
             </li>
           );
@@ -446,7 +446,7 @@ export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | nu
                       <div className="min-w-0">
                         <TeamName team={t} logo={20} className="max-w-full" />
                         {c.lastPlace?.teamId === s.teamId && (
-                          <div className="truncate pl-7 text-[12px] font-semibold text-amber-700 dark:text-amber-300" title="Last place trophy holder">
+                          <div className="truncate pl-7 text-footnote font-semibold text-amber-700 dark:text-amber-300" title="Last place trophy holder">
                             {c.lastPlace.trophy}
                           </div>
                         )}
@@ -454,7 +454,7 @@ export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | nu
                     </td>
                     <td className="num whitespace-nowrap">
                       {s.result && (
-                        <span className={cn("mr-1.5 text-[12px] font-bold", s.result === "W" ? "text-win" : s.result === "L" ? "text-loss" : "text-muted")} title={`Week ${c.week}: ${s.result === "W" ? "win" : s.result === "L" ? "loss" : "tie"}`}>
+                        <span className={cn("mr-1.5 text-footnote font-bold", s.result === "W" ? "text-win" : s.result === "L" ? "text-loss" : "text-muted")} title={`Week ${c.week}: ${s.result === "W" ? "win" : s.result === "L" ? "loss" : "tie"}`}>
                           {s.result}
                         </span>
                       )}
@@ -485,14 +485,14 @@ export function PlayoffOddsMovers({ c }: { c: C }) {
           const d = Math.round(r.delta * 100);
           return (
             <li key={r.teamId} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-              <TeamName team={t} logo={24} className="min-w-0 flex-1 text-[15px] sm:text-sm" />
+              <TeamName team={t} logo={24} className="min-w-0 flex-1 text-callout sm:text-sm" />
               <span className="flex shrink-0 items-center gap-2">
                 <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-ink/[0.07] sm:block dark:bg-white/[0.08]" aria-hidden>
                   <span className="block h-full rounded-full bg-brand-600 dark:bg-brand-400" style={{ width: `${Math.round(r.after * 100)}%` }} />
                 </span>
-                <span className="numeral w-11 text-right text-[15px] font-semibold text-ink">{pctText(r.after)}</span>
+                <span className="numeral w-11 text-right text-headline text-ink">{pctText(r.after)}</span>
               </span>
-              <span className={cn("numeral w-10 shrink-0 text-right text-[13px] font-semibold", d > 0 ? "text-win" : d < 0 ? "text-loss" : "text-muted")}>{d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "0"}</span>
+              <span className={cn("numeral w-10 shrink-0 text-right text-footnote font-semibold", d > 0 ? "text-win" : d < 0 ? "text-loss" : "text-muted")}>{d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "0"}</span>
             </li>
           );
         })}
@@ -528,7 +528,7 @@ export function TransactionsBlock({ c }: { c: C }) {
       <div className="space-y-3">
         {tx.trades.map((tr) => (
           <article key={tr.tradeId} className="card p-4">
-            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote">
               <ArrowLeftRight size={15} className="text-muted" aria-hidden />
               <span className="eyebrow">Trade</span>
               <span className="text-muted">{fmtWhen(tr.at, c.timezone)}</span>
@@ -537,9 +537,9 @@ export function TransactionsBlock({ c }: { c: C }) {
             <div className={cn("grid gap-3", tr.sides.length > 1 && "sm:grid-cols-2")}>
               {tr.sides.map((s) => (
                 <div key={s.teamId} className="min-w-0 rounded-lg bg-sunken p-3">
-                  <TeamName team={teamOf(c.teams, s.teamId)} logo={20} className="text-[15px] sm:text-sm" />
+                  <TeamName team={teamOf(c.teams, s.teamId)} logo={20} className="text-callout sm:text-sm" />
                   <div className="eyebrow mt-1.5">Receives</div>
-                  <ul className="mt-0.5 space-y-0.5 text-[14px] sm:text-[13px]">{s.received.length ? s.received.map((r) => <li key={r}>{r}</li>) : <li className="text-muted">Nothing</li>}</ul>
+                  <ul className="mt-0.5 space-y-0.5 text-callout sm:text-footnote">{s.received.length ? s.received.map((r) => <li key={r}>{r}</li>) : <li className="text-muted">Nothing</li>}</ul>
                 </div>
               ))}
             </div>
@@ -552,16 +552,16 @@ export function TransactionsBlock({ c }: { c: C }) {
               const Icon = MOVE_ICON[mv.type] ?? UserPlus;
               const t = mv.teamId ? teamOf(c.teams, mv.teamId) : null;
               return (
-                <li key={`${mv.at}-${i}`} className="flex items-start gap-3 px-4 py-2.5 text-[14px] sm:text-[13px]">
+                <li key={`${mv.at}-${i}`} className="flex items-start gap-3 px-4 py-2.5 text-callout sm:text-footnote">
                   <Icon size={16} className={cn("mt-0.5 shrink-0", mv.type === "DROP" ? "text-loss" : mv.type === "MOVE" ? "text-muted" : "text-win")} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      {t && <TeamName team={t} logo={16} className="min-w-0 text-[13px]" />}
+                      {t && <TeamName team={t} logo={16} className="min-w-0 text-footnote leading-5" />}
                       {mv.byCommissioner && <Badge tone="neutral">Commish</Badge>}
                     </div>
                     <div className="text-ink">{mv.description}</div>
                   </div>
-                  <span className="shrink-0 text-[12px] text-muted">{fmtWhen(mv.at, c.timezone, false)}</span>
+                  <span className="shrink-0 text-footnote text-muted">{fmtWhen(mv.at, c.timezone, false)}</span>
                 </li>
               );
             })}
@@ -569,7 +569,7 @@ export function TransactionsBlock({ c }: { c: C }) {
           </div>
         )}
         {(tx.biggestFaab || tx.mostActiveTeamId) && (
-          <p className="text-[13px] text-muted">
+          <p className="text-footnote text-muted">
             {tx.biggestFaab && (
               <>
                 Biggest splash: <b className="text-ink">{teamOf(c.teams, tx.biggestFaab.teamId).name}</b> paid ${tx.biggestFaab.amount} for {tx.biggestFaab.player?.name ?? "a player"}.{" "}
@@ -638,15 +638,15 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
           <ul className="grid grid-cols-1 divide-y divide-line/70 border-t border-line/70 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
             {nw.marquee.map((g) => (
               <li key={g.id} className="flex flex-col gap-1 px-4 py-2.5 sm:border-r sm:border-line/70 sm:last:border-r-0">
-                <div className="flex items-center gap-1.5 text-[15px] font-semibold sm:text-sm">
+                <div className="flex items-center gap-1.5 text-headline sm:text-sm">
                   <NflLogo abbr={g.away} size={22} />
                   {g.away}
                   <span className="text-muted">@</span>
                   <NflLogo abbr={g.home} size={22} />
                   {g.home}
                 </div>
-                <div className="text-[13px] text-muted">{fmtWhen(g.kickoff, c.timezone)}</div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
+                <div className="text-footnote text-muted">{fmtWhen(g.kickoff, c.timezone)}</div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-footnote">
                   <span>
                     <span className="text-muted">Line </span>
                     <b>{fmtLine(g.spread, g.oddsDetails)}</b>
@@ -685,10 +685,10 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
                 <PlayerHeadshot player={{ id: r.player.id, fullName: r.player.name, position: r.player.position }} size={32} />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <PlayerName p={r.player} className="min-w-0 truncate text-[15px] sm:text-sm" />
+                    <PlayerName p={r.player} className="min-w-0 truncate text-callout sm:text-sm" />
                     <InjuryTag status={r.status} />
                   </div>
-                  <div className="truncate text-[13px] text-muted">
+                  <div className="truncate text-footnote text-muted">
                     {r.slot} · {r.player.position}
                     {r.player.nflTeam ? ` ${r.player.nflTeam}` : ""}
                     {r.bodyPart ? ` · ${r.bodyPart}` : ""}
@@ -696,7 +696,7 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="max-w-[64px] truncate text-[12px] font-semibold text-muted">{t.abbrev}</span>
+                  <span className="max-w-[64px] truncate text-footnote font-semibold text-muted">{t.abbrev}</span>
                   <RecapLogo team={t} size={22} />
                 </div>
               </li>

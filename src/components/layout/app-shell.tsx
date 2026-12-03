@@ -2,7 +2,9 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { computeStandings } from "@/lib/standings";
+import { totalUnread } from "@/lib/chat/server";
 import { record } from "@/lib/utils";
+import { ShellProvider } from "@/components/ui/shell-context";
 import { TopBar } from "./top-bar";
 import { MainNav } from "./main-nav";
 import { ScoreTicker, type TickerMatchup } from "./score-ticker";
@@ -12,13 +14,21 @@ import { TestSiteBanner } from "./test-site-banner";
 import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
 import { isTestSite } from "@/lib/site";
 
+/**
+ * Every signed-in page (design system v4): the top bar (phones: glass circles, sticky and frosted once scrolled;
+ * desktop: today's bar), the desktop section menus, the live score strip, the test-site banner and push prompt, the
+ * page, the desktop footer and the phone tab bar. `ShellProvider` lets a page publish its title to the phone top bar.
+ */
 export async function AppShell({ ctx, children }: { ctx: LeagueContext; children: React.ReactNode }) {
   const { league, settings, season, week, user, myTeam } = ctx;
   const hiddenHrefs = settings.standings.showPowerRankings === false ? ["/standings/power"] : [];
-  const [matchups, unread, standings] = await Promise.all([
+  const [matchups, unread, standings, chatUnread, chatChannels] = await Promise.all([
     db.matchup.findMany({ where: { leagueId: league.id, season, week }, include: { homeTeam: true, awayTeam: true }, orderBy: { id: "asc" } }),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
     computeStandings(league.id, season, settings),
+    totalUnread(league.id, user.id).catch(() => 0),
+    // the league's public channels: their live posts refresh the Message Board count (DMs arrive on the user topic)
+    db.chatChannel.findMany({ where: { leagueId: league.id, type: { not: "DM" } }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 12 }).catch(() => []),
   ]);
   const recordById = new Map(standings.map((s) => [s.team.id, record(s.wins, s.losses, s.ties)]));
   const ticker: TickerMatchup[] = matchups.map((m) => ({
@@ -34,35 +44,44 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
       ? { id: m.awayTeam.id, abbrev: m.awayTeam.abbrev, name: m.awayTeam.name, primaryColor: m.awayTeam.primaryColor, score: m.awayScore, projected: m.awayProjected, record: recordById.get(m.awayTeam.id) }
       : null,
   }));
+  // /scoring/my lands on this week's matchup: that page is the Matchup tab's root (no back circle)
+  const myMatchupId = myTeam ? (matchups.find((m) => m.homeTeamId === myTeam.id || m.awayTeamId === myTeam.id)?.id ?? null) : null;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopBar
-        user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
-        league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
-        leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
-        myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
-        unread={unread}
-        isCommish={ctx.isCommish}
-        hiddenHrefs={hiddenHrefs}
-      />
-      <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
-      <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
-      {isTestSite() && <TestSiteBanner />}
-      <PushPrompt />
-      <main className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-4 md:pb-8">{children}</main>
-      <footer className="hidden border-t border-line/70 py-5 text-center text-xs text-muted md:block">
-        <span className="font-semibold text-ink">{league.name}</span> · {season} season ·{" "}
-        <Link href="/rules" className="link">
-          League rules
-        </Link>{" "}
-        ·{" "}
-        <Link href="/settings/notifications" className="link">
-          Phone alerts
-        </Link>
-      </footer>
-      <MobileTabBar />
-      <FeedbackDialog />
-    </div>
+    <ShellProvider>
+      <div className="flex min-h-screen flex-col bg-surface">
+        <TopBar
+          user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
+          league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
+          leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
+          myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
+          unread={unread}
+          isCommish={ctx.isCommish}
+          hiddenHrefs={hiddenHrefs}
+          timezone={settings.general.timezone}
+          chatUnread={chatUnread}
+          chatChannelIds={chatChannels.map((c) => c.id)}
+          myMatchupId={myMatchupId}
+        />
+        <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
+        <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+        {isTestSite() && <TestSiteBanner />}
+        <PushPrompt />
+        {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(var(--tabbar-h)+16px)] pt-4 [--topbar-h:59px] md:pb-8 md:[--topbar-h:0px]">{children}</main>
+        <footer className="hidden py-5 text-center text-footnote text-muted shadow-bar-bottom md:block">
+          <span className="font-bold text-ink">{league.name}</span> · {season} Season ·{" "}
+          <Link href="/rules" className="text-brand-600 hover:underline dark:text-brand-400">
+            League Rules
+          </Link>{" "}
+          ·{" "}
+          <Link href="/settings/notifications" className="text-brand-600 hover:underline dark:text-brand-400">
+            Phone Alerts
+          </Link>
+        </footer>
+        <MobileTabBar badges={{}} />
+        <FeedbackDialog />
+      </div>
+    </ShellProvider>
   );
 }

@@ -7,9 +7,9 @@ export function SettingsTabs({ active, userId }: { active: "profile" | "notifica
       active={active}
       tabs={[
         { key: "inbox", label: "Inbox", href: "/notifications" },
-        { key: "notifications", label: "Alert settings", href: "/settings/notifications" },
-        { key: "profile", label: "Profile & team", href: "/settings/profile" },
-        { key: "public", label: "Public profile", href: `/managers/${userId}` },
+        { key: "notifications", label: "Alert Settings", href: "/settings/notifications" },
+        { key: "profile", label: "Profile & Team", href: "/settings/profile" },
+        { key: "public", label: "Public Profile", href: `/managers/${userId}` },
       ]}
     />
   );

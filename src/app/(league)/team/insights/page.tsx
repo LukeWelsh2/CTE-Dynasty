@@ -103,7 +103,7 @@ function Who({ p, proj, phoneShort, noMeta }: { p: PlayerBrief; proj?: number; /
   return (
     <span className="block min-w-0">
       <span className="flex min-w-0 items-center gap-1.5">
-        <Link href={`/players/${p.id}`} title={p.name} className="truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm">
+        <Link href={`/players/${p.id}`} title={p.name} className="truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
           {phoneShort ? (
             <>
               <span className="sm:hidden">{short(p.name)}</span>
@@ -113,9 +113,9 @@ function Who({ p, proj, phoneShort, noMeta }: { p: PlayerBrief; proj?: number; /
             p.name
           )}
         </Link>
-        <InjuryLetter status={p.injuryStatus} className="text-[13px]" />
+        <InjuryLetter status={p.injuryStatus} className="text-footnote" />
       </span>
-      <span className={cn("mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-muted", noMeta && "hidden")}>
+      <span className={cn("mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted", noMeta && "hidden")}>
         <PosPill pos={p.pos} />
         <span className="truncate">
           {p.team ?? "FA"}
@@ -147,9 +147,9 @@ function StartSitPanel({ data, teamId, rosterHref }: { data: InsightsData; teamI
       }
     >
       {!data.editable ? (
-        <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">{data.readOnlyReason}</p>
+        <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">{data.readOnlyReason}</p>
       ) : ss.swaps.length === 0 ? (
-        <p className="flex items-center gap-2 border-t border-line/70 px-4 py-3 text-[15px] font-semibold text-win sm:text-sm">
+        <p className="flex items-center gap-2 border-t border-line/70 px-4 py-3 text-headline text-win sm:text-sm">
           <CheckCircle2 size={17} aria-hidden /> Your lineup is the best by projection
         </p>
       ) : (
@@ -159,7 +159,7 @@ function StartSitPanel({ data, teamId, rosterHref }: { data: InsightsData; teamI
               <HeadshotBadge player={{ id: s.in.id, fullName: s.in.name, position: s.in.position }} nflTeam={s.in.team} size={40} />
               <span className="min-w-0 flex-1">
                 <Who p={s.in} phoneShort noMeta />
-                <span className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-muted">
+                <span className="mt-0.5 line-clamp-2 text-footnote leading-[18px] text-muted">
                   {s.out ? (
                     <>
                       <span className="font-semibold text-ink">{s.in.pos}</span> over {short(s.out.name)} · {s.slotLabel}
@@ -170,8 +170,8 @@ function StartSitPanel({ data, teamId, rosterHref }: { data: InsightsData; teamI
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                <span className="numeral block text-[15px] font-bold text-win">+{s.gain.toFixed(1)}</span>
-                {s.winAfter !== null && <span className="numeral block text-[12px] text-muted">{fmtPct(s.winAfter)} win</span>}
+                <span className="numeral block text-headline text-win">+{s.gain.toFixed(1)}</span>
+                {s.winAfter !== null && <span className="numeral block text-footnote text-muted">{fmtPct(s.winAfter)} win</span>}
               </span>
               <ApplyLineupButton teamId={teamId} week={data.week} lineup={s.lineup} successMessage={`Started ${s.in.name}${s.out ? ` over ${s.out.name}` : ""}.`} />
             </li>
@@ -190,7 +190,7 @@ function AlertsPanel({ data, teamId }: { data: InsightsData; teamId: string }) {
   return (
     <Panel title="Injury & bye alerts" subtitle={data.alerts.length ? `${data.alerts.length} starter${data.alerts.length === 1 ? "" : "s"} may not play` : undefined} noPad>
       {data.alerts.length === 0 ? (
-        <p className="flex items-center gap-2 border-t border-line/70 px-4 py-3 text-[15px] font-semibold text-win sm:text-sm">
+        <p className="flex items-center gap-2 border-t border-line/70 px-4 py-3 text-headline text-win sm:text-sm">
           <CheckCircle2 size={17} aria-hidden /> Every starter is healthy and playing
         </p>
       ) : (
@@ -199,12 +199,12 @@ function AlertsPanel({ data, teamId }: { data: InsightsData; teamId: string }) {
             <li key={i} className="px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <Badge tone={tone[a.kind]}>{label[a.kind]}</Badge>
-                <span className="shrink-0 text-[13px] font-semibold text-muted">{a.slotLabel}</span>
-                {a.player ? <span className="min-w-0 flex-1"><Who p={a.player} proj={a.player.projected} /></span> : <span className="text-[15px] font-semibold text-loss">No one in this slot</span>}
+                <span className="shrink-0 text-footnote font-semibold text-muted">{a.slotLabel}</span>
+                {a.player ? <span className="min-w-0 flex-1"><Who p={a.player} proj={a.player.projected} /></span> : <span className="text-headline text-loss">No one in this slot</span>}
               </div>
               <div className="mt-2 divide-y divide-line/70 rounded-lg bg-sunken px-3">
                 <div className="flex min-h-12 items-center gap-2 py-1.5">
-                  <span className="w-12 shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Bench</span>
+                  <span className="w-12 shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Bench</span>
                   {a.bench ? (
                     <>
                       <span className="min-w-0 flex-1">
@@ -213,11 +213,11 @@ function AlertsPanel({ data, teamId }: { data: InsightsData; teamId: string }) {
                       {data.editable && <ApplyLineupButton teamId={teamId} week={data.week} lineup={a.bench.lineup} label="Start" successMessage={`Started ${a.bench.name} at ${a.slotLabel}.`} />}
                     </>
                   ) : (
-                    <span className="text-[13px] text-muted">No healthy, eligible bench player</span>
+                    <span className="text-footnote text-muted">No healthy, eligible bench player</span>
                   )}
                 </div>
                 <div className="flex min-h-12 items-center gap-2 py-1.5">
-                  <span className="w-12 shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">FA</span>
+                  <span className="w-12 shrink-0 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">FA</span>
                   {a.freeAgent ? (
                     <>
                       <span className="min-w-0 flex-1">
@@ -228,7 +228,7 @@ function AlertsPanel({ data, teamId }: { data: InsightsData; teamId: string }) {
                       </MoreLink>
                     </>
                   ) : (
-                    <span className="text-[13px] text-muted">No free agent projects higher</span>
+                    <span className="text-footnote text-muted">No free agent projects higher</span>
                   )}
                 </div>
               </div>
@@ -251,23 +251,23 @@ function DifficultyPanel({ data }: { data: InsightsData }) {
       noPad
     >
       {data.difficulty.length === 0 ? (
-        <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No starters set.</p>
+        <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No starters set.</p>
       ) : (
         <ShowMore as="ul" initial={5} className="divide-y divide-line/70 border-t border-line/70">
           {data.difficulty.map((d, i) => (
             <li key={i} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
-              <SlotPill slot={d.slotLabel} className="h-7 w-11 text-[14px]" />
+              <SlotPill slot={d.slotLabel} className="h-7 w-11 text-callout" />
               <span className="min-w-0 flex-1">
-                <Link href={`/players/${d.player.id}`} title={d.player.name} className="block truncate text-[15px] font-semibold leading-5 text-ink hover:underline sm:text-sm">
+                <Link href={`/players/${d.player.id}`} title={d.player.name} className="block truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
                   {d.player.name}
                 </Link>
-                <span className="mt-0.5 flex min-w-0 text-[13px] leading-[18px]">
+                <span className="mt-0.5 flex min-w-0 text-footnote leading-[18px]">
                   <OppLine opp={d.opponent ? `${d.home ? "vs" : "@"} ${d.opponent}` : "BYE"} difficulty={d.tone === "easy" ? "easy" : d.tone === "tough" ? "hard" : null} />
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                {d.rank !== null && d.tone ? <DifficultyChip rank={d.rank} of={d.of} tone={d.tone} perGame={d.perGame ?? undefined} showLabel className="text-[12px]" /> : <span className="text-faint">—</span>}
-                {d.perGame !== null && <span className="numeral mt-0.5 block text-[12px] text-muted">{d.perGame.toFixed(1)}/g</span>}
+                {d.rank !== null && d.tone ? <DifficultyChip rank={d.rank} of={d.of} tone={d.tone} perGame={d.perGame ?? undefined} showLabel className="text-footnote" /> : <span className="text-muted">—</span>}
+                {d.perGame !== null && <span className="numeral mt-0.5 block text-footnote text-muted">{d.perGame.toFixed(1)}/g</span>}
               </span>
             </li>
           ))}
@@ -302,7 +302,7 @@ function WaiverPanel({ data }: { data: InsightsData }) {
             <span
               key={n.pos}
               title={`Your top ${n.pos}s average ${n.mine.toFixed(1)} ROS pts (league avg ${n.leagueAvg.toFixed(1)})`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-[13px]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote"
             >
               <PosPill pos={n.pos} />
               <b className={cn("numeral font-semibold", weak ? "text-loss" : strong ? "text-win" : "text-ink")}>{ordinal(n.rank)}</b>
@@ -311,7 +311,7 @@ function WaiverPanel({ data }: { data: InsightsData }) {
         })}
       </div>
       {groups.length === 0 ? (
-        <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No free agent beats your starters at your weakest positions.</p>
+        <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No free agent beats your starters at your weakest positions.</p>
       ) : (
         groups.map((t) => (
           <div key={t.pos} className="border-t border-line/70">
@@ -327,11 +327,11 @@ function WaiverPanel({ data }: { data: InsightsData }) {
                   <HeadshotBadge player={{ id: p.player.id, fullName: p.player.name, position: p.player.position }} nflTeam={p.player.team} size={40} />
                   <span className="min-w-0 flex-1">
                     <Who p={p.player} />
-                    {p.replaces && <span className="block truncate text-[12px] text-muted">over {p.replaces}</span>}
+                    {p.replaces && <span className="block truncate text-footnote text-muted">over {p.replaces}</span>}
                   </span>
                   <span className="shrink-0 text-right" title={`ROS ${p.ros.toFixed(1)} · this week ${p.weekProj.toFixed(1)}`}>
-                    <span className="numeral block text-[15px] font-bold text-win">+{p.upgrade.toFixed(1)}</span>
-                    <span className="numeral block text-[12px] text-muted">ROS {p.ros.toFixed(1)}</span>
+                    <span className="numeral block text-headline text-win">+{p.upgrade.toFixed(1)}</span>
+                    <span className="numeral block text-footnote text-muted">ROS {p.ros.toFixed(1)}</span>
                   </span>
                 </li>
               ))}
@@ -350,7 +350,7 @@ function EfficiencyPanel({ data, myTeamId }: { data: InsightsData; myTeamId: str
   return (
     <Panel title="Lineup efficiency" subtitle="Starter points vs your best possible lineup" info={<p>Efficiency = points your starters scored ÷ points of the best lineup you could have set from your roster that week. &quot;Left on bench&quot; is the difference.</p>}>
       {!e.mine || e.weeks.length === 0 ? (
-        <p className="text-[13px] text-muted">Appears once a week is final.</p>
+        <p className="text-footnote text-muted">Appears once a week is final.</p>
       ) : (
         <>
           <StatGrid
@@ -374,7 +374,7 @@ function EfficiencyPanel({ data, myTeamId }: { data: InsightsData; myTeamId: str
           </div>
           <div className="-mb-3 mt-2 divide-y divide-line/70 border-t border-line/70">
             <Collapsible summary="Week by week" meta={`${e.weeks.length} weeks`}>
-              <ul className="divide-y divide-line/70 text-[13px]">
+              <ul className="divide-y divide-line/70 text-footnote">
                 {e.weeks.map((w) => (
                   <li key={w.week} className="flex min-h-9 items-center justify-between gap-3">
                     <span className="font-semibold text-muted">Week {w.week}</span>
@@ -406,27 +406,27 @@ function ByePanel({ data }: { data: InsightsData }) {
   return (
     <Panel title="Bye weeks" subtitle="Your active roster, rest of season" info={<p>Each week with players on a bye. Starters in this week&apos;s lineup are highlighted in blue; a red line means you won&apos;t have enough eligible players to fill those slots.</p>} noPad>
       {weeks.length === 0 ? (
-        <p className="border-t border-line/70 px-4 py-3 text-[13px] text-muted">No byes ahead for your active players.</p>
+        <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No byes ahead for your active players.</p>
       ) : (
         <ShowMore as="ul" initial={3} className="divide-y divide-line/70 border-t border-line/70">
           {weeks.map((b) => (
             <li key={b.week} className="flex gap-3 px-4 py-3">
               <span className="w-11 shrink-0 text-center">
-                <span className="block text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
+                <span className="block text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
                 <span className="numeral block text-[22px] font-semibold leading-7 text-ink">{b.week}</span>
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap gap-1.5">
                   {b.onBye.map((p) => (
-                    <span key={p.id} title={p.starter ? `${p.name} · starter` : p.name} className={cn("inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pl-1 pr-2.5 text-[13px]", p.starter ? "bg-brand-600/[0.08] font-semibold text-ink dark:bg-brand-400/15" : "bg-sunken text-ink/85")}>
+                    <span key={p.id} title={p.starter ? `${p.name} · starter` : p.name} className={cn("inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pl-1 pr-2.5 text-footnote", p.starter ? "bg-brand-600/[0.08] font-semibold text-ink dark:bg-brand-400/15" : "bg-sunken text-ink/85")}>
                       <PosPill pos={p.pos} />
                       <span className="truncate">{short(p.name)}</span>
                     </span>
                   ))}
                 </span>
-                {b.startersOnBye > 0 && <span className="mt-1 block text-[12px] text-muted">{b.startersOnBye} starter{b.startersOnBye === 1 ? "" : "s"} on bye</span>}
+                {b.startersOnBye > 0 && <span className="mt-1 block text-footnote text-muted">{b.startersOnBye} starter{b.startersOnBye === 1 ? "" : "s"} on bye</span>}
                 {b.short.length > 0 && (
-                  <span className="mt-1.5 flex items-start gap-1.5 text-[13px] font-semibold text-loss">
+                  <span className="mt-1.5 flex items-start gap-1.5 text-footnote font-semibold text-loss">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
                     <span>{b.short.map((s) => `${s.pos}: ${s.have} for ${s.need} slot${s.need === 1 ? "" : "s"}`).join(" · ")}</span>
                   </span>
@@ -499,7 +499,7 @@ function ExpiringPanel({ data, contractsHref }: { data: InsightsData; contractsH
                 <Who p={x.player} />
               </span>
               {x.isRookie && <Badge tone="brand">Rookie</Badge>}
-              <span className="numeral shrink-0 text-[15px] font-semibold text-ink">{fmtMoney(x.salary)}</span>
+              <span className="numeral shrink-0 text-headline text-ink">{fmtMoney(x.salary)}</span>
             </li>
           ))}
         </ShowMore>
@@ -508,7 +508,7 @@ function ExpiringPanel({ data, contractsHref }: { data: InsightsData; contractsH
         <Collapsible summary="Years remaining" meta={`${r.rookieCount} rookie deal${r.rookieCount === 1 ? "" : "s"}`}>
           <ul className="space-y-2">
             {r.histogram.map((h, i) => (
-              <li key={h.years} className="grid grid-cols-[52px_1fr_28px] items-center gap-2 text-[13px]">
+              <li key={h.years} className="grid grid-cols-[52px_1fr_28px] items-center gap-2 text-footnote">
                 <span className="text-muted">
                   {h.years}
                   {i === r.histogram.length - 1 ? "+" : ""} yr{h.years === 1 && i !== r.histogram.length - 1 ? "" : "s"}

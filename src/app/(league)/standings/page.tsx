@@ -130,7 +130,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 <div className="space-y-4 md:hidden">
                   {phoneDivisionGroups(view, settings, myTeamId).map((g) => (
                     <div key={g.key} className="space-y-2">
-                      {g.conferenceHeading && <h2 className="px-1 pt-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted">{g.conferenceHeading}</h2>}
+                      {g.conferenceHeading && <h2 className="px-1 pt-1 text-footnote font-semibold uppercase tracking-[0.06em] text-muted">{g.conferenceHeading}</h2>}
                       <StandingsList title={g.title} subtitle={`${g.rows.length} teams`} label={g.title} rows={g.rows} playoffAfter={null} byeAfter={null} hasOdds={view.odds.odds.size > 0} />
                     </div>
                   ))}
@@ -161,7 +161,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
               <div className="divide-y divide-line/70 border-t border-line/70 px-4">
                 {latest && (
                   <Collapsible summary="Playoff odds" meta={fmtWhen(latest.computedAt, tz)}>
-                    <p className="text-[13px] leading-5 text-muted">
+                    <p className="text-footnote leading-5 text-muted">
                       From {latest.simulations.toLocaleString()} simulated seasons using projected optimal lineups · updated {fmtWhen(latest.computedAt, tz)}.
                     </p>
                   </Collapsible>
@@ -171,14 +171,14 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 </Collapsible>
                 {importedThrough ? (
                   <Collapsible summary="Imported points" meta={`Wk 1–${importedThrough}`}>
-                    <p className="text-[13px] leading-5 text-muted">
+                    <p className="text-footnote leading-5 text-muted">
                       Weeks 1–{importedThrough} were imported from the old site, which shows each score to one decimal. Points for and against can differ from the old site&apos;s totals by a few tenths; records and
                       the standings order are exact.
                     </p>
                   </Collapsible>
                 ) : null}
                 <Collapsible summary="Tiebreakers" meta={`${tiebreakers.length} steps`}>
-                  <div className="space-y-2 text-[13px] leading-5">
+                  <div className="space-y-2 text-footnote leading-5">
                     <p className="text-muted">Win percentage first, then:</p>
                     <ol className="list-decimal space-y-0.5 pl-5">
                       {tiebreakers.map((t) => (
@@ -215,13 +215,13 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                   </div>
                 </Collapsible>
                 <Collapsible summary="Playoff format" meta={`Wk ${view.schedule.firstWeek}–${view.schedule.lastWeek}`}>
-                  <p className="text-[13px] leading-5 text-muted">
+                  <p className="text-footnote leading-5 text-muted">
                     {settingsSummary(settings, view.schedule)} · Weeks {view.schedule.firstWeek}–{view.schedule.lastWeek}
                   </p>
                 </Collapsible>
                 {(view.medianGame || settings.niche.weeklyHighScoreBonusWin) && (
                   <Collapsible summary="Bonus results">
-                    <ul className="space-y-0.5 text-[13px] leading-5 text-muted">
+                    <ul className="space-y-0.5 text-footnote leading-5 text-muted">
                       {view.medianGame && <li>Every team also plays the weekly league median: an extra win or loss each week.</li>}
                       {settings.niche.weeklyHighScoreBonusWin && <li>The week&apos;s highest score earns an extra win.</li>}
                     </ul>
