@@ -1,20 +1,22 @@
-// Keepers — "Who do I keep, and what does next season's cap look like?"
-// Window status (one line + deadline countdown), summary strip (expiring · keeping · next-season payroll · cap
-// space), the expiring contracts as tappable keep rows (now → keeper salary), what rolls over, the cap projection
-// meter, the keeper rules behind a tap, and (after the deadline, or for the commissioner) every team's keepers.
+// Keepers — "Who do I keep, and what does next season's cap look like?" (v4 sub-page): the large title with the team
+// (the commissioner's team switcher at the right), the My Team chip row, the window card (status + deadline
+// countdown), the KPI strip (expiring · keeping · next-season payroll · cap space), then grey section bars: Expiring
+// Contracts as 44px keep rows (now → keeper salary, Clear All), Under Contract (what rolls over), the next season's
+// cap (payroll meter + the lines that make it up), the Keeper Rules collapsed, and every team's keepers (#league,
+// revealed after the deadline; the commissioner sees them early).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, Lock, Shield } from "lucide-react";
+import { CalendarClock, Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, Badge, Collapsible, EmptyState, PageHeader, Panel, StatRow, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { TeamSwitcher } from "@/components/team/team-switcher";
 import { Countdown } from "@/components/waivers/countdown";
-import { PayrollMeter, RuleLine } from "@/components/waivers/bits";
-import { ClearKeepersButton, KeeperToggle } from "@/components/waivers/keeper-toggle";
+import { PayrollMeter } from "@/components/waivers/bits";
+import { ClearKeepersButton, HashSectionOnLoad, KeeperToggle } from "@/components/waivers/keeper-toggle";
 import { loadKeeperWindow, loadLeagueKeepers, loadTeamKeepers, type KeeperRow } from "@/lib/keepers/data";
 import { keeperCapEnforcement, type CapProjection } from "@/lib/keepers/logic";
 import { capLimitLabel } from "@/lib/roster-rules";
@@ -24,8 +26,8 @@ import { cn, fmtMoney } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Keepers" };
 
-const STATUS_TONE = { OPEN: "green", NOT_OPEN: "neutral", LOCKED: "red", DISABLED: "neutral" } as const;
-const STATUS_LABEL = { OPEN: "Window open", NOT_OPEN: "Not open yet", LOCKED: "Locked", DISABLED: "Off" } as const;
+const STATUS_TONE = { OPEN: "win", NOT_OPEN: "neutral", LOCKED: "loss", DISABLED: "neutral" } as const;
+const STATUS_LABEL = { OPEN: "Window Open", NOT_OPEN: "Not Open Yet", LOCKED: "Locked", DISABLED: "Off" } as const;
 
 /**
  * How keepers.mustBeCapCompliant applies to next season's payroll: measured against its ceiling (capLimit: the cap, or
@@ -64,6 +66,8 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
   const canEdit = managing && k.enabled && (isCommish || (window.status === "OPEN" && !commishSelects));
   const commishOverride = isCommish && window.status !== "OPEN";
   const showLeague = isCommish || window.status === "LOCKED";
+  // a commissioner managing another team keeps ?team= on every chip
+  const otherTeamId = team && team.id !== myTeam?.id ? team.id : null;
 
   const [view, leagueKeepers] = await Promise.all([
     team ? loadTeamKeepers(league.id, team.id, settings, league.season) : Promise.resolve(null),
@@ -72,12 +76,12 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
 
   const header = (
     <>
-      <TeamTabs active="keepers" keepers={k.enabled} />
       <PageHeader
-        kicker={team && team.id !== myTeam?.id ? `Managing ${team.name}` : team?.name}
         title="Keepers"
+        subtitle={[team ? (otherTeamId ? `Managing ${team.name}` : team.name) : null, `${nextSeason} keepers`].filter(Boolean).join(" · ")}
         actions={isCommish && teams.length > 0 ? <TeamSwitcher teams={teams} current={team?.id ?? null} myTeamId={myTeam?.id ?? null} /> : undefined}
       />
+      <TeamTabs active="keepers" teamId={otherTeamId} keepers={k.enabled} />
     </>
   );
 
@@ -85,7 +89,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
     return (
       <div>
         {header}
-        <EmptyState title="Keepers are turned off">Every contract follows the league&apos;s contract rules at the rollover.</EmptyState>
+        <EmptyState title="Keepers Are Turned Off">Every contract follows the league&apos;s contract rules at the rollover.</EmptyState>
       </div>
     );
   }
@@ -113,15 +117,18 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
 
   return (
     <div>
+      <HashSectionOnLoad />
       {header}
 
       {/* the window: one status line + the deadline countdown */}
-      <section className="card mb-4 flex items-center gap-3 px-4 py-3">
+      <section aria-label="Keeper window" className="card mb-4 flex items-center gap-3 px-4 py-3">
         {window.status === "LOCKED" ? <Lock className="shrink-0 text-loss" size={20} aria-hidden /> : <CalendarClock className="shrink-0 text-brand-600 dark:text-brand-400" size={20} aria-hidden />}
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-headline leading-5 text-ink">{window.label}</div>
+          <div className="line-clamp-2 text-headline text-ink">{window.label}</div>
           <div className="mt-1 flex min-w-0 items-center gap-2">
-            <Badge tone={STATUS_TONE[window.status]}>{STATUS_LABEL[window.status]}</Badge>
+            <Badge variant="status" tone={STATUS_TONE[window.status]}>
+              {STATUS_LABEL[window.status]}
+            </Badge>
             <span className="min-w-0 truncate text-footnote text-muted" title={windowLine}>
               {windowLine}
             </span>
@@ -129,8 +136,8 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
         </div>
         {window.deadline && window.status !== "LOCKED" && (
           <div className="shrink-0 text-right">
-            <div className="eyebrow">Deadline</div>
-            <Countdown to={window.deadline.toISOString()} initialNow={now.getTime()} className="text-[20px] font-semibold text-ink" doneText="now" />
+            <div className="font-label text-label uppercase text-muted">Deadline</div>
+            <Countdown to={window.deadline.toISOString()} initialNow={now.getTime()} className="numeral text-title-2 text-ink" doneText="now" />
           </div>
         )}
       </section>
@@ -141,17 +148,16 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
         </Alert>
       )}
       {commishOverride && managing && (
-        <Alert tone="warn" className="mb-4 flex items-center gap-2">
-          <Shield size={15} className="shrink-0" aria-hidden /> Commissioner override: the window is {window.status === "LOCKED" ? "locked" : "closed"}, changes are audit-logged.
+        <Alert tone="warn" className="mb-4">
+          Commissioner override: the window is {window.status === "LOCKED" ? "locked" : "closed"}, changes are audit-logged.
         </Alert>
       )}
 
       {!team || !view || !p ? (
-        <EmptyState title="No team selected">{isCommish ? "Pick a team with the selector above." : "You need a team in this league to designate keepers."}</EmptyState>
+        <EmptyState title="No Team Selected">{isCommish ? "Pick a team with the selector above." : "You need a team in this league to designate keepers."}</EmptyState>
       ) : (
         <>
           <SummaryStrip
-            className="mb-4"
             items={[
               { label: "Expiring", value: expiring.length, sub: `${expiring.filter((r) => r.eligible).length} eligible` },
               {
@@ -163,7 +169,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
               },
               ...(capOn
                 ? [
-                    { label: `${nextSeason} pay`, value: fmtMoney(p.committed), sub: `of ${fmtMoney(p.cap)}`, title: p.deadMoney ? `${fmtMoney(p.deadMoney)} dead money included` : undefined },
+                    { label: `${nextSeason} Pay`, value: fmtMoney(p.committed), sub: `of ${fmtMoney(p.cap)}`, title: p.deadMoney ? `${fmtMoney(p.deadMoney)} dead money included` : undefined },
                     // over the cap but under a soft-cap limit is allowed: only over the ceiling reads as bad
                     { label: "Space", value: fmtMoney(p.space), sub: p.overCap ? "over the limit" : `${nextSeason} cap`, tone: (p.overCap ? "bad" : p.space < 0 ? undefined : "good") as "bad" | "good" | undefined, title: keeperCapRule(p, settings, now).short },
                   ]
@@ -172,7 +178,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
           />
 
           {(view.check.errors.length > 0 || view.check.warnings.length > 0) && (
-            <div className="mb-4 space-y-2">
+            <div className="mt-4 space-y-2">
               {view.check.errors.map((e) => (
                 <Alert key={e} tone="error">
                   {e}
@@ -186,11 +192,12 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
             </div>
           )}
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="min-w-0 space-y-4">
-              <Panel
-                title="Expiring contracts"
-                subtitle={settings.contracts.enabled ? `Kept players sign a ${nextSeason} keeper deal` : "Designate a player to keep him"}
+          <div className="mt-6 grid grid-cols-1 items-start gap-x-6 gap-y-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-6">
+              <SectionBar
+                id="expiring"
+                title="Expiring Contracts"
+                value={<BarTotal label="Keeping" value={view.check.max !== null ? `${designated.length} of ${view.check.max}` : designated.length} />}
                 info={
                   <p>
                     Tap the circle to keep a player at his keeper salary ({escalationText(k.escalation)}). Undesignated expiring players are released at the rollover
@@ -198,72 +205,82 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                     {hasLimit && !k.rookiesCountTowardLimit ? " Rookie deals don't count toward the keeper limit." : ""}
                   </p>
                 }
-                actions={canEdit && designated.length > 0 ? <ClearKeepersButton teamId={team.id} /> : undefined}
-                noPad
+                infoTitle="Keeping Players"
               >
+                <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line">
+                  <span className="min-w-0 text-footnote text-muted">{settings.contracts.enabled ? `Kept players sign a ${nextSeason} keeper deal.` : "Designate a player to keep him."}</span>
+                  {canEdit && designated.length > 0 && <ClearKeepersButton teamId={team.id} />}
+                </div>
                 {expiring.length ? (
-                  <ul className="divide-y divide-line/70 border-t border-line/70">
+                  <ul>
                     {expiring.map((r) => (
                       <ExpiringRow key={r.playerId} r={r} teamId={team.id} canEdit={canEdit} commish={isCommish} maxYearsKept={k.maxYearsKept} hasLimit={hasLimit} />
                     ))}
                   </ul>
                 ) : (
-                  <EmptyState title="No expiring contracts" className="mx-4 mb-4">
+                  <EmptyState variant="row" title="No Expiring Contracts">
                     Every player is under contract for {nextSeason} and rolls over.
                   </EmptyState>
                 )}
-              </Panel>
+              </SectionBar>
 
               {rolling.length > 0 && (
-                <Panel title="Under contract" subtitle={`Roll over${settings.contracts.annualRaisePercent ? ` with a ${settings.contracts.annualRaisePercent}% raise` : ""} · not keepers`} noPad>
-                  <ShowMore as="ul" initial={5} moreLabel={`Show all ${rolling.length}`} className="divide-y divide-line/70 border-t border-line/70">
+                <SectionBar
+                  id="under-contract"
+                  title="Under Contract"
+                  value={<span className="text-footnote text-muted">{rolling.length} roll over</span>}
+                  info={<p>These contracts run past this season, so they carry over{settings.contracts.annualRaisePercent ? ` with a ${settings.contracts.annualRaisePercent}% raise` : ""}. They aren&apos;t keepers.</p>}
+                >
+                  <ShowMore as="ul" initial={5} moreLabel={`Show All ${rolling.length}`} buttonClassName="border-t-0 border-b">
                     {rolling.map((r) => (
-                      <li key={r.playerId} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+                      <li key={r.playerId} className="flex min-h-[60px] items-center gap-3 border-b border-line py-2">
                         <HeadshotBadge player={{ id: r.player.id, fullName: r.player.fullName, position: r.player.position }} nflTeam={r.player.team} size={36} />
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
+                            <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline text-ink hover:underline">
                               {r.player.fullName}
                             </Link>
-                            <InjuryLetter status={r.player.injuryStatus} className="text-footnote" />
+                            <InjuryLetter status={r.player.injuryStatus} />
                           </span>
-                          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
+                          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                             <PosPill pos={r.player.position} />
                             <span className="shrink-0">{r.player.position === "DEF" ? "" : (r.player.team ?? "FA")}</span>
                             {r.isRookieContract && <Badge tone="brand">Rookie</Badge>}
                             {r.status !== r.statusNext && (
-                              <span className="truncate text-amber-700 dark:text-amber-300">
+                              <span className="truncate text-warn">
                                 {r.status} → {r.statusNext}
                               </span>
                             )}
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          <span className="numeral block text-headline leading-5 text-ink">
+                          <span className="numeral block text-headline text-ink">
                             {r.salaryNext !== r.salary && <span className="font-normal text-muted">${r.salary} → </span>}${r.salaryNext}
                           </span>
-                          <span className="numeral block text-footnote leading-4 text-muted">
+                          <span className="numeral block text-footnote text-muted">
                             {r.contractYears - 1} yr{r.contractYears - 1 === 1 ? "" : "s"} left
                           </span>
                         </span>
                       </li>
                     ))}
                   </ShowMore>
-                </Panel>
+                </SectionBar>
               )}
             </div>
 
-            <aside className="min-w-0 space-y-4">
+            <aside className="min-w-0 space-y-6">
               {capOn && (
-                <Panel title={`${nextSeason} cap`}>
-                  <div className="mb-1.5 flex items-baseline justify-between text-footnote">
-                    <span className="text-muted">Payroll</span>
-                    <span className="numeral">
-                      <b className="text-ink">{fmtMoney(p.committed)}</b> <span className="text-muted">/ {fmtMoney(p.cap)}</span>
-                    </span>
+                <SectionBar id="cap" title={`${nextSeason} Cap`} value={<BarTotal label="Space" value={<span className={p.overCap ? "text-loss" : undefined}>{fmtMoney(p.space)}</span>} />}>
+                  <div className="pt-3">
+                    <div className="mb-1.5 flex items-baseline justify-between text-footnote">
+                      <span className="text-muted">Payroll</span>
+                      <span className="numeral">
+                        <b className="font-bold text-ink">{fmtMoney(p.committed)}</b> <span className="text-muted">/ {fmtMoney(p.cap)}</span>
+                      </span>
+                    </div>
+                    <PayrollMeter committed={p.committed} cap={p.cap} dead={p.deadMoney} />
                   </div>
-                  <PayrollMeter committed={p.committed} cap={p.cap} dead={p.deadMoney} />
-                  <div className="mt-3 divide-y divide-line/70">
+                  <div className="mt-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:border-b-0">
                     <StatRow label="Under contract" value={fmtMoney(p.rows.filter((r) => r.outcome === "ROLLS").reduce((a, r) => a + r.capHitNext, 0))} />
                     <StatRow label={`Keepers (${designated.length})`} value={fmtMoney(p.rows.filter((r) => r.outcome === "KEPT").reduce((a, r) => a + r.capHitNext, 0))} />
                     <StatRow label="Dead money" value={fmtMoney(p.deadMoney)} tone={p.deadMoney ? "bad" : undefined} />
@@ -271,91 +288,91 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                     {p.limit !== null && p.limit !== p.cap && <StatRow label="Soft-cap limit" value={fmtMoney(p.limit)} tone={p.overCap ? "bad" : undefined} />}
                     <StatRow label="Space" value={fmtMoney(p.space)} tone={p.overCap ? "bad" : p.space < 0 ? undefined : "good"} strong />
                   </div>
-                </Panel>
+                </SectionBar>
               )}
-              <section className="card px-4">
-                <Collapsible summary="Keeper rules" meta={k.maxKeepers !== null ? `${k.maxKeepers} max` : "no limit"}>
-                  <dl>
-                    <RuleLine label="Selected by">{commishSelects ? "The commissioner" : "Each manager"}</RuleLine>
-                    <RuleLine label="Keeper salary">{escalationText(k.escalation)}</RuleLine>
-                    <RuleLine label="Keeper limit">
-                      {k.maxKeepers !== null ? `${k.maxKeepers} max` : "No limit"}
-                      {k.minKeepers ? ` · ${k.minKeepers} min` : ""}
-                    </RuleLine>
-                    <RuleLine label="Rookie contracts">{k.rookiesCountTowardLimit ? "Count toward the limit" : "Don't count"}</RuleLine>
-                    <RuleLine label="Times kept">{k.maxYearsKept !== null ? k.maxYearsKept : "Unlimited"}</RuleLine>
-                    <RuleLine label="Players on IR">{k.allowKeepingIR ? "Can be kept" : "Can't be kept"}</RuleLine>
-                    {capOn && <RuleLine label="Cap compliance">{keeperCapRule(p, settings, now).rule}</RuleLine>}
-                    <RuleLine label="Released players">{k.releasedPlayersReturnTo === "AUCTION_POOL" ? "Return to the auction pool" : "Become free agents"}</RuleLine>
-                    <RuleLine label="Deadline">{window.deadline ? fmtDateTime(window.deadline, tz, { year: true }) : "Not set"}</RuleLine>
-                  </dl>
-                </Collapsible>
-              </section>
+              <Collapsible variant="bar" summary="Keeper Rules" meta={k.maxKeepers !== null ? `${k.maxKeepers} max` : "No limit"} bodyClassName="pt-0">
+                <div className="[&>div]:border-b [&>div]:border-line [&>div:last-child]:border-b-0">
+                  <StatRow label="Selected by" value={commishSelects ? "The commissioner" : "Each manager"} />
+                  <StatRow label="Keeper salary" value={escalationText(k.escalation)} />
+                  <StatRow label="Keeper limit" value={`${k.maxKeepers !== null ? `${k.maxKeepers} max` : "No limit"}${k.minKeepers ? ` · ${k.minKeepers} min` : ""}`} />
+                  <StatRow label="Rookie contracts" value={k.rookiesCountTowardLimit ? "Count toward the limit" : "Don't count"} />
+                  <StatRow label="Times kept" value={k.maxYearsKept !== null ? k.maxYearsKept : "Unlimited"} />
+                  <StatRow label="Players on IR" value={k.allowKeepingIR ? "Can be kept" : "Can't be kept"} />
+                  {capOn && <StatRow label="Cap compliance" value={<span className="whitespace-normal">{keeperCapRule(p, settings, now).rule}</span>} />}
+                  <StatRow label="Released players" value={k.releasedPlayersReturnTo === "AUCTION_POOL" ? "Return to the auction pool" : "Become free agents"} />
+                  <StatRow label="Deadline" value={window.deadline ? fmtDateTime(window.deadline, tz, { year: true }) : "Not set"} />
+                </div>
+              </Collapsible>
             </aside>
           </div>
         </>
       )}
 
-      <Panel
+      <SectionBar
         id="league"
-        className="mt-4"
-        title={`League keepers ${nextSeason}`}
-        subtitle={showLeague ? (window.status === "LOCKED" ? "Final · designations are locked" : "Commissioner view · revealed to all at the deadline") : undefined}
-        noPad
+        className="mt-6"
+        title={`League Keepers ${nextSeason}`}
+        value={<span className="text-footnote text-muted">{showLeague ? (window.status === "LOCKED" ? "Final" : "Commissioner View") : "Hidden"}</span>}
       >
         {!showLeague ? (
-          <p className="flex items-center gap-2 border-t border-line/70 px-4 py-4 text-callout text-muted">
+          <p className="flex min-h-12 items-center gap-2 border-b border-line text-callout text-muted">
             <Lock size={15} className="shrink-0" aria-hidden /> Revealed when the deadline passes{window.deadline ? ` (${fmtDateTime(window.deadline, tz)})` : ""}.
           </p>
-        ) : leagueKeepers.length === 0 ? (
-          <p className="border-t border-line/70 px-4 py-4 text-callout text-muted">No keepers designated yet.</p>
         ) : (
-          <div className="grid border-t border-line/70 sm:grid-cols-2 xl:grid-cols-3">
-            {teams.map((t) => {
-              const list = byTeam.get(t.id) ?? [];
-              const total = list.reduce((a, d) => a + d.keeperSalary, 0);
-              return (
-                <div key={t.id} className="border-b border-line/70 px-4 py-3 sm:odd:border-r">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <Link href={`/teams/${t.id}`} className="flex min-h-8 min-w-0 items-center gap-2 hover:underline">
-                      <TeamLogo team={t} size={24} />
-                      <span className={cn("truncate text-headline", t.id === myTeam?.id ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{t.name}</span>
-                    </Link>
-                    <span className="numeral shrink-0 text-footnote text-muted">
-                      {list.length} · ${total}
-                    </span>
-                  </div>
-                  {list.length ? (
-                    <ul className="space-y-1 text-callout">
-                      {list.map((d) => (
-                        <li key={d.id} className="flex min-h-7 items-center justify-between gap-2">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <PosPill pos={d.player.position} />
-                            <Link href={`/players/${d.player.id}`} title={d.player.fullName} className="truncate text-ink hover:underline">
-                              {d.player.fullName}
-                            </Link>
-                            <InjuryLetter status={d.player.injuryStatus} className="text-footnote" />
-                          </span>
-                          <span className="numeral shrink-0 text-footnote text-muted">
-                            ${d.currentSalary} → <b className="text-ink">${d.keeperSalary}</b>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-footnote text-muted">No keepers</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <>
+            <Note className="border-b border-line">{window.status === "LOCKED" ? "Designations are locked." : "Revealed to everyone at the deadline."}</Note>
+            {leagueKeepers.length === 0 ? (
+              <Note>No keepers designated yet.</Note>
+            ) : (
+              <div className="grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3">
+                {teams.map((t) => {
+                  const list = byTeam.get(t.id) ?? [];
+                  const total = list.reduce((a, d) => a + d.keeperSalary, 0);
+                  return (
+                    <div key={t.id} className="border-b border-line py-3">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <Link href={t.id === myTeam?.id ? "/team" : `/teams/${t.id}`} className="flex min-h-8 min-w-0 items-center gap-2 hover:underline">
+                          <TeamLogo team={t} size={24} />
+                          <span className="truncate text-headline text-ink">{t.name}</span>
+                          {t.id === myTeam?.id && <YouTag className="ml-0" />}
+                        </Link>
+                        <span className="numeral shrink-0 text-footnote text-muted">
+                          {list.length} · {fmtMoney(total)}
+                        </span>
+                      </div>
+                      {list.length ? (
+                        <ul className="text-callout">
+                          {list.map((d) => (
+                            <li key={d.id} className="flex min-h-8 items-center justify-between gap-2">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <PosPill pos={d.player.position} />
+                                <Link href={`/players/${d.player.id}`} title={d.player.fullName} className="truncate text-ink hover:underline">
+                                  {d.player.fullName}
+                                </Link>
+                                <InjuryLetter status={d.player.injuryStatus} />
+                              </span>
+                              <span className="numeral shrink-0 text-footnote text-muted">
+                                ${d.currentSalary} → <b className="font-bold text-ink">${d.keeperSalary}</b>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-footnote text-muted">No keepers</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
-      </Panel>
+      </SectionBar>
     </div>
   );
 }
 
-/** One expiring contract: keep toggle · headshot · name / position + team + badges / note · now → keeper salary. */
+/** One expiring contract: 44px keep toggle · headshot · name / position + team + badges / note · now → keeper salary. */
 function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { r: KeeperRow; teamId: string; canEdit: boolean; commish: boolean; maxYearsKept: number | null; hasLimit: boolean }) {
   const inc = r.keeperSalary - r.salary;
   const disabled = !canEdit || (!r.eligible && !commish && !r.designated) || (r.designationStatus === "LOCKED" && !commish);
@@ -367,8 +384,8 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
         ? { text: "Rookie deal · doesn't count toward the limit", cls: "text-muted" }
         : null;
   return (
-    <li className={cn("flex min-h-[68px] items-center gap-3 px-4 py-2.5", r.designated && "bg-brand-600/[0.05] dark:bg-brand-400/10", !r.eligible && !r.designated && "opacity-80")}>
-      <span className="flex w-6 shrink-0 flex-col items-center gap-0.5">
+    <li className={cn("flex min-h-[68px] items-center gap-3 border-b border-line py-2.5", !r.eligible && !r.designated && "opacity-80")}>
+      <span className="flex w-11 shrink-0 flex-col items-center">
         <KeeperToggle teamId={teamId} playerId={r.playerId} playerName={r.player.fullName} checked={r.designated} disabled={disabled} title={r.reason ?? undefined} />
         {r.designationStatus === "LOCKED" && (
           <span className="text-muted" title="Locked at the deadline">
@@ -379,15 +396,19 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
       <HeadshotBadge player={{ id: r.player.id, fullName: r.player.fullName, position: r.player.position }} nflTeam={r.player.team} size={40} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
+          <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline text-ink hover:underline">
             {r.player.fullName}
           </Link>
-          <InjuryLetter status={r.player.injuryStatus} className="text-footnote" />
+          <InjuryLetter status={r.player.injuryStatus} />
         </span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
           <PosPill pos={r.player.position} />
           <span className="shrink-0">{r.player.position === "DEF" ? "" : (r.player.team ?? "FA")}</span>
-          {r.status !== "ACTIVE" && <Badge tone={r.status === "IR" ? "red" : "amber"}>{r.status}</Badge>}
+          {r.status !== "ACTIVE" && (
+            <Badge variant="status" tone={r.status === "IR" ? "loss" : "warn"}>
+              {r.status === "TAXI" ? "Taxi" : r.status}
+            </Badge>
+          )}
           {r.isRookieContract && <Badge tone="brand">Rookie</Badge>}
           {r.isFranchiseTagged && <Badge tone="purple">Tag</Badge>}
           {r.keeperCount > 0 && (
@@ -398,16 +419,16 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
           )}
         </span>
         {note && (
-          <span className={cn("mt-0.5 block truncate text-footnote leading-4", note.cls)} title={note.text}>
+          <span className={cn("mt-0.5 block truncate text-footnote", note.cls)} title={note.text}>
             {note.text}
           </span>
         )}
       </span>
       <span className="shrink-0 text-right">
-        <span className="numeral block text-callout leading-5 text-ink">
-          <span className="text-muted">${r.salary} →</span> <b className="font-semibold">${r.keeperSalary}</b>
+        <span className="numeral block text-callout text-ink">
+          <span className="text-muted">${r.salary} →</span> <b className="font-bold">${r.keeperSalary}</b>
         </span>
-        <span className="numeral block text-footnote leading-4 text-muted">
+        <span className="numeral block text-footnote text-muted">
           {inc > 0 && <span className="text-loss">+{inc} · </span>}
           {r.keeperYears} yr{r.keeperYears === 1 ? "" : "s"}
         </span>

@@ -1,11 +1,24 @@
 // Small presentational pieces for live scoring + schedule (no hooks: usable from server and client components).
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { Badge, GameStatus, LiveDot, WinProbBar } from "@/components/ui/core";
+import { Badge, chipClass, GameStatus, NflLogo, WinProbBar } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { contrastPair } from "@/components/home/bits";
-import { gameStatusLabel, wpPercent } from "@/lib/live/format";
+import { dateLabel, gameStatusLabel, kickoffOrTbd, kickoffTbd as isKickoffTbd, wpPercent } from "@/lib/live/format";
 import type { GameLite } from "@/lib/live/types";
+
+/**
+ * An NFL logo for the scores lists. In dark mode it sits on a light disc (size + 4) so the dark logos (Raiders, Ravens,
+ * Saints, …) don't vanish on the black page; in light mode the disc is invisible.
+ */
+export function NflLogoDisc({ abbr, size = 20 }: { abbr: string; size?: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-center justify-center rounded-full dark:bg-white" style={{ width: size + 4, height: size + 4 }}>
+      <NflLogo abbr={abbr} size={size} />
+    </span>
+  );
+}
 
 type WpTeam = { name: string; abbrev: string; primaryColor: string; secondaryColor: string };
 
@@ -80,11 +93,36 @@ export function MatchupStatus({ status, label, className }: { status: string; la
   );
 }
 
-/** Game status text with live styling (Q3 4:21 in red, Final muted, kickoff time) */
+/**
+ * A kickoff whose time isn't set yet. The schedule feed marks it "TBD" and parks it at midnight US Eastern (its own
+ * calendar day), which must never show as a made-up "12:00 AM" (docs/DESIGN.md §4.3). One rule for every surface:
+ * `kickoffTbd` in @/lib/live/format.
+ */
+export function kickoffTbd(g: Pick<GameLite, "statusDetail" | "startTime" | "state">): boolean {
+  return isKickoffTbd(g);
+}
+
+/** The kickoff's day as a group heading ("Sun, Dec 27"): the league time zone, or the feed's own day while TBD. */
+export function gameDayLabel(g: Pick<GameLite, "statusDetail" | "startTime" | "state">, tz: string): string {
+  return dateLabel(g.startTime, kickoffTbd(g) ? "America/New_York" : tz);
+}
+
+/** "Sun 1:00 PM" in the league time zone, or "Sun · time TBD" before the time is set. */
+export function kickoffText(g: Pick<GameLite, "statusDetail" | "startTime" | "state">, tz: string): string {
+  return kickoffOrTbd(g, tz);
+}
+
+/** Game status text with live styling (Q3 4:21 in red, Final muted, kickoff time; "Sun · time TBD" before it's set) */
 export function GameStatusText({ game, tz, className }: { game: GameLite | null | undefined; tz: string; className?: string }) {
   if (!game) return <span className={cn("text-muted", className)}>Bye</span>;
-  const label = gameStatusLabel(game, tz);
+  const label = gameStatusLabel(game, tz); // "Sun · time TBD" before the time is set
   return <span className={cn("tabular-nums", game.state === "in" ? "font-semibold text-live" : "text-muted", className)}>{label}</span>;
+}
+
+/** The line before kickoff as plain numbers: "KC −1.5 · O/U 42.5" (a true minus sign), "Pick'em". */
+export function gameLineText(g: Pick<GameLite, "oddsDetails" | "overUnder">): string {
+  const spread = g.oddsDetails ? (g.oddsDetails.toUpperCase() === "EVEN" ? "Pick'em" : g.oddsDetails.replace(/(^|\s)-(?=\d)/g, "$1−")) : null;
+  return [spread, g.overUnder ? `O/U ${g.overUnder}` : null].filter(Boolean).join(" · ");
 }
 
 export function PointsDelta({ points, className }: { points: number; className?: string }) {
@@ -98,8 +136,9 @@ export function PointsDelta({ points, className }: { points: number; className?:
 }
 
 /**
- * Week picker: a horizontally scrolling row of round week chips (snaps, fades the edge, scrolls the active week into
- * view). 40px tall on phones. The selected week is blue, the current week carries a live-red dot; playoff weeks a dark ring.
+ * Week picker (v4 chip row): one 32px chip per week in a sideways scroller that brings the selected week into view.
+ * The selected week is the blue chip; the current week carries a small dot; playoff weeks a trophy glyph (their round
+ * name is the chip's title and its screen-reader text). Any week can be picked.
  */
 export function WeekPills({
   weeks,
@@ -120,23 +159,26 @@ export function WeekPills({
   hash?: boolean;
 }) {
   return (
-    <ScrollRow as="nav" aria-label={`${label} selector`} className="-mx-4 mb-3 scroll-px-4 gap-1.5 px-4 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+    <ScrollRow as="nav" aria-label={`${label} selector`} className="-mx-4 mb-3 scroll-px-4 gap-2 px-4 py-1.5 sm:mx-0 sm:scroll-px-0 sm:px-0">
       {weeks.map((w) => {
         const on = w === active;
-        const cls = cn(
-          "relative inline-flex h-10 min-w-10 shrink-0 select-none items-center justify-center rounded-full px-3 text-footnote font-semibold tabular-nums transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] sm:h-8 sm:min-w-9 sm:px-2.5",
-          on
-            ? "bg-brand-600 text-white"
-            : markers?.[w]
-              ? "bg-panel text-ink shadow-[inset_0_0_0_1.5px_rgb(var(--c-ink)/0.35)] hover:bg-sunken dark:bg-white/[0.05]"
-              : "bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken dark:bg-white/[0.05] dark:hover:bg-white/[0.09]",
-        );
+        const cls = chipClass(on, "md", "min-w-11 tabular-nums");
         const inner = (
           <>
-            {w === current && !on && <LiveDot className="absolute right-1 top-1 h-1.5 w-1.5" />}
             <span className="sr-only">{label} </span>
             {w}
-            {w === current && <span className="sr-only"> (current week)</span>}
+            {markers?.[w] && (
+              <>
+                <Icon name="trophy" size={12} className={on ? "text-white" : "text-muted"} />
+                <span className="sr-only">, {markers[w]}</span>
+              </>
+            )}
+            {w === current && (
+              <>
+                {!on && <span aria-hidden className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-brand-600 dark:bg-brand-400" />}
+                <span className="sr-only"> (current week)</span>
+              </>
+            )}
           </>
         );
         return hash ? (
@@ -155,7 +197,7 @@ export function WeekPills({
 
 export function TeamRecord({ record, rank, className }: { record: string; rank?: number | null; className?: string }) {
   return (
-    <span className={cn("numeral text-xs text-muted", className)}>
+    <span className={cn("numeral text-footnote text-muted", className)}>
       {record}
       {rank ? ` · ${ordinalShort(rank)}` : ""}
     </span>

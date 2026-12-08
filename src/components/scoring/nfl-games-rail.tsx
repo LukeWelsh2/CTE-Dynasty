@@ -1,14 +1,16 @@
 "use client";
-// NFL games this week: live scores, quarter/clock, possession, red zone, kickoff times, spread / O-U, TV.
-// Grouped by kickoff day; the first few games (and every live one) show, the rest behind "Show all N games".
+// NFL games this week as flat v4 rows (the scoreboard's "NFL Games" section): two team lines (logo, code, the ball and
+// red zone while live, the score once started) and a state column (kickoff in the league time zone, the live clock in
+// red, Final; before kickoff the spread and total as plain numbers). No TV network or sportsbook names here: the
+// network lives in the game's expanded details on /scoring/nfl. Grouped by kickoff day; the first few games (and
+// every live one) show, the rest behind "Show All N Games". Live via nfl.games.
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { GameLite, NflGamesEvent } from "@/lib/live/types";
-import { dateLabel } from "@/lib/live/format";
-import { NflLogo } from "@/components/ui/core";
+import { LiveDot } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
-import { GameStatusText } from "./bits";
+import { gameDayLabel, GameStatusText, gameLineText, NflLogoDisc } from "./bits";
 
 export function NflGamesRail({
   leagueId,
@@ -23,7 +25,7 @@ export function NflGamesRail({
   week: number;
   tz: string;
   games: GameLite[];
-  /** games shown before "Show all" (live games always show) */
+  /** games shown before "Show All" (live games always show) */
   initialCount?: number;
 }) {
   const [games, setGames] = useState(initial);
@@ -49,27 +51,27 @@ export function NflGamesRail({
     if (Object.keys(changed).length) setFlash((f) => ({ ...f, ...changed }));
   });
 
-  if (!games.length) return <p className="px-4 pb-4 text-footnote text-muted">No NFL games scheduled this week.</p>;
+  if (!games.length) return <p className="py-3 text-footnote text-muted">No NFL games scheduled this week.</p>;
 
   // group by kickoff day in the league timezone
   const groups: { day: string; games: GameLite[] }[] = [];
   for (const g of games) {
-    const day = dateLabel(g.startTime, tz);
+    const day = gameDayLabel(g, tz);
     const last = groups[groups.length - 1];
     if (last && last.day === day) last.games.push(g);
     else groups.push({ day, games: [g] });
   }
-  // the first `initialCount` games (and every live game) show; the rest behind "Show all N games"
+  // the first `initialCount` games (and every live game) show; the rest behind "Show All N Games"
   const keep = new Set(games.filter((g, i) => i < initialCount || g.state === "in").map((g) => g.id));
   const hidden = games.length - keep.size;
   const list = all ? groups : groups.map((grp) => ({ ...grp, games: grp.games.filter((g) => keep.has(g.id)) })).filter((grp) => grp.games.length);
 
   return (
-    <div className="border-t border-line/70">
+    <div>
       {list.map((grp) => (
         <div key={grp.day}>
-          <h3 className="eyebrow border-b border-line/70 bg-sunken/60 px-4 py-1.5">{grp.day}</h3>
-          <ul className="divide-y divide-line/70">
+          <h3 className="eyebrow pb-1 pt-3">{grp.day}</h3>
+          <ul className="divide-y divide-line">
             {grp.games.map((g) => (
               <GameRow key={`${g.id}-${flash[g.id] ?? 0}`} game={g} tz={tz} flash={!!flash[g.id]} />
             ))}
@@ -81,10 +83,10 @@ export function NflGamesRail({
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-callout font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
+          className="flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-brand-600 transition-colors duration-press active:bg-pressed active:duration-0 dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken"
         >
-          {all ? "Show less" : `Show all ${games.length} games`}
-          <ChevronDown size={15} className={cn("transition-transform duration-200", all && "rotate-180")} aria-hidden />
+          {all ? "Show Less" : `Show All ${games.length} Games`}
+          <Icon name="chevronDown" size={12} className={cn("transition-transform duration-quick", all && "rotate-180")} />
         </button>
       )}
     </div>
@@ -95,41 +97,41 @@ function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: bo
   const live = g.state === "in";
   const final = g.state === "post";
   const started = live || final;
-  const odds = !started ? [g.oddsDetails === "EVEN" ? "Pick'em" : g.oddsDetails, g.overUnder ? `O/U ${g.overUnder}` : null].filter(Boolean).join(" · ") : "";
+  const line = !started ? gameLineText(g) : "";
   const team = (abbr: string, score: number, other: number) => {
     const has = g.possession === abbr && live;
     const winner = final && score > other;
-    const ahead = live && score > other;
+    const trailing = started && score < other;
     return (
-      <span className="flex h-6 items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2">
-          <NflLogo abbr={abbr} size={20} />
-          <span className={cn("text-callout font-semibold", final && !winner ? "text-muted" : "text-ink")}>{abbr}</span>
-          {has && (
-            <span className="text-footnote text-ink" title="Has the ball" aria-label="Has the ball">
-              ●
-            </span>
-          )}
-          {has && g.redZone && (
-            <span className="rounded bg-live/15 px-1 text-badge font-bold uppercase text-live" title="In the red zone">
-              RZ
-            </span>
-          )}
-        </span>
-        {started && <span className={cn("numeral text-callout", winner || ahead ? "font-bold text-ink" : "font-semibold text-muted")}>{score}</span>}
+      <span className="flex h-7 items-center gap-2">
+        <NflLogoDisc abbr={abbr} size={20} />
+        <span className={cn("text-headline", final && !winner ? "text-muted" : "text-ink")}>{abbr}</span>
+        {has && (
+          <span className="text-footnote text-ink" title="Has the ball">
+            ●<span className="sr-only"> has the ball</span>
+          </span>
+        )}
+        {has && g.redZone && (
+          <span className="rounded-chip bg-sunken px-1 font-label text-label uppercase text-live" title="In the red zone">
+            RZ
+          </span>
+        )}
+        {started && <span className={cn("numeral ml-auto font-score text-score-row", trailing ? "text-muted" : "text-ink")}>{score}</span>}
       </span>
     );
   };
   return (
-    <li className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-2", flash && "animate-flash", live && "bg-live/[0.04]")}>
+    <li className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-1.5", flash && "animate-flash")}>
       <span className="min-w-0">
         {team(g.awayTeam, g.awayScore, g.homeScore)}
         {team(g.homeTeam, g.homeScore, g.awayScore)}
       </span>
-      <span className={cn("text-right text-footnote leading-4", started ? "w-16" : "w-36")}>
-        <GameStatusText game={g} tz={tz} className="block font-semibold" />
-        {odds && <span className="mt-0.5 block truncate text-muted">{odds}</span>}
-        {!started && g.broadcast && <span className="block truncate text-muted">{g.broadcast}</span>}
+      <span className={cn("text-right text-footnote", started ? "min-w-16 whitespace-nowrap" : "w-32")}>
+        <span className="inline-flex items-center justify-end gap-1.5">
+          {live && <LiveDot />}
+          <GameStatusText game={g} tz={tz} className={cn("font-bold", !live && "text-ink")} />
+        </span>
+        {line && <span className="block truncate text-muted">{line}</span>}
       </span>
     </li>
   );

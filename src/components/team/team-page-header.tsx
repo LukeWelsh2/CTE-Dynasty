@@ -1,72 +1,70 @@
 "use client";
-// Any team's page header — the Roster pattern's identity block (docs/DESIGN.md §6.2) without my-team quick actions:
-// round logo, team name with ▾ (a native select to jump to another team), owner (link) and the record line, then the
-// page's actions (propose a trade, manager, commissioner "Manage") as one row of buttons.
-import Link from "next/link";
+// Another team's roster header (prototype "other team" branch of renderRoster, REF/10): S2-A's RosterHeader in its
+// "other" variant — the team disc, the name ▾ (Teams sheet), "manager · W-L · Nth place", "$X cap room · Division"
+// — with the other-team quick tiles: My Team · Message · Trades, plus Manage for a commissioner who can edit lineups.
+// Message opens (or creates) a direct-message channel with the team's manager; a tile that can't act stays dimmed
+// and says why on tap.
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown } from "lucide-react";
-import { TeamLogo } from "@/components/ui/core";
-import { ordinal } from "@/lib/utils";
-import type { TeamHeaderData } from "@/lib/team/data";
-import { managerLabel } from "@/lib/manager-label";
+import { Shield } from "lucide-react";
+import { toast } from "sonner";
+import { RosterHeader } from "@/components/team/roster-header";
+import type { QuickTile } from "@/components/ui/tiles";
+import type { TeamHeaderData, TeamsSheetRow } from "@/lib/team/data";
+import { friendlyError } from "@/lib/team/format";
 
-export function TeamPageHeader({
-  data,
-  teams,
-  myTeamId,
-  actions,
-}: {
+export interface OtherTeamHeaderProps {
   data: TeamHeaderData;
-  teams: { id: string; name: string }[];
+  /** every team in standings order (the Teams sheet) */
+  teams: TeamsSheetRow[];
   myTeamId: string | null;
-  actions?: React.ReactNode;
-}) {
+  /** commissioner with commissioner.canEditLineups: the Teams sheet opens rosters as /team?team=<id>, and a Manage tile */
+  manageOthers: boolean;
+  /** the viewer can propose a trade to this team (trades on, the viewer has a team, not their own) */
+  canTrade: boolean;
+  /** why the Trades tile is dimmed */
+  tradeReason?: string;
+  /** the viewer is signed in as this team's manager (this is "my team" seen from /teams/[id]) */
+  mine: boolean;
+}
+
+export function OtherTeamHeader({ data, teams, myTeamId, manageOthers, canTrade, tradeReason, mine }: OtherTeamHeaderProps) {
   const router = useRouter();
-  const { team, owner } = data;
-  return (
-    <header className="mb-4">
-      <div className="flex items-center gap-4">
-        <TeamLogo team={team} size={64} round />
-        <div className="min-w-0 flex-1">
-          <label className="relative flex min-w-0 max-w-full items-center gap-1">
-            <h1 className="truncate text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink sm:text-[26px] sm:leading-8" title={team.name}>
-              {team.name}
-            </h1>
-            <ChevronDown size={20} className="shrink-0 text-ink" aria-hidden />
-            <select
-              aria-label="Switch team"
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              value={team.id}
-              onChange={(e) => router.push(e.target.value === myTeamId ? "/team" : `/teams/${e.target.value}`)}
-            >
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.id === myTeamId ? " (my team)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="mt-0.5 truncate text-callout text-muted">
-            {owner ? (
-              <Link href={`/managers/${owner.id}`} className="hover:text-ink hover:underline">
-                {owner.name}
-              </Link>
-            ) : (
-              managerLabel(team)
-            )}
-            {data.divisionName && <span> · {data.divisionName}</span>}
-          </div>
-          <div className="numeral mt-0.5 truncate text-callout text-muted">
-            {data.record}
-            {data.rank !== null && ` · ${ordinal(data.rank)} of ${data.teamCount}`}
-            {data.streak && ` · ${data.streak}`}
-          </div>
-        </div>
-      </div>
-      {team.motto && <p className="mt-2 truncate text-footnote italic text-muted">“{team.motto}”</p>}
-      {/* phones: the buttons share the row equally (no orphan on a second line) */}
-      {actions && <div className="mt-3 flex gap-2 [&>*]:min-w-0 [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div>}
-    </header>
-  );
+  const [busy, setBusy] = useState(false);
+  const owner = data.owner;
+  const teamId = data.team.id;
+
+  const message = async () => {
+    if (!owner || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/chat/dm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userIds: [owner.id] }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.ok) {
+        // the server's own refusal reads as a sentence; anything else gets the plain fallback
+        toast.error(typeof body.error === "string" && body.error ? body.error : "Couldn't open the conversation. Try again.");
+        setBusy(false);
+        return;
+      }
+      router.push(`/chat/${body.slug}`);
+    } catch (e) {
+      toast.error(friendlyError(e, "Couldn't open the conversation — check your connection and try again."));
+      setBusy(false);
+    }
+  };
+
+  const tiles: QuickTile[] = [
+    myTeamId
+      ? { label: mine ? "Lineup" : "My Team", icon: "jersey", href: "/team" }
+      : { label: "My Team", icon: "jersey", disabled: true, disabledReason: "You don't manage a team in this league." },
+    owner && !mine
+      ? { label: busy ? "Opening…" : "Message", icon: "chatBubble", onClick: message }
+      : { label: "Message", icon: "chatBubble", disabled: true, disabledReason: mine ? "This is your team." : "This team has no manager to message yet." },
+    canTrade
+      ? { label: "Trades", icon: "movesCircle", href: `/trades/new?team=${encodeURIComponent(teamId)}` }
+      : { label: "Trades", icon: "movesCircle", disabled: true, disabledReason: tradeReason ?? "You can't propose a trade to this team." },
+  ];
+  if (manageOthers && !mine) tiles.push({ label: "Manage", icon: <Shield size={20} strokeWidth={1.75} aria-hidden />, href: `/team?team=${encodeURIComponent(teamId)}` });
+
+  return <RosterHeader data={data} teams={teams} myTeamId={myTeamId} manageOthers={manageOthers} variant="other" tiles={tiles} />;
 }

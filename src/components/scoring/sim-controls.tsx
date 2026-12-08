@@ -1,5 +1,7 @@
 "use client";
-// Commissioner-only live-game simulation controls (demos / offseason testing).
+// Commissioner-only live-game simulation controls (demos / offseason testing), as a v4 section: the grey
+// "Simulation" bar (ⓘ, a Commissioner tag) over a flat body. Start at a chosen speed; stop and reset behind a
+// confirm sheet. Progress follows sim.status live events.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,8 +11,8 @@ import { useLiveEvents } from "@/lib/realtime/client";
 import type { SimStatusEvent } from "@/lib/live/types";
 import { timeLabel } from "@/lib/live/format";
 import { resetSimulationAction, startSimulationAction } from "@/lib/live/actions";
-import { Badge, buttonClass, Panel } from "@/components/ui/core";
-import { Toggle } from "@/components/ui/client";
+import { buttonClass, SectionBar } from "@/components/ui/core";
+import { Modal, Toggle } from "@/components/ui/client";
 import { cn } from "@/lib/utils";
 
 export interface SimControlProps {
@@ -26,9 +28,12 @@ export interface SimControlProps {
   /** next week that could be simulated, when the viewed one can't */
   suggestWeek: number | null;
   speeds: { key: string; label: string }[];
+  /** anchor id of the section */
+  id?: string;
+  className?: string;
 }
 
-export function SimControls({ leagueId, tz, viewWeek, status: initial, available, reason, suggestWeek, speeds }: SimControlProps) {
+export function SimControls({ leagueId, tz, viewWeek, status: initial, available, reason, suggestWeek, speeds, id = "simulation", className }: SimControlProps) {
   const [status, setStatus] = useState(initial);
   const [seen, setSeen] = useState(initial);
   if (seen !== initial) {
@@ -37,6 +42,7 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
   }
   const [speed, setSpeed] = useState(speeds[1]?.key ?? speeds[0]?.key ?? "normal");
   const [alerts, setAlerts] = useState(true);
+  const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
 
@@ -44,59 +50,55 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
     if (e.type === "sim.status") setStatus(e.data as SimStatusEvent);
   });
 
-  const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) =>
+  const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, after?: () => void) =>
     start(async () => {
       const res = await fn();
       if (res.ok) toast.success(res.message ?? "Done");
       else toast.error(res.error ?? "Something went wrong");
+      after?.();
       router.refresh();
     });
 
   const pct = status.totalSteps ? Math.round((status.step / status.totalSteps) * 100) : 0;
+  const running = status.status === "running";
 
   return (
-    <Panel
-      title="Live simulation"
-      actions={<Badge tone="neutral">Commissioner</Badge>}
+    <SectionBar
+      id={id}
+      className={className}
+      title="Simulation"
+      value={<span className="font-label text-label uppercase">Commissioner</span>}
+      infoTitle="Live Simulation"
       info={
         <>
           <p>Simulates every NFL game of a week that hasn&apos;t kicked off, with realistic play-by-play stats for rostered players, through the real live-scoring pipeline: scores, win probability, big plays and touchdown alerts.</p>
           <p>Everyone in the league sees the simulated scores until it&apos;s reset; finished simulations clear automatically.</p>
         </>
       }
-      infoTitle="Live simulation"
     >
-      <div className="space-y-3 text-callout">
+      <div className="space-y-3 pb-1 pt-3">
         {status.active ? (
           <>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-ink">
-                Week {status.week} · {status.status === "running" ? "simulating" : "final (simulated)"}
+              <span className="text-headline text-ink">
+                Week {status.week} · {running ? "Simulating" : "Final (Simulated)"}
               </span>
               <span className="numeral text-footnote text-muted">{pct}%</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Simulation progress">
-              <div className={cn("h-full rounded-full transition-[width] duration-700", status.status === "running" ? "bg-live" : "bg-brand-600")} style={{ width: `${pct}%` }} />
+            <div className="h-1 overflow-hidden rounded-2xs bg-meter" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Simulation progress">
+              <div className={cn("h-full rounded-2xs transition-[width] duration-700", running ? "bg-live" : "bg-brand-600")} style={{ width: `${pct}%` }} />
             </div>
             <p className="text-footnote text-muted">
-              {status.status === "running" ? "Everyone sees simulated scores until it's reset." : `Clears automatically${status.clearsAt ? ` at ${timeLabel(status.clearsAt, tz)}` : ""}.`}
+              {running ? "Everyone sees simulated scores until it's reset." : `Clears automatically${status.clearsAt ? ` at ${timeLabel(status.clearsAt, tz)}` : ""}.`}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {status.week !== viewWeek && (
                 <Link href={`/scoring?week=${status.week}`} className={buttonClass("secondary", "md")}>
-                  View week {status.week}
+                  View Week {status.week}
                 </Link>
               )}
-              <button
-                type="button"
-                className={buttonClass("danger", "md")}
-                disabled={pending}
-                onClick={() => {
-                  if (!window.confirm(`Stop the simulation and delete all simulated week ${status.week} stats, plays and alerts?`)) return;
-                  run(() => resetSimulationAction());
-                }}
-              >
-                {pending ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />} Stop &amp; reset
+              <button type="button" className={buttonClass("danger", "md")} disabled={pending} onClick={() => setConfirm(true)}>
+                {pending ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />} Stop &amp; Reset
               </button>
             </div>
           </>
@@ -115,11 +117,11 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
                 </select>
               </label>
               <div className="pb-2">
-                <Toggle checked={alerts} onChange={setAlerts} label="TD alerts" />
+                <Toggle checked={alerts} onChange={setAlerts} label="TD Alerts" />
               </div>
             </div>
             <button type="button" className={buttonClass("primary", "md", "w-full")} disabled={pending} onClick={() => run(() => startSimulationAction({ week: viewWeek, speed, alerts }))}>
-              {pending ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />} Simulate week {viewWeek} live
+              {pending ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={15} aria-hidden />} Simulate Week {viewWeek} Live
             </button>
           </>
         ) : (
@@ -127,12 +129,32 @@ export function SimControls({ leagueId, tz, viewWeek, status: initial, available
             <p className="text-footnote text-muted">{reason ?? `Week ${viewWeek} can't be simulated.`}</p>
             {suggestWeek && (
               <Link href={`/scoring?week=${suggestWeek}`} className={buttonClass("secondary", "md")}>
-                <Play size={15} /> Simulate week {suggestWeek} instead
+                <Play size={15} aria-hidden /> Simulate Week {suggestWeek} Instead
               </Link>
             )}
           </>
         )}
       </div>
-    </Panel>
+      <Modal
+        open={confirm}
+        onClose={() => {
+          if (!pending) setConfirm(false);
+        }}
+        title="Stop the Simulation?"
+        subtitle={`Week ${status.week}`}
+        footer={
+          <>
+            <button type="button" className={buttonClass("secondary", "lg", "w-full")} disabled={pending} onClick={() => setConfirm(false)}>
+              {running ? "Keep It Running" : "Cancel"}
+            </button>
+            <button type="button" className={buttonClass("danger", "lg", "w-full")} disabled={pending} onClick={() => run(() => resetSimulationAction(), () => setConfirm(false))}>
+              {pending ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RotateCcw size={15} aria-hidden />} Stop &amp; Reset
+            </button>
+          </>
+        }
+      >
+        <p className="text-body text-ink">This deletes every simulated Week {status.week} stat, play and alert, and puts the real scores back.</p>
+      </Modal>
+    </SectionBar>
   );
 }

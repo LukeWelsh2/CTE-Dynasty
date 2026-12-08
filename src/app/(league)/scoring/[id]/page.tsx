@@ -1,15 +1,16 @@
+// /scoring/[id] — one fantasy matchup (design system v4 §6.1, REF/30–36): the week banner with ‹ › week arrows, the
+// scoreboard, [my team · Matchup · opponent] and the Matchup body (MatchupView). The two team segments are S2-A's
+// Roster rows (LineupEditor chrome="rows"), loaded here in parallel and streamed in behind the Matchup segment: my own
+// team is editable (every move saves at once, with Undo), any other team read-only.
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays } from "lucide-react";
 import { db } from "@/lib/db";
-import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
-import { loadMatchupDetail } from "@/lib/live/queries";
+import { getLeagueContext, getLeagueContextOrNull, type LeagueContext } from "@/lib/league";
+import { loadMatchupDetail, loadWeekNeighbors } from "@/lib/live/queries";
 import { getSimState } from "@/lib/live/simulate";
-import { importSourceLabel } from "@/lib/matchup-lock";
-import { cn } from "@/lib/utils";
-import { Alert, ButtonLink, Panel } from "@/components/ui/core";
-import { MatchupView } from "@/components/scoring/matchup-view";
-import { WinProbChart } from "@/components/scoring/wp-chart";
-import { BigPlaysFeed } from "@/components/scoring/big-plays-feed";
+import { loadTeamPage } from "@/lib/team/data";
+import { LineupEditor } from "@/components/team/lineup-editor";
+import { MatchupView, RosterRowsSkeleton } from "@/components/scoring/matchup-view";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +20,19 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     ? await db.matchup.findFirst({ where: { id, leagueId: ctx.league.id }, select: { week: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } } })
     : null;
   return { title: m ? `${m.awayTeam?.name ?? "Bye"} vs ${m.homeTeam?.name ?? "Bye"} · Week ${m.week}` : "Matchup" };
+}
+
+/** One team's Roster rows for the week (the segmented control's team views). */
+async function SideRoster({ ctx, teamId, week }: { ctx: LeagueContext; teamId: string; week: number }) {
+  const manage = teamId === ctx.myTeam?.id;
+  try {
+    // read-only lineup preview (materialize: false): opening a matchup must never create lineup rows for its week
+    const data = await loadTeamPage(ctx, teamId, week, { manage, commishEdit: false, materialize: false });
+    return <LineupEditor key={`${teamId}-${week}`} data={data.editor} deadCap={data.deadCap} chrome="rows" />;
+  } catch (e) {
+    console.error("[matchup] roster rows failed", teamId, e);
+    return <p className="py-6 text-center text-callout text-muted">This lineup couldn&apos;t be loaded. Pull to refresh or try again in a moment.</p>;
+  }
 }
 
 export default async function MatchupPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,66 +47,42 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
   const left = leftIsHome ? home : away;
   const right = leftIsHome ? away : home;
   const tz = ctx.settings.general.timezone;
-  const teamIds = [home?.team.id, away?.team.id].filter((x): x is string => !!x);
-  const teamMap = Object.fromEntries([home, away].filter(Boolean).map((s) => [s!.team.id, { abbrev: s!.team.abbrev, primaryColor: s!.team.primaryColor }]));
   const liveWeek = matchup.week === ctx.week || matchup.week === sim?.week;
   // an imported (locked) result: final score only — no lineups, so no player rows, odds history or big plays
-  const imported = matchup.locked ? { source: importSourceLabel(matchup.source) } : null;
+  const imported = matchup.locked;
+  const nav = await loadWeekNeighbors(ctx, { season: matchup.season, week: matchup.week }, { leftId: left?.team.id ?? null, rightId: right?.team.id ?? null });
+  // the team segments: the live Roster rows for this season's weeks; a past season's matchup falls back to read-only
+  // rows built from the matchup itself (inside MatchupView)
+  const rosters = !imported && left && right && matchup.season === ctx.season;
+  const roster = (teamId: string) => (
+    <Suspense fallback={<RosterRowsSkeleton />}>
+      <SideRoster ctx={ctx} teamId={teamId} week={matchup.week} />
+    </Suspense>
+  );
 
   return (
-    <div className="space-y-4">
-      {/* the other matchups of the week are one tap away in the score strip above and on the scoreboard */}
-      <div className="-my-1 flex items-center justify-between gap-2">
-        <ButtonLink href={matchup.week === ctx.week ? "/scoring" : `/scoring?week=${matchup.week}`} variant="plain" size="sm" className="-ml-3">
-          <ArrowLeft size={16} aria-hidden /> Scoreboard
-        </ButtonLink>
-        <ButtonLink href="/schedule" variant="plain" size="sm" className="-mr-3">
-          <CalendarDays size={16} aria-hidden /> Schedule
-        </ButtonLink>
-      </div>
-      {sim && sim.week === matchup.week && (
-        <Alert tone="warn" icon>
-          <strong>Simulated week</strong> · scores and clocks come from the commissioner&apos;s simulation
-        </Alert>
-      )}
-      <div className={cn("grid grid-cols-1 gap-4", !imported && "xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6")}>
-        <div className="min-w-0">
-          <MatchupView
-            leagueId={ctx.league.id}
-            tz={tz}
-            // game: a week of a multi-week playoff game — its combined score and the whole game's odds
-            matchup={{ id: matchup.id, week: matchup.week, status: matchup.status, homeWinProb: matchup.homeWinProb, label: matchup.label, game: matchup.game }}
-            left={left}
-            right={right}
-            leftIsHome={leftIsHome}
-            games={detail.games}
-            myTeamId={myId}
-            imported={imported}
-          />
-        </div>
-        {!imported && (
-          <aside className="min-w-0 space-y-4">
-            {left && right && (
-              <Panel
-                title="Win probability"
-                info={
-                  <p>
-                    {matchup.game
-                      ? `The chance to win the whole ${matchup.game.legs}-week game. `
-                      : ""}
-                    {matchup.status === "UPCOMING" ? "Before kickoff it comes from the two lineups' projections." : "It is recomputed on every scoring change, from live scores and the projections of players still to play."}
-                  </p>
-                }
-              >
-                <WinProbChart leagueId={ctx.league.id} matchupId={matchup.id} points={detail.wpHistory} leftIsHome={leftIsHome} leftName={left.team.abbrev} rightName={right.team.abbrev} tz={tz} status={matchup.status} plays={detail.plays} />
-              </Panel>
-            )}
-            <Panel title="Big plays" info={<p>Touchdowns and big plays by either team&apos;s players, newest first.</p>} noPad>
-              <BigPlaysFeed leagueId={ctx.league.id} plays={detail.plays} teams={teamMap} teamIds={teamIds} live={liveWeek} emptyText="None yet" />
-            </Panel>
-          </aside>
-        )}
-      </div>
-    </div>
+    <MatchupView
+      leagueId={ctx.league.id}
+      tz={tz}
+      decimals={ctx.settings.scoring.decimals}
+      // game: a week of a multi-week playoff game — its combined score and the whole game's odds
+      matchup={{ id: matchup.id, week: matchup.week, status: matchup.status, homeWinProb: matchup.homeWinProb, label: matchup.label, game: matchup.game }}
+      left={left}
+      right={right}
+      leftIsHome={leftIsHome}
+      games={detail.games}
+      myTeamId={myId}
+      imported={imported}
+      wpHistory={detail.wpHistory}
+      plays={detail.plays}
+      liveWeek={liveWeek}
+      simulated={!!sim && sim.week === matchup.week && matchup.season === ctx.season}
+      nav={nav}
+      // a past season's week: that season in League History (the scoreboard only covers this season)
+      allScoresHref={matchup.season === ctx.season ? `/scoring?week=${matchup.week}` : `/history?season=${matchup.season}`}
+      others={detail.others}
+      leftRoster={rosters ? roster(left.team.id) : undefined}
+      rightRoster={rosters ? roster(right.team.id) : undefined}
+    />
   );
 }

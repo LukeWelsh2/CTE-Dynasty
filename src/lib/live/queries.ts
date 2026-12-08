@@ -9,8 +9,12 @@ import { computeStandings, type StandingRow } from "@/lib/standings";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { record } from "@/lib/utils";
 import { playoffGameOdds, playoffGamesFor, topPerformer, weekBoard } from "@/lib/live/board";
+import { getDefenseVsPosition } from "@/lib/insights/data";
+import { difficultyFor, type DvpTable } from "@/lib/insights/engine";
+import { lastFantasyWeek } from "@/lib/league-week";
+import { normalizePosition } from "@/lib/settings/stat-catalog";
 import type { PlayoffGameContext } from "@/lib/playoffs/bracket";
-import { matchupRoundLabel, opponentLabel, statLine } from "@/lib/live/format";
+import { matchupRoundLabel, opponentLabel, statLine, weekNeighborTarget } from "@/lib/live/format";
 import { toGameLite } from "@/lib/live/pipeline";
 import type { BigPlay, CardSide, GameLite, MatchupSide, PlayerCell, ScoreboardCard, TeamRef, WpPoint } from "@/lib/live/types";
 
@@ -159,12 +163,27 @@ export async function loadBigPlays(leagueId: string, season: number, week: numbe
 
 // ───────────────────────────── matchup detail ─────────────────────────────
 
-function cell(l: StarterLine, slotLabel: string): PlayerCell {
+/** injury designations that keep a player from playing: no easy / hard tint on his opponent */
+const CANT_PLAY = new Set(["Out", "IR", "Doubtful", "PUP", "Sus"]);
+
+/** The opponent's points allowed to his position, as the Roster's OPRK tint (green easy, red hard). */
+function oppTone(l: StarterLine, dvp: DvpTable | null): "easy" | "hard" | null {
+  const p = l.player;
+  if (!p || !dvp || !l.game || !p.team || (p.injuryStatus && CANT_PLAY.has(p.injuryStatus))) return null;
+  const opp = l.game.homeTeam === p.team ? l.game.awayTeam : l.game.homeTeam;
+  const pos = normalizePosition(p.position);
+  const e = dvp.get(pos, opp);
+  if (!e) return null;
+  const tone = difficultyFor(e.rank, dvp.teamCount[pos] ?? 0);
+  return tone === "easy" ? "easy" : tone === "tough" ? "hard" : null;
+}
+
+function cell(l: StarterLine, slotLabel: string, dvp: DvpTable | null = null): PlayerCell {
   const p = l.player;
   return {
     slot: l.slot,
     slotLabel,
-    player: p ? { id: p.id, name: p.fullName, position: p.position, nflTeam: p.team, injuryStatus: p.injuryStatus } : null,
+    player: p ? { id: p.id, name: p.fullName, position: p.position, nflTeam: p.team, injuryStatus: p.injuryStatus, espnId: p.espnId ?? null } : null,
     points: l.points,
     projected: l.projected,
     liveProjected: Math.round(l.liveProjected * 100) / 100,
@@ -175,13 +194,14 @@ function cell(l: StarterLine, slotLabel: string): PlayerCell {
     breakdown: (l.pts?.breakdown ?? []).map((b) => ({ label: b.label, value: b.value, points: b.points })),
     remaining: l.remainingFraction,
     autoSubFor: l.autoSubFor?.fullName ?? null,
+    oppTone: l.game?.state === "pre" ? oppTone(l, dvp) : null,
   };
 }
 
-function matchupSide(team: TeamWithOwner, score: TeamWeekScore, seed: number | null, standings: Map<string, StandingRow>, settings: LeagueSettings, stored: { score: number; projected: number }): MatchupSide {
-  const starters = score.starters.map((s) => cell(s, s.label));
-  const bench = score.bench.filter((b) => b.slot === "BN").map((b) => cell(b, "BN"));
-  const reserve = score.bench.filter((b) => b.slot !== "BN").map((b) => cell(b, b.slot));
+function matchupSide(team: TeamWithOwner, score: TeamWeekScore, seed: number | null, standings: Map<string, StandingRow>, settings: LeagueSettings, stored: { score: number; projected: number }, dvp: DvpTable | null = null): MatchupSide {
+  const starters = score.starters.map((s) => cell(s, s.label, dvp));
+  const bench = score.bench.filter((b) => b.slot === "BN").map((b) => cell(b, "BN", dvp));
+  const reserve = score.bench.filter((b) => b.slot !== "BN").map((b) => cell(b, b.slot, dvp));
   // best possible lineup from actual points (starters + active bench)
   const pool = [...score.starters, ...score.bench.filter((b) => b.slot === "BN")].filter((l) => l.player);
   const value = new Map(pool.map((l) => [l.player!.id, l.points]));
@@ -219,12 +239,14 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
     matchup = (await db.matchup.findFirst({ where: { id }, include: { homeTeam: { include: teamInclude }, awayTeam: { include: teamInclude } } }))!;
   }
   const teamIds = [matchup.homeTeamId, matchup.awayTeamId].filter((x): x is string => !!x);
-  const [standings, board, wp, others, contexts] = await Promise.all([
+  const [standings, board, wp, others, contexts, dvp] = await Promise.all([
     standingsMap(ctx),
     weekBoard(ctx.league.id, matchup.season, matchup.week, ctx.settings, { teamIds }),
     db.winProbPoint.findMany({ where: { matchupId: id }, orderBy: { at: "asc" }, take: 2000 }),
     db.matchup.findMany({ where: { leagueId: ctx.league.id, season: matchup.season, week: matchup.week }, include: { homeTeam: true, awayTeam: true }, orderBy: { id: "asc" } }),
     playoffGamesFor(ctx.league.id, matchup.season, [matchup]),
+    // the opponent tint on pregame game lines (the Roster's OPRK: points allowed through the week before)
+    matchup.season === ctx.season && matchup.status !== "FINAL" ? getDefenseVsPosition(matchup.season, Math.min(ctx.week, matchup.week) - 1, ctx.settings).catch(() => null) : Promise.resolve(null),
   ]);
   // a week of a multi-week playoff game: its combined score and the odds of winning the whole game (the figure the
   // stored row and live events carry); the page also gets the week's own odds so a view without the game context
@@ -235,8 +257,8 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
   const upcoming = matchup.status === "UPCOMING";
   const hs = matchup.homeTeamId ? board.teams.get(matchup.homeTeamId) : undefined;
   const as = matchup.awayTeamId ? board.teams.get(matchup.awayTeamId) : undefined;
-  const home = matchup.homeTeam && hs ? matchupSide(matchup.homeTeam, hs, matchup.homeSeed, standings, ctx.settings, upcoming ? { score: 0, projected: hs.projected } : { score: matchup.homeScore, projected: matchup.homeProjected }) : null;
-  const away = matchup.awayTeam && as ? matchupSide(matchup.awayTeam, as, matchup.awaySeed, standings, ctx.settings, upcoming ? { score: 0, projected: as.projected } : { score: matchup.awayScore, projected: matchup.awayProjected }) : null;
+  const home = matchup.homeTeam && hs ? matchupSide(matchup.homeTeam, hs, matchup.homeSeed, standings, ctx.settings, upcoming ? { score: 0, projected: hs.projected } : { score: matchup.homeScore, projected: matchup.homeProjected }, dvp) : null;
+  const away = matchup.awayTeam && as ? matchupSide(matchup.awayTeam, as, matchup.awaySeed, standings, ctx.settings, upcoming ? { score: 0, projected: as.projected } : { score: matchup.awayScore, projected: matchup.awayProjected }, dvp) : null;
   const homeWinProb = upcoming && hs && as ? winProbability({ liveProjected: hs.projected, variance: hs.variance }, { liveProjected: as.projected, variance: as.variance }) : matchup.homeWinProb;
   const games: Record<string, GameLite> = {};
   for (const g of new Set(board.games.values())) games[g.id] = toGameLite(g as NflGame);
@@ -260,4 +282,41 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
 }
 
 export type MatchupDetail = NonNullable<Awaited<ReturnType<typeof loadMatchupDetail>>>;
+
+export interface WeekNeighbor {
+  week: number;
+  href: string;
+}
+
+/**
+ * The Matchup page's ‹ › week arrows: the same pairing in the week before / after, else my team's game that week,
+ * else either team's game, else that week's scoreboard (weekNeighborTarget). null past the season's first or last
+ * fantasy week (settings).
+ */
+export async function loadWeekNeighbors(
+  ctx: LeagueContext,
+  m: { season: number; week: number },
+  teams: { leftId: string | null; rightId: string | null },
+): Promise<{ prev: WeekNeighbor | null; next: WeekNeighbor | null }> {
+  const first = ctx.settings.general.firstWeek;
+  const last = lastFantasyWeek(ctx.settings);
+  const weeks = [m.week - 1, m.week + 1].filter((w) => w >= first && w <= last);
+  const rows = weeks.length
+    ? await db.matchup.findMany({
+        where: { leagueId: ctx.league.id, season: m.season, week: { in: weeks } },
+        select: { id: true, week: true, homeTeamId: true, awayTeamId: true },
+        // the order /scoring/my prefers: a playoff game before a consolation one
+        orderBy: [{ isPlayoff: "desc" }, { isConsolation: "asc" }, { id: "asc" }],
+      })
+    : [];
+  const myId = ctx.myTeam?.id ?? null;
+  const at = (w: number): WeekNeighbor | null => {
+    if (w < first || w > last) return null;
+    const id = weekNeighborTarget(rows.filter((r) => r.week === w), teams, myId);
+    // no game for either team that week: that week's scoreboard (this season only; /scoring has no past seasons)
+    if (!id) return m.season === ctx.season ? { week: w, href: `/scoring?week=${w}` } : null;
+    return { week: w, href: `/scoring/${id}` };
+  };
+  return { prev: at(m.week - 1), next: at(m.week + 1) };
+}
 export type OtherMatchup = MatchupDetail["others"][number];

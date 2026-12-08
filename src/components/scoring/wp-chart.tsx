@@ -1,40 +1,43 @@
 "use client";
-// Win-probability history for one matchup (left team's chance over time). One series, one axis:
-// a 2px line on a recessive grid, a solid 50% reference hairline, crosshair tooltip with the score.
-import { useEffect, useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+// Win Chance chart for one matchup (design system v4, prototype drawWp): the left team's chance over the week as one
+// 2px accent line over a light fill, 100 / 50 / 0 gridlines (50 dashed) with their labels at the right, weekday ticks
+// along the bottom, and a readout line above it — "Now, Sun 2:45 PM · 78% · 104.2–90.1" (live), "Final · 100% · …"
+// once decided — that a pointer or the arrow keys scrub ("Sun 4:25 PM · 64% · 88.1–70.2"). Before kickoff it is one
+// sentence: "The chart starts with the first kickoff, Thu 8:15 PM." Points sit evenly spaced in recorded order (the
+// stored history is sampled on movement, so a time axis would be mostly flat Mondays). The biggest swings, each
+// labelled with the scoring play behind it, follow below (a real-app extra). score.update extends the line live.
+import { useEffect, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
 import type { BigPlay, WpPoint } from "@/lib/live/types";
-import { Activity } from "lucide-react";
 import { timeLabel } from "@/lib/live/format";
-
-// Theme tokens (docs/DESIGN.md): hairline / muted text per theme; the line is the brand action blue, validated against
-// the light (#fff) and dark (#161719) panel surfaces
-const COLORS = {
-  light: { line: "#0b5cd5", grid: "#eceef1", ref: "#c3c8d0", text: "#5c616b", dot: "#ffffff" },
-  dark: { line: "#5b9bf7", grid: "#26282c", ref: "#4a4e56", text: "#9ba1aa", dot: "#161719" },
-};
-
-function useDark() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const el = document.documentElement;
-    const update = () => setDark(el.classList.contains("dark"));
-    update();
-    const obs = new MutationObserver(update);
-    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
-    return () => obs.disconnect();
-  }, []);
-  return dark;
-}
+import { cn } from "@/lib/utils";
 
 interface Row {
   t: number;
+  /** the left team's chance, 0–1 */
   wp: number;
   left: number;
   right: number;
 }
+
+const H = 148;
+const TOP = 6;
+const BOT = 20;
+const GUTTER = 34;
+const PH = H - TOP - BOT;
+
+/** "Sun 4:25 PM" in the league timezone */
+function whenLabel(t: number, tz: string): string {
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(t));
+}
+function dayLabel(t: number, tz: string): string {
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: tz }).format(new Date(t));
+}
+const pct = (wp: number, final: boolean) => {
+  const v = Math.round(wp * 100);
+  return final ? v : Math.min(99, Math.max(1, v));
+};
 
 export function WinProbChart({
   leagueId,
@@ -46,6 +49,7 @@ export function WinProbChart({
   tz,
   status,
   plays = [],
+  firstKickoff,
 }: {
   leagueId: string;
   matchupId: string;
@@ -57,12 +61,12 @@ export function WinProbChart({
   status: string;
   /** scoring plays for these two teams, used to label the biggest swings */
   plays?: BigPlay[];
+  /** the week's first kickoff ("Thu 8:15 PM"), for the pregame sentence */
+  firstKickoff?: string | null;
 }) {
-  const dark = useDark();
-  const c = dark ? COLORS.dark : COLORS.light;
   const toRow = (p: WpPoint): Row => ({
     t: new Date(p.at).getTime(),
-    wp: Math.round((leftIsHome ? p.homeWinProb : 1 - p.homeWinProb) * 1000) / 10,
+    wp: leftIsHome ? p.homeWinProb : 1 - p.homeWinProb,
     left: leftIsHome ? p.homeScore : p.awayScore,
     right: leftIsHome ? p.awayScore : p.homeScore,
   });
@@ -72,6 +76,19 @@ export function WinProbChart({
     setSeen(initial);
     setRows(initial.map(toRow));
   }
+  const [scrub, setScrub] = useState<number | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => setW(Math.floor(el.clientWidth));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // extend the line live between server refreshes
   useLiveEvents([`league:${leagueId}`], (e) => {
@@ -81,87 +98,128 @@ export function WinProbChart({
     setRows((r) => [...r, toRow({ at: new Date().toISOString(), homeWinProb: u.homeWinProb, homeScore: u.homeScore, awayScore: u.awayScore })]);
   });
 
+  const final = status === "FINAL";
   const span = rows.length ? rows[rows.length - 1]!.t - rows[0]!.t : 0;
-  if (rows.length < 2 || span < 30_000) {
-    const msg =
-      status === "UPCOMING" ? "Starts at the first kickoff" : status === "FINAL" ? "No in-game history recorded" : "Fills in as scores change";
+  if (status === "UPCOMING" || rows.length < 2 || span < 30_000) {
     return (
-      <p className="flex items-center gap-2 text-footnote text-muted">
-        <Activity size={15} className="shrink-0" aria-hidden />
-        {msg}
+      <p className="py-1 text-callout text-muted">
+        {status === "UPCOMING" ? (
+          firstKickoff ? (
+            <>
+              The chart starts with the first kickoff, <span className="whitespace-nowrap">{firstKickoff}</span>.
+            </>
+          ) : (
+            "The chart starts with the first kickoff."
+          )
+        ) : final ? (
+          "No in-game history was recorded for this game."
+        ) : (
+          "The chart fills in as scores change."
+        )}
       </p>
     );
   }
-  const showSeconds = span < 20 * 60_000;
-  const last = rows[rows.length - 1]!;
+
+  const W = w || 334;
+  const PW = Math.max(40, W - GUTTER);
+  const n = rows.length;
+  const x = (i: number) => (i / (n - 1)) * (PW - 2) + 1;
+  const y = (wp: number) => TOP + (1 - wp) * PH;
+  const pts = rows.map((r, i) => [x(i), y(r.wp)] as const);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  const area = `${line} L${pts[n - 1]![0].toFixed(1)} ${TOP + PH} L${pts[0]![0].toFixed(1)} ${TOP + PH} Z`;
+  const ticks: { x: number; label: string; first: boolean }[] = [];
+  let lastX = -99;
+  let lastDay = "";
+  rows.forEach((r, i) => {
+    const day = dayLabel(r.t, tz);
+    if (day !== lastDay && x(i) - lastX > 30 && x(i) < PW - 16) {
+      ticks.push({ x: x(i), label: day, first: i === 0 });
+      lastX = x(i);
+    }
+    lastDay = day;
+  });
+  const at = scrub ?? n - 1;
+  const cur = rows[at]!;
+  const [cx, cy] = pts[at]!;
+  const lead = (wp: number) => pct(wp, final && at === n - 1);
+  const readLabel = scrub != null ? whenLabel(cur.t, tz) : final ? "Final" : `Now, ${whenLabel(cur.t, tz)}`;
+  const pick = (clientX: number, svg: SVGSVGElement) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((clientX - r.left) / r.width) * W;
+    return Math.max(0, Math.min(n - 1, Math.round(((px - 1) / (PW - 2)) * (n - 1))));
+  };
   const swings = biggestSwings(rows, plays);
 
   return (
-    <figure>
-      <figcaption className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 shrink-0 rounded" style={{ background: c.line }} aria-hidden />
-          <span className="truncate">{leftName} win probability</span>
-        </span>
-        <span className="shrink-0">
-          Now <span className="numeral text-headline text-ink">{Math.round(last.wp)}%</span>
-        </span>
+    <figure className="py-1">
+      <figcaption className="h-5 truncate text-callout tabular-nums text-muted" aria-live="polite">
+        {readLabel} · <b className="font-bold text-ink">{lead(cur.wp)}%</b> · {cur.left.toFixed(1)}–{cur.right.toFixed(1)}
       </figcaption>
-      {/* touch: a horizontal drag scrubs the crosshair, a vertical one still scrolls the page; a tap shows the tooltip */}
-      <div className="h-52 w-full select-none sm:h-56" style={{ touchAction: "pan-y" }} role="img" aria-label={`${leftName} win probability over time, currently ${Math.round(last.wp)}%`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 14, bottom: 0, left: 2 }}>
-            <CartesianGrid vertical={false} stroke={c.grid} strokeWidth={1} />
-            <XAxis
-              dataKey="t"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              tickFormatter={(t: number) => timeLabel(new Date(t), tz, showSeconds)}
-              tickLine={false}
-              axisLine={{ stroke: c.grid }}
-              tick={{ fill: c.text, fontSize: 12 }}
-              tickMargin={6}
-              minTickGap={48}
-            />
-            <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v: number) => `${v}%`} tickLine={false} axisLine={false} tick={{ fill: c.text, fontSize: 12 }} width={44} />
-            <ReferenceLine y={50} stroke={c.ref} strokeWidth={1} />
-            <Tooltip
-              cursor={{ stroke: c.text, strokeWidth: 1, strokeDasharray: "3 3" }}
-              allowEscapeViewBox={{ x: false, y: false }}
-              wrapperStyle={{ outline: "none", zIndex: 10 }}
-              content={({ active, payload }) => {
-                if (!active || !payload?.length) return null;
-                const d = payload[0]!.payload as Row;
-                return (
-                  <div className="raised px-3 py-2 text-xs">
-                    <div className="mb-0.5 font-medium text-muted">{timeLabel(new Date(d.t), tz, showSeconds)}</div>
-                    <div className="font-semibold text-ink">
-                      {leftName} <span className="numeral">{d.wp.toFixed(1)}%</span>
-                    </div>
-                    <div className="numeral text-muted">
-                      {leftName} {d.left.toFixed(2)} – {d.right.toFixed(2)} {rightName}
-                    </div>
-                  </div>
-                );
-              }}
-            />
-            <Line type="linear" dataKey="wp" stroke={c.line} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: c.dot }} isAnimationActive={false} />
-          </LineChart>
-        </ResponsiveContainer>
+      <div ref={hostRef} className="mt-2 w-full select-none">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          width="100%"
+          height={H}
+          role="img"
+          tabIndex={0}
+          aria-label={`${leftName} win chance from ${pct(rows[0]!.wp, false)}% to ${lead(rows[n - 1]!.wp)}% against ${rightName}. Use the arrow keys to read earlier points.`}
+          className="block overflow-visible rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          style={{ touchAction: "pan-y" }}
+          onPointerDown={(e) => setScrub(pick(e.clientX, e.currentTarget))}
+          onPointerMove={(e) => {
+            if (e.pointerType === "mouse" || e.buttons) setScrub(pick(e.clientX, e.currentTarget));
+          }}
+          onPointerLeave={() => setScrub(null)}
+          onPointerUp={(e) => {
+            if (e.pointerType !== "mouse") setScrub(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+              e.preventDefault();
+              setScrub((s) => Math.max(0, Math.min(n - 1, (s ?? n - 1) + (e.key === "ArrowLeft" ? -1 : 1))));
+            } else if (e.key === "Escape" || e.key === "End") setScrub(null);
+            else if (e.key === "Home") setScrub(0);
+          }}
+          onBlur={() => setScrub(null)}
+        >
+          <line x1={0} x2={PW} y1={TOP} y2={TOP} style={{ stroke: "rgb(var(--c-line))" }} strokeWidth={1} />
+          <line x1={0} x2={PW} y1={y(0.5)} y2={y(0.5)} style={{ stroke: "rgb(var(--c-line))" }} strokeWidth={1} strokeDasharray="3 3" />
+          <line x1={0} x2={PW} y1={TOP + PH} y2={TOP + PH} style={{ stroke: "rgb(var(--c-line))" }} strokeWidth={1} />
+          <g style={{ fill: "rgb(var(--c-muted))" }} fontSize={12} fontFamily="inherit">
+            <text x={W} y={TOP + 4} textAnchor="end">
+              100%
+            </text>
+            <text x={W} y={y(0.5) + 4} textAnchor="end">
+              50%
+            </text>
+            <text x={W} y={TOP + PH + 4} textAnchor="end">
+              0%
+            </text>
+            {ticks.map((t) => (
+              <text key={`${t.label}-${t.x}`} x={t.x} y={H - 4} textAnchor={t.first ? "start" : "middle"}>
+                {t.label}
+              </text>
+            ))}
+          </g>
+          <path d={area} style={{ fill: "rgb(var(--c-accent) / 0.08)" }} stroke="none" />
+          <path d={line} fill="none" style={{ stroke: "rgb(var(--c-accent))" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {scrub != null && <line x1={cx} x2={cx} y1={TOP} y2={TOP + PH} style={{ stroke: "rgb(var(--c-muted))" }} strokeWidth={1} />}
+          <circle cx={cx} cy={cy} r={4} style={{ fill: "rgb(var(--c-accent))", stroke: "rgb(var(--c-surface))" }} strokeWidth={2} />
+        </svg>
       </div>
       {swings.length > 0 && (
-        <div className="mt-3 border-t border-line/70 pt-3">
-          <h3 className="eyebrow mb-1.5">Biggest swings</h3>
-          <ul className="space-y-1.5 text-footnote">
+        <div className="mt-3">
+          <h3 className="font-label text-label uppercase text-muted">Biggest Swings</h3>
+          <ul className="mt-1 divide-y divide-line">
             {swings.map((s) => (
-              <li key={s.t} className="flex items-start gap-2.5">
-                <span className={`numeral w-11 shrink-0 text-right font-semibold ${s.delta >= 0 ? "text-win" : "text-loss"}`}>
+              <li key={s.t} className="flex min-h-11 items-center gap-2.5 py-1.5 text-footnote">
+                <span className={cn("numeral w-11 shrink-0 text-right font-bold", s.delta >= 0 ? "text-win" : "text-loss")}>
                   {s.delta >= 0 ? "+" : "−"}
                   {Math.abs(Math.round(s.delta))}%
                 </span>
                 <span className="min-w-0 flex-1 text-ink">{s.label}</span>
-                <span className="numeral shrink-0 text-xs text-muted">{timeLabel(new Date(s.t), tz)}</span>
+                <span className="numeral shrink-0 text-muted">{timeLabel(new Date(s.t), tz)}</span>
               </li>
             ))}
           </ul>
@@ -171,11 +229,11 @@ export function WinProbChart({
   );
 }
 
-/** Largest win-probability moves (≥ 5 pts), labeled with the scoring play(s) recorded in that window. */
+/** Largest win-chance moves (≥ 5 points), labeled with the scoring play(s) recorded in that window. */
 function biggestSwings(rows: Row[], plays: BigPlay[]): { t: number; delta: number; label: string }[] {
   const out: { t: number; delta: number; label: string }[] = [];
   for (let i = 1; i < rows.length; i++) {
-    const delta = rows[i]!.wp - rows[i - 1]!.wp;
+    const delta = (rows[i]!.wp - rows[i - 1]!.wp) * 100;
     if (Math.abs(delta) < 5) continue;
     const from = rows[i - 1]!.t;
     const to = rows[i]!.t + 10_000;

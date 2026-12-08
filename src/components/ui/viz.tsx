@@ -377,12 +377,23 @@ export type KeyChipItem = {
 };
 const CHIP_TONE = { win: "text-win", loss: "text-loss", warn: "text-warn" } as const;
 
-/** Grey key chips in one row ("ROOM NOW: $4 · NEXT SEASON: $82 · ENDING: 6"): 32px, radius 6, 4 apart. */
-export function KeyChips({ items, className }: { items: KeyChipItem[]; className?: string }) {
+/**
+ * Grey key chips in one row ("ROOM NOW: $4 · NEXT SEASON: $82 · ENDING: 6"): 32px, radius 6, 4 apart.
+ * `fit`: "equal" (default) gives every chip the same width; "content" sizes each chip to its text (sharing out the
+ * spare room) and wraps a chip that no longer fits onto a second row, so short chips never stretch and long ones
+ * never truncate — for narrow places (sheets, a desktop aside).
+ */
+export function KeyChips({ items, className, fit = "equal" }: { items: KeyChipItem[]; className?: string; fit?: "equal" | "content" }) {
   return (
-    <dl className={cx("grid auto-cols-fr grid-flow-col gap-1", className)}>
+    <dl className={cx(fit === "content" ? "flex flex-wrap gap-1" : "grid auto-cols-fr grid-flow-col gap-1", className)}>
       {items.map((it) => (
-        <div key={it.label} className="flex h-8 min-w-0 items-baseline justify-center gap-1 overflow-hidden whitespace-nowrap rounded-chip bg-sunken px-2 pt-[5px]">
+        <div
+          key={it.label}
+          className={cx(
+            "flex h-8 items-baseline justify-center gap-1 overflow-hidden whitespace-nowrap rounded-chip bg-sunken px-2 pt-[5px]",
+            fit === "content" ? "max-w-full flex-[1_0_auto]" : "min-w-0",
+          )}
+        >
           <dt className={cx("min-w-0 font-label text-label uppercase text-muted", it.shortLabel && "truncate")}>
             {it.shortLabel ? (
               <>
@@ -784,8 +795,10 @@ export function MatchupRow({
         </span>
       )}
       {!final && fav && favPct != null && (
-        <span className="numeral max-w-full truncate text-muted" title="Win probability">
-          {Math.round(favPct * 100)}% {fav.team.abbrev ?? ""}
+        // the favourite's abbreviation drops under the percentage when the two don't fit the column (never cut)
+        <span className="numeral flex max-w-full flex-wrap justify-end gap-x-1 text-muted" title="Win probability">
+          <span>{Math.round(favPct * 100)}%</span>
+          {fav.team.abbrev && <span className="max-w-full truncate">{fav.team.abbrev}</span>}
         </span>
       )}
     </span>

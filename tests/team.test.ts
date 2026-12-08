@@ -402,7 +402,7 @@ test("projected pick order and tiers", () => {
 test("gameLine formats pre, live and final games from the team's side", () => {
   const g = { homeTeam: "KC", awayTeam: "BUF", startTime: new Date("2026-11-22T18:00:00Z"), state: "pre", homeScore: 0, awayScore: 0 };
   const pre = gameLine(g, "BUF", "America/New_York");
-  assert.equal(pre.opp, "@KC");
+  assert.equal(pre.opp, "@ KC");
   assert.equal(pre.status, "Sun 1:00 PM");
   const live = gameLine({ ...g, state: "in", period: 3, clock: "7:04", homeScore: 14, awayScore: 10 }, "KC", "America/New_York");
   assert.equal(live.opp, "vs BUF");
@@ -616,4 +616,440 @@ test("fmtMoney: whole dollars with the sign in front (negative cap space reads -
   assert.equal(fmtMoney(null), "—");
   assert.equal(fmtMoney(undefined), "—");
   assert.equal(fmtMoney(Number.NaN), "—");
+});
+
+// ───────────────────────────── Roster page v4 (S2-A): pure pieces ─────────────────────────────
+
+test("benchAllowed: rule on, rule off with a bench player who can fill, rule off with nobody who can", async () => {
+  const { benchAllowed, EMPTY_SLOT_REASON } = await import("@/lib/team/lineup-model");
+  const players = baseRoster();
+  const a = baseAssign();
+  const on = { roster: { allowEmptyStarterSlots: true } };
+  const off = { roster: { allowEmptyStarterSlots: false } };
+  // 1. the league allows empty spots: benching is fine
+  assert.deepEqual(benchAllowed(a, "QB#0", slots, players, on), { ok: true });
+  // 2. rule off and a startable bench player (here the benched QB himself, mirroring saveLineupAction) could fill it
+  assert.deepEqual(benchAllowed(a, "QB#0", slots, players, off), { ok: false, reason: EMPTY_SLOT_REASON });
+  // 3. rule off but nobody could fill it: the kicker went on IR while still in the K spot and there's no other kicker
+  const hurt = new Map(players);
+  hurt.set("k1", { ...players.get("k1")!, rosterStatus: "IR" });
+  assert.deepEqual(benchAllowed(a, "K#0", slots, hurt, off), { ok: true });
+  assert.equal(benchAllowed({ ...a, "K#0": null }, "K#0", slots, hurt, off).ok, false); // nothing there to bench
+});
+
+test("moveOptions: Start Instead best-first with Best marked, true swaps only, Start At, the empty-slot rule per option", async () => {
+  const { moveOptions } = await import("@/lib/team/lineup-model");
+  const players = baseRoster();
+  players.set("wr1", { ...players.get("wr1")!, injuryStatus: "Out" });
+  const a = baseAssign();
+  const on = { roster: { allowEmptyStarterSlots: true } };
+  const m = moveOptions(a, slots, players, "wr1", on);
+  assert.equal(m.zone, "starter");
+  assert.equal(m.slot, "WR#0");
+  assert.deepEqual(m.startInstead.map((o) => o.playerId), ["wr4"]); // the only bench WR
+  assert.equal(m.startInstead[0]!.best, true); // wr1 can't play
+  assert.equal(m.startInstead[0]!.next["WR#0"], "wr4");
+  // swap spots: other WR spots (wr2/wr3 fit WR#0) and FLEX (rb3 fits? no — an RB can't take WR#0) → FLEX left out
+  assert.deepEqual(m.spots.map((o) => o.slot).sort(), ["WR#1", "WR#2"]);
+  assert.equal(m.bench?.leaves, "WR");
+  // a bench player: Start At lists every spot he fits; the best is the one he out-projects the most
+  const b = moveOptions(a, slots, players, "rb3", on);
+  assert.equal(b.zone, "starter");
+  const wr4 = moveOptions(a, slots, players, "wr4", on);
+  assert.equal(wr4.zone, "bench");
+  assert.deepEqual(wr4.spots.map((o) => o.slot), ["WR#0", "WR#1", "WR#2", "FLEX#0", "SFLEX#0"]);
+  assert.equal(wr4.spots.find((o) => o.best)?.slot, "WR#0"); // wr1 is out
+  // rule off: moving a starter into an empty spot leaves his own spot empty → refused with the reason
+  const off = { roster: { allowEmptyStarterSlots: false } };
+  const gap = { ...a, "FLEX#0": null };
+  const mv = moveOptions(gap, slots, players, "wr2", off).spots.find((o) => o.slot === "FLEX#0");
+  assert.equal(mv?.avail.ok, false);
+  assert.equal(moveOptions(gap, slots, players, "wr2", on).spots.find((o) => o.slot === "FLEX#0")?.avail.ok, true);
+  // locked or non-startable players get no options
+  players.set("ir1", player("ir1", "RB", { rosterStatus: "IR" }));
+  assert.equal(moveOptions(a, slots, players, "ir1", on).zone, "ir");
+  assert.equal(moveOptions(a, slots, players, "ir1", on).spots.length, 0);
+});
+
+test("saveMode and the autosave/undo state machine: coalescing, stale Undo, failed save, lock refusal, server adoption", async () => {
+  const { saveMode, autoSaveInit, autoMove, autoUndo, autoSaveDone, autoBusy, autoAdoptServer, batchInit, batchChanges, batchAdoptServer } = await import("@/lib/team/save-mode");
+  assert.equal(saveMode({ own: true }), "auto");
+  assert.equal(saveMode({ own: false }), "batch");
+  const A0 = baseAssign();
+  const A1 = { ...A0, "WR#2": "wr4" };
+  const A2 = { ...A1, "QB#0": "qb2", "SFLEX#0": "qb1" };
+  const A3 = { ...A2, "K#0": null };
+
+  // rapid successive moves: one save in flight, the rest coalesce into one queued save of the latest lineup
+  let s = autoSaveInit(A0);
+  const m1 = autoMove(s, A1);
+  assert.equal(m1.save?.lineup, A1);
+  s = m1.state;
+  const m2 = autoMove(s, A2);
+  assert.equal(m2.save, null);
+  s = m2.state;
+  const m3 = autoMove(s, A3);
+  s = m3.state;
+  assert.equal(s.queued, A3);
+  assert.equal(s.shown, A3);
+  assert.equal(autoBusy(s), true);
+  // an Undo from an older toast (after a further move) is stale
+  assert.equal(autoUndo(s, m1.undoToken!).result, "stale");
+  // the first save lands → the queued latest lineup goes next
+  const d1 = autoSaveDone(s, m1.save!.token, true);
+  assert.equal(d1.state.confirmed, A1);
+  assert.equal(d1.save?.lineup, A3);
+  s = d1.state;
+  // Undo of the latest move while its save is in flight: shows A2 at once, queued behind the in-flight save
+  const u = autoUndo(s, m3.undoToken!);
+  assert.equal(u.result, "undone");
+  assert.equal(u.state.shown, A2);
+  assert.equal(u.state.queued, A2);
+  s = u.state;
+  assert.equal(autoUndo(s, m3.undoToken!).result, "stale"); // twice → no
+  const d2 = autoSaveDone(s, d1.save!.token, true);
+  assert.equal(d2.save?.lineup, A2);
+  s = autoSaveDone(d2.state, d2.save!.token, true).state;
+  assert.deepEqual([s.confirmed, s.shown, autoBusy(s)], [A2, A2, false]);
+
+  // a failed save (lock time passed: the server refuses) restores the confirmed lineup and drops the queue and Undo
+  const f1 = autoMove(s, A3);
+  const f2 = autoMove(f1.state, A1);
+  const fail = autoSaveDone(f2.state, f1.save!.token, false);
+  assert.equal(fail.restored, true);
+  assert.equal(fail.state.shown, A2);
+  assert.equal(fail.state.queued, null);
+  assert.equal(fail.state.undo, null);
+  assert.equal(fail.save, null);
+  assert.equal(autoUndo(fail.state, f2.undoToken!).result, "stale");
+  // a late reply for a token that isn't in flight is ignored
+  assert.equal(autoSaveDone(fail.state, 999, true).state, fail.state);
+
+  // the server's lineup is adopted only while idle
+  const busy = autoMove(fail.state, A1).state;
+  assert.equal(autoAdoptServer(busy, A0), busy);
+  const idle = autoAdoptServer(fail.state, A0);
+  assert.equal(idle.shown, A0);
+  assert.equal(idle.confirmed, A0);
+  // a move back to the lineup already shown is a no-op (no save, no toast)
+  assert.equal(autoMove(idle, A0).undoToken, null);
+
+  // batch (commissioner): staged edits survive a refresh; with nothing staged the server's lineup becomes the base
+  let b = batchInit(A0);
+  b = { ...b, staged: A2 };
+  assert.equal(batchChanges(b), 3);
+  assert.equal(batchAdoptServer(b, A1).staged, A2);
+  assert.equal(batchAdoptServer(batchInit(A0), A1).staged, A1);
+});
+
+test("lineupAlert / lineupMustFix: empty, out, doubtful, bye, IR suggestion (never must-fix), locked and read-only weeks", async () => {
+  const { lineupAlert, lineupMustFix } = await import("@/lib/team/lineup-alert");
+  const base = () => ({ assign: baseAssign(), slots, players: baseRoster(), canIr: new Set<string>(), weekOpen: true, editable: true });
+  assert.equal(lineupAlert(base()), null);
+  assert.deepEqual(lineupMustFix(base()), { mustFix: false, reason: null });
+
+  // an empty spot comes first: Fill with the best bench player
+  const e = base();
+  e.assign = { ...e.assign, "WR#1": null };
+  e.players.set("wr1", { ...e.players.get("wr1")!, injuryStatus: "Out" });
+  const ea = lineupAlert(e)!;
+  assert.equal(ea.kind, "empty");
+  assert.equal(ea.title, "WR spot is empty");
+  assert.equal(ea.replacementId, "wr2"); // wr2 was moved out of WR#1 and is the best healthy WR on the bench
+  assert.equal(ea.actionLabel, "Fill");
+  assert.equal(lineupMustFix(e).mustFix, true);
+
+  // an Out starter: Swap with the best healthy bench player, gain shown
+  const o = base();
+  o.players.set("wr1", { ...o.players.get("wr1")!, name: "Avery Fakename Jr.", injuryStatus: "Out" });
+  const oa = lineupAlert(o)!;
+  assert.deepEqual([oa.kind, oa.title, oa.replacementId, oa.actionLabel], ["out", "Fakename Jr. is out", "wr4", "Swap"]);
+  assert.equal(oa.sub, "Start wr4 instead · +8.0"); // an Out starter scores nothing
+  // locked starters are skipped
+  o.players.set("wr1", { ...o.players.get("wr1")!, locked: true });
+  assert.equal(lineupAlert(o), null);
+
+  // doubtful counts as can't play
+  const d = base();
+  d.players.set("te1", { ...d.players.get("te1")!, injuryStatus: "Doubtful" });
+  assert.equal(lineupAlert(d)?.title, "te1 is doubtful");
+  assert.equal(lineupAlert(d)?.action, "move"); // no other TE on the bench
+
+  // bye only while the week is open
+  const b = base();
+  b.players.set("k1", { ...b.players.get("k1")!, onBye: true });
+  assert.equal(lineupAlert(b)?.kind, "bye");
+  assert.equal(lineupAlert({ ...b, weekOpen: false }), null);
+
+  // a bench player who can go on IR: a suggestion, not must-fix
+  const ir = base();
+  ir.players.set("rb9", player("rb9", "RB", { injuryStatus: "IR" }));
+  ir.canIr = new Set(["rb9"]);
+  assert.deepEqual([lineupAlert(ir)?.kind, lineupAlert(ir)?.title], ["ir", "rb9 can move to IR"]);
+  assert.equal(lineupMustFix(ir).mustFix, false);
+  // read-only weeks have no alert
+  assert.equal(lineupAlert({ ...e, editable: false }), null);
+});
+
+// a made-up week: Thursday afternoon, three Sunday kickoffs (the last one Monday in UTC), Monday night; SEA on bye
+const WEEK_GAMES = [
+  { home: "DET", away: "CHI", startTime: "2026-11-26T17:30:00Z", state: "pre" },
+  { home: "KC", away: "BUF", startTime: "2026-11-29T18:00:00Z", state: "pre" },
+  { home: "SF", away: "DAL", startTime: "2026-11-29T21:25:00Z", state: "pre" },
+  { home: "NYG", away: "PHI", startTime: "2026-11-30T01:20:00Z", state: "pre" },
+  { home: "GB", away: "MIN", startTime: "2026-12-01T01:15:00Z", state: "pre" },
+];
+const WEEK_STARTERS = [
+  { playerId: "a", team: "DET", short: "A. One" },
+  { playerId: "b", team: "KC", short: "B. Two" },
+  { playerId: "c", team: "BUF", short: "C. Three" },
+  { playerId: "d", team: "SF", short: "D. Four" },
+  { playerId: "e", team: "NYG", short: "E. Five" },
+  { playerId: "f", team: "GB", short: "F. Six" },
+  { playerId: "g", team: "SEA", short: "G. Seven" },
+];
+const lockSettings = (lockType: string, lockOffsetMinutes = 0) => ({ lineup: { lockType, lockOffsetMinutes }, general: { timezone: "America/Los_Angeles" } });
+
+test("lockAtFor agrees with the server's isLocked for every lock type, with and without an offset", async () => {
+  const { lockAtFor } = await import("@/lib/team/week-sheet");
+  const { isLocked } = await import("@/lib/lineup");
+  const games = new Map<string, never>();
+  for (const g of WEEK_GAMES) {
+    const row = { homeTeam: g.home, awayTeam: g.away, startTime: new Date(g.startTime), state: "pre" } as never;
+    games.set(g.home, row);
+    games.set(g.away, row);
+  }
+  const probes = ["2026-11-26T16:59:00Z", "2026-11-26T17:05:00Z", "2026-11-26T17:30:00Z", "2026-11-29T17:31:00Z", "2026-11-29T18:00:00Z", "2026-11-30T01:00:00Z", "2026-12-01T01:15:00Z", "2026-12-02T00:00:00Z"];
+  for (const type of ["PER_GAME", "FIRST_GAME_OF_WEEK", "SUNDAY_FIRST_GAME"]) {
+    for (const off of [0, 30]) {
+      const s = structuredClone(S);
+      s.lineup.lockType = type as LeagueSettings["lineup"]["lockType"];
+      s.lineup.lockOffsetMinutes = off;
+      for (const st of WEEK_STARTERS) {
+        const at = lockAtFor(st.team, WEEK_GAMES, s);
+        for (const p of probes) {
+          const t = new Date(p);
+          assert.equal(!!at && at.getTime() <= t.getTime(), isLocked(st.team, games, s, t), `${type} +${off} ${st.team} @ ${p}`);
+        }
+      }
+    }
+  }
+});
+
+test("lockGroups: one group per kickoff / one group / Thu–Sat then Sunday, in a non-Eastern timezone, with an offset", async () => {
+  const { lockGroups } = await import("@/lib/team/week-sheet");
+  const now = new Date("2026-11-27T12:00:00Z"); // after Thursday's game
+  const per = lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("PER_GAME"), now);
+  assert.deepEqual(
+    per.map((g) => [g.label, g.who, g.locked]),
+    [
+      ["Thu 9:30 AM", "A. One", true],
+      ["Sun 10:00 AM", "2 starters", false],
+      ["Sun 1:25 PM", "D. Four", false],
+      ["Sun 5:20 PM", "E. Five", false],
+      ["Mon 5:15 PM", "F. Six", false],
+    ],
+  ); // the bye starter never locks under PER_GAME
+  const perOff = lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("PER_GAME", 30), now);
+  assert.equal(perOff[0]!.label, "Thu 9:00 AM");
+  assert.equal(perOff[1]!.at, "2026-11-29T17:30:00.000Z");
+
+  const first = lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("FIRST_GAME_OF_WEEK"), new Date("2026-11-25T00:00:00Z"));
+  assert.deepEqual(first.map((g) => [g.label, g.who, g.locked]), [["Thu 9:30 AM", "7 starters", false]]);
+  assert.equal(lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("FIRST_GAME_OF_WEEK", 30), now)[0]!.label, "Thu 9:00 AM");
+
+  const sun = lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("SUNDAY_FIRST_GAME"), now);
+  assert.deepEqual(
+    sun.map((g) => [g.label, g.who, g.playerIds.length]),
+    [
+      ["Thu 9:30 AM", "A. One", 1],
+      ["Sun 10:00 AM", "6 starters", 6], // Sunday night, Monday and the bye all lock at Sunday's first kickoff
+    ],
+  );
+  const sunOff = lockGroups(WEEK_STARTERS, WEEK_GAMES, lockSettings("SUNDAY_FIRST_GAME", 30), now);
+  assert.deepEqual(sunOff.map((g) => g.label), ["Thu 9:00 AM", "Sun 9:30 AM"]);
+});
+
+test("byesAhead covers the next two weeks (starters first) and weekSpan reads in the league timezone", async () => {
+  const { byesAhead, weekSpan } = await import("@/lib/team/week-sheet");
+  const rows = [
+    { playerId: "a", short: "A. One", pos: "WR", byeWeeks: [13] },
+    { playerId: "b", short: "B. Two", pos: "RB", byeWeeks: [13, 18] },
+    { playerId: "c", short: "C. Three", pos: "TE", byeWeeks: [14] },
+    { playerId: "d", short: "D. Four", pos: "QB", byeWeeks: [9] },
+    { playerId: "x", short: "X. Gone", pos: "QB", byeWeeks: [13], rosterStatus: "GONE" },
+  ];
+  const ahead = byesAhead(rows, new Set(["b"]), 12);
+  assert.deepEqual(
+    ahead.map((w) => [w.week, w.players.map((p) => `${p.short}${p.starter ? "*" : ""}`)]),
+    [
+      [13, ["B. Two*", "A. One"]],
+      [14, ["C. Three"]],
+    ],
+  );
+  assert.deepEqual(byesAhead(rows, new Set(), 17, 2, 17), []); // past the last fantasy week
+  assert.equal(weekSpan(WEEK_GAMES, "America/Los_Angeles"), "Nov 26 – Nov 30"); // Monday night is Nov 30 on the west coast
+  assert.equal(weekSpan(WEEK_GAMES, "America/New_York"), "Nov 26 – Nov 30");
+  assert.equal(weekSpan(WEEK_GAMES, "UTC"), "Nov 26 – Dec 1");
+  assert.equal(weekSpan([], "UTC"), null);
+});
+
+test("lockFootnote: the three lock types, with and without an offset, and how changes save", async () => {
+  const { lockFootnote, lockedReason } = await import("@/lib/team/week-sheet");
+  assert.equal(lockFootnote(lockSettings("PER_GAME"), "auto"), "Changes save as you make them. Players lock at their game's kickoff.");
+  assert.equal(lockFootnote(lockSettings("PER_GAME", 30), "batch"), "Commissioner mode: changes save when you tap Save. Players lock 30 minutes before their game's kickoff.");
+  assert.equal(lockFootnote(lockSettings("FIRST_GAME_OF_WEEK"), "view"), "Your whole lineup locks at the week's first kickoff.");
+  assert.equal(
+    lockFootnote(lockSettings("FIRST_GAME_OF_WEEK", 30), "auto", { firstLock: "2026-11-26T17:00:00Z" }),
+    "Changes save as you make them. Your whole lineup locks 30 minutes before the week's first kickoff (Thu 9:00 AM).",
+  );
+  assert.equal(lockFootnote(lockSettings("SUNDAY_FIRST_GAME"), "view"), "Thursday to Saturday players lock at their own kickoff; everyone else locks at Sunday's first kickoff.");
+  assert.equal(
+    lockFootnote(lockSettings("SUNDAY_FIRST_GAME", 1), "view"),
+    "Thursday to Saturday players lock 1 minute before their own kickoff; everyone else locks 1 minute before Sunday's first kickoff.",
+  );
+  assert.equal(
+    lockedReason({ short: "A. One", gameState: "in", kickoffLabel: "Thu 9:30 AM", slotLabel: "QB" }, 12, lockSettings("PER_GAME")),
+    "His game started Thu 9:30 AM, so A. One stays at QB for the rest of Week 12. Lineups open again for Week 13.",
+  );
+  assert.match(lockedReason({ short: "Bears", gameState: "pre", kickoffLabel: null, slotLabel: "DEF", they: true }, 12, lockSettings("SUNDAY_FIRST_GAME")), /^Lineups locked at Sunday's first kickoff, so Bears stay at DEF/);
+});
+
+test("view columns, totals and the week phase; names and game lines", async () => {
+  const { viewColumns, availableViews, viewTotalLabel, weekPhase, shortName, lastName, gameText } = await import("@/lib/team/format");
+  const money = { showSalary: true, showContracts: true };
+  assert.deepEqual(viewColumns("overview", "pre", money), ["proj", "oprk"]);
+  assert.deepEqual(viewColumns("overview", "live", money), ["pts", "proj"]);
+  assert.deepEqual(viewColumns("overview", "final", money), ["pts", "proj"]);
+  assert.deepEqual(viewColumns("stats", "live", money), ["avg", "last3"]);
+  assert.deepEqual(viewColumns("contracts", "pre", money), ["salary", "yrs"]);
+  assert.deepEqual(viewColumns("contracts", "pre", { showSalary: true, showContracts: false }), ["salary"]);
+  assert.deepEqual(viewColumns("contracts", "pre", { showSalary: false, showContracts: false }), ["proj", "oprk"]); // falls back
+  assert.deepEqual(viewColumns("stats", "pre", { ...money, wide: true }), ["proj", "oprk", "avg", "last3", "total", "bye", "salary", "yrs"]);
+  assert.deepEqual(viewColumns("overview", "live", { showSalary: false, showContracts: false, wide: true }), ["pts", "proj", "oprk", "avg", "last3", "total", "bye"]);
+  assert.deepEqual(availableViews({ showSalary: false, showContracts: false }), ["overview", "stats"]);
+  assert.equal(viewTotalLabel("overview", "pre", money), "PROJ");
+  assert.equal(viewTotalLabel("overview", "live", money), "PTS");
+  assert.equal(viewTotalLabel("stats", "pre", money), "AVG");
+  assert.equal(viewTotalLabel("contracts", "pre", money), "SALARY");
+  assert.equal(weekPhase(["pre", "bye", "pre"]), "pre");
+  assert.equal(weekPhase(["post", "in", "pre"]), "live");
+  assert.equal(weekPhase(["post", "bye", "post"]), "final");
+  assert.equal(shortName("Avery Fakename Jr."), "A. Fakename Jr.");
+  assert.equal(lastName("Avery Fakename Jr."), "Fakename Jr.");
+  assert.equal(lastName("Avery Fakename"), "Fakename");
+  assert.equal(shortName("Chicago Bears", "DEF"), "Chicago Bears");
+  assert.equal(gameText({ opp: "vs DAL", oppTeam: "DAL", status: "Sun 1:00 PM", score: null, result: null, state: "pre" }).text, "vs DAL Sun 1:00 PM");
+  assert.deepEqual(gameText({ opp: "vs NO", oppTeam: "NO", status: "Q3 8:17", score: "21-17", result: null, state: "in" }), { text: "● Q3 8:17 · 21–17 vs NO", live: true });
+  assert.equal(gameText({ opp: "@DEN", oppTeam: "DEN", status: "Final", score: "W 27-24", result: "W", state: "post" }).text, "W 27–24 @DEN · Final");
+});
+
+test("gameLine: a kickoff whose time isn't set yet reads 'Sun TBD', never a made-up 12:00 AM", async () => {
+  const { gameLine } = await import("@/lib/team/format");
+  const game = (startTime: string, statusDetail: string | null) => ({ homeTeam: "AAA", awayTeam: "BBB", startTime, state: "pre", statusDetail, homeScore: 0, awayScore: 0 });
+  // the feed parks an unscheduled game at midnight US Eastern; its day is the feed's own, whatever the league's zone
+  assert.equal(gameLine(game("2026-12-27T05:00:00.000Z", "TBD"), "AAA", "America/Los_Angeles").status, "Sun TBD");
+  assert.equal(gameLine(game("2026-12-27T05:00:00.000Z", null), "BBB", "America/New_York").status, "Sun TBD");
+  assert.equal(gameLine(game("2026-12-27T05:00:00.000Z", null), "BBB", "America/New_York").opp, "@ AAA");
+  // a set time is shown in the league timezone
+  assert.equal(gameLine(game("2026-12-27T18:00:00.000Z", "12/27 - 1:00 PM EST"), "AAA", "America/Chicago").status, "Sun 12:00 PM");
+  assert.equal(gameLine(game("2026-12-27T18:00:00.000Z", null), "AAA", "America/New_York").status, "Sun 1:00 PM");
+});
+
+test("team sub-page helpers: /teams view and sort, transaction words, season spans, pick slots", async () => {
+  const { teamsView, teamsViewOptions, sortTeams, txLabel, seasonSpan, pickSlotLabel } = await import("@/lib/team/subpages");
+  const on = { capOn: true, budgetOn: true };
+  assert.equal(teamsView("cap", on), "cap");
+  assert.equal(teamsView("fab", on), "budget"); // old links
+  assert.equal(teamsView("budget", { capOn: true, budgetOn: false }), "standings");
+  assert.equal(teamsView("cap", { capOn: false, budgetOn: true }), "standings");
+  assert.equal(teamsView(undefined, on), "standings");
+  assert.deepEqual(teamsViewOptions(on).map((o) => o.label), ["Standings", "Cap Room", "Waiver Budget"]);
+  assert.deepEqual(teamsViewOptions({ capOn: false, budgetOn: false }).map((o) => o.key), ["standings"]);
+  const t = (name: string, rank: number | null, capSpace: number | null, faab: number | null, faabUnknown = false) => ({ team: { name }, rank, capSpace, faab, faabUnknown });
+  const teams = [t("Team A", 3, 10, 50), t("Team B", 1, 40, null, true), t("Team C", 2, 10, 80), t("Team D", null, 5, 80)];
+  assert.deepEqual(sortTeams(teams, "standings").map((x) => x.team.name), ["Team B", "Team C", "Team A", "Team D"]);
+  assert.deepEqual(sortTeams(teams, "cap").map((x) => x.team.name), ["Team B", "Team C", "Team A", "Team D"]);
+  assert.deepEqual(sortTeams(teams, "budget").map((x) => x.team.name), ["Team C", "Team D", "Team A", "Team B"]);
+  assert.deepEqual(txLabel("WAIVER"), { label: "Claim", tone: "green" });
+  assert.deepEqual(txLabel("DROP"), { label: "Drop", tone: "red" });
+  assert.equal(txLabel("ROOKIE_DRAFT").label, "Draft");
+  assert.deepEqual(txLabel("SOME_NEW_TYPE"), { label: "Some new type", tone: "neutral" });
+  assert.equal(seasonSpan([]), "");
+  assert.equal(seasonSpan([2026]), "2026");
+  assert.equal(seasonSpan([2026, 2027, 2028]), "2026–2028");
+  assert.equal(pickSlotLabel(1, 4), "1.04");
+  assert.equal(pickSlotLabel(2, 12), "2.12");
+  assert.equal(pickSlotLabel(3, null), "Rd 3");
+});
+
+// ───────────────────────────── Stage-2 fix round: rules the server and the client must agree on ─────────────────────────────
+
+test("empty-slot rule mirrors saveLineupAction: an open hole refuses unrelated moves, filling it is allowed", async () => {
+  const { emptyRuleCheck, moveOptions, fillableEmptySlots, applyFix } = await import("@/lib/team/lineup-model");
+  const id = (s: { key: string; index: number }) => `${s.key}#${s.index}`;
+  const players = baseRoster();
+  const off = { roster: { allowEmptyStarterSlots: false } };
+  // a WR spot already open (a drop / an IR move): wr2 sits on the bench and could fill it
+  const a = { ...baseAssign(), "WR#1": null };
+  assert.deepEqual(fillableEmptySlots(a, slots, players).map(id), ["WR#1"]);
+  // an unrelated swap leaves the hole → refused (the action would refuse the save), naming the spot
+  const swap = { ...a, "QB#0": "qb2", "SFLEX#0": "qb1" };
+  const r = emptyRuleCheck(a, swap, slots, players, off);
+  assert.equal(r.ok, false);
+  assert.match(r.ok ? "" : r.reason, /^Fill your WR spot first/);
+  // filling the hole is allowed
+  assert.deepEqual(emptyRuleCheck(a, applyFix(a, "WR#1", "wr4"), slots, players, off), { ok: true });
+  // every option the Move sheet offers as allowed is a lineup the action accepts (no fillable empty slot)
+  for (const pid of ["qb1", "qb2", "rb1", "rb3", "wr1", "wr2", "wr4", "te1", "k1"]) {
+    const m = moveOptions(a, slots, players, pid, off);
+    for (const o of [...m.startInstead, ...m.spots, ...(m.bench ? [m.bench] : [])])
+      if (o.avail.ok) assert.equal(fillableEmptySlots(o.next, slots, players).length, 0, `an allowed option for ${pid} leaves a hole`);
+  }
+  // two holes: filling one still leaves the other → refused, with the spot still open
+  const two = { ...a, "TE#0": null };
+  const r2 = emptyRuleCheck(two, applyFix(two, "WR#1", "wr4"), slots, players, off);
+  assert.equal(r2.ok, false);
+  assert.match(r2.ok ? "" : r2.reason, /TE spot would still be empty/);
+  // the league allows empty spots: anything goes
+  assert.deepEqual(emptyRuleCheck(a, swap, slots, players, { roster: { allowEmptyStarterSlots: true } }), { ok: true });
+});
+
+test("commissioner batch save: moves staged while the save was in flight stay staged", async () => {
+  const { batchInit, batchSaveDone, batchChanges } = await import("@/lib/team/save-mode");
+  const A0 = baseAssign();
+  const A1 = { ...A0, "WR#2": "wr4" };
+  const A2 = { ...A1, "QB#0": "qb2", "SFLEX#0": "qb1" };
+  // Save sent A1; while it was in flight the commissioner staged one more move (A2)
+  const inFlight = { ...batchInit(A0), staged: A2, saving: true };
+  const done = batchSaveDone(inFlight, A1);
+  assert.equal(done.saving, false);
+  assert.equal(done.saved, A1);
+  assert.equal(done.staged, A2);
+  assert.equal(batchChanges(done), 2); // only the later move is left to save
+  assert.equal(batchChanges(batchSaveDone({ ...inFlight, staged: A1 }, A1)), 0);
+});
+
+test("SUNDAY_FIRST_GAME: a Saturday-night game (Sunday in UTC) locks on its own; Sunday's lock is the Sunday kickoff", async () => {
+  const { lockAtFor, isNflSunday } = await import("@/lib/team/week-sheet");
+  const { isLocked } = await import("@/lib/lineup");
+  // Saturday 8:15 PM US Eastern = 01:15 UTC on Sunday; Sunday 1:00 PM US Eastern = 18:00 UTC
+  const sat = { home: "AAA", away: "BBB", startTime: "2026-12-20T01:15:00.000Z", state: "pre" };
+  const sun = { home: "CCC", away: "DDD", startTime: "2026-12-20T18:00:00.000Z", state: "pre" };
+  assert.equal(isNflSunday(sat.startTime), false);
+  assert.equal(isNflSunday(sun.startTime), true);
+  const rule = { lineup: { lockType: "SUNDAY_FIRST_GAME", lockOffsetMinutes: 0 } };
+  assert.equal(lockAtFor("AAA", [sat, sun], rule)?.toISOString(), sat.startTime); // his own kickoff
+  assert.equal(lockAtFor("CCC", [sat, sun], rule)?.toISOString(), sun.startTime);
+  assert.equal(lockAtFor("ZZZ", [sat, sun], rule)?.toISOString(), sun.startTime); // a bye locks with Sunday, not Saturday night
+  const st = structuredClone(S);
+  st.lineup.lockType = "SUNDAY_FIRST_GAME";
+  st.lineup.lockOffsetMinutes = 0;
+  const g = (x: typeof sat) => ({ homeTeam: x.home, awayTeam: x.away, startTime: new Date(x.startTime), state: "pre" }) as unknown as import("@prisma/client").NflGame;
+  const games = new Map([["AAA", g(sat)], ["BBB", g(sat)], ["CCC", g(sun)], ["DDD", g(sun)]]);
+  const t = new Date("2026-12-20T02:00:00Z"); // the Saturday game is on
+  assert.equal(isLocked("AAA", games, st, t), true);
+  assert.equal(isLocked("CCC", games, st, t), false);
+  assert.equal(isLocked(null, games, st, t), false);
+  assert.equal(isLocked("CCC", games, st, new Date("2026-12-20T18:00:00Z")), true);
 });

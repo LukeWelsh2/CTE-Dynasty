@@ -27,7 +27,7 @@ export function BigPlaysFeed({
   teams: Record<string, { abbrev: string; primaryColor: string }>;
   teamIds?: string[];
   limit?: number;
-  /** rows shown before "Show N more" */
+  /** rows shown before "Show N More" */
   show?: number;
   /** subscribe to live plays (only for the week currently being played / simulated) */
   live?: boolean;
@@ -133,7 +133,7 @@ export function BigPlaysFeed({
           onClick={() => setAll((v) => !v)}
           className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-callout font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
         >
-          {all ? "Show less" : `Show ${hidden} more`}
+          {all ? "Show Less" : `Show ${hidden} More`}
           <ChevronDown size={15} className={cn("transition-transform duration-200", all && "rotate-180")} aria-hidden />
         </button>
       )}

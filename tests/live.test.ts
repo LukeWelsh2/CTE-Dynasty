@@ -18,7 +18,20 @@ import {
   touchdownYards,
   type DetectedPlay,
 } from "@/lib/live/diff";
-import { gameStatusLabel, leagueKeyDates, playoffWeekInfo, possessionTeam, statLine, wpPercent } from "@/lib/live/format";
+import {
+  gameStatusLabel,
+  kickoffOrTbd,
+  kickoffTbd,
+  leagueKeyDates,
+  matchupScoreTitle,
+  playoffWeekInfo,
+  possessionTeam,
+  statLine,
+  topPlayers,
+  weekBannerState,
+  weekNeighborTarget,
+  wpPercent,
+} from "@/lib/live/format";
 import { buildSimPlan, gameStateAt, scaleYards, simulateAt, slotOffsets, totalSteps, GAME_SECONDS, SLOT_GAP_SECONDS, type SimPlayerInput } from "@/lib/live/sim-plan";
 
 const S: LeagueSettings = structuredClone(DEFAULT_SETTINGS);
@@ -421,4 +434,100 @@ test("playoffGameOdds: whole-game odds from the boards it is given, without touc
   const decided = await playoffGameOdds("L", 2026, S, rows, done, new Map());
   assert.equal(decided.get("w1"), 0);
   assert.equal(decided.get("w2"), 0);
+});
+
+// ───────────── Matchup page (v4): top-bar score title, week arrows, banner, top performers ─────────────
+
+test("matchupScoreTitle: the scrolled top bar's score, its short form and the leader", () => {
+  const t = matchupScoreTitle({ abbrev: "AAA", score: 112.5 }, { abbrev: "BBB", score: 87.567 });
+  assert.equal(t.full, "AAA 112.50 · 87.57 BBB");
+  assert.equal(t.short, "112.50 · 87.57");
+  assert.equal(t.left, "112.50");
+  assert.equal(t.right, "87.57");
+  assert.equal(t.leader, "left");
+  assert.equal(matchupScoreTitle({ abbrev: "AAA", score: 70 }, { abbrev: "BBB", score: 70.4 }).leader, "right");
+  // equal as shown → no leader (both numerals stay ink)
+  assert.equal(matchupScoreTitle({ abbrev: "AAA", score: 0 }, { abbrev: "BBB", score: 0 }).leader, null);
+  assert.equal(matchupScoreTitle({ abbrev: "AAA", score: 90.001 }, { abbrev: "BBB", score: 90.004 }).leader, null);
+  // the league's decimals
+  assert.equal(matchupScoreTitle({ abbrev: "AAA", score: 101.26 }, { abbrev: "BBB", score: 99 }, 1).full, "AAA 101.3 · 99.0 BBB");
+  assert.equal(matchupScoreTitle({ abbrev: "AAA", score: 101.26 }, { abbrev: "BBB", score: 99 }, 0).short, "101 · 99");
+});
+
+test("weekNeighborTarget: the same pairing, else my game, else either team's game, else none", () => {
+  const rows = [
+    { id: "m1", homeTeamId: "t1", awayTeamId: "t2" },
+    { id: "m2", homeTeamId: "t3", awayTeamId: "t4" },
+    { id: "m3", homeTeamId: "t5", awayTeamId: "t6" },
+  ];
+  // the same two teams, whichever side is home
+  assert.equal(weekNeighborTarget(rows, { leftId: "t2", rightId: "t1" }, "t5"), "m1");
+  // not paired that week: my game
+  assert.equal(weekNeighborTarget(rows, { leftId: "t1", rightId: "t3" }, "t6"), "m3");
+  // not paired and I'm not playing (or not in the league): the left team's game, then the right's
+  assert.equal(weekNeighborTarget(rows, { leftId: "t1", rightId: "t3" }, null), "m1");
+  assert.equal(weekNeighborTarget(rows, { leftId: "t9", rightId: "t4" }, "t8"), "m2");
+  // a bye side never matches a null team id
+  assert.equal(weekNeighborTarget([{ id: "b1", homeTeamId: "t1", awayTeamId: null }], { leftId: "t7", rightId: null }, null), null);
+  assert.equal(weekNeighborTarget([], { leftId: "t1", rightId: "t2" }, "t1"), null);
+  // the first row wins among my games (rows come ordered playoff first, consolation last)
+  assert.equal(weekNeighborTarget([{ id: "p", homeTeamId: "t1", awayTeamId: "t9" }, { id: "c", homeTeamId: "t1", awayTeamId: "t8" }], { leftId: "t5", rightId: "t6" }, "t1"), "p");
+});
+
+test("kickoff times not yet set read as TBD; the week banner's state", () => {
+  const tz = "America/New_York";
+  // midnight Eastern is the feed's placeholder for "time not set"
+  const tbd = { state: "pre", statusDetail: null, startTime: "2026-12-13T05:00:00Z" };
+  assert.equal(kickoffTbd(tbd), true);
+  assert.equal(kickoffOrTbd(tbd, tz), "Sun · time TBD");
+  assert.equal(gameStatusLabel({ ...tbd, period: null, clock: null }, tz), "Sun · time TBD");
+  assert.equal(kickoffTbd({ state: "pre", statusDetail: "TBD", startTime: "2026-12-13T18:00:00Z" }), true);
+  assert.equal(kickoffTbd({ state: "pre", statusDetail: null, startTime: "2026-12-13T18:00:00Z" }), false);
+  assert.equal(kickoffTbd({ ...tbd, state: "in" }), false);
+  assert.equal(kickoffOrTbd({ state: "pre", statusDetail: null, startTime: "2026-12-13T18:00:00Z" }, tz), "Sun 1:00 PM");
+  // the league timezone
+  assert.equal(kickoffOrTbd({ state: "pre", statusDetail: null, startTime: "2026-12-13T18:00:00Z" }, "America/Los_Angeles"), "Sun 10:00 AM");
+
+  const first = { state: "pre", statusDetail: null, startTime: "2026-12-11T01:15:00Z" };
+  assert.equal(weekBannerState("UPCOMING", first, tz), "Starts Thu 8:15 PM");
+  // the first game already under way still reads as its kickoff time before the matchup is live
+  assert.equal(weekBannerState("UPCOMING", { ...first, state: "in" }, tz), "Starts Thu 8:15 PM");
+  assert.equal(weekBannerState("UPCOMING", null, tz), "Upcoming");
+  assert.equal(weekBannerState("LIVE", first, tz), "Live");
+  assert.equal(weekBannerState("FINAL", first, tz), "Final");
+});
+
+test("topPlayers: the five best starters across both lineups, by points or by projection", () => {
+  const cell = (name: string | null, points: number, projected: number) => ({ points, projected, player: name ? { name } : null });
+  const cells = [cell("Ann", 12, 10), cell("Bea", 30, 8), cell(null, 0, 0), cell("Cal", 12, 14), cell("Dov", 4, 22), cell("Eve", 18, 11), cell("Fay", 1, 9), cell("Gus", 12, 14)];
+  assert.deepEqual(
+    topPlayers(cells, false).map((c) => c.player!.name),
+    ["Bea", "Eve", "Cal", "Gus", "Ann"], // 12-point tie: projection first, then name
+  );
+  assert.deepEqual(
+    topPlayers(cells, true).map((c) => c.player!.name),
+    ["Dov", "Cal", "Gus", "Eve", "Ann"],
+  );
+  assert.equal(topPlayers(cells, false, 2).length, 2);
+  assert.deepEqual(topPlayers([cell(null, 5, 5)], false), []);
+  // the input is left as it was
+  assert.equal(cells[0]!.player!.name, "Ann");
+});
+
+import { gameDayLabel, kickoffText, kickoffTbd as bitsKickoffTbd, gameLineText } from "@/components/scoring/bits";
+
+test("scores pages: TBD kickoffs keep the feed's own day and never show a made-up time; plain-number lines", () => {
+  const g = (startTime: string, statusDetail: string | null, state = "pre") => ({ startTime, statusDetail, state });
+  const tbd = g("2026-12-27T05:00:00.000Z", "TBD");
+  assert.equal(bitsKickoffTbd(tbd), true);
+  assert.equal(kickoffText(tbd, "America/New_York"), "Sun · time TBD");
+  assert.equal(kickoffText(tbd, "America/Los_Angeles"), "Sun · time TBD");
+  // grouped under the feed's own calendar day, not the league zone's (which would be Saturday in Los Angeles)
+  assert.equal(gameDayLabel(tbd, "America/Los_Angeles"), "Sun, Dec 27");
+  assert.equal(gameDayLabel(g("2026-12-27T18:00:00.000Z", null), "America/Los_Angeles"), "Sun, Dec 27");
+  assert.equal(bitsKickoffTbd(g("2026-12-27T18:00:00.000Z", "12/27 - 1:00 PM EST")), false);
+  assert.equal(kickoffText(g("2026-12-27T18:00:00.000Z", null), "America/Chicago"), "Sun 12:00 PM");
+  assert.equal(bitsKickoffTbd(g("2026-12-27T05:00:00.000Z", "TBD", "in")), false);
+  assert.equal(gameLineText({ oddsDetails: "AAA -1.5", overUnder: 42.5 }), "AAA −1.5 · O/U 42.5");
+  assert.equal(gameLineText({ oddsDetails: "EVEN", overUnder: null }), "Pick'em");
 });

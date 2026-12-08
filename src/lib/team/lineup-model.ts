@@ -360,3 +360,147 @@ export function alignToCurrent(
   }
   return next;
 }
+
+// ───────────────────────────── Empty-slot rule + the Move sheet (pure) ─────────────────────────────
+
+/** The reason a move is refused when the league doesn't allow empty starter slots. */
+export const EMPTY_SLOT_REASON = "League rules don't allow empty starter slots. Swap with a bench player instead.";
+
+export type MoveAvail = { ok: true } | { ok: false; reason: string };
+
+/** The bits of the league settings the empty-slot rule reads (settings.roster.allowEmptyStarterSlots, default on). */
+export type EmptyRuleSettings = { roster: { allowEmptyStarterSlots?: boolean } };
+
+const allowsEmpty = (settings: EmptyRuleSettings) => settings.roster.allowEmptyStarterSlots !== false;
+
+const slotIds = (list: SlotDef[]) => list.map((s) => slotId(s.key, s.index));
+const spotNames = (list: SlotDef[]) => {
+  const names = list.map((s) => s.label);
+  const text = names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${text} spot${names.length === 1 ? "" : "s"}`;
+};
+
+/**
+ * Would saveLineupAction refuse `after` under the empty-slot rule (settings.roster.allowEmptyStarterSlots off)? The
+ * action refuses ANY lineup that leaves a fillable empty slot — one a startable, unlocked bench player could take —
+ * including a hole that was already there (left by a drop, an IR move or a commissioner edit). So this does too:
+ *   - a move that opens a new fillable hole → EMPTY_SLOT_REASON;
+ *   - a move that fills one hole but leaves another → names the spot still open (Optimize fills them together);
+ *   - any other move while a hole is open → "fill your WR spot first" (the alert card's Fill does that).
+ * A move that leaves no fillable hole is allowed. Every option the Move sheet offers is then a save the action accepts.
+ */
+export function emptyRuleCheck(before: Assignment, after: Assignment, slots: SlotDef[], players: Map<string, LineupPlayerInfo>, settings: EmptyRuleSettings): MoveAvail {
+  if (allowsEmpty(settings)) return { ok: true };
+  const open = fillableEmptySlots(after, slots, players);
+  if (!open.length) return { ok: true };
+  const had = fillableEmptySlots(before, slots, players);
+  const hadIds = new Set(slotIds(had));
+  if (open.some((s) => !hadIds.has(slotId(s.key, s.index)))) return { ok: false, reason: EMPTY_SLOT_REASON };
+  if (open.length < had.length)
+    return { ok: false, reason: `Your ${spotNames(open)} would still be empty. League rules don't allow empty starter slots, so fill every open spot together (Optimize does).` };
+  return { ok: false, reason: `Fill your ${spotNames(open)} first. League rules don't allow empty starter slots.` };
+}
+
+/**
+ * May the starter in `slot` go to the bench? Mirrors saveLineupAction exactly: with allowEmptyStarterSlots off, the move
+ * is refused when the lineup after it has any fillable empty slot — the one it leaves (any startable, unlocked bench
+ * player could fill it, the benched player himself included) or one that was already open. So with the rule off a
+ * plain Bench move is refused unless nobody can take the spot (e.g. he went on IR and no one else plays it).
+ */
+export function benchAllowed(assign: Assignment, slot: string, slots: SlotDef[], players: Map<string, LineupPlayerInfo>, settings: EmptyRuleSettings): MoveAvail {
+  const pid = assign[slot];
+  if (!pid) return { ok: false, reason: "That spot is already empty." };
+  if (allowsEmpty(settings)) return { ok: true };
+  const next = applyMove(assign, slots, players, pid, { kind: "bench" });
+  return emptyRuleCheck(assign, next, slots, players, settings);
+}
+
+export interface MoveOption {
+  /** the lineup after this option */
+  next: Assignment;
+  avail: MoveAvail;
+  /** the highest-projected sensible choice */
+  best: boolean;
+}
+
+export interface SwapOption extends MoveOption {
+  /** "Start Instead": a bench player who takes the selected starter's spot */
+  playerId: string;
+}
+
+export interface SpotOption extends MoveOption {
+  /** "Swap Spots" (a starter) / "Start At" (a bench player): a starting slot id and who is in it now */
+  slot: string;
+  occupant: string | null;
+}
+
+export interface MoveSheetModel {
+  zone: "starter" | "bench" | "ir" | "taxi" | "other";
+  /** the selected player's slot id when he starts */
+  slot: string | null;
+  startInstead: SwapOption[];
+  spots: SpotOption[];
+  /** to the bench (starters only): `avail` from benchAllowed */
+  bench: (MoveOption & { leaves: string }) | null;
+}
+
+/**
+ * Everything the Move sheet offers for one player, in the order shown: bench players who could take his spot (best
+ * projection first), other starting spots he can take (a true swap when the occupant fits his old spot, or an empty
+ * spot), and the bench. Locked spots and locked players are left out; each option carries the empty-slot rule's verdict.
+ */
+export function moveOptions(assign: Assignment, slots: SlotDef[], players: Map<string, LineupPlayerInfo>, selectedId: string, settings: EmptyRuleSettings): MoveSheetModel {
+  const sel = players.get(selectedId);
+  const from = slotOf(assign, selectedId);
+  const zone: MoveSheetModel["zone"] = from ? "starter" : !sel ? "other" : sel.rosterStatus === "IR" ? "ir" : sel.rosterStatus === "TAXI" && !canStart(sel) ? "taxi" : "bench";
+  const empty: MoveSheetModel = { zone, slot: from, startInstead: [], spots: [], bench: null };
+  if (!sel || sel.locked || !canStart(sel)) return empty;
+  const defOf = (id: string) => slots.find((s) => slotId(s.key, s.index) === id);
+  const fromDef = from ? defOf(from) : undefined;
+  const t = moveTargets(assign, slots, players, selectedId);
+  const healthy = (p: LineupPlayerInfo | undefined) => !!p && !p.onBye && !isUnavailableStatus(p.injuryStatus);
+  const check = (next: Assignment) => emptyRuleCheck(assign, next, slots, players, settings);
+
+  const startInstead: SwapOption[] = [...t.players]
+    .map((id) => players.get(id)!)
+    .sort((a, b) => Number(healthy(b)) - Number(healthy(a)) || b.projected - a.projected || a.name.localeCompare(b.name))
+    .map((p) => {
+      const next = applyMove(assign, slots, players, selectedId, { kind: "player", playerId: p.id });
+      return { playerId: p.id, next, avail: check(next), best: false };
+    });
+  const top = startInstead[0] ? players.get(startInstead[0].playerId) : undefined;
+  if (top && healthy(top) && (!healthy(sel) || top.projected > sel.projected)) startInstead[0]!.best = true;
+
+  const spots: SpotOption[] = [];
+  for (const s of slots) {
+    const id = slotId(s.key, s.index);
+    if (!t.slots.has(id)) continue;
+    const occupant = assign[id] ?? null;
+    const occ = occupant ? players.get(occupant) : undefined;
+    // a starter swaps only with someone who fits his old spot (else that player would be benched — Start Instead covers it)
+    if (from && occupant && !(occ && fromDef && slotAccepts(fromDef, occ.pos) && !occ.locked)) continue;
+    const next = applyMove(assign, slots, players, selectedId, { kind: "slot", slot: id });
+    spots.push({ slot: id, occupant, next, avail: check(next), best: false });
+  }
+  if (!from) {
+    // a bench player: the best spot is an empty one, else the one he out-projects by the most
+    let bestI = -1;
+    let bestGain = 0;
+    spots.forEach((o, i) => {
+      const occ = o.occupant ? players.get(o.occupant) : undefined;
+      const gain = !occ ? Infinity : !healthy(occ) ? 1e6 + sel.projected : sel.projected - occ.projected;
+      if (o.avail.ok && healthy(sel) && gain > bestGain) {
+        bestGain = gain;
+        bestI = i;
+      }
+    });
+    if (bestI >= 0) spots[bestI]!.best = true;
+  }
+
+  let bench: MoveSheetModel["bench"] = null;
+  if (from && fromDef) {
+    const next = applyMove(assign, slots, players, selectedId, { kind: "bench" });
+    bench = { next, avail: benchAllowed(assign, from, slots, players, settings), best: false, leaves: fromDef.label };
+  }
+  return { zone, slot: from, startInstead, spots, bench };
+}

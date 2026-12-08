@@ -1,22 +1,24 @@
-// Any team's page — "Who's on this team and how are they doing?" The Roster pattern (docs/DESIGN.md §6.2): identity
-// header (logo, name ▾ to switch teams, owner, record) with trade / manager / manage actions, a summary strip (record,
-// PF, cap room, FAB), this week's matchup as one row, the roster in slot-pill rows (read-only), then contracts by
-// season, draft picks and recent transactions — each cut to its top rows.
+// Any team's page — the prototype's other-team roster (REF/10; docs/DESIGN.md §6.2): S2-A's roster header in its
+// "other" variant (disc, name ▾ → Teams sheet, manager · record · place, cap room · division) with the My Team ·
+// Message · Trades tiles (+ Manage for a commissioner), then the week row (no Optimize) and the read-only roster rows
+// (Starters, Bench, Reserves with IR open when it holds a player, Dead Money). Below the roster, every section the
+// page had keeps a grey section bar: Season (record, PF/PA, cap room, waiver budget, roster), This Week's matchup,
+// Contracts, Draft Picks and Transactions, each cut to its top rows with a See All where a full page exists.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Repeat, Shield, UserRound } from "lucide-react";
-import { Badge, ButtonLink, Meter, MatchupRow, MoreLink, Panel, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Badge, BarTotal, KeyChips, MatchupRow, Meter, Note, SeeAll, TeamLogo } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
-import { PosPill } from "@/components/ui/fantasy";
+import { PosPill, SectionBar } from "@/components/ui/fantasy";
 import { db } from "@/lib/db";
 import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
+import { capForSeason } from "@/lib/team/contracts";
 import { loadPicks, loadTeamPage, recentTransactions } from "@/lib/team/data";
 import { formatDate } from "@/lib/team/format";
-import { fmtMoney, fmtPts, ordinal, timeAgo } from "@/lib/utils";
+import { pickSlotLabel, seasonSpan, txLabel } from "@/lib/team/subpages";
+import { cn, fmtMoney, fmtPts, ordinal, timeAgo } from "@/lib/utils";
 import { LineupEditor } from "@/components/team/lineup-editor";
-import { TeamPageHeader } from "@/components/team/team-page-header";
-import { TeamTabs } from "@/components/team/team-tabs";
+import { OtherTeamHeader } from "@/components/team/team-page-header";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -26,16 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: team?.name ?? "Team" };
 }
 
-const TX_TONE: Record<string, "green" | "red" | "brand" | "amber" | "purple" | "neutral"> = {
-  ADD: "green",
-  WAIVER: "green",
-  DROP: "red",
-  TRADE: "purple",
-  IR: "amber",
-  TAXI: "amber",
-  ACTIVATE: "brand",
-  CONTRACT: "brand",
-};
+const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getLeagueContext();
@@ -44,175 +37,175 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
   if (!team) notFound();
   const { settings } = ctx;
   const mine = ctx.myTeam?.id === team.id;
-  const [data, picks, txs, allTeams] = await Promise.all([
+  const [data, picks, txs] = await Promise.all([
     loadTeamPage(ctx, team.id, ctx.week, { manage: false, commishEdit: false }),
     loadPicks(ctx, team.id),
     recentTransactions(ctx.league.id, team.id, 12),
-    db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const h = data.header;
   const cap = h.cap;
   const rows = data.editor.rows.filter((r) => r.rosterStatus !== "GONE");
   const expiring = rows.filter((r) => (r.contractYears ?? 0) <= 1).sort((a, b) => (b.salary ?? 0) - (a.salary ?? 0));
+  const salary = rows.reduce((a, r) => a + (r.salary ?? 0), 0);
   const tz = settings.general.timezone;
+  const commishManage = ctx.isCommish && settings.commissioner.canEditLineups;
   const canTrade = settings.trades.enabled && !mine && !!ctx.myTeam;
-  const commishManage = ctx.isCommish && settings.commissioner.canEditLineups && !mine;
+  const tradeReason = !settings.trades.enabled ? "Trading is turned off in this league." : mine ? "This is your team." : !ctx.myTeam ? "You need a team to propose a trade." : undefined;
+  // a full page exists only for a team you manage (or, as commissioner, any team)
+  const manageQuery = mine ? "" : commishManage ? `?team=${encodeURIComponent(team.id)}` : null;
   const m = h.matchup;
+  const lim = h.limits;
+  const budgetOn = h.faab !== null;
 
   return (
     <div>
-      {ctx.myTeam && <TeamTabs active="teams" keepers={settings.keepers.enabled} />}
-      <TeamPageHeader
-        data={h}
-        teams={allTeams}
-        myTeamId={ctx.myTeam?.id ?? null}
-        actions={
-          canTrade || team.ownerId || mine || commishManage ? (
-            <>
-              {canTrade && (
-                <ButtonLink href={`/trades/new?team=${team.id}`} size="md" title="Propose a trade">
-                  <Repeat size={15} /> Trade
-                </ButtonLink>
-              )}
-              {mine && (
-                <ButtonLink href="/team" size="md">
-                  Manage roster
-                </ButtonLink>
-              )}
-              {team.ownerId && (
-                <ButtonLink href={`/managers/${team.ownerId}`} variant="secondary" size="md">
-                  <UserRound size={15} /> Manager
-                </ButtonLink>
-              )}
-              {commishManage && (
-                <ButtonLink href={`/team?team=${team.id}`} variant="secondary" size="md">
-                  <Shield size={15} /> Manage
-                </ButtonLink>
-              )}
-            </>
-          ) : undefined
-        }
-      />
+      <OtherTeamHeader data={h} teams={data.teams} myTeamId={ctx.myTeam?.id ?? null} manageOthers={commishManage} canTrade={canTrade} tradeReason={tradeReason} mine={mine} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-6">
-        <div className="min-w-0 space-y-4">
-          <SummaryStrip
-            items={[
-              // record / rank / streak are in the header line above; the strip carries the other numbers
-              { label: "PF", value: fmtPts(h.pointsFor, 0), sub: "points for", title: `Points for · ${fmtPts(h.pointsFor, 2)}` },
-              { label: "PA", value: fmtPts(h.pointsAgainst, 0), sub: "against", title: `Points against · ${fmtPts(h.pointsAgainst, 2)}` },
-              cap
-                ? { label: "Room", value: fmtMoney(cap.space), tone: cap.space < 0 ? "bad" : undefined, sub: `of ${fmtMoney(cap.cap)}`, title: "Cap room" }
-                : { label: "Active", value: `${h.limits.active}`, sub: `of ${h.limits.maxActive ?? "—"}` },
-              h.faab !== null
-                ? { label: "FAB", value: h.faabUnknown ? "—" : fmtMoney(h.faab), sub: h.faabUnknown ? "not set" : "left" }
-                : { label: "Roster", value: `${h.limits.active}/${h.limits.maxActive ?? "—"}`, sub: "active" },
-            ]}
-          />
-
-          {m && (
-            <ul className="card overflow-hidden">
-              <li>
-                <MatchupRow
-                  away={{ team: m.me, score: m.me.score, projected: m.me.projected, record: m.me.record }}
-                  home={m.opp ? { team: m.opp, score: m.opp.score, projected: m.opp.projected, record: m.opp.record } : null}
-                  status={m.status}
-                  homeWinProb={m.opp ? 1 - m.myWinProb : null}
-                  href={`/scoring/${m.id}`}
-                  myTeamId={ctx.myTeam?.id ?? null}
-                  label={m.label ?? (m.isPlayoff ? "Playoffs" : `Week ${m.week}`)}
-                  logo={(t) => <TeamLogo team={t} size={24} />}
-                />
-              </li>
-            </ul>
-          )}
-
+      <div className="grid grid-cols-1 gap-x-6 gap-y-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
           <LineupEditor data={data.editor} deadCap={data.deadCap} />
         </div>
 
-        <aside className="min-w-0 space-y-4">
+        <aside className="min-w-0 space-y-6" aria-label="Team details">
+          {/* Season: the numbers the header lines don't carry */}
+          <SectionBar title="Season" value={h.streak ? <BarTotal label="Streak" value={h.streak} /> : undefined}>
+            <div className="space-y-1 pt-2">
+              <KeyChips
+                fit="content"
+                items={[
+                  { label: "Record", value: dash(h.record) },
+                  { label: "PF", value: fmtPts(h.pointsFor, 0) },
+                  { label: "PA", value: fmtPts(h.pointsAgainst, 0) },
+                ]}
+              />
+              {(cap || budgetOn) && (
+                <KeyChips
+                  fit="content"
+                  items={[
+                    ...(cap ? [{ label: "Cap Room", shortLabel: "Room", value: fmtMoney(cap.space), tone: cap.space < 0 ? ("loss" as const) : undefined }] : []),
+                    ...(budgetOn ? [{ label: "Waiver Budget", shortLabel: "Budget", value: h.faabUnknown ? "—" : fmtMoney(h.faab ?? 0) }] : []),
+                  ]}
+                />
+              )}
+              <KeyChips
+                fit="content"
+                items={[
+                  { label: "Roster", value: `${lim.active}/${lim.maxActive ?? "—"}`, tone: lim.maxActive !== null && lim.active > lim.maxActive ? ("loss" as const) : undefined },
+                  ...(lim.irSlots > 0 ? [{ label: "IR", value: `${lim.ir}/${lim.irSlots}`, tone: lim.ir > lim.irSlots ? ("loss" as const) : undefined }] : []),
+                  ...(lim.taxiSlots > 0 ? [{ label: "Taxi", value: `${lim.taxi}/${lim.taxiSlots}`, tone: lim.taxi > lim.taxiSlots ? ("loss" as const) : undefined }] : []),
+                ]}
+              />
+            </div>
+            {h.team.motto && <Note className="pb-0 italic">“{h.team.motto}”</Note>}
+          </SectionBar>
+
+          {m && (
+            <SectionBar title="This Week" value={<span className="text-footnote text-muted">{m.label ?? (m.isPlayoff ? "Playoffs" : `Week ${m.week}`)}</span>}>
+              <MatchupRow
+                className="px-0"
+                away={{ team: m.me, score: m.me.score, projected: m.me.projected, record: m.me.record }}
+                home={m.opp ? { team: m.opp, score: m.opp.score, projected: m.opp.projected, record: m.opp.record } : null}
+                status={m.status}
+                homeWinProb={m.opp ? 1 - m.myWinProb : null}
+                href={`/scoring/${m.id}`}
+                myTeamId={ctx.myTeam?.id ?? null}
+                decimals={settings.scoring.decimals ?? 2}
+                logo={(t) => <TeamLogo team={t} size={24} />}
+              />
+            </SectionBar>
+          )}
+
           {cap && (
-            <Panel title="Contracts" subtitle={`${rows.length} players · ${expiring.length} expiring`} noPad>
-              <div className="space-y-3 px-4 pb-4">
+            <SectionBar title="Contracts" value={<BarTotal label="Salary" value={fmtMoney(salary)} />}>
+              <div className="space-y-3 pb-1 pt-3">
                 {cap.bySeason.map((s, i) => {
                   const total = i === 0 ? cap.committed : s.committed;
-                  const capY = settings.salaryCap.cap + i * (settings.salaryCap.annualCapIncrease ?? 0);
+                  const capY = capForSeason(settings, i);
                   return <Meter key={s.season} value={total} max={capY} tone={total > capY ? "bad" : "brand"} caption={String(s.season)} valueText={`${fmtMoney(total)} / ${fmtMoney(capY)}`} />;
                 })}
               </div>
-              {expiring.length > 0 && (
-                <div className="border-t border-line/70">
-                  <h3 className="eyebrow px-4 pb-1 pt-3">Expiring</h3>
-                  <ShowMore as="ul" initial={3} className="divide-y divide-line/70">
-                    {expiring.map((r) => (
-                      <li key={r.playerId} className="flex min-h-11 items-center gap-2 px-4">
-                        <PosPill pos={r.pos} />
-                        <Link href={`/players/${r.playerId}`} title={r.name} className="min-w-0 truncate text-callout font-medium text-ink hover:underline sm:text-sm">
-                          {r.name}
-                        </Link>
-                        <span className="numeral ml-auto shrink-0 text-headline text-ink sm:text-sm">{fmtMoney(r.salary)}</span>
-                      </li>
-                    ))}
-                  </ShowMore>
-                </div>
+              <h3 className="mt-3 flex min-h-8 items-center justify-between border-b border-line font-label text-label uppercase text-muted">
+                <span>Expiring</span>
+                <span className="numeral">
+                  {expiring.length} of {rows.length}
+                </span>
+              </h3>
+              {expiring.length === 0 ? (
+                <Note>No contracts end this season.</Note>
+              ) : (
+                <ShowMore as="ul" initial={3} className="[&>li:last-child]:border-b-0">
+                  {expiring.map((r) => (
+                    <li key={r.playerId} className="flex min-h-12 items-center gap-2 border-b border-line">
+                      <PosPill pos={r.pos} />
+                      <Link href={`/players/${r.playerId}`} title={r.name} className="min-w-0 truncate text-headline text-ink hover:underline">
+                        {r.name}
+                      </Link>
+                      <span className="numeral ml-auto shrink-0 text-headline text-ink">{fmtMoney(r.salary)}</span>
+                    </li>
+                  ))}
+                </ShowMore>
               )}
-            </Panel>
+              {manageQuery !== null && <SeeAll href={`/team/contracts${manageQuery}`}>See All Contracts</SeeAll>}
+            </SectionBar>
           )}
 
-          <Panel title="Draft picks" subtitle={`${picks.owned.length} owned · ${picks.seasons[0]}–${picks.seasons[picks.seasons.length - 1]}`} noPad>
+          <SectionBar title="Draft Picks" value={<span className="text-footnote text-muted">{picks.owned.length} owned · {seasonSpan(picks.seasons)}</span>}>
             {picks.owned.length === 0 ? (
-              <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No rookie picks owned.</p>
+              <Note>No rookie picks owned.</Note>
             ) : (
-              <ShowMore as="ul" initial={4} className="divide-y divide-line/70 border-t border-line/70">
+              <ShowMore as="ul" initial={4} className="[&>li:last-child]:border-b-0">
                 {picks.owned.map((p) => (
-                  <li key={p.id} className="flex min-h-11 items-center justify-between gap-2 px-4">
-                    <span className="text-headline text-ink sm:text-sm">
+                  <li key={p.id} className="flex min-h-12 items-center justify-between gap-2 border-b border-line">
+                    <span className="text-headline text-ink">
                       {p.season} {ordinal(p.round)}
                       {p.pickInRound && (
                         <span className="numeral ml-1.5 text-footnote font-normal text-muted">
-                          {p.round}.{String(p.pickInRound).padStart(2, "0")}
+                          {pickSlotLabel(p.round, p.pickInRound)}
                           {p.projected ? " proj" : ""}
                         </span>
                       )}
                     </span>
                     {p.originalTeam.id !== team.id ? (
-                      <span className="inline-flex items-center gap-1.5 text-footnote text-muted">
-                        via <TeamLogo team={p.originalTeam} size={18} /> {p.originalTeam.abbrev}
+                      <span className="inline-flex min-w-0 items-center gap-1.5 text-footnote text-muted">
+                        via <TeamLogo team={p.originalTeam} size={18} /> <span className="truncate">{p.originalTeam.abbrev}</span>
                       </span>
                     ) : (
-                      <span className="text-footnote text-muted">own</span>
+                      <span className="text-footnote text-muted">Own</span>
                     )}
                   </li>
                 ))}
               </ShowMore>
             )}
-            {picks.tradedAway.length > 0 && (
-              <p className="border-t border-line/70 px-4 py-2.5 text-footnote text-muted">
-                Traded away: {picks.tradedAway.map((p) => `${p.season} ${ordinal(p.round)} (${p.owner.abbrev})`).join(", ")}
-              </p>
-            )}
-          </Panel>
+            {picks.tradedAway.length > 0 && <Note className="border-t border-line">Traded away: {picks.tradedAway.map((p) => `${p.season} ${ordinal(p.round)} (${p.owner.abbrev})`).join(", ")}</Note>}
+            {manageQuery !== null && <SeeAll href={`/team/picks${manageQuery}`}>See All Picks</SeeAll>}
+          </SectionBar>
 
-          <Panel title="Transactions" noPad actions={<MoreLink href={`/transactions?team=${team.id}`}>All</MoreLink>}>
+          <SectionBar title="Transactions" value={<span className="text-footnote text-muted">{txs.length ? `Last ${txs.length}` : "None"}</span>}>
             {txs.length === 0 ? (
-              <p className="border-t border-line/70 px-4 py-3 text-footnote text-muted">No transactions yet.</p>
+              <Note>No transactions yet.</Note>
             ) : (
-              <ShowMore as="ul" initial={3} className="divide-y divide-line/70 border-t border-line/70">
-                {txs.map((t) => (
-                  <li key={t.id} className="px-4 py-2.5">
-                    <div className="line-clamp-2 text-callout leading-5 text-ink sm:text-sm">{t.description}</div>
-                    <div className="mt-1 flex items-center gap-2 text-footnote text-muted" title={formatDate(t.createdAt, tz)}>
-                      <Badge tone={TX_TONE[t.type] ?? "neutral"}>{t.type === "WAIVER" ? "Claim" : t.type === "ROOKIE_DRAFT" ? "Draft" : t.type.toLowerCase()}</Badge>
-                      <span>
-                        {t.week > 0 ? `Week ${t.week} · ` : ""}
-                        {timeAgo(t.createdAt)}
-                      </span>
-                    </div>
-                  </li>
-                ))}
+              <ShowMore as="ul" initial={3} className="[&>li:last-child]:border-b-0">
+                {txs.map((t) => {
+                  const tag = txLabel(t.type);
+                  return (
+                    <li key={t.id} className="border-b border-line py-2.5">
+                      <div className="line-clamp-2 text-callout text-ink">{t.description}</div>
+                      <div className="mt-1 flex items-center gap-2 text-footnote text-muted" title={formatDate(t.createdAt, tz)}>
+                        <Badge variant="status" tone={tag.tone}>
+                          {tag.label}
+                        </Badge>
+                        <span className={cn("numeral")}>
+                          {t.week > 0 ? `Week ${t.week} · ` : ""}
+                          {timeAgo(t.createdAt)}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ShowMore>
             )}
-          </Panel>
+            <SeeAll href={`/transactions?team=${team.id}`}>See All Transactions</SeeAll>
+          </SectionBar>
         </aside>
       </div>
     </div>

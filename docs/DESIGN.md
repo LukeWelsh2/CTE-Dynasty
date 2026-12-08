@@ -467,7 +467,7 @@ bar (16px above the screen bottom while a sheet is open); an Undo is sonner's `a
 | Destinations, menus, pickers | `ButtonCard title detail? subtitle? icon? href\|onClick checked? danger?` in a `ButtonStack` | "League Rules", a view picker, the ⋯ sheet's rows |
 | Shortcuts with a state | `QuickTiles items cols={3\|4\|5}` (a dot when something waits; a dimmed tile explains itself) | a team's Lineup · Trade · Add · News |
 | The page's key numbers | `SummaryStrip items={[{label, value, sub?, tone?, href?, title?}]} header?` (the KPI trio on white) | a sub-page's Rank · Record · Odds |
-| Key numbers in a row | `KeyChips items={[{label, shortLabel?, value, tone?}]}` | cap Room · Next Season · Ending |
+| Key numbers in a row | `KeyChips items={[{label, shortLabel?, value, tone?}]} fit?` | cap Room · Next Season · Ending |
 | One number in a grey tile | `StatTile label value sub? tone?` | a summary tile in a grid |
 | Label-above-number | `Stat label value sub? tone? size align` / `StatGrid items cols size` | a row expander's details |
 | Key / value lines | `StatRow label value sub? tone? strong?` (stacked, `divide-y`) | cap breakdowns, settings summaries |
@@ -565,12 +565,14 @@ Sun 1:00 PM vs MIA                    Final 26-9 vs PIT  game line; live lines t
 [ Bench ▾                            Pts: 12.4 · 3.1 ]  SectionBar, tap to open; IR / Taxi the same
 ```
 
-- Header: `MatchupHeader left right leftWinProb status decided? winLabel? size="lg"|"md" showNames? showProjected? decimals?`.
+- Header: `MatchupHeader left right leftWinProb status decided? winLabel? size="lg"|"md" showNames? showProjected? decimals? toPlayWhenFinal?`.
   Each side: `{ team, href, record, badge, badgeTitle, score, projected, yetToPlay, playing, mine }`. Before kickoff
   both scores are ink and the projections carry the meaning; once games start the trailer's score turns grey.
 - Header scores use fixed decimals (`decimals`, the league's `settings.scoring.decimals`, default 2), so a pregame
-  header reads "0.00" like a live one. Row points use `fmtPoints` (box-score style: 26 · 7.75 · 63.9). Win chance is a
-  whole percent, 1–99 until decided.
+  header reads "0.00" like a live one. Row points use `fmtPoints` (box-score style: 26 · 7.75 · 63.9). The header's
+  win split is a whole percent, 1–99 until decided (its two halves add up to 100); odds written as text (the
+  scoreboard's "62% to win", its My Odds KPI, the ticker) use `pctLabel` / `wpLabel` ("<1%", ">99%" until decided).
+  The Matchup page keeps the header's TO PLAY row on a final week (`toPlayWhenFinal`: "0 TO PLAY 0").
 - Rows: `H2HPlayerBlock` left and right with `PointsStack` ×2 (`text-score-row`, `dim` = muted) in a centre button
   that opens the slot's scoring breakdown.
 - Once the header scrolls away, the score belongs in the scrolled top bar (publish it with `usePublishContext`). Where a
@@ -618,9 +620,9 @@ Every export and prop that existed in v3 keeps its name and meaning; v4 changed 
 marked **new**. Import from `@/components/ui/core` (server-safe; it re-exports `./viz` and `InfoButton`),
 `@/components/ui/client` (client only), `@/components/ui/fantasy` (server-safe), `@/components/ui/matchup-header`
 (client), `@/components/ui/tiles` (client), `@/components/ui/icons` (server-safe) and `@/components/ui/shell-context`
-(client). Page-level pieces that later stages build (the news block, the lineup alert card, the week row, the roster
-header, the playoff line) are added to this index when they land; until then, nothing here names code that does not
-exist.
+(client). Page-level pieces that later stages build are added to this index when they land (the Roster and Matchup
+pieces of Stage 2 are listed under "Roster and Matchup pieces" below; the news block and the playoff line come later);
+nothing here names code that does not exist.
 
 ### Server-safe — `@/components/ui/core` (and `./viz`)
 
@@ -636,7 +638,7 @@ exist.
 | **`SectionBarToggle`** / `BarTotal` | a toggling bar: `title`, `value?`, `open`, `onToggle`, `id?`, `controls?` / `label`, `value` ("Proj: 153.7") |
 | `SectionLabel` | micro-label heading: `children`, `right?`, `as?` |
 | `SummaryStrip` | `items: { label, value, sub?, tone?, href?, title? }[]` (2–4), `header?` — the KPI trio |
-| **`KeyChips`** | `items: { label, shortLabel?, value, tone? win · loss · warn }[]` |
+| **`KeyChips`** | `items: { label, shortLabel?, value, tone? win · loss · warn }[]`, `fit?` (`equal` default: same-width chips · `content`: each chip sized to its text, wrapping instead of truncating — sheets and narrow asides) |
 | **`StatTile`** | `label`, `value`, `sub?`, `tone?` |
 | `Stat` / `StatGrid` / `StatRow` | as §5 |
 | `CompareBar` / `CompareHeader` | as §5 (`leftColor` / `rightColor` default to the win-bar green) |
@@ -644,7 +646,7 @@ exist.
 | `RankBar` / `RankList` | `rank?`, `leading?`, `title`, `sub?`, `value`, `max`, `display?`, `valueSub?`, `mine?`, `href?`, `titleText?` |
 | `Sparkline` · `Delta` · `ResultPill` | as §5 |
 | `Collapsible` | `summary`, `meta?`, `defaultOpen?`, `bodyClassName?`, **`variant?`** row · bar |
-| `MatchupRow` | `away`, `home` (`{ team, score, projected, record? }`), `status`, `homeWinProb?`, `href?`, `mine?`, `myTeamId?`, `decimals?`, `winnerTeamId?`, `label?`, `note?`, `logo?` |
+| `MatchupRow` | `away`, `home` (`{ team, score, projected, record? }`), `status`, `homeWinProb?`, `href?`, `mine?`, `myTeamId?`, `decimals?`, `winnerTeamId?`, `label?`, `note?`, `logo?` (the pregame odds line puts the favourite's abbreviation under the percentage when both don't fit the status column; it is never cut) |
 | `SeeAll` | `href`, children — the blue footer link of a list |
 | `InfoButton` | `title`, children (the tip), `label?`, `size?` |
 | **`YouTag`** | the YOU label after your team's name |
@@ -712,6 +714,20 @@ exist.
 | `src/components/layout/scroll-title.tsx` | `ScrollTitle` and the shell's back stack (`useShellBack`) |
 | `src/components/league/score-strip.tsx` | `ScoreStrip label? games children?`, `ScoreTile` (`href`, `status`, `home` / `away` `{ team, score?, projected?, mine? }`, `homeWinProb?`, `kickoff?`, `label?`, `footer?`, `flash?`), `scoreTileState` |
 | `src/components/layout/mobile-tab-bar.tsx` | `MobileTabBar badges?` (`Partial<Record<TabKey, ReactNode>>`) |
+
+### Roster and Matchup pieces (page level, Stage 2)
+
+Not kit: import them to show a team's roster or a matchup the same way everywhere (§6). Their props are a contract.
+
+| Piece | Use |
+|---|---|
+| `RosterHeader` (`@/components/team/roster-header`, client) | `data`, `teams`, `myTeamId`, `manageOthers`, `variant?` mine · other, `line3?`, `tiles?`, `commishNote?`, `sheets?`, `onManageAnother?` — the team disc, name ▾ (Teams sheet), manager · record · place, cap room · Waiver Budget (or division), the quick tiles and their sheets |
+| `LineupEditor` (`@/components/team/lineup-editor`, client) | `data` (`manage` false = read-only rows; `saveMode` auto · batch), `deadCap?`, `weekNav?`, `chrome?` page · rows, `capChips?` — the week row, the lineup alert, Starters / Bench / Reserves / Dead Money and the lock footnote; slot pills open `MoveSheet` / `FillSheet` (`@/components/team/sheets/move-sheet`) |
+| `saveMode({ own })` (`@/lib/team/save-mode`) | `auto` on your own team (each move saves, toast Undo) · `batch` in commissioner mode (staged moves, one Save) |
+| `lockFootnote` · `lockGroups` · `lockAtFor` (`@/lib/team/week-sheet`) | the lock rule in words and times, from `settings.lineup.lockType` + `lockOffsetMinutes` |
+| `lineupAlert` · `lineupMustFix` (`@/lib/team/lineup-alert`) | the one problem the lineup alert card shows, and the Roster tab dot (`RosterTabDot`, fed by `GET /api/team/lineup-status` and `LINEUP_STATUS_EVENTS`) |
+| `WeekResultSheet` · `TopPerformers` · `WinProbChart` (`@/components/scoring/*`, client) | the past-week result sheet, the top five starters of a matchup, the win-chance chart with its scrub readout |
+| `matchupScoreTitle` · `weekBannerState` · `kickoffTbd` / `kickoffOrTbd` (`@/lib/live/format`) | the Matchup page's top-bar score, the week banner's state, and a kickoff whose time isn't set ("Sun · time TBD", never a made-up 12:00 AM) |
 
 **Global classes** (`globals.css`): `.card`, `.mine`, `.row-mine`, `.eyebrow`, `.numeral`, `.tbl` (+ `.tbl-sticky`,
 `.tbl-compact`, `.group-row`, `.num`), `.segmented` / `.segmented-item`, `.chip` / `.chip-key` / `.chip-value`,

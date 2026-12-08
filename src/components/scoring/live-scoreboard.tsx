@@ -1,19 +1,21 @@
 "use client";
-// League scoreboard (docs/DESIGN.md §5 "A matchup", §6.1 type roles): every matchup of the week as one row in a
-// single card — two team lines (logo · name · one grey subline · score in the condensed scoreboard numerals with the
-// projection under it · win %), my matchup first with the blue edge. score.update patches rows in place with a flash;
-// scores.refresh / structural changes trigger a throttled router.refresh().
+// League scoreboard (docs/DESIGN.md v4; the prototype's All Games game blocks): the week banner (‹ Week N · state ›),
+// then one game block per matchup, mine first. A block is two team lines (logo disc · name + YOU · one grey sub-line ·
+// the score in the scoreboard numerals with the projection under it), the split win bar and one state line
+// ("Projected · AAA 62% to win", "● AAA 62% to win · 8 to play", "Final · AAA won by 12.40"). The whole block opens the
+// matchup. score.update patches blocks in place with a flash; scores.refresh / structural changes trigger a
+// throttled router.refresh().
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { CardSide, ScoreboardCard } from "@/lib/live/types";
-import { wpPercent } from "@/lib/live/format";
-import { LiveDot, ResultPill, TeamLogo } from "@/components/ui/core";
-import { fmtPoints } from "@/components/ui/fantasy";
-import { cn } from "@/lib/utils";
+import { fmtScore, wpLabel } from "@/lib/live/format";
+import { LiveDot, TeamLogo, WinProbBar, YouTag } from "@/components/ui/core";
+import { fmtPoints, WeekBanner } from "@/components/ui/fantasy";
+import { gameLeg } from "@/components/league/score-strip";
+import { cn, ordinal } from "@/lib/utils";
 import { gameStateShort, patchGameWeek, type PlayoffGameContext } from "./playoff-game";
 
 /** A scoreboard card; `game` = a week of a multi-week playoff game (then homeWinProb is for the whole game). */
@@ -39,7 +41,35 @@ export function useThrottledRefresh(ms = 15_000) {
   };
 }
 
-export function LiveScoreboard({ leagueId, week, cards: initial }: { leagueId: string; week: number; cards: LiveCard[] }) {
+/** What the week banner says after the week number: live, final, or when it starts. */
+export function bannerStateForWeek(statuses: readonly string[], kickoff: string | null): "live" | "final" | { starts: string | null } {
+  if (statuses.some((s) => s === "LIVE")) return "live";
+  if (statuses.length > 0 && statuses.every((s) => s === "FINAL")) return "final";
+  return { starts: kickoff };
+}
+
+export function LiveScoreboard({
+  leagueId,
+  week,
+  cards: initial,
+  decimals = 2,
+  kickoff = null,
+  prevHref,
+  nextHref,
+  myTeamId = null,
+}: {
+  leagueId: string;
+  week: number;
+  cards: LiveCard[];
+  /** the league's settings.scoring.decimals for game scores */
+  decimals?: number;
+  /** the week's first kickoff, already formatted in the league time zone ("Thu 8:15 PM") */
+  kickoff?: string | null;
+  /** the banner's week arrows (null = no week that way) */
+  prevHref?: string | null;
+  nextHref?: string | null;
+  myTeamId?: string | null;
+}) {
   const [cards, setCards] = useState(initial);
   const [flash, setFlash] = useState<Record<string, number>>({});
   const [seen, setSeen] = useState(initial);
@@ -75,18 +105,38 @@ export function LiveScoreboard({ leagueId, week, cards: initial }: { leagueId: s
     }
   });
 
-  const allUpcoming = cards.every((c) => c.status === "UPCOMING");
+  const state = bannerStateForWeek(
+    cards.map((c) => c.status),
+    kickoff,
+  );
   return (
-    <section aria-label={`Week ${week} matchups`} className="card overflow-hidden">
-      {/* column heads: what the two numbers on each team line are */}
-      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_4rem_3rem] items-center gap-x-2.5 border-b border-line/70 px-4 py-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
-        <span>Matchup</span>
-        <span className="text-right">{allUpcoming ? "Proj" : "Pts"}</span>
-        <span className="text-right">Win</span>
-      </div>
-      <ul className="divide-y divide-line/70">
-        {cards.map((c) => (
-          <MatchupItem key={c.id} card={c} flashKey={flash[c.id] ?? 0} />
+    <section aria-label={`Week ${week} matchups`}>
+      <WeekBanner prevHref={prevHref} nextHref={nextHref} prevLabel={`Previous Week (Week ${week - 1})`} nextLabel={`Next Week (Week ${week + 1})`}>
+        <span className="inline-flex min-w-0 items-center truncate">
+          <span className="truncate">
+            Week {week}
+            <span className="text-footnote font-medium">
+              {" · "}
+              {state === "live" ? (
+                <>
+                  <LiveDot className="mr-1 bg-white align-[1px]" />
+                  Live
+                </>
+              ) : state === "final" ? (
+                "Final"
+              ) : state.starts ? (
+                `Starts ${state.starts}`
+              ) : (
+                "Upcoming"
+              )}
+            </span>
+          </span>
+        </span>
+      </WeekBanner>
+      {/* one column of blocks on phones; two from md (a hairline between rows, none above the first row) */}
+      <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2 [&>li+li]:border-t [&>li+li]:border-line md:[&>li:nth-child(2)]:border-t-0">
+        {cards.map((c, i) => (
+          <GameBlock key={c.id} card={c} flashKey={flash[c.id] ?? 0} decimals={decimals} index={i} myTeamId={myTeamId} />
         ))}
       </ul>
     </section>
@@ -102,98 +152,160 @@ function finalWinnerId(c: LiveCard): string | null {
   return c.home.score === c.away.score ? null : c.home.score > c.away.score ? c.home.team.id : c.away.team.id;
 }
 
-function MatchupItem({ card: c, flashKey }: { card: LiveCard; flashKey: number }) {
+/** "D. Example" for a sub-line; a team defense by its code ("LAR DEF") */
+function short(name: string, position?: string, nflTeam?: string | null) {
+  if (position === "DEF") return nflTeam ? `${nflTeam} DEF` : name;
+  const parts = name.split(/\s+/);
+  return parts.length < 2 ? name : `${parts[0]![0]}. ${parts.slice(1).join(" ")}`;
+}
+
+function GameBlock({ card: c, flashKey, decimals, index, myTeamId }: { card: LiveCard; flashKey: number; decimals: number; index: number; myTeamId: string | null }) {
   const live = c.status === "LIVE";
-  const final = c.status === "FINAL";
+  const upcoming = c.status !== "LIVE" && c.status !== "FINAL";
   // a week of a multi-week playoff game names a result only once the whole game is decided
-  const decided = c.game ? c.game.status === "FINAL" : final;
+  const decided = c.game ? c.game.status === "FINAL" : c.status === "FINAL";
   const away = c.away;
   const home = c.home;
   const both = !!(away && home);
   const winnerId = decided ? finalWinnerId(c) : null;
-  const leaderId = !both ? null : decided ? winnerId : away!.score === home!.score ? null : away!.score > home!.score ? away!.team.id : home!.team.id;
-  const note =
-    c.game && both ? gameStateShort(c.game, { homeId: home!.team.id, home: home!.team.abbrev, away: away!.team.abbrev }, 1) : null;
-  const showTop = live || c.label || note;
+  const leaderId = !both || upcoming ? null : decided ? winnerId : away!.score === home!.score ? null : away!.score > home!.score ? away!.team.id : home!.team.id;
+  // the bar's left half is the first (away) line: its chance, or 1 / 0 once decided
+  const awayShare = !both ? null : decided ? (winnerId === away!.team.id ? 1 : winnerId === home!.team.id ? 0 : 0.5) : 1 - c.homeWinProb;
+  const fav = both && !decided ? (c.homeWinProb >= 0.5 ? home! : away!) : null;
+  // the same words as the ticker's chip on this screen: "<1%" / ">99%" while it can still flip
+  const favPct = fav ? wpLabel(fav === home ? c.homeWinProb : 1 - c.homeWinProb) : null;
+  const round = gameLeg(c.label)?.round ?? c.label;
+  const note = c.game && both ? gameStateShort(c.game, { homeId: home!.team.id, home: home!.team.abbrev, away: away!.team.abbrev }, 1) : null;
+  const toPlay = both ? away!.yetToPlay + home!.yetToPlay : 0;
+
+  const odds = fav && favPct !== null && (
+    <>
+      {fav.team.abbrev} <b className="font-bold text-win">{favPct}</b> to win
+    </>
+  );
+  let stateLine: React.ReactNode;
+  if (note) {
+    stateLine = (
+      <>
+        {live && <LiveDot className="mr-1.5 align-[1px]" />}
+        {note}
+        {odds && <> · {odds}</>}
+      </>
+    );
+  } else if (decided) {
+    const w = winnerId ? (winnerId === home?.team.id ? home : away) : null;
+    stateLine = both ? (w ? `Final · ${w.team.abbrev} won by ${fmtScore(Math.abs(home!.score - away!.score), decimals)}` : "Final · Tie") : "Final";
+  } else if (live) {
+    stateLine = (
+      <>
+        <LiveDot className="mr-1.5 align-[1px]" />
+        {odds ? odds : <span className="font-bold text-live">Live</span>}
+        {both && ` · ${toPlay} to play`}
+      </>
+    );
+  } else {
+    stateLine = odds ? <>Projected · {odds}</> : "Upcoming";
+  }
+
+  const mine = c.isMine;
+  // the link's name carries the scores and the state line (the visible content is a layout of separate pieces)
+  const oddsText = fav && favPct !== null ? `${fav.team.abbrev} ${favPct} to win` : null;
+  const stateText = note
+    ? [live ? "Live" : null, note, oddsText].filter(Boolean).join(" · ")
+    : decided
+      ? typeof stateLine === "string"
+        ? stateLine
+        : "Final"
+      : live
+        ? [oddsText ?? "Live", both ? `${toPlay} to play` : null].filter(Boolean).join(" · ")
+        : oddsText
+          ? `Projected · ${oddsText}`
+          : "Upcoming";
+  const sideText = (s: CardSide | null) => (s ? `${s.team.name} ${upcoming ? `projected ${s.projected.toFixed(1)}` : s.score.toFixed(decimals)}` : "Bye");
+  const aria = `${mine ? "Your game. " : ""}${round ? `${round}. ` : ""}${sideText(away)}, ${sideText(home)}. ${stateText}. Open matchup`;
   return (
     <li key={flashKey} className={cn(flashKey > 0 && "animate-flash")}>
       <Link
         href={`/scoring/${c.id}`}
-        aria-label={`${away?.team.name ?? "Bye"} vs ${home?.team.name ?? "Bye"}${c.isMine ? " (my matchup)" : ""} — open matchup`}
+        aria-label={aria}
         className={cn(
-          "group relative block px-4 py-3 transition-colors hover:bg-sunken/70 active:bg-sunken",
-          c.isMine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]",
+          "flex flex-col gap-0.5 pb-3 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken/60",
+          // the first logo sits 8 under the week banner (both first blocks from md)
+          index === 0 ? "pt-1.5" : index === 1 ? "pt-3 md:pt-1.5" : "pt-3",
         )}
       >
-        {showTop && (
-          <span className="mb-1.5 flex min-w-0 items-center gap-2 text-footnote font-semibold uppercase leading-4 tracking-[0.04em]">
-            {live && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-live">
-                <LiveDot className="h-1.5 w-1.5" /> Live
-              </span>
-            )}
-            {c.label && <span className="truncate text-muted">{c.label}</span>}
-          </span>
+        {away ? <TeamLine side={away} upcoming={upcoming} decided={decided} leaderId={leaderId} decimals={decimals} mine={!!myTeamId && away.team.id === myTeamId} /> : <ByeLine />}
+        {home ? <TeamLine side={home} upcoming={upcoming} decided={decided} leaderId={leaderId} decimals={decimals} mine={!!myTeamId && home.team.id === myTeamId} /> : <ByeLine />}
+        {awayShare !== null && (
+          <WinProbBar
+            left={awayShare}
+            className="mb-1 mt-2 w-auto pl-[52px]"
+            label={`${away!.team.name} ${wpLabel(awayShare, decided)}, ${home!.team.name} ${wpLabel(1 - awayShare, decided)}`}
+          />
         )}
-        <span className="block space-y-2">
-          {away ? <TeamLine side={away} status={c.status} decided={decided} leaderId={leaderId} winnerId={winnerId} winProb={both ? 1 - c.homeWinProb : null} /> : <ByeLine />}
-          {home ? <TeamLine side={home} status={c.status} decided={decided} leaderId={leaderId} winnerId={winnerId} winProb={both ? c.homeWinProb : null} /> : <ByeLine />}
+        <span className="block truncate pl-[52px] text-footnote text-muted">
+          {round && <>{round} · </>}
+          {stateLine}
         </span>
-        {note && <span className={cn("mt-2 block truncate text-footnote", c.game?.status === "FINAL" ? "font-semibold text-ink" : "text-muted")}>{note}</span>}
-        <ChevronRight size={16} aria-hidden className="absolute right-1 top-1/2 hidden -translate-y-1/2 text-faint transition-transform group-hover:translate-x-0.5 sm:block" />
       </Link>
     </li>
   );
 }
 
 function ByeLine() {
-  return <span className="flex h-10 items-center pl-[38px] text-footnote font-semibold text-muted">Bye</span>;
-}
-
-/** "J. Allen" for a subline */
-function short(name: string) {
-  const parts = name.split(/\s+/);
-  return parts.length < 2 ? name : `${parts[0]![0]}. ${parts.slice(1).join(" ")}`;
+  return (
+    <span className="flex h-10 items-center gap-3 text-headline text-muted">
+      <span aria-hidden className="w-10 shrink-0" />
+      Bye
+    </span>
+  );
 }
 
 function TeamLine({
   side,
-  status,
+  upcoming,
   decided,
   leaderId,
-  winnerId,
-  winProb,
+  decimals,
+  mine,
 }: {
   side: CardSide;
-  status: string;
+  upcoming: boolean;
   decided: boolean;
   leaderId: string | null;
-  winnerId: string | null;
-  /** this side's chance to win (null on a bye) */
-  winProb: number | null;
+  decimals: number;
+  mine: boolean;
 }) {
-  const upcoming = status === "UPCOMING";
-  const live = status === "LIVE";
-  const lead = leaderId === side.team.id;
-  const trailing = !upcoming && leaderId !== null && !lead;
-  const pct = winProb === null ? null : wpPercent(winProb, decided);
-  // subline: record (+ seed) before kickoff; players to play / playing while live; the top performer once started
+  const live = !upcoming && !decided;
+  const trailing = leaderId !== null && leaderId !== side.team.id;
+  // the loser's name goes grey once the game is decided; while live only the trailer's score does
+  const nameGrey = decided && trailing;
+  const scoreGrey = upcoming || trailing;
+  // one grey sub-line: seed / record (+ rank) before kickoff, players to play and the top performer once started
   const facts: React.ReactNode[] = [];
-  if (side.seed) facts.push(`#${side.seed}`);
-  facts.push(side.team.record);
+  if (upcoming || decided) {
+    if (side.seed) facts.push(`Seed ${side.seed}`);
+    facts.push(side.team.record);
+    if (upcoming && !side.seed && side.team.rank) facts.push(ordinal(side.team.rank));
+  }
   if (live) {
     facts.push(`${side.yetToPlay} to play`);
-    if (side.inProgress) facts.push(<span className="font-semibold text-live">{side.inProgress} playing</span>);
+    if (side.inProgress) facts.push(<span className="font-bold text-live">{side.inProgress} playing</span>);
   }
-  if (!upcoming && side.top) facts.push(<span title={`Top performer: ${side.top.name}`}>★ {short(side.top.name)} {fmtPoints(side.top.points)}</span>);
+  if (!upcoming && side.top) facts.push(<span title={`Top performer: ${side.top.name}`}>★ {short(side.top.name, side.top.position, side.top.nflTeam)} {fmtPoints(side.top.points)}</span>);
   return (
-    <span className="grid grid-cols-[28px_minmax(0,1fr)_4rem_3rem] items-center gap-x-2.5">
-      <TeamLogo team={side.team} size={28} />
-      <span className="min-w-0">
-        <span title={side.team.name} className={cn("block truncate text-headline leading-5", trailing ? "text-muted" : "text-ink")}>
-          {side.team.name}
+    <span className="flex min-h-10 items-center gap-3">
+      <span className="grid w-10 shrink-0 place-items-center">
+        <TeamLogo team={side.team} size={32} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline">
+          <span title={side.team.name} className={cn("truncate text-headline", nameGrey ? "text-muted" : "text-ink")}>
+            {side.team.name}
+          </span>
+          {mine && <YouTag />}
         </span>
-        <span className="block truncate text-footnote leading-4 text-muted sm:text-footnote">
+        <span className="block truncate text-footnote text-muted">
           {facts.map((f, i) => (
             <span key={i}>
               {i > 0 && " · "}
@@ -202,32 +314,23 @@ function TeamLine({
           ))}
         </span>
       </span>
-      <span className="text-right">
+      <span className="shrink-0 text-right">
         {upcoming ? (
-          <span className="numeral block font-score text-[24px] font-bold leading-6 text-muted" title="Projected">
+          <span className="numeral block font-score text-score-row text-muted" title="Projected">
             {side.projected.toFixed(1)}
           </span>
         ) : (
           <>
-            <span className={cn("numeral block font-score text-[24px] font-bold leading-6", trailing ? "text-muted" : "text-ink")}>{fmtPoints(side.score)}</span>
-            <span className="numeral block text-footnote leading-4 text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
-              {side.projected.toFixed(1)}
-            </span>
+            <span className={cn("numeral block font-score text-score-row", scoreGrey ? "text-muted" : "text-ink")}>{side.score.toFixed(decimals)}</span>
+            {/* past weeks without stored projections come back as 0: say nothing rather than "0.0" */}
+            {!(decided && !side.projected) && (
+              <span className="numeral block text-footnote text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
+                <span className="sr-only">Projected </span>
+                {side.projected.toFixed(1)}
+              </span>
+            )}
           </>
         )}
-      </span>
-      <span className="text-right">
-        {decided ? (
-          winnerId ? (
-            <ResultPill result={winnerId === side.team.id ? "W" : "L"} />
-          ) : (
-            <ResultPill result="T" />
-          )
-        ) : pct !== null ? (
-          <span className={cn("numeral text-headline", pct > 50 ? "text-win" : pct < 50 ? "text-muted" : "text-ink")} title="Win probability">
-            {pct}%
-          </span>
-        ) : null}
       </span>
     </span>
   );

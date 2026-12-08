@@ -1,21 +1,24 @@
-// All teams — "How do the league's teams compare?" One ranked list (standings order by default; Cap room and FAB
-// re-rank it with a bar to scale), each row taps open to the details the old cards showed (cap meter with dead money,
-// roster counts, FAB, top salaries) with links to the team page and a trade.
+// All Teams — "How do the league's teams compare?" (v4 sub-page): the large title, the My Team chip row, a segmented
+// sort (Standings · Cap Room · Waiver Budget, only the ones the league uses), then one flat ranked list under a grey
+// section bar. Each row (rank, disc, name + YOU, manager line, the view's number with a bar to scale) taps open in
+// place to the details: rank, record, PF and waiver budget, the cap meter with dead money, roster counts, the top
+// salaries, and links to the team page and to propose a trade.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Repeat } from "lucide-react";
-import { EmptyState, PageHeader, SegmentedLinks, TeamLogo } from "@/components/ui/core";
+import { BarTotal, ButtonLink, EmptyState, KeyChips, PageHeader, SectionBar, SegmentedLinks, StatGrid, TeamLogo, YouTag } from "@/components/ui/core";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
+import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
 import { loadLeagueTeams } from "@/lib/team/data";
+import { sortTeams, teamsView, teamsViewOptions } from "@/lib/team/subpages";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
-import { CapMeter, CountPill } from "@/components/team/bits";
+import { CapMeter } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { managerLabel } from "@/lib/manager-label";
 
 export const metadata: Metadata = { title: "All Teams" };
 
-type View = "standings" | "cap" | "fab";
+const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 
 export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getLeagueContext();
@@ -23,141 +26,142 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
   const { settings } = ctx;
   const teams = await loadLeagueTeams(ctx);
   const divisions = new Map(settings.general.divisions.map((d) => [d.id, d.name]));
-  const capOn = teams.some((t) => t.capSpace !== null);
-  const fabOn = teams.some((t) => t.faab !== null);
-  const view: View = sp.view === "cap" && capOn ? "cap" : sp.view === "fab" && fabOn ? "fab" : "standings";
-  const sorted =
-    view === "cap" ? [...teams].sort((a, b) => (b.capSpace ?? 0) - (a.capSpace ?? 0)) : view === "fab" ? [...teams].sort((a, b) => (b.faab ?? 0) - (a.faab ?? 0)) : teams;
+  const opts = { capOn: teams.some((t) => t.capSpace !== null), budgetOn: teams.some((t) => t.faab !== null) };
+  const view = teamsView(sp.view, opts);
+  const sorted = sortTeams(teams, view);
   const maxOf = (k: "capSpace" | "faab") => Math.max(1, ...teams.map((t) => t[k] ?? 0));
-  const views = [
-    { key: "standings", label: "Standings", href: "/teams" },
-    ...(capOn ? [{ key: "cap", label: "Cap room", href: "/teams?view=cap" }] : []),
-    ...(fabOn ? [{ key: "fab", label: "FAB", href: "/teams?view=fab" }] : []),
-  ];
+  const views = teamsViewOptions(opts);
   const canTrade = settings.trades.enabled && !!ctx.myTeam;
+  const barValue =
+    view === "cap" ? <BarTotal label="Cap" value={fmtMoney(settings.salaryCap.cap)} /> : view === "budget" ? <BarTotal label="Budget" value={fmtMoney(settings.waivers.faabBudget)} /> : <span className="text-footnote text-muted">{teams.length} teams</span>;
 
   return (
     <div>
+      <PageHeader title="All Teams" subtitle={`${ctx.season} season · tap a team for details`} />
       {ctx.myTeam && <TeamTabs active="teams" keepers={settings.keepers.enabled} />}
-      <PageHeader kicker={`${ctx.season} season`} title="All teams" subtitle={`${teams.length} teams · tap a team for details`} />
       {teams.length === 0 ? (
-        <EmptyState title="No teams yet">The commissioner hasn&apos;t created any teams.</EmptyState>
+        <EmptyState title="No Teams Yet">The commissioner hasn&apos;t created any teams.</EmptyState>
       ) : (
-        <div className="space-y-3 lg:max-w-3xl">
-          {views.length > 1 && <SegmentedLinks options={views} active={view} ariaLabel="Rank teams by" scroll={false} />}
-          <ul className="card divide-y divide-line/70 overflow-hidden">
-            {sorted.map((t, i) => {
-              const mine = t.team.id === ctx.myTeam?.id;
-              const href = mine ? "/team" : `/teams/${t.team.id}`;
-              const division = t.team.division ? divisions.get(t.team.division) : null;
-              const value =
-                view === "cap"
-                  ? { main: fmtMoney(t.capSpace ?? 0), sub: (t.capSpace ?? 0) < 0 ? "over the cap" : `of ${fmtMoney(settings.salaryCap.cap)}`, pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, tone: (t.capSpace ?? 0) < 0 ? "text-loss" : "text-ink" }
-                  : view === "fab"
-                    ? { main: t.faabUnknown ? "—" : fmtMoney(t.faab ?? 0), sub: t.faabUnknown ? "FAB not set" : "FAB left", pct: t.faabUnknown ? 0 : ((t.faab ?? 0) / maxOf("faab")) * 100, tone: "text-ink" }
-                    : { main: t.record, sub: `${fmtPts(t.pointsFor, 0)} PF`, pct: null, tone: "text-ink" };
-              return (
-                <li key={t.team.id}>
-                  <details className="group">
-                    <summary
-                      className={cn(
-                        "flex min-h-[64px] cursor-pointer list-none items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70 [&::-webkit-details-marker]:hidden",
-                        mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]",
-                      )}
-                    >
-                      <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
-                      <TeamLogo team={t.team} size={36} round />
-                      <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-headline leading-5 sm:text-sm", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.team.name}>
-                          {t.team.name}
-                        </span>
-                        <span className="block truncate text-footnote leading-[18px] text-muted">
-                          {managerLabel(t.team, t.owner)}
-                          {/* streak before division: on a 360px phone the line truncates at its least useful end */}
-                          {t.streak && view === "standings" ? ` · ${t.streak}` : ""}
-                          {view !== "standings" ? ` · ${t.record}` : division ? ` · ${division}` : ""}
-                        </span>
-                        {value.pct !== null && (
-                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-ink/[0.05] dark:bg-white/[0.06]" aria-hidden>
-                            <span className={cn("block h-full rounded-full", mine ? "bg-brand-600 dark:bg-brand-400" : "bg-ink/30 dark:bg-white/35")} style={{ width: `${Math.max(2, Math.min(100, value.pct))}%` }} />
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className={cn("numeral block text-headline leading-5", value.tone)}>{value.main}</span>
-                        <span className="numeral block text-footnote leading-4 text-muted">{value.sub}</span>
-                      </span>
-                      <ChevronDown size={16} className="-mr-1 shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
-                    </summary>
-                    <div className="space-y-3 bg-sunken px-4 pb-4 pt-3">
-                      <div className="grid grid-cols-4 gap-2 text-center">
-                        <Mini label="Rank" value={t.rank ? ordinal(t.rank) : "—"} />
-                        <Mini label="Record" value={t.record} />
-                        <Mini label="PF" value={fmtPts(t.pointsFor, 1)} />
-                        <Mini label="FAB" value={t.faab !== null && !t.faabUnknown ? fmtMoney(t.faab) : "—"} />
-                      </div>
-                      {t.capSpace !== null && (
-                        <div>
-                          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-footnote">
-                            <span className="text-muted">Cap used{t.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(t.deadMoney)} dead</span>}</span>
-                            <span className="numeral shrink-0 text-ink">
-                              <b className="font-semibold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} · <b className={cn("font-semibold", t.capSpace < 0 ? "text-loss" : "text-win")}>{t.capSpace < 0 ? `${fmtMoney(-t.capSpace)} over the cap` : fmtMoney(t.capSpace)}</b>
+        <div className="lg:max-w-3xl">
+          {views.length > 1 && <SegmentedLinks options={views} active={view} ariaLabel="Rank teams by" scroll={false} full />}
+          <SectionBar title={view === "cap" ? "By Cap Room" : view === "budget" ? "By Waiver Budget" : "Standings"} value={barValue} className="mt-4">
+            <ul>
+              {sorted.map((t, i) => {
+                const mine = t.team.id === ctx.myTeam?.id;
+                const href = mine ? "/team" : `/teams/${t.team.id}`;
+                const division = t.team.division ? divisions.get(t.team.division) : null;
+                const budget = t.faab !== null && !t.faabUnknown ? fmtMoney(t.faab) : "—";
+                const value =
+                  view === "cap"
+                    ? { main: fmtMoney(t.capSpace ?? 0), sub: (t.capSpace ?? 0) < 0 ? "over the cap" : "cap room", pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, bad: (t.capSpace ?? 0) < 0 }
+                    : view === "budget"
+                      ? { main: budget, sub: t.faabUnknown ? "not set" : "budget left", pct: t.faabUnknown ? 0 : ((t.faab ?? 0) / maxOf("faab")) * 100, bad: false }
+                      : { main: dash(t.record), sub: `${fmtPts(t.pointsFor, 0)} PF`, pct: null, bad: false };
+                return (
+                  <li key={t.team.id} className="border-b border-line last:border-b-0">
+                    <details className="group">
+                      <summary
+                        aria-label={`${t.team.name}${mine ? " (your team)" : ""}: details`}
+                        className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-2 transition-colors duration-press active:bg-pressed-fill [&::-webkit-details-marker]:hidden"
+                      >
+                        <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
+                        <TeamLogo team={t.team} size={36} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex min-w-0 items-baseline">
+                            <span className="truncate text-headline text-ink" title={t.team.name}>
+                              {t.team.name}
                             </span>
+                            {mine && <YouTag />}
+                          </span>
+                          <span className="block truncate text-footnote text-muted">
+                            {managerLabel(t.team, t.owner)}
+                            {t.streak && view === "standings" ? ` · ${t.streak}` : ""}
+                            {view !== "standings" ? ` · ${dash(t.record)}` : division ? ` · ${division}` : ""}
+                          </span>
+                          {value.pct !== null && (
+                            <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-meter" aria-hidden>
+                              <span className={cn("block h-full rounded-full", value.bad ? "bg-loss" : mine ? "bg-brand-600 dark:bg-brand-400" : "bg-muted/60")} style={{ width: `${Math.max(2, Math.min(100, value.pct))}%` }} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className={cn("numeral block text-headline", value.bad ? "text-loss" : "text-ink")}>{value.main}</span>
+                          <span className="numeral block text-footnote text-muted">{value.sub}</span>
+                        </span>
+                        <Icon name="chevronDown" size={12} strokeWidth={2} className="shrink-0 text-muted transition-transform duration-quick group-open:rotate-180" />
+                      </summary>
+                      <div className="-mx-4 space-y-3 bg-sunken px-4 pb-4 pt-3 sm:mx-0 sm:rounded-md">
+                        <StatGrid
+                          cols={4}
+                          size="sm"
+                          items={[
+                            { label: "Rank", value: t.rank ? ordinal(t.rank) : "—" },
+                            { label: "Record", value: dash(t.record) },
+                            { label: "PF", value: fmtPts(t.pointsFor, 1) },
+                            { label: "Budget", value: budget },
+                          ]}
+                        />
+                        {t.capSpace !== null && (
+                          <div>
+                            <div className="mb-1.5 flex items-baseline justify-between gap-3 text-footnote">
+                              <span className="text-muted">
+                                Cap used{t.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(t.deadMoney)} dead</span>}
+                              </span>
+                              <span className="numeral shrink-0 text-ink">
+                                <b className="font-bold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} ·{" "}
+                                <b className={cn("font-bold", t.capSpace < 0 ? "text-loss" : "text-win")}>{t.capSpace < 0 ? `${fmtMoney(-t.capSpace)} over` : `${fmtMoney(t.capSpace)} room`}</b>
+                              </span>
+                            </div>
+                            <CapMeter committed={t.committed} deadMoney={t.deadMoney} cap={settings.salaryCap.cap} />
                           </div>
-                          <CapMeter committed={t.committed} deadMoney={t.deadMoney} cap={settings.salaryCap.cap} />
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-1.5">
-                        <CountPill label="Active" value={t.limits.active} max={t.limits.maxActive} className="bg-panel" />
-                        {t.limits.irSlots > 0 && <CountPill label="IR" value={t.limits.ir} max={t.limits.irSlots} className="bg-panel" />}
-                        {t.limits.taxiSlots > 0 && <CountPill label="Taxi" value={t.limits.taxi} max={t.limits.taxiSlots} className="bg-panel" />}
-                      </div>
-                      {t.top.length > 0 && (
-                        <div>
-                          <h3 className="eyebrow mb-1">Top salaries</h3>
-                          <ul className="divide-y divide-line/70">
-                            {t.top.map((p) => (
-                              <li key={p.id} className="flex min-h-10 items-center gap-2 text-callout sm:text-sm">
-                                <PosPill pos={p.position} />
-                                <Link href={`/players/${p.id}`} className="min-w-0 truncate font-medium text-ink hover:underline" title={p.name}>
-                                  {p.name}
-                                </Link>
-                                <InjuryLetter status={p.injuryStatus} className="text-footnote" />
-                                <span className="numeral ml-auto shrink-0 text-footnote text-muted">
-                                  <b className="font-semibold text-ink">{fmtMoney(p.salary)}</b> · {p.contractYears}y
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        <Link href={href} className="inline-flex h-10 items-center gap-1 rounded-control bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 sm:h-9">
-                          {mine ? "My roster" : "Team page"} <ChevronRight size={15} aria-hidden />
-                        </Link>
-                        {canTrade && !mine && (
-                          <Link href={`/trades/new?team=${t.team.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-control bg-panel px-4 text-sm font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken sm:h-9">
-                            <Repeat size={14} aria-hidden /> Trade
-                          </Link>
                         )}
+                        <KeyChips
+                          fit="content"
+                          className="[&>div]:bg-surface"
+                          items={[
+                            { label: "Active", value: `${t.limits.active}/${t.limits.maxActive ?? "—"}`, tone: t.limits.maxActive !== null && t.limits.active > t.limits.maxActive ? "loss" : undefined },
+                            ...(t.limits.irSlots > 0 ? [{ label: "IR", value: `${t.limits.ir}/${t.limits.irSlots}`, tone: t.limits.ir > t.limits.irSlots ? ("loss" as const) : undefined }] : []),
+                            ...(t.limits.taxiSlots > 0 ? [{ label: "Taxi", value: `${t.limits.taxi}/${t.limits.taxiSlots}`, tone: t.limits.taxi > t.limits.taxiSlots ? ("loss" as const) : undefined }] : []),
+                          ]}
+                        />
+                        {t.top.length > 0 && (
+                          <div>
+                            <h3 className="font-label text-label uppercase text-muted">Top Salaries</h3>
+                            <ul>
+                              {t.top.map((p) => (
+                                <li key={p.id} className="flex min-h-10 items-center gap-2 border-b border-line text-callout last:border-b-0">
+                                  <PosPill pos={p.position} />
+                                  <Link href={`/players/${p.id}`} className="min-w-0 truncate font-medium text-ink hover:underline" title={p.name}>
+                                    {p.name}
+                                  </Link>
+                                  <InjuryLetter status={p.injuryStatus} />
+                                  <span className="numeral ml-auto shrink-0 text-footnote text-muted">
+                                    <b className="font-bold text-ink">{fmtMoney(p.salary)}</b> · {p.contractYears} yr{p.contractYears === 1 ? "" : "s"}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                          <ButtonLink href={href} size="sm">
+                            {mine ? "My Roster" : "Team Page"}
+                          </ButtonLink>
+                          {canTrade && !mine && (
+                            <ButtonLink href={`/trades/new?team=${t.team.id}`} variant="secondary" size="sm" className="bg-surface">
+                              Propose a Trade
+                            </ButtonLink>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </details>
-                </li>
-              );
-            })}
-          </ul>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          </SectionBar>
         </div>
       )}
-    </div>
-  );
-}
-
-function Mini({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-lg bg-panel px-1 py-2">
-      <div className="truncate text-footnote font-semibold uppercase leading-4 tracking-[0.04em] text-muted">{label}</div>
-      <div className="numeral mt-0.5 truncate text-headline text-ink">{value}</div>
     </div>
   );
 }

@@ -1,31 +1,51 @@
 "use client";
-// Head-to-head live scoring (matchup detail) — the canonical "Matchup" pattern (docs/DESIGN.md §6.1), mirroring the
-// reference app the league uses: a blue week bar; round logos + records either side of the two big condensed scores
-// and a VS badge (projections in grey under each); YET TO PLAY / WIN label rows with a two-part win bar; a segmented
-// switch [my team | Matchup | opponent]; side-by-side starter rows (name, position pill + NFL team + injury letter,
-// game line · points over projection, mirrored on the right — the slot is implied by the row order). Bench and
-// reserve sit below as grey section bars (tap to open). Tap a row's points for its scoring breakdown.
-// Live updates: score.update → totals / win probability, player.points → cells (flash), nfl.games → clocks,
-// anything structural → throttled router.refresh().
+// The Matchup tab (/scoring/[id]; design system v4 §6.1, prototype renderMatchup / matchupBody, REF/30–36):
+//   1. WeekBanner: "‹ Week N · Starts Sun 1:00 PM ›" / "● Live 2:45 PM" / "Final" (league timezone). The arrows go to
+//      the same pairing a week earlier / later (else my game that week, else that week's scoreboard); on a past week the
+//      label opens the Week Result sheet.
+//   2. MatchupHeader (the scoreboard): discs to each roster with rank badge and record, Saira scores (the trailer grey)
+//      over projections, TO PLAY, WIN (leader green, trailer red), the split win bar; "Final · Team won by x". Its score
+//      becomes the scrolled top bar's title (usePublishContext: "AAA 112.50 · 87.57 BBB", short "112.50 · 87.57").
+//      Under it: the multi-week playoff line, commissioner adjustments, the imported-result note and "All Scores ›".
+//   3. SegmentedControl [my team · Matchup · opponent], switched in place (the scroll stays). The team segments are
+//      S2-A's Roster rows (LineupEditor chrome="rows", server-rendered by the page): editable on my own team (every
+//      move saves at once, with Undo), read-only otherwise.
+//   4. Matchup segment: a Starters bar with both totals, mirrored 68px rows (the slot code only for FLEX / SF / empty
+//      pairs; red live dots; a finished game's name greyed); a half opens that player's card, the points pair opens
+//      the slot's scoring breakdown in place. Then toggle bars — Bench ("PTS: a · b", plus left-on-bench and IR / Taxi),
+//      Win Chance ("62% · 38%", the chart), Top Performers / Top Projections and Big Plays — whose open state is
+//      remembered per viewer (localStorage). From xl the toggles sit in a right rail.
+// An imported (locked) result shows the header and an "Imported result" note only. Live: score.update → totals, odds
+// and the title; player.points → cells (flash); nfl.games → clocks; scores.refresh and anything structural → a
+// throttled router.refresh().
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { PlayerPointsEvent, ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
-import type { GameLite, MatchupSide, NflGamesEvent, PlayerCell } from "@/lib/live/types";
-import { fmtScore, gameStatusLabel } from "@/lib/live/format";
-import { LiveDot, TeamLogo } from "@/components/ui/core";
-import { LiveNumber, SegmentedControl } from "@/components/ui/client";
-import { BarTotal, fmtPoints, H2HPlayerBlock, PointsStack, RosterRow, RosterStat, SectionBar, SlotPill, VsBadge, WeekBanner, type H2HPlayer } from "@/components/ui/fantasy";
+import type { BigPlay, GameLite, MatchupSide, NflGamesEvent, PlayerCell, WpPoint } from "@/lib/live/types";
+import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, timeLabel, weekBannerState } from "@/lib/live/format";
+import { normalizePosition } from "@/lib/settings/stat-catalog";
+import { Alert, Skeleton } from "@/components/ui/core";
+import { SegmentedControl } from "@/components/ui/client";
+import { BarTotal, InjuryLetter, PosPill, RosterRow, RosterStat, SectionBar, SlotPill, WeekBanner, fmtPoints, slotKey } from "@/components/ui/fantasy";
 import { MatchupHeader } from "@/components/ui/matchup-header";
+import { usePublishContext } from "@/components/ui/shell-context";
+import { PlayerCardModal } from "@/components/players/player-card";
 import { cn } from "@/lib/utils";
 import { ordinalShort } from "./bits";
+import { BigPlaysFeed } from "./big-plays-feed";
 import { useThrottledRefresh } from "./live-scoreboard";
 import { patchGameWeek, PlayoffGameLine, type PlayoffGameContext } from "./playoff-game";
+import { TopPerformers, type TopPerformerCell } from "./top-performers";
+import { WeekResultSheet, type WeekResultOther } from "./week-result-sheet";
+import { WinProbChart } from "./wp-chart";
 
 export interface MatchupViewProps {
   leagueId: string;
   tz: string;
+  /** the league's score decimals (settings.scoring.decimals) */
+  decimals?: number;
   /**
    * `homeWinProb`: the week's own. `game`: a week of a multi-week playoff game — its combined score and week-of-game,
    * with the home team's chance to win the whole game (shown instead of the week's odds)
@@ -33,44 +53,75 @@ export interface MatchupViewProps {
   matchup: { id: string; week: number; status: string; homeWinProb: number; label: string | null; game?: (PlayoffGameContext & { homeWinProb: number }) | null };
   /**
    * An imported result (Matchup.locked): the stored final score is the official one, but the week's lineups weren't
-   * imported, so the player rows (recomputed from this site's stats and current lineups) are left out.
-   * `source`: where it came from ("CBS"), null = not recorded.
+   * imported, so the player rows (recomputed from this site's stats and current lineups) are left out. Where it came
+   * from is never sent here: the note never names the system it came from.
    */
-  imported?: { source: string | null } | null;
+  imported?: boolean;
   left: MatchupSide | null;
   right: MatchupSide | null;
   /** left side is the home team */
   leftIsHome: boolean;
   games: Record<string, GameLite>;
   myTeamId: string | null;
+  /** win-chance history (the Win Chance chart) */
+  wpHistory?: WpPoint[];
+  /** both teams' scoring plays (Big Plays, and the chart's swing labels) */
+  plays?: BigPlay[];
+  /** this week is being played or simulated: Big Plays listens live */
+  liveWeek?: boolean;
+  /** the commissioner's simulation is running this week */
+  simulated?: boolean;
+  /** the ‹ › week arrows (null at the season's ends) */
+  nav?: { prev: { week: number; href: string } | null; next: { week: number; href: string } | null };
+  /** "All Scores ›": the scoreboard on this week */
+  allScoresHref?: string;
+  /** the week's other matchups (the Week Result sheet) */
+  others?: WeekResultOther[];
+  /** the segmented control's team views: Roster rows rendered by the page (LineupEditor chrome="rows") */
+  leftRoster?: React.ReactNode;
+  rightRoster?: React.ReactNode;
 }
 
 type Patch = Record<string, { points: number; at: number }>;
+type View = "left" | "matchup" | "right";
+type ToggleKey = "bench" | "chance" | "top" | "plays";
+const TOGGLES_KEY = "cte-matchup-open";
 
-/** Every side-by-side row: left player | the two points columns (one button: the scoring breakdown) | right player */
-const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 sm:gap-4";
+/** left player | 8 | points · gap · points | 8 | right player (the points pair is one button: the breakdown) */
+const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_118px_minmax(0,1fr)] gap-x-2 max-[374px]:grid-cols-[minmax(0,1fr)_110px_minmax(0,1fr)]";
+const PTS_GRID = "grid grid-cols-[44px_minmax(0,1fr)_44px]";
+
+const SLOT_CODE_INK: Record<string, string> = {
+  QB: "text-pos-qb",
+  RB: "text-pos-rb",
+  WR: "text-pos-wr",
+  TE: "text-pos-te",
+  K: "text-pos-k",
+  DEF: "text-pos-def",
+};
+
+function readToggles(): Partial<Record<ToggleKey, boolean>> {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOGGLES_KEY) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
 
 export function MatchupView(props: MatchupViewProps) {
-  const { leagueId, tz, leftIsHome } = props;
+  const { leagueId, tz, leftIsHome, decimals = 2 } = props;
   const [seen, setSeen] = useState(props);
   const [m, setM] = useState(props.matchup);
   const [totals, setTotals] = useState({ left: sideTotals(props.left), right: sideTotals(props.right) });
   const [games, setGames] = useState(props.games);
   const [patch, setPatch] = useState<Patch>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [showReserve, setShowReserve] = useState(false);
-  const [showBench, setShowBench] = useState(false);
-  const [view, setView] = useState<"matchup" | "left" | "right">("matchup");
-  // the compact score bar appears only once the header has scrolled away (no duplicate score on screen)
-  const headerRef = useRef<HTMLDivElement>(null);
-  const [headerGone, setHeaderGone] = useState(false);
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => setHeaderGone(!e!.isIntersecting && e!.boundingClientRect.top < 0), { threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const [view, setView] = useState<View>("matchup");
+  const [toggles, setToggles] = useState<Partial<Record<ToggleKey, boolean>>>({});
+  const [card, setCard] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
   if (seen !== props) {
     // fresh server data replaces live patches
     setSeen(props);
@@ -79,6 +130,21 @@ export function MatchupView(props: MatchupViewProps) {
     setGames(props.games);
     setPatch({});
   }
+  useEffect(() => setToggles(readToggles()), []);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const flip = (k: ToggleKey) =>
+    setToggles((t) => {
+      const next = { ...t, [k]: !t[k] };
+      try {
+        localStorage.setItem(TOGGLES_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
   const refresh = useThrottledRefresh(12_000);
   const ids = new Set([...(props.left ? allCells(props.left) : []), ...(props.right ? allCells(props.right) : [])].map((c) => c.player?.id).filter(Boolean) as string[]);
 
@@ -115,25 +181,59 @@ export function MatchupView(props: MatchupViewProps) {
   const { left, right, imported } = props;
   const final = m.status === "FINAL";
   const live = m.status === "LIVE";
+  const upcoming = m.status === "UPCOMING";
   const decided = m.game ? m.game.status === "FINAL" : final;
   const homeWp = m.game ? m.game.homeWinProb : m.homeWinProb;
   // an imported final has no stored odds history: the result itself decides the bar
   const leftWp = imported && final && !m.game ? (totals.left.score > totals.right.score ? 1 : totals.left.score < totals.right.score ? 0 : 0.5) : leftIsHome ? homeWp : 1 - homeWp;
   const players = !imported;
-  const toggle = (k: string) =>
+  const both = !!left && !!right;
+
+  // the week's first kickoff (the banner before kickoff; the chart's pregame sentence)
+  const first = useMemo(() => Object.values(games).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0] ?? null, [games]);
+  const firstKickoff = first ? kickoffOrTbd({ ...first, state: "pre" }, tz) : null;
+
+  // ── the scrolled top bar's title: the score
+  const title = both ? matchupScoreTitle({ abbrev: left!.team.abbrev, score: totals.left.score }, { abbrev: right!.team.abbrev, score: totals.right.score }, decimals) : null;
+  const titleKey = title ? `${title.full}|${title.leader}` : "";
+  const context = useMemo(
+    () =>
+      title ? (
+        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap" aria-label={title.full}>
+          <span>{left!.team.abbrev}</span>
+          <ScoreNum value={title.left} grey={!upcoming && title.leader === "right"} />
+          <span className="text-muted">·</span>
+          <ScoreNum value={title.right} grey={!upcoming && title.leader === "left"} />
+          <span>{right!.team.abbrev}</span>
+        </span>
+      ) : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [titleKey, upcoming],
+  );
+  const shortTitle = useMemo(
+    () =>
+      title ? (
+        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap" aria-label={title.full}>
+          <ScoreNum value={title.left} grey={!upcoming && title.leader === "right"} />
+          <span className="text-muted">·</span>
+          <ScoreNum value={title.right} grey={!upcoming && title.leader === "left"} />
+        </span>
+      ) : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [titleKey, upcoming],
+  );
+  const headerRef = usePublishContext({ title: "Matchup", context, shortTitle });
+
+  const toggleRow = (k: string) =>
     setOpen((s) => {
       const n = new Set(s);
       if (n.has(k)) n.delete(k);
       else n.add(k);
       return n;
     });
-  const rowCount = Math.max(left?.starters.length ?? 0, right?.starters.length ?? 0);
-  const benchCount = Math.max(left?.bench.length ?? 0, right?.bench.length ?? 0);
-  const reserveCount = Math.max(left?.reserve.length ?? 0, right?.reserve.length ?? 0);
-  const shown = [...(left ? allCells(left) : []), ...(right ? allCells(right) : [])];
-  const cellProps: CellCtx = { games, tz, patch, final, ptsW: pointsWidth(shown, games, tz, patch, final) };
-  const upcoming = m.status === "UPCOMING";
-  const leftOnBench = (s: MatchupSide) => Math.max(0, Math.round((s.optimalPoints - s.score) * 100) / 100);
+  const cellCtx: CellCtx = { games, tz, patch, onOpen: setCard, final };
+  const pointsOf = (c: PlayerCell) => (c.player ? (patch[c.player.id]?.points ?? c.points) : 0);
+
   const headerSide = (s: MatchupSide, t: { score: number; projected: number }) => ({
     team: s.team,
     href: s.team.id === props.myTeamId ? "/team" : `/teams/${s.team.id}`,
@@ -148,239 +248,397 @@ export function MatchupView(props: MatchupViewProps) {
     mine: s.team.id === props.myTeamId,
   });
   const adjustments = [left, right].filter((s): s is MatchupSide => !!s && !!s.adjustments);
-  const seg = (s: MatchupSide | null, fallback: string) => (
-    <span className="block min-w-0 truncate" title={s?.team.name}>
-      {s?.team.name ?? fallback}
-    </span>
+  const winner = final && both ? (totals.left.score > totals.right.score ? left : totals.right.score > totals.left.score ? right : null) : null;
+  const margin = Math.abs(totals.left.score - totals.right.score);
+
+  // ── banner
+  const bannerState = weekBannerState(m.status, first, tz);
+  const bannerLabel = (
+    <>
+      <span className="truncate">
+        Week {m.week}
+        {m.label ? ` · ${m.label}` : ""}
+      </span>
+      <span className="shrink-0 text-footnote font-medium">
+        {"· "}
+        {live ? (
+          <>
+            <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-white align-[1px]" />
+            Live{now ? ` ${timeLabel(now, tz)}` : ""}
+          </>
+        ) : (
+          bannerState
+        )}
+      </span>
+    </>
   );
 
+  // ── rows
+  const starterRows = both || left || right ? Math.max(left?.starters.length ?? 0, right?.starters.length ?? 0) : 0;
+  const benchKey = (c: PlayerCell) => (upcoming ? c.projected : pointsOf(c));
+  const benchL = (left?.bench ?? []).slice().sort((a, b) => benchKey(b) - benchKey(a));
+  const benchR = (right?.bench ?? []).slice().sort((a, b) => benchKey(b) - benchKey(a));
+  const benchCount = Math.max(benchL.length, benchR.length);
+  const reserveCount = Math.max(left?.reserve.length ?? 0, right?.reserve.length ?? 0);
+  const benchProj = (s: MatchupSide) => s.bench.reduce((a, c) => a + (c.player ? c.projected : 0), 0);
+  const leftOnBench = (s: MatchupSide) => Math.max(0, Math.round((s.optimalPoints - s.score) * 100) / 100);
+  const pct = (p: number) => {
+    const v = Math.round(p * 100);
+    return decided ? v : Math.min(99, Math.max(1, v));
+  };
+  const lPct = pct(leftWp);
+  const rPct = 100 - lPct;
+  const pair = (label: string, a: string, b: string, tone?: [string, string]) => (
+    <span className="whitespace-nowrap text-footnote text-muted">
+      {label && <span className="font-label text-label uppercase">{label}: </span>}
+      <b className={cn("numeral font-bold", tone?.[0] ?? "text-ink")}>{a}</b>
+      <span className="mx-1">·</span>
+      <b className={cn("numeral font-bold", tone?.[1] ?? "text-ink")}>{b}</b>
+    </span>
+  );
+  const topCells: TopPerformerCell[] = both
+    ? [...left!.starters.map((c) => ({ ...c, team: left!.team })), ...right!.starters.map((c) => ({ ...c, team: right!.team }))]
+    : [];
+  const livePoints = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v.points]));
+  const teamMap = Object.fromEntries([left, right].filter((s): s is MatchupSide => !!s).map((s) => [s.team.id, { abbrev: s.team.abbrev, primaryColor: s.team.primaryColor }]));
+  const teamIds = Object.keys(teamMap);
+
+  const segOption = (s: MatchupSide) => ({
+    value: s === left ? ("left" as const) : ("right" as const),
+    label: <span className="block min-w-0 truncate">{s.team.name}</span>,
+    title: `${s.team.name} lineup`,
+  });
+
   return (
-    <div className="space-y-4">
-      {/* ── One white sheet on phones (edge to edge, hairlines only); a card from sm */}
-      <section aria-label="Matchup" className="-mx-4 bg-panel px-4 pb-1 pt-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
-        <WeekBanner>
-          <span>
-            Week {m.week}
-            {m.label ? ` · ${m.label}` : ""}
-          </span>
-          {live && (
-            <span className="inline-flex items-center gap-1.5 text-footnote font-semibold uppercase tracking-[0.04em]">
-              · <LiveDot className="bg-white" /> Live
-            </span>
-          )}
-          {final && <span className="text-footnote font-semibold uppercase tracking-[0.04em] opacity-90">· Final</span>}
-        </WeekBanner>
+    <div>
+      <h1 className="sr-only">
+        Week {m.week} Matchup{both ? `: ${left!.team.name} vs ${right!.team.name}` : ""}
+      </h1>
+      {props.simulated && (
+        <Alert tone="warn" icon className="mb-3">
+          <strong>Simulated Week</strong> · scores and clocks come from the commissioner&apos;s simulation
+        </Alert>
+      )}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-x-8">
+        {/* desktop: one readable column (the two player blocks stay near the points between them) */}
+        <div className="min-w-0 lg:mx-auto lg:w-full lg:max-w-3xl">
+          <WeekBanner
+            prevHref={props.nav ? (props.nav.prev?.href ?? null) : undefined}
+            nextHref={props.nav ? (props.nav.next?.href ?? null) : undefined}
+            prevLabel={props.nav?.prev ? `Previous Week: Week ${props.nav.prev.week}` : "Previous Week"}
+            nextLabel={props.nav?.next ? `Next Week: Week ${props.nav.next.week}` : "Next Week"}
+          >
+            {final && both ? (
+              <button
+                type="button"
+                onClick={() => setSheet(true)}
+                aria-haspopup="dialog"
+                aria-label={`Week ${m.week} result`}
+                className="relative flex h-6 w-full min-w-0 items-center justify-center gap-1 text-white after:absolute after:-inset-y-2.5 after:inset-x-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              >
+                {bannerLabel}
+              </button>
+            ) : (
+              <span className="flex min-w-0 items-center justify-center gap-1">{bannerLabel}</span>
+            )}
+          </WeekBanner>
 
-        <div ref={headerRef} className="mx-auto mt-4 max-w-[560px]">
-          {left && right ? (
-            <MatchupHeader
-              className={headerFit(totals.left.score, totals.right.score, !players)}
-              left={headerSide(left, totals.left)}
-              right={headerSide(right, totals.right)}
-              leftWinProb={leftWp}
-              status={m.status}
-              decided={decided}
-              winLabel={m.game ? "Game win" : "Win"}
-              showProjected={players}
-              // the segmented control (which names the teams) is left out for an imported score
-              showNames={!players}
-            />
-          ) : (
-            <p className="py-6 text-center text-headline text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
-          )}
-        </div>
-        {m.game && left && right && (
-          <PlayoffGameLine
-            game={m.game}
-            sides={leftIsHome ? { homeId: left.team.id, homeName: left.team.name, awayName: right.team.name } : { homeId: right.team.id, homeName: right.team.name, awayName: left.team.name }}
-            className="mx-auto mt-3 max-w-[560px] rounded-lg bg-sunken px-3 py-2 text-center text-footnote"
-          />
-        )}
-        {imported && (
-          <div className="mx-auto mt-4 flex max-w-[560px] items-start gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-footnote leading-5 text-muted">
-            <Info size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
-            <p>
-              <span className="font-semibold text-ink">Imported result: final score only.</span> This week&apos;s lineups weren&apos;t
-              imported, so there&apos;s no player-by-player breakdown. The score above is the official result.
+          {/* ── the scoreboard (its score becomes the scrolled top bar's title) */}
+          <div ref={headerRef} className="mx-auto max-w-[560px]">
+            {both ? (
+              <MatchupHeader
+                left={headerSide(left!, totals.left)}
+                right={headerSide(right!, totals.right)}
+                leftWinProb={leftWp}
+                status={m.status}
+                decided={decided}
+                winLabel={m.game ? "Game Win" : "Win"}
+                showProjected={players}
+                decimals={decimals}
+                // the segmented control (which names the teams) is left out for an imported score
+                showNames={!players}
+                // a final week keeps "0 TO PLAY 0" (REF/34): the header keeps its anatomy and height
+                toPlayWhenFinal={players}
+              />
+            ) : (
+              <p className="py-8 text-center text-headline text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
+            )}
+          </div>
+          {final && both && !m.game && (
+            <p className="mx-auto mt-2 max-w-[560px] truncate text-center text-footnote text-muted">
+              <b className="font-bold text-ink">Final</b>
+              {winner ? ` · ${winner.team.name} won by ${fmtScore(margin, decimals)}` : ` · Tied at ${fmtScore(totals.left.score, decimals)}`}
             </p>
-          </div>
-        )}
-        {players && adjustments.length > 0 && (
-          <p className="mt-2 text-center text-footnote text-muted">
-            Includes commissioner adjustments:{" "}
-            {adjustments.map((s, i) => (
-              <span key={s.team.id} className="numeral font-semibold text-ink">
-                {i > 0 ? " · " : ""}
-                {s.team.abbrev} {s.adjustments > 0 ? "+" : ""}
-                {s.adjustments.toFixed(2)}
-              </span>
-            ))}
-          </p>
-        )}
-
-        {players && left && right && (
-          <SegmentedControl<"left" | "matchup" | "right">
-            full
-            ariaLabel="View"
-            // equal thirds; long team names end in "…" instead of scrolling the control
-            className="mt-4"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "left", label: seg(left, "Left"), title: `${left.team.name} lineup` },
-              { value: "matchup", label: "Matchup" },
-              { value: "right", label: seg(right, "Right"), title: `${right.team.name} lineup` },
-            ]}
-          />
-        )}
-
-        {!players ? (
-          <div className="h-3" aria-hidden />
-        ) : view === "matchup" || !left || !right ? (
-          <div role="list" aria-label="Starting lineups" className="mt-1">
-            {Array.from({ length: rowCount }, (_, i) => {
-              const l = left?.starters[i];
-              const r = right?.starters[i];
-              const slot = l ?? r!;
-              const key = `s${i}`;
-              return <Row key={key} left={l} right={r} slotLabel={slot.slotLabel} expanded={open.has(key)} onToggle={() => toggle(key)} {...cellProps} />;
-            })}
-          </div>
-        ) : (
-          <TeamLineup side={view === "left" ? left : right} total={view === "left" ? totals.left : totals.right} {...cellProps} />
-        )}
-      </section>
-
-      {/* ── Bench and reserve (Matchup view): grey section bars, open on tap; their totals stay on the bar */}
-      {players && view === "matchup" && left && right && benchCount > 0 && (
-        <section aria-label="Bench" className="-mx-4 bg-panel px-4 py-3 sm:mx-0 sm:rounded-card sm:px-5 sm:shadow-card">
-          <button type="button" onClick={() => setShowBench((v) => !v)} aria-expanded={showBench} className="block w-full text-left">
-            <SectionBar
-              as="div"
-              title={
-                <span className="inline-flex items-center gap-1.5">
-                  Bench
-                  <ChevronDown size={16} className={cn("text-muted transition-transform duration-200", showBench && "rotate-180")} aria-hidden />
-                </span>
-              }
-              right={upcoming ? <span>{left.bench.length + right.bench.length} players</span> : <BarTotal label="Pts" value={`${fmtScore(left.benchPoints)} · ${fmtScore(right.benchPoints)}`} />}
+          )}
+          {m.game && both && (
+            <PlayoffGameLine
+              game={m.game}
+              decimals={decimals}
+              sides={leftIsHome ? { homeId: left!.team.id, homeName: left!.team.name, awayName: right!.team.name } : { homeId: right!.team.id, homeName: right!.team.name, awayName: left!.team.name }}
+              className="mx-auto mt-3 max-w-[560px] justify-center rounded-md bg-sunken px-3 py-2 text-center text-footnote"
             />
-          </button>
-          {showBench && (
+          )}
+          {imported && (
+            <div className="mx-auto mt-4 flex max-w-[560px] items-start gap-2.5 rounded-bcard bg-sunken px-3 py-2.5 text-footnote text-muted">
+              <Info size={16} className="mt-0.5 shrink-0" aria-hidden />
+              <p>
+                <span className="font-bold text-ink">Imported result: final score only.</span> This week&apos;s lineups weren&apos;t imported, so
+                there&apos;s no player-by-player breakdown. The score above is the official result.
+              </p>
+            </div>
+          )}
+          {players && adjustments.length > 0 && (
+            <p className="mt-2 text-center text-footnote text-muted">
+              Includes commissioner adjustments:{" "}
+              {adjustments.map((s, i) => (
+                <span key={s.team.id} className="numeral font-bold text-ink">
+                  {i > 0 ? " · " : ""}
+                  {s.team.abbrev} {s.adjustments > 0 ? "+" : ""}
+                  {s.adjustments.toFixed(2)}
+                </span>
+              ))}
+            </p>
+          )}
+          {props.allScoresHref && (
+            <div className="mx-auto flex max-w-[560px] justify-end">
+              <Link
+                href={props.allScoresHref}
+                className="relative -mr-1 inline-flex min-h-8 items-center px-1 text-footnote font-bold text-brand-600 after:absolute after:-inset-y-1.5 after:inset-x-0 dark:text-brand-400"
+              >
+                All Scores ›
+              </Link>
+            </div>
+          )}
+
+          {players && both && (
+            <SegmentedControl<View>
+              full
+              ariaLabel="Matchup view"
+              className="mt-1.5"
+              value={view}
+              onChange={setView}
+              options={[segOption(left!), { value: "matchup", label: "Matchup" }, segOption(right!)]}
+            />
+          )}
+
+          {/* ── team views: Roster rows (mine editable) */}
+          {players && both && (
             <>
-              {!upcoming && (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-3 border-b border-line/70 px-1 py-2.5 text-footnote">
-                  <span className={cn("numeral text-right font-semibold", leftOnBench(left) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(left.optimalPoints)}`}>
-                    {leftOnBench(left) > 0 ? fmtScore(leftOnBench(left)) : "Optimal"}
-                  </span>
-                  <span className="eyebrow text-center">Left on bench{final ? "" : " so far"}</span>
-                  <span className={cn("numeral font-semibold", leftOnBench(right) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(right.optimalPoints)}`}>
-                    {leftOnBench(right) > 0 ? fmtScore(leftOnBench(right)) : "Optimal"}
-                  </span>
-                </div>
-              )}
-              <div role="list" aria-label="Bench">
-                {Array.from({ length: benchCount }, (_, i) => {
-                  const key = `b${i}`;
-                  return <Row key={key} left={left.bench[i]} right={right.bench[i]} slotLabel="Bench" expanded={open.has(key)} onToggle={() => toggle(key)} {...cellProps} />;
-                })}
-              </div>
+              <div className={cn("pt-3.5", view !== "left" && "hidden")}>{props.leftRoster ?? <TeamRows side={left!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}</div>
+              <div className={cn("pt-3.5", view !== "right" && "hidden")}>{props.rightRoster ?? <TeamRows side={right!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}</div>
             </>
           )}
-          {reserveCount > 0 && (
-            <>
-              <button type="button" onClick={() => setShowReserve((v) => !v)} aria-expanded={showReserve} className="mt-3 block w-full text-left">
-                <SectionBar
-                  as="div"
-                  title={
-                    <span className="inline-flex items-center gap-1.5">
-                      IR / Taxi
-                      <ChevronDown size={16} className={cn("text-muted transition-transform duration-200", showReserve && "rotate-180")} aria-hidden />
-                    </span>
-                  }
-                  right={<span>{left.reserve.length + right.reserve.length} players</span>}
-                />
-              </button>
-              {showReserve && (
-                <div role="list" aria-label="IR and taxi">
-                  {Array.from({ length: reserveCount }, (_, i) => {
-                    const key = `r${i}`;
-                    const l = left.reserve[i];
-                    const r = right.reserve[i];
-                    return <Row key={key} left={l} right={r} slotLabel={(l ?? r)!.slotLabel} expanded={open.has(key)} onToggle={() => toggle(key)} {...cellProps} />;
+
+          {/* ── Matchup segment */}
+          {players && (left || right) && (
+            <div className={cn(view !== "matchup" && both && "hidden")}>
+              <SectionBar
+                title="Starters"
+                className="mt-3.5"
+                value={both ? (upcoming ? pair("Proj", left!.projected.toFixed(1), right!.projected.toFixed(1)) : pair("Pts", fmtScore(totals.left.score, decimals), fmtScore(totals.right.score, decimals))) : undefined}
+              >
+                <div role="list" aria-label="Starting lineups" className="pt-1">
+                  {Array.from({ length: starterRows }, (_, i) => {
+                    const l = left?.starters[i];
+                    const r = right?.starters[i];
+                    const slotCell = (l ?? r)!;
+                    const key = `s${i}`;
+                    const code = slotKey(slotCell.slot);
+                    const isPos = (c?: PlayerCell) => !!c?.player && normalizePosition(c.player.position) === code;
+                    // the slot code only where the rows don't already say it: FLEX, SF, or an empty pair
+                    const showCode = !isPos(l) && !isPos(r) ? code : null;
+                    return <Row key={key} left={l} right={r} slotLabel={slotCell.slotLabel} code={showCode} expanded={open.has(key)} onToggle={() => toggleRow(key)} {...cellCtx} />;
                   })}
                 </div>
-              )}
-            </>
-          )}
-        </section>
-      )}
+              </SectionBar>
 
-      {/* ── Compact score bar: only while the header is off screen */}
-      {left && right && headerGone && (
-        <div className="bar-top fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)] max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:pt-0 motion-safe:animate-fade-in" aria-hidden>
-          <div className="mx-auto flex h-12 max-w-[560px] items-center gap-2 px-4">
-            <TeamLogo team={left.team} size={26} round />
-            <span className="truncate text-callout font-semibold text-ink">{left.team.abbrev}</span>
-            <LiveNumber value={totals.left.score} format={(n) => fmtPoints(n)} className="ml-auto font-score text-[24px] font-bold leading-none text-ink" />
-            <VsBadge size={22} className="mx-1" />
-            <LiveNumber value={totals.right.score} format={(n) => fmtPoints(n)} className="font-score text-[24px] font-bold leading-none text-ink" />
-            <span className="ml-auto truncate text-callout font-semibold text-ink">{right.team.abbrev}</span>
-            <TeamLogo team={right.team} size={26} round />
-          </div>
+              {both && (benchCount > 0 || reserveCount > 0) && (
+                <SectionBar
+                  title="Bench"
+                  className="mt-4"
+                  value={upcoming ? pair("Proj", benchProj(left!).toFixed(1), benchProj(right!).toFixed(1)) : pair("Pts", left!.benchPoints.toFixed(1), right!.benchPoints.toFixed(1))}
+                  toggle={{ open: !!toggles.bench, onToggle: () => flip("bench"), controls: "mu-bench" }}
+                >
+                  <div id="mu-bench">
+                    {!upcoming && (
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-3 border-b border-line py-2.5 text-footnote">
+                        <span className={cn("numeral text-right font-bold", leftOnBench(left!) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(left!.optimalPoints, decimals)}`}>
+                          {leftOnBench(left!) > 0 ? fmtScore(leftOnBench(left!), decimals) : "Optimal"}
+                        </span>
+                        <span className="text-center font-label text-label uppercase text-muted">Left on Bench{final ? "" : " So Far"}</span>
+                        <span className={cn("numeral font-bold", leftOnBench(right!) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(right!.optimalPoints, decimals)}`}>
+                          {leftOnBench(right!) > 0 ? fmtScore(leftOnBench(right!), decimals) : "Optimal"}
+                        </span>
+                      </div>
+                    )}
+                    <div role="list" aria-label="Bench">
+                      {Array.from({ length: benchCount }, (_, i) => {
+                        const key = `b${i}`;
+                        return <Row key={key} left={benchL[i]} right={benchR[i]} slotLabel="Bench" bench expanded={open.has(key)} onToggle={() => toggleRow(key)} {...cellCtx} />;
+                      })}
+                    </div>
+                    {reserveCount > 0 && (
+                      <>
+                        <h3 className="mt-2 border-b border-line pb-1 font-label text-label uppercase text-muted">IR / Taxi</h3>
+                        <div role="list" aria-label="IR and taxi">
+                          {Array.from({ length: reserveCount }, (_, i) => {
+                            const key = `r${i}`;
+                            const l = left!.reserve[i];
+                            const r = right!.reserve[i];
+                            return <Row key={key} left={l} right={r} slotLabel={(l ?? r)!.slotLabel} bench expanded={open.has(key)} onToggle={() => toggleRow(key)} {...cellCtx} />;
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </SectionBar>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* ── toggles: Win Chance, Top Performers, Big Plays (a right rail from xl) */}
+        {players && (
+          <aside aria-label="Matchup details" className={cn("min-w-0 space-y-4 pt-4 lg:max-xl:mx-auto lg:max-xl:max-w-3xl xl:pt-0", view !== "matchup" && both && "max-xl:hidden")}>
+            {both && (
+              <SectionBar
+                title="Win Chance"
+                value={pair("", `${lPct}%`, `${rPct}%`, lPct === rPct ? ["text-muted", "text-muted"] : lPct > rPct ? ["text-win", "text-loss"] : ["text-loss", "text-win"])}
+                toggle={{ open: !!toggles.chance, onToggle: () => flip("chance"), controls: "mu-chance" }}
+              >
+                <div id="mu-chance" className="pt-2">
+                  {m.game && <p className="pb-1 text-footnote text-muted">The chance to win the whole {m.game.legs}-week game.</p>}
+                  <WinProbChart
+                    leagueId={leagueId}
+                    matchupId={m.id}
+                    points={props.wpHistory ?? []}
+                    leftIsHome={leftIsHome}
+                    leftName={left!.team.name}
+                    rightName={right!.team.name}
+                    tz={tz}
+                    status={m.status}
+                    plays={props.plays}
+                    firstKickoff={firstKickoff}
+                  />
+                </div>
+              </SectionBar>
+            )}
+            {both && (
+              <SectionBar title={upcoming ? "Top Projections" : "Top Performers"} toggle={{ open: !!toggles.top, onToggle: () => flip("top"), controls: "mu-top" }}>
+                <div id="mu-top">
+                  <TopPerformers cells={topCells} byProjection={upcoming} myTeamId={props.myTeamId} points={livePoints} onOpen={setCard} />
+                </div>
+              </SectionBar>
+            )}
+            <SectionBar title="Big Plays" toggle={{ open: !!toggles.plays, onToggle: () => flip("plays"), controls: "mu-plays" }}>
+              <div id="mu-plays" className="-mx-4 pt-1 sm:mx-0">
+                <BigPlaysFeed leagueId={leagueId} plays={props.plays ?? []} teams={teamMap} teamIds={teamIds} live={!!props.liveWeek} emptyText="No touchdowns or big plays yet." />
+              </div>
+            </SectionBar>
+          </aside>
+        )}
+      </div>
+
+      {card && <PlayerCardModal playerId={card} onClose={() => setCard(null)} />}
+      {both && final && (
+        <WeekResultSheet
+          open={sheet}
+          onClose={() => setSheet(false)}
+          week={m.week}
+          label={m.label}
+          status={m.status}
+          left={{ team: left!.team, score: totals.left.score }}
+          right={{ team: right!.team, score: totals.right.score }}
+          winnerId={m.game ? (m.game.status === "FINAL" ? (m.game.winnerTeamId ?? null) : null) : (winner?.team.id ?? null)}
+          myTeamId={props.myTeamId}
+          others={props.others ?? []}
+          currentId={m.id}
+          decimals={decimals}
+          allScoresHref={props.allScoresHref ?? `/scoring?week=${m.week}`}
+        />
       )}
     </div>
   );
 }
 
-/**
- * Phones: the two header scores shrink with the screen so a long score ("154.64") never runs into a logo — sized so
- * the longer of the two fits its column with a few px to spare (40px again from ~420px; capped at 40 everywhere). With
- * team names under the logos (an imported score) each side is 16px wider.
- */
-function headerFit(a: number, b: number, names = false): string | undefined {
-  const len = Math.max(fmtPoints(a).length, fmtPoints(b).length);
-  // team names under the logos widen each side by 16px
-  if (names) {
-    if (len >= 6) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_234px)/5.5))]";
-    if (len === 5) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_234px)/4.5))]";
-    return undefined;
-  }
-  if (len >= 6) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_202px)/5.5))]";
-  if (len === 5) return "[&_.font-score]:[font-size:min(40px,calc((100vw_-_202px)/4.5))]";
-  return undefined;
+function ScoreNum({ value, grey }: { value: string; grey?: boolean }) {
+  return <span className={cn("font-score text-score-row tabular-nums", grey ? "text-muted" : "text-ink")}>{value}</span>;
 }
 
-/** "J. Chase" / "GB DEF" for narrow screens */
-function shortName(p: NonNullable<PlayerCell["player"]>): string {
-  if (p.position === "DEF") return `${p.nflTeam ?? ""} DEF`.trim();
-  const parts = p.name.split(/\s+/);
-  if (parts.length < 2) return p.name;
-  const suffix = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length - 1]!) ? parts.pop() : null;
-  const last = parts.slice(1).join(" ");
-  return `${parts[0]![0]}. ${last}${suffix ? ` ${suffix}` : ""}`;
-}
-
-/** What a cell shows in its points column: the points once its game has started (or it has any), else "—". */
-function shownPoints(c: PlayerCell, games: Record<string, GameLite>, tz: string, patch: Patch, final: boolean): string {
-  if (!c.player) return "";
-  const points = patch[c.player.id]?.points ?? c.points;
-  const { started } = gameInfo(c, games, tz, final);
-  return started || points !== 0 ? fmtPoints(points) : "—";
+/** The Roster rows' loading state (the page's Suspense fallback for a team segment). */
+export function RosterRowsSkeleton() {
+  return (
+    <div aria-hidden className="space-y-3">
+      <Skeleton className="h-8 w-full rounded-md" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="flex h-16 items-center gap-3">
+          <Skeleton className="h-8 w-9 rounded-md" />
+          <Skeleton circle className="h-11 w-11" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+          <Skeleton className="h-8 w-20" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**
- * Phones: the points columns are only as wide as the widest number on show (Barlow 24px: "—" / "28" 24px, "8.5" ~30px,
- * "14.2" ~41px, "21.36" ~53px; the 13px projection under it ~28px), so before kickoff the names and game lines get
- * ~50px more room on a 360px screen. One width for every row (starters, bench, reserve) so the columns line up.
+ * One team's lineup as read-only Roster rows, from the matchup's own cells: the team segments of a past season's
+ * matchup (the live Roster editor only knows the current season).
  */
-function pointsWidth(cells: PlayerCell[], games: Record<string, GameLite>, tz: string, patch: Patch, final: boolean): string {
-  const len = Math.max(0, ...cells.map((c) => shownPoints(c, games, tz, patch, final).length));
-  if (len <= 2) return "w-8 sm:w-16";
-  if (len === 3) return "w-9 sm:w-16";
-  if (len === 4) return "w-11 sm:w-16";
-  return "w-14 sm:w-16";
+function TeamRows({ side, upcoming, decimals, ...ctx }: CellCtx & { side: MatchupSide; upcoming: boolean; decimals: number }) {
+  const rows = (cells: PlayerCell[], slotOf: (c: PlayerCell) => string) =>
+    cells.map((c, i) => {
+      const pl = c.player;
+      const points = pl ? (ctx.patch[pl.id]?.points ?? c.points) : 0;
+      const info = pl ? gameInfo(c, ctx.games, ctx.tz) : null;
+      const has = !!info && (info.started || points !== 0);
+      return (
+        <RosterRow
+          key={`${c.slot}-${i}`}
+          slot={<SlotPill slot={slotOf(c)} />}
+          player={pl ? { id: pl.id, name: pl.name, short: shortName(pl), position: pl.position, nflTeam: pl.nflTeam, injury: pl.injuryStatus, espnId: pl.espnId ?? null } : null}
+          href={pl ? `/players/${pl.id}` : undefined}
+          opp={info ? <span className="block truncate text-muted">{info.line}</span> : undefined}
+          dim={!!info?.done && !ctx.final}
+          stats={
+            pl ? (
+              <>
+                <RosterStat label="Pts" value={has ? fmtPoints(points) : "–"} tone={has ? undefined : "muted"} />
+                <RosterStat label="Proj" value={c.projected.toFixed(1)} className="w-12" />
+              </>
+            ) : undefined
+          }
+        />
+      );
+    });
+  const total = upcoming ? side.projected.toFixed(1) : fmtScore(side.score, decimals);
+  return (
+    <div className="space-y-4">
+      <SectionBar title="Starters" value={<BarTotal label={upcoming ? "Proj" : "Pts"} value={total} />}>
+        <div role="list" aria-label={`${side.team.name} starters`}>
+          {rows(side.starters, (c) => c.slot)}
+        </div>
+      </SectionBar>
+      {side.bench.length > 0 && (
+        <SectionBar title="Bench" value={<BarTotal label="Pts" value={side.benchPoints.toFixed(1)} />}>
+          <div role="list" aria-label={`${side.team.name} bench`}>
+            {rows(side.bench, () => "BN")}
+          </div>
+        </SectionBar>
+      )}
+      {side.reserve.length > 0 && (
+        <SectionBar title="IR / Taxi" value={`${side.reserve.length}`}>
+          <div role="list" aria-label={`${side.team.name} IR and taxi`}>
+            {rows(side.reserve, (c) => c.slot)}
+          </div>
+        </SectionBar>
+      )}
+    </div>
+  );
 }
 
 function sideTotals(s: MatchupSide | null) {
@@ -391,216 +649,214 @@ function allCells(s: MatchupSide): PlayerCell[] {
   return [...s.starters, ...s.bench, ...s.reserve];
 }
 
+/** "J. Doe" / "GB DEF" for narrow screens */
+function shortName(p: NonNullable<PlayerCell["player"]>): string {
+  if (p.position === "DEF") return `${p.nflTeam ?? ""} DEF`.trim();
+  const parts = p.name.split(/\s+/);
+  if (parts.length < 2) return p.name;
+  const suffix = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length - 1]!) ? parts.pop() : null;
+  const last = parts.slice(1).join(" ");
+  return `${parts[0]![0]}. ${last}${suffix ? ` ${suffix}` : ""}`;
+}
+
 interface CellCtx {
   games: Record<string, GameLite>;
   tz: string;
   patch: Patch;
-  /** width class of each points column (phones: as narrow as the widest number on show; 64px from sm) */
-  ptsW: string;
-  /** the fantasy matchup is final: every NFL game is too, so the game lines drop their "(F)" */
+  onOpen: (playerId: string) => void;
+  /** the fantasy matchup is over: every game is, so no name is greyed for it */
   final: boolean;
 }
 
-/** "Sun 1 PM" / "Thu 8:20 PM" in the league timezone (fits a phone's half-row next to the opponent). */
-function kickoffShort(start: string | Date, tz: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz }).formatToParts(new Date(start));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  const min = get("minute");
-  return `${get("weekday")} ${get("hour")}${min && min !== "00" ? `:${min}` : ""} ${get("dayPeriod")}`.trim();
-}
+type GameInfo = { line: React.ReactNode; text: string; started: boolean; playing: boolean; done: boolean; /** his team has the ball in the red zone */ rz?: boolean };
 
 /**
- * A cell's game line + live state: "Sun 1 PM vs MIA" · "Q3 4:21 ● / 14-10 vs MIA" · "26-9 vs MIA (F)" · "BYE". Lines carry
- * their full text as a title. Phones: a kickoff line drops to 12px below 380px (so "Sun 4:25 PM vs SEA" fits beside the
- * points); a live line breaks into clock + score so neither is cut; a final matchup drops the redundant "(F)".
+ * A cell's game line (prototype gameLine): before kickoff "vs NO Sun 1:00" (the opponent bold, green when kind to his
+ * position, red when tough; " PM" from 430px); live "● Q3 8:17 · 21–17" (red dot, the clock bold); over "W 45–24 vs NO";
+ * "Bye week". `text` is the plain form (title / screen readers).
  */
-function gameInfo(c: PlayerCell, games: Record<string, GameLite>, tz: string, final = false, twoLine = true): { line: React.ReactNode; started: boolean; playing: boolean } {
+function gameInfo(c: PlayerCell, games: Record<string, GameLite>, tz: string): GameInfo {
   const p = c.player!;
   const g = c.gameId ? (games[c.gameId] ?? null) : null;
-  const state = g ? (g.state as PlayerCell["gameState"]) : c.gameState;
-  const opp = c.opp && c.opp !== "BYE" ? c.opp : "";
-  if (!g || state === "bye") return { line: <span className="font-semibold">BYE</span>, started: false, playing: false };
+  const state = g ? g.state : c.gameState;
+  const opp = c.opp && c.opp !== "BYE" ? c.opp : g ? opponentLabel(p.nflTeam, g) : "";
+  if (!g || state === "bye") return { line: "Bye week", text: "Bye week", started: false, playing: false, done: false };
   if (state === "pre") {
-    const when = g.statusDetail && /postponed|delayed|canceled|cancelled/i.test(g.statusDetail) ? g.statusDetail : kickoffShort(g.startTime, tz);
-    const text = `${when}${opp ? ` ${opp}` : ""}`;
+    const odd = g.statusDetail && /postponed|delayed|canceled|cancelled/i.test(g.statusDetail) ? g.statusDetail : null;
+    const when = odd ?? (kickoffTbd(g) ? `${kickoffOrTbd(g, tz).split(" · ")[0]} TBD` : gameStatusLabel(g, tz));
+    const m = /^(.*) (AM|PM)$/.exec(when);
+    const tint = c.oppTone === "easy" ? "text-win" : c.oppTone === "hard" ? "text-loss" : "text-ink";
     return {
       line: (
-        <span title={text} className="max-[379px]:text-footnote">
-          {text}
-        </span>
+        <>
+          {opp && <b className={cn("font-bold", tint)}>{opp}</b>} {m ? m[1] : when}
+          {m && <span className="max-[429px]:hidden"> {m[2]}</span>}
+        </>
       ),
+      text: `${opp} ${when}`.trim(),
       started: false,
       playing: false,
+      done: false,
     };
   }
   const team = p.nflTeam ?? "";
   const mine = g.homeTeam === team ? g.homeScore : g.awayScore;
   const theirs = g.homeTeam === team ? g.awayScore : g.homeScore;
   if (state === "post") {
-    const tag = (g.period ?? 4) > 4 ? "F/OT" : "F";
-    const text = `${mine}-${theirs}${opp ? ` ${opp}` : ""}`;
-    return { line: <span title={`${text} (${tag})`}>{final && tag === "F" ? text : `${text} (${tag})`}</span>, started: true, playing: false };
+    const res = mine > theirs ? "W" : mine < theirs ? "L" : "T";
+    const ot = (g.period ?? 4) > 4 ? " (OT)" : "";
+    const text = `${res} ${mine}–${theirs}${opp ? ` ${opp}` : ""}${ot}`;
+    return { line: text, text, started: true, playing: false, done: true };
   }
   const hasBall = g.possession === team;
   const clock = gameStatusLabel(g, tz);
-  const score = `${mine}-${theirs}${opp ? ` ${opp}` : ""}`;
   return {
     line: (
-      <span title={`${clock} · ${score}${hasBall ? " · has the ball" : ""}`} className={cn("font-semibold text-live", twoLine && "block sm:inline")}>
-        <span className={cn(twoLine && "block truncate sm:inline")}>
-          {clock}
-          {hasBall && (
-            <span className="ml-1 text-ink" aria-label="has the ball">
-              ●
-            </span>
-          )}
-          {hasBall && g.redZone && <span className="ml-1 rounded bg-live/15 px-1 text-badge font-bold uppercase text-live">RZ</span>}
-        </span>
-        <span className={cn(twoLine && "hidden sm:inline")}> · </span>
-        <span className={cn(twoLine && "block truncate sm:inline")}>{score}</span>
-      </span>
+      <>
+        <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-live-dot align-[1px]" />
+        <b className="font-bold text-ink">{clock}</b> · {mine}–{theirs}
+        <span className="max-sm:hidden">{opp ? ` ${opp}` : ""}</span>
+      </>
     ),
+    text: `Live, ${clock}, ${mine}–${theirs}${opp ? ` ${opp}` : ""}${hasBall ? (g.redZone ? ", in the red zone" : ", has the ball") : ""}`,
     started: true,
     playing: true,
+    done: false,
+    rz: hasBall && !!g.redZone,
   };
 }
 
-function toH2H(c: PlayerCell, ctx: CellCtx): { p: H2HPlayer; started: boolean } {
-  const pl = c.player!;
-  const info = gameInfo(c, ctx.games, ctx.tz, ctx.final);
-  return {
-    p: {
-      id: pl.id,
-      short: shortName(pl),
-      name: pl.name,
-      position: pl.position,
-      nflTeam: pl.nflTeam,
-      injury: pl.injuryStatus,
-      game: info.line,
-      playing: info.playing,
-      note: c.autoSubFor ? `Auto-sub for ${c.autoSubFor}` : undefined,
-    },
-    started: info.started,
-  };
-}
-
-function CellPoints({ c, align, ctx }: { c?: PlayerCell; align: "left" | "right"; ctx: CellCtx }) {
-  if (!c?.player) return <div className={ctx.ptsW} />;
-  const live = ctx.patch[c.player.id];
-  const shown = shownPoints(c, ctx.games, ctx.tz, ctx.patch, ctx.final);
+/** One half of a mirrored row: name / position badge + NFL team + injury letter / game line. A tap opens the card. */
+function Half({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "right"; ctx: CellCtx; bench?: boolean }) {
+  const right = align === "right";
+  if (!c) return <div />;
+  if (!c.player) {
+    if (bench) return <div />;
+    return (
+      <div className={cn("min-w-0", right && "text-right")}>
+        <div className="truncate text-headline text-muted">Empty</div>
+        <div className="h-[15px]" />
+        <div className="mt-0.5 truncate text-footnote text-muted">No starter set</div>
+      </div>
+    );
+  }
+  const p = c.player;
+  const info = gameInfo(c, ctx.games, ctx.tz);
   return (
-    // as wide as the widest number on show (24px numerals on phones, 26px from sm), so the two columns never run into
-    // the names — and the names and game lines keep the rest
-    <div key={live?.at ?? 0} className={cn("rounded", ctx.ptsW, live && "animate-flash")}>
-      <PointsStack
-        align={align === "left" ? "right" : "left"}
-        points={shown}
-        dim={shown === "—"}
-        projected={c.projected.toFixed(1)}
-        className="max-sm:[&>span:first-child]:text-[24px] max-sm:[&>span:first-child]:leading-6"
-      />
-    </div>
+    <button
+      type="button"
+      onClick={() => ctx.onOpen(p.id)}
+      aria-label={`${p.name}, ${p.position}${p.nflTeam ? ` ${p.nflTeam}` : ""}${p.injuryStatus ? `, ${p.injuryStatus}` : ""}. ${info.text}. Open player card`}
+      className={cn("-my-1 block min-w-0 rounded-md py-1 text-left transition-opacity duration-press active:opacity-70 active:duration-0", right && "text-right")}
+    >
+      <span title={p.name} className={cn("block truncate text-headline", info.done && !ctx.final ? "text-muted" : "text-ink")}>
+        <span className="sm:hidden">{shortName(p)}</span>
+        <span className="max-sm:hidden">{p.name}</span>
+      </span>
+      <span className={cn("mt-px flex h-[15px] items-center gap-1 text-footnote text-muted", right && "justify-end")}>
+        <PosPill pos={p.position} />
+        {p.position !== "DEF" && <span className="shrink-0">{p.nflTeam ?? "FA"}</span>}
+        <InjuryLetter status={p.injuryStatus} />
+        {info.rz && (
+          <span title="In the red zone" className="shrink-0 rounded-sm bg-live/15 px-1 text-badge font-bold uppercase text-live">
+            RZ
+          </span>
+        )}
+      </span>
+      <span title={info.text} className="mt-0.5 block truncate text-footnote text-muted">
+        {info.line}
+      </span>
+      {c.autoSubFor && <span className="block truncate text-footnote font-bold text-brand-600 dark:text-brand-400">Auto-sub for {c.autoSubFor}</span>}
+    </button>
   );
 }
 
-function Row({ left, right, slotLabel, expanded, onToggle, ...ctx }: CellCtx & { left?: PlayerCell; right?: PlayerCell; slotLabel: string; expanded: boolean; onToggle: () => void }) {
-  const hasDetail = !!(left?.player || right?.player);
-  const block = (c: PlayerCell | undefined, align: "left" | "right") =>
-    c?.player ? <H2HPlayerBlock p={toH2H(c, ctx).p} align={align} /> : <H2HPlayerBlock p={null} align={align} empty={c ? "Empty" : undefined} />;
-  const playing = (c?: PlayerCell) => !!c?.player && gameInfo(c, ctx.games, ctx.tz).playing;
+function Points({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "right"; ctx: CellCtx; bench?: boolean }) {
+  if (!c || (!c.player && bench)) return <span />;
+  if (!c.player)
+    return (
+      <span className={cn("flex flex-col", align === "left" ? "items-end" : "items-start")}>
+        <b className="h-[22px] font-score text-score-row text-muted">–</b>
+      </span>
+    );
+  const live = ctx.patch[c.player.id];
+  const points = live?.points ?? c.points;
+  const info = gameInfo(c, ctx.games, ctx.tz);
+  const shown = info.started || points !== 0 ? fmtPoints(points) : "–";
   return (
-    <div role="listitem" className="border-b border-line/70 last:border-b-0">
-      <div className={cn(ROW_GRID, "min-h-[76px] items-start", (playing(left) || playing(right)) && "bg-live/[0.03]")}>
-        {block(left, "left")}
+    <span key={live?.at ?? 0} className={cn("flex flex-col rounded-sm", align === "left" ? "items-end" : "items-start", live && "animate-flash")}>
+      <b className={cn("h-[22px] whitespace-nowrap font-score text-score-row tabular-nums", shown === "–" ? "text-muted" : "text-ink")}>{shown}</b>
+      <span className="-mt-px whitespace-nowrap text-footnote tabular-nums text-muted" title="Projected">
+        {c.projected.toFixed(1)}
+      </span>
+    </span>
+  );
+}
+
+function Row({
+  left,
+  right,
+  slotLabel,
+  code,
+  bench,
+  expanded,
+  onToggle,
+  ...ctx
+}: CellCtx & { left?: PlayerCell; right?: PlayerCell; slotLabel: string; code?: string | null; bench?: boolean; expanded: boolean; onToggle: () => void }) {
+  const hasDetail = !!(left?.player || right?.player);
+  return (
+    <div role="listitem" className="border-b border-line last:border-b-0">
+      <div className={cn(ROW_GRID, "relative min-h-[68px] items-start pb-2 pt-2.5")}>
+        <Half c={left} align="left" ctx={ctx} bench={bench} />
         <button
           type="button"
           onClick={onToggle}
           disabled={!hasDetail}
           aria-expanded={expanded}
-          aria-label={`${slotLabel}: ${expanded ? "hide" : "show"} scoring breakdown`}
+          aria-label={`${slotLabel}: ${expanded ? "hide" : "show"} the scoring breakdown`}
           title={`${slotLabel} · scoring breakdown`}
-          className={cn("grid grid-cols-2 gap-3 rounded-lg px-0.5 transition-colors hover:bg-sunken disabled:cursor-default disabled:hover:bg-transparent sm:gap-6", expanded && "bg-brand-600/[0.06] dark:bg-brand-400/15")}
+          className={cn(PTS_GRID, "-mt-1 self-stretch rounded-md transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0 disabled:cursor-default disabled:hover:bg-transparent", expanded && "bg-sunken")}
         >
-          <CellPoints c={left} align="left" ctx={ctx} />
-          <CellPoints c={right} align="right" ctx={ctx} />
+          <Points c={left} align="left" ctx={ctx} bench={bench} />
+          <span />
+          <Points c={right} align="right" ctx={ctx} bench={bench} />
         </button>
-        {block(right, "right")}
+        <Half c={right} align="right" ctx={ctx} bench={bench} />
+        {code && (
+          <span aria-hidden className={cn("pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 font-score text-count uppercase", SLOT_CODE_INK[code] ?? "text-pos-flex")}>
+            {code}
+          </span>
+        )}
       </div>
       {expanded && hasDetail && (
-        <div className="-mx-4 grid grid-cols-1 gap-3 border-t border-line/70 bg-sunken px-4 py-3 text-footnote motion-safe:animate-fade-in sm:-mx-5 sm:grid-cols-2 sm:gap-6 sm:px-5">
-          <div className="eyebrow sm:col-span-2">{slotLabel}</div>
-          <Breakdown c={left} />
-          <Breakdown c={right} alignRight />
+        <div className="-mx-4 grid grid-cols-1 gap-3 border-t border-line bg-sunken px-4 py-3 text-footnote motion-safe:animate-fade-in sm:mx-0 sm:grid-cols-2 sm:gap-6 sm:rounded-md">
+          <div className="font-label text-label uppercase text-muted sm:col-span-2">{slotLabel === "Bench" || slotLabel === "BN" ? "Bench" : slotLabel} · Scoring</div>
+          <Breakdown c={left} patch={ctx.patch} />
+          <Breakdown c={right} patch={ctx.patch} alignRight />
         </div>
       )}
     </div>
   );
 }
 
-/** One team's whole lineup in the Roster-row style (the segmented control's team views). */
-function TeamLineup({ side, total, final, games, tz, patch }: CellCtx & { side: MatchupSide; total: { score: number; projected: number } }) {
-  const rows = (cells: PlayerCell[], slotOf: (c: PlayerCell) => string) =>
-    cells.map((c, i) => {
-      const pl = c.player;
-      const live = pl ? patch[pl.id] : undefined;
-      const points = live?.points ?? c.points;
-      const info = pl ? gameInfo(c, games, tz, final, false) : null;
-      const has = !!info && (info.started || points !== 0);
-      return (
-        <RosterRow
-          key={`${c.slot}-${i}`}
-          slot={<SlotPill slot={slotOf(c)} />}
-          player={pl ? { id: pl.id, name: pl.name, short: shortName(pl), position: pl.position, nflTeam: pl.nflTeam, injury: pl.injuryStatus } : null}
-          href={pl ? `/players/${pl.id}` : undefined}
-          opp={info ? <span className="truncate text-muted">{info.line}</span> : undefined}
-          stats={
-            pl ? (
-              <>
-                <RosterStat label="Pts" value={has ? fmtPoints(points) : "—"} tone={has ? undefined : "muted"} />
-                <RosterStat label="Proj" value={c.projected.toFixed(1)} className="w-12" />
-              </>
-            ) : undefined
-          }
-        />
-      );
-    });
-  return (
-    <div className="mt-3 space-y-3 pb-3">
-      <SectionBar title="Starters" right={<BarTotal label={final ? "Pts" : "Proj"} value={final ? fmtPoints(total.score) : total.projected.toFixed(1)} />} />
-      <div role="list" aria-label={`${side.team.name} starters`}>{rows(side.starters, (c) => c.slot)}</div>
-      {side.bench.length > 0 && (
-        <>
-          <SectionBar title="Bench" right={<BarTotal label="Pts" value={fmtPoints(side.benchPoints)} />} />
-          <div role="list" aria-label={`${side.team.name} bench`}>{rows(side.bench, () => "BN")}</div>
-        </>
-      )}
-      {side.reserve.length > 0 && (
-        <>
-          <SectionBar title="IR / Taxi" right={<span>{side.reserve.length}</span>} />
-          <div role="list" aria-label={`${side.team.name} IR and taxi`}>{rows(side.reserve, (c) => c.slot)}</div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function Breakdown({ c, alignRight }: { c?: PlayerCell; alignRight?: boolean }) {
+function Breakdown({ c, alignRight, patch }: { c?: PlayerCell; alignRight?: boolean; patch: Patch }) {
   if (!c?.player) return <div className="hidden sm:block" />;
+  const points = patch[c.player.id]?.points ?? c.points;
   return (
     <div className={cn("min-w-0", alignRight && "sm:text-right")}>
       <div className={cn("mb-1 flex items-baseline justify-between gap-2", alignRight && "sm:flex-row-reverse")}>
-        <span className="truncate font-semibold text-ink">{c.player.name}</span>
-        <span className="numeral shrink-0 font-semibold text-ink">{c.points.toFixed(2)}</span>
+        <span className="truncate font-bold text-ink">{c.player.name}</span>
+        <span className="numeral shrink-0 font-bold text-ink">{points.toFixed(2)}</span>
       </div>
       {c.statLine && <p className="mb-1 text-muted">{c.statLine}</p>}
       {c.breakdown.length ? (
         <table className="w-full text-footnote">
           <tbody>
             {c.breakdown.map((b) => (
-              <tr key={b.label} className="border-b border-line/70 last:border-0">
+              <tr key={b.label} className="border-b border-line last:border-0">
                 <td className="py-1 text-left text-muted">{b.label}</td>
                 <td className="py-1 text-right tabular-nums text-muted">{Number.isInteger(b.value) ? b.value : b.value.toFixed(1)}</td>
-                <td className={cn("w-16 py-1 text-right font-semibold tabular-nums", b.points < 0 ? "text-loss" : "text-ink")}>
+                <td className={cn("w-16 py-1 text-right font-bold tabular-nums", b.points < 0 ? "text-loss" : "text-ink")}>
                   {b.points > 0 ? "+" : ""}
                   {b.points.toFixed(2)}
                 </td>

@@ -6,6 +6,11 @@ import { activeRosterLimit, isIrEligible, isTaxiEligible, rosterChangeProblems }
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { isInSeasonPhase, taxiPromotionOpen, taxiWindowOpen } from "@/lib/team/contracts";
 
+/** "IR, Out or Doubtful" — a settings list read out in a sentence. */
+export function orList(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
 /** ok moves may carry a warning (the salary cap in WARN mode: allowed, but the team ends over the cap). */
 export type Check = { ok: true; warning?: string } | { ok: false; reason: string };
 
@@ -89,7 +94,7 @@ export function rosterMoveCheck(kind: RosterMoveKind, spot: RuleSpot, roster: Ru
   if (kind === "IR") {
     if (spot.status !== "ACTIVE") return { ok: false, reason: `${name} isn't on the active roster.` };
     if (s.roster.irSlots <= 0) return { ok: false, reason: "This league has no IR slots." };
-    if (!isIrEligible(spot.player, s)) return { ok: false, reason: `Only players listed ${s.roster.irEligibleStatuses.join(" / ")} can go on IR.` };
+    if (!isIrEligible(spot.player, s)) return { ok: false, reason: `Only players listed ${orList(s.roster.irEligibleStatuses)} can go on IR.` };
     const ir = roster.filter((r) => r.status === "IR").length;
     if (ir >= s.roster.irSlots) return { ok: false, reason: `IR is full (${ir}/${s.roster.irSlots}).` };
     if (m.lockedStarter) return { ok: false, reason: `${name} is locked in this week's lineup.` };

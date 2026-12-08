@@ -3,6 +3,7 @@ import type { NflGame, Player } from "@prisma/client";
 import { db } from "@/lib/db";
 import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
+import { isNflSunday } from "@/lib/team/week-sheet";
 
 export interface LineupAssignment {
   slot: string;
@@ -49,7 +50,8 @@ export function isLocked(
     return !!first && first <= now;
   }
   if (settings.lineup.lockType === "SUNDAY_FIRST_GAME") {
-    const sunday = all.filter((g) => g.startTime.getUTCDay() === 0).reduce<Date | null>((a, g) => (!a || g.startTime < a ? g.startTime : a), null);
+    // the NFL's Sunday is a US Eastern day (a Saturday-night game is Sunday in UTC but still locks on its own)
+    const sunday = all.filter((g) => isNflSunday(g.startTime)).reduce<Date | null>((a, g) => (!a || g.startTime < a ? g.startTime : a), null);
     const g = team ? games.get(team) : undefined;
     if (g && g.startTime <= now) return true; // Thu/Sat games still lock individually
     return !!sunday && sunday <= now;

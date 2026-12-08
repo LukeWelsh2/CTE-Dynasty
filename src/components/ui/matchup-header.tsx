@@ -45,6 +45,7 @@ export function MatchupHeader({
   showNames,
   showProjected = true,
   decimals = 2,
+  toPlayWhenFinal,
   className,
 }: {
   left: MatchupHeaderSide;
@@ -62,6 +63,8 @@ export function MatchupHeader({
   showProjected?: boolean;
   /** score decimals (the league's `settings.scoring.decimals`; default 2): "0.00" before kickoff, "101.50" live */
   decimals?: number;
+  /** keep the TO PLAY row once the week is final ("0 TO PLAY 0", the Matchup page, REF/34); off by default */
+  toPlayWhenFinal?: boolean;
   className?: string;
 }) {
   const lg = size === "lg";
@@ -87,7 +90,7 @@ export function MatchupHeader({
   // before kickoff both scores read in ink (the projections carry the story); once a game is on, the trailer is grey
   const greyL = !upcoming && left.score < right.score;
   const greyR = !upcoming && right.score < left.score;
-  const ytp = !final && left.yetToPlay != null && right.yetToPlay != null;
+  const ytp = (!final || !!toPlayWhenFinal) && left.yetToPlay != null && right.yetToPlay != null;
   const playing = status === "LIVE" && left.playing != null && right.playing != null;
   const sideW = showNames ? (lg ? 72 : 64) : logo;
   const vs = lg ? 32 : 28;

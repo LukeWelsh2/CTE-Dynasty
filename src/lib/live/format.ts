@@ -37,6 +37,23 @@ export function kickoffLabel(start: Date | string, tz: string): string {
   return new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(start));
 }
 
+/**
+ * A kickoff whose time isn't set yet: the schedule feed says "TBD", or parks the game at midnight US Eastern (its own
+ * zone, whatever the league's). Shown as "Sun · time TBD" instead of a made-up "Sun 12:00 AM".
+ */
+export function kickoffTbd(g: Pick<ClockGame, "state" | "statusDetail" | "startTime">): boolean {
+  if (g.state !== "pre") return false;
+  if (g.statusDetail && /^\s*TBD\s*$/i.test(g.statusDetail)) return true;
+  const et = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York" }).format(new Date(g.startTime));
+  return et === "00:00";
+}
+
+/** "Sun 1:00 PM" in the league timezone, or "Sun · time TBD" (the feed's own day) before the time is set. */
+export function kickoffOrTbd(g: Pick<ClockGame, "state" | "statusDetail" | "startTime">, tz: string): string {
+  if (!kickoffTbd(g)) return kickoffLabel(g.startTime, tz);
+  return `${new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/New_York" }).format(new Date(g.startTime))} · time TBD`;
+}
+
 /** "Thu, Nov 26" in the league timezone */
 export function dateLabel(d: Date | string, tz: string): string {
   return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz }).format(new Date(d));
@@ -53,7 +70,7 @@ const PERIOD_NAMES = ["", "1st", "2nd", "3rd", "4th"];
 export function gameStatusLabel(g: ClockGame, tz: string): string {
   if (g.state === "pre") {
     if (g.statusDetail && /postponed|delayed|canceled|cancelled/i.test(g.statusDetail)) return g.statusDetail;
-    return kickoffLabel(g.startTime, tz);
+    return kickoffOrTbd(g, tz);
   }
   if (g.state === "post") return (g.period ?? 4) > 4 ? "Final/OT" : "Final";
   const detail = g.statusDetail ?? "";
@@ -136,11 +153,78 @@ export function fmtScore(v: number, decimals = 2): string {
   return (Math.round(v * 100) / 100).toFixed(decimals);
 }
 
+/**
+ * The Matchup page's score for the scrolled top bar (design system v4: Matchup's context title is the score):
+ * `full` "AAA 112.50 · 87.57 BBB" and `short` "112.50 · 87.57" for a bar too narrow for the abbreviations (never an
+ * ellipsis on a score). `leader` is the side ahead (null when level), for the trailer's grey.
+ */
+export function matchupScoreTitle(
+  left: { abbrev: string; score: number },
+  right: { abbrev: string; score: number },
+  decimals = 2,
+): { full: string; short: string; left: string; right: string; leader: "left" | "right" | null } {
+  const l = fmtScore(left.score, decimals);
+  const r = fmtScore(right.score, decimals);
+  const leader = l === r ? null : left.score > right.score ? "left" : "right";
+  return { full: `${left.abbrev} ${l} · ${r} ${right.abbrev}`, short: `${l} · ${r}`, left: l, right: r, leader };
+}
+
+export interface WeekMatchupRow {
+  id: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
+}
+
+/**
+ * Where a Matchup page's ‹ › week arrow goes, among that week's matchups (in the order /scoring/my prefers: playoff
+ * first, consolation last): the same two teams' game; else my team's game; else either team's game (the left team's
+ * first); else null (the caller links to that week's scoreboard).
+ */
+export function weekNeighborTarget(rows: readonly WeekMatchupRow[], teams: { leftId: string | null; rightId: string | null }, myTeamId: string | null): string | null {
+  const has = (r: WeekMatchupRow, id: string | null) => !!id && (r.homeTeamId === id || r.awayTeamId === id);
+  const pair = rows.find((r) => teams.leftId && teams.rightId && has(r, teams.leftId) && has(r, teams.rightId));
+  if (pair) return pair.id;
+  const mine = rows.find((r) => has(r, myTeamId));
+  if (mine) return mine.id;
+  return (rows.find((r) => has(r, teams.leftId)) ?? rows.find((r) => has(r, teams.rightId)))?.id ?? null;
+}
+
+/** The week banner's state after "Week N": "Starts Sun 1:00 PM" (the week's first kickoff), "Live" or "Final". */
+export function weekBannerState(status: string, firstKickoff: Pick<ClockGame, "state" | "statusDetail" | "startTime"> | null, tz: string): string {
+  if (status === "FINAL") return "Final";
+  if (status === "LIVE") return "Live";
+  return firstKickoff ? `Starts ${kickoffOrTbd({ ...firstKickoff, state: "pre" }, tz)}` : "Upcoming";
+}
+
+/**
+ * The Matchup page's Top Performers (once games start: by points) or Top Projections (before kickoff: by projection):
+ * the best `n` players across both starting lineups, ties by projection then name.
+ */
+export function topPlayers<T extends { points: number; projected: number; player: { name: string } | null }>(cells: readonly T[], byProjection: boolean, n = 5): T[] {
+  const key = (c: T) => (byProjection ? c.projected : c.points);
+  return cells
+    .filter((c) => c.player)
+    .slice()
+    .sort((a, b) => key(b) - key(a) || b.projected - a.projected || a.player!.name.localeCompare(b.player!.name))
+    .slice(0, n);
+}
+
 /** Win probability as a whole percent, never showing 0/100 while a game can still flip */
 export function wpPercent(p: number, final = false): number {
   const pct = Math.round(p * 100);
   if (final) return pct;
   return Math.min(99, Math.max(1, pct));
+}
+
+/**
+ * Win probability as odds text (DESIGN.md: pctLabel style): "62%", and "<1%" / ">99%" while a game can still flip —
+ * the same words the score ticker uses; exact "0%" / "100%" only once decided.
+ */
+export function wpLabel(p: number, final = false): string {
+  if (final) return `${Math.round(p * 100)}%`;
+  if (p < 0.005) return "<1%";
+  if (p > 0.995) return ">99%";
+  return `${Math.round(p * 100)}%`;
 }
 
 // ───────────────────────────── Season calendar from settings ─────────────────────────────

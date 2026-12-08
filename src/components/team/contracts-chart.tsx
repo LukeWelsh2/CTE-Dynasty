@@ -1,5 +1,5 @@
 "use client";
-// Future cap commitments by season: stacked contracts + dead money vs the cap (recharts), theme-aware.
+// Future cap commitments by season: stacked contracts + dead money vs the cap (recharts), coloured from the theme tokens.
 import { useEffect, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtMoney } from "@/lib/utils";
@@ -11,29 +11,45 @@ export interface CommitmentPoint {
   cap: number;
 }
 
-// validated palettes (light on #fff panel, dark on the dark panel)
-// v3 tokens: the one blue (--c-accent), live/loss red, hairline grid, muted axis, panel surface
-const PALETTE = {
-  light: { contracts: "#0b5cd5", dead: "#d01f2b", grid: "#eceef1", axis: "#5c616b", surface: "#ffffff", ref: "#101114" },
-  dark: { contracts: "#5b9bf7", dead: "#f2555a", grid: "#26282c", axis: "#9ba1aa", surface: "#161719", ref: "#f2f3f5" },
-};
+// Colours come from the theme tokens (globals.css `--c-*`): the one blue for contracts, the loss red for dead money,
+// hairline grid, muted axis, the page surface and ink for the cap line. Read once mounted and again on a theme change.
+type Palette = { contracts: string; dead: string; grid: string; axis: string; surface: string; ref: string; hover: string };
+const FALLBACK: Palette = { contracts: "rgb(8 102 214)", dead: "rgb(204 43 29)", grid: "rgb(217 218 222)", axis: "rgb(101 102 103)", surface: "rgb(255 255 255)", ref: "rgb(32 33 33)", hover: "rgb(32 33 33 / 0.05)" };
 
-function useDark() {
-  const [dark, setDark] = useState(false);
+function readPalette(): Palette {
+  if (typeof window === "undefined") return FALLBACK;
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fb: string) => {
+    const t = css.getPropertyValue(`--c-${name}`).trim();
+    return t ? `rgb(${t})` : fb;
+  };
+  const ink = css.getPropertyValue("--c-ink").trim();
+  return {
+    contracts: v("accent", FALLBACK.contracts),
+    dead: v("loss", FALLBACK.dead),
+    grid: v("line", FALLBACK.grid),
+    axis: v("muted", FALLBACK.axis),
+    surface: v("surface", FALLBACK.surface),
+    ref: v("ink", FALLBACK.ref),
+    hover: ink ? `rgb(${ink} / 0.05)` : FALLBACK.hover,
+  };
+}
+
+function usePalette(): Palette {
+  const [p, setP] = useState<Palette>(FALLBACK);
   useEffect(() => {
     const el = document.documentElement;
-    const update = () => setDark(el.classList.contains("dark"));
+    const update = () => setP(readPalette());
     update();
     const obs = new MutationObserver(update);
-    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
+    obs.observe(el, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
     return () => obs.disconnect();
   }, []);
-  return dark;
+  return p;
 }
 
 export function ContractsChart({ data }: { data: CommitmentPoint[] }) {
-  const dark = useDark();
-  const c = dark ? PALETTE.dark : PALETTE.light;
+  const c = usePalette();
   const max = Math.max(...data.map((d) => Math.max(d.cap, d.contracts + d.dead)), 1);
   const step = niceStep(max / 4);
   const top = Math.ceil((max * 1.06) / step) * step;
@@ -60,14 +76,14 @@ export function ContractsChart({ data }: { data: CommitmentPoint[] }) {
             <XAxis dataKey="season" tickLine={false} axisLine={false} tick={{ fill: c.axis, fontSize: 12 }} />
             <YAxis tickLine={false} axisLine={false} width={44} tick={{ fill: c.axis, fontSize: 12 }} tickFormatter={(v: number) => `$${v}`} domain={[0, top]} ticks={ticks} />
             <Tooltip
-              cursor={{ fill: dark ? "rgb(255 255 255 / 0.05)" : "rgb(15 23 42 / 0.05)" }}
+              cursor={{ fill: c.hover }}
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;
                 const p = payload[0].payload as CommitmentPoint;
                 const total = p.contracts + p.dead;
                 return (
                   <div className="rounded-xl bg-raised px-3 py-2 text-footnote text-ink shadow-pop">
-                    <div className="mb-1 font-semibold">{label} season</div>
+                    <div className="mb-1 font-bold">{label} Season</div>
                     <div className="flex justify-between gap-4">
                       <span className="text-muted">Contracts</span>
                       <span className="tabular-nums">{fmtMoney(p.contracts)}</span>
@@ -79,7 +95,7 @@ export function ContractsChart({ data }: { data: CommitmentPoint[] }) {
                       </div>
                     )}
                     <div className="mt-1 flex justify-between gap-4 border-t border-line pt-1">
-                      <span className="text-muted">Cap space</span>
+                      <span className="text-muted">Cap room</span>
                       <span className="font-bold tabular-nums">{fmtMoney(p.cap - total)}</span>
                     </div>
                   </div>

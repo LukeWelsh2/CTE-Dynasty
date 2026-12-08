@@ -2,6 +2,8 @@
 import type { DeadMoneyEntry } from "@/lib/team/contracts";
 import type { GameLine } from "@/lib/team/format";
 import type { Assignment, SlotDef } from "@/lib/team/lineup-model";
+import type { SaveMode } from "@/lib/team/save-mode";
+import type { LockType, WeekGame } from "@/lib/team/week-sheet";
 
 export type Difficulty = "easy" | "avg" | "tough";
 
@@ -21,6 +23,10 @@ export interface RowActions {
 export interface RosterRow {
   playerId: string;
   name: string;
+  /** "D. Example Jr." (team defenses keep their name) */
+  short: string;
+  /** ESPN id for the cut-out headshot (null: the regular photo) */
+  espnId: string | null;
   /** raw NFL position */
   position: string;
   /** normalized fantasy position */
@@ -46,7 +52,11 @@ export interface RosterRow {
   seasonTotal: number;
   seasonAvg: number;
   seasonGames: number;
+  /** average over his last three games played before the current week (null: none yet) — the Stats view */
+  last3: number | null;
   byeWeek: number | null;
+  /** every bye week this season from settings.general.firstWeek (the Week sheet's Byes Ahead) */
+  byeWeeks: number[];
   onBye: boolean;
   locked: boolean;
   /** on IR but no longer has an IR-eligible designation (must be activated per settings.roster.irActivationPolicy) */
@@ -91,6 +101,22 @@ export interface LineupEditorData {
   lockOffsetMinutes: number;
   /** settings.roster.irActivationPolicy */
   irPolicy: string;
-  /** who may go on IR, e.g. "IR / Out / PUP" (null = any player) */
+  /** who may go on IR, e.g. "IR, Out or PUP" (null = any player) */
   irEligibleLabel: string | null;
+  /** this week's NFL games: lock instants on the client (lockAtFor / lockGroups in @/lib/team/week-sheet) */
+  weekGames: WeekGame[];
+  /** settings.lineup.lockType */
+  lockType: LockType;
+  /** settings.roster.allowEmptyStarterSlots (the Move sheet's Bench option, benchAllowed) */
+  allowEmptyStarterSlots: boolean;
+  /** the last fantasy week (week picker, Byes Ahead) */
+  lastWeek: number;
+  /** settings.general.firstWeek */
+  firstWeek: number;
+  /** settings.roster.taxiMaxYearsExp (the taxi squad note) */
+  taxiMaxYearsExp: number;
+  /** how much of a taxi player's salary counts against the cap, 0–100 (taxiCountsAgainstCap → 100, else taxiCapPercent) */
+  taxiCapShare: number;
+  /** "auto" for your own team, "batch" for a commissioner on another team (saveMode in @/lib/team/save-mode) */
+  saveMode: SaveMode;
 }

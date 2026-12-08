@@ -105,10 +105,10 @@ export interface SimAvailability {
 /** A week can be simulated only while none of its real games has started (or is about to). */
 export async function simAvailability(season: number, week: number, now = new Date()): Promise<SimAvailability> {
   const games = await db.nflGame.findMany({ where: { season, week, seasonType: "REG" }, select: { state: true, startTime: true } });
-  if (!games.length) return { ok: false, reason: `No NFL games are scheduled for week ${week}.`, games: 0, firstKickoff: null };
+  if (!games.length) return { ok: false, reason: `No NFL games are scheduled for Week ${week}.`, games: 0, firstKickoff: null };
   const first = games.reduce((a, g) => (g.startTime < a ? g.startTime : a), games[0]!.startTime);
   if (games.some((g) => g.state !== "pre") || first.getTime() - now.getTime() <= REAL_KICKOFF_GUARD_MS) {
-    return { ok: false, reason: `Real week ${week} games have started — live scoring uses real stats.`, games: games.length, firstKickoff: first };
+    return { ok: false, reason: `Real Week ${week} games have started — live scoring uses real stats.`, games: games.length, firstKickoff: first };
   }
   return { ok: true, games: games.length, firstKickoff: first };
 }
@@ -123,7 +123,7 @@ export async function startSimulation(opts: {
   driver: SimState["driver"];
 }): Promise<{ ok: true; state: SimState } | { ok: false; error: string }> {
   const existing = await getSimState();
-  if (existing) return { ok: false, error: `A simulation of week ${existing.week} is already ${existing.status === "running" ? "running" : "showing results"}. Reset it first.` };
+  if (existing) return { ok: false, error: `A simulation of Week ${existing.week} is already ${existing.status === "running" ? "running" : "showing results"}. Reset it first.` };
   const avail = await simAvailability(opts.season, opts.week);
   if (!avail.ok) return { ok: false, error: avail.reason ?? "This week can't be simulated." };
   const realStats = await db.playerWeekStat.count({ where: { season: opts.season, week: opts.week, seasonType: "REG" } });

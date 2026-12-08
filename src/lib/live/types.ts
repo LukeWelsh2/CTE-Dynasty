@@ -110,7 +110,8 @@ export interface BigPlay {
 export interface PlayerCell {
   slot: string;
   slotLabel: string;
-  player: { id: string; name: string; position: string; nflTeam: string | null; injuryStatus: string | null } | null;
+  /** `espnId`: the cut-out photo (Top Performers); optional so older payloads still type-check */
+  player: { id: string; name: string; position: string; nflTeam: string | null; injuryStatus: string | null; espnId?: string | null } | null;
   points: number;
   projected: number;
   liveProjected: number;
@@ -122,6 +123,8 @@ export interface PlayerCell {
   remaining: number;
   /** lineup.autoSubOutPlayers: name of the inactive starter this player replaced */
   autoSubFor?: string | null;
+  /** how kind the opponent is to his position (points allowed): tints the opponent on a pregame game line */
+  oppTone?: "easy" | "hard" | null;
 }
 
 export interface MatchupSide {

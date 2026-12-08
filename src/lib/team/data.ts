@@ -7,6 +7,7 @@ import { getLineup, isLocked, isOnBye, lockOffsetMs as lineupLockOffsetMs, optim
 import { firstOpenDraftSeason } from "@/lib/picks";
 import { seasonPoints } from "@/lib/points";
 import { capHit, capSummary, deadMoneyFor, getTeamRoster, isIrEligible, rosterCounts, salaryInYear, type CapSummary, type RosterEntry } from "@/lib/roster";
+import { weekBoard } from "@/lib/live/board";
 import { teamWeekScore, type StarterLine, type TeamWeekScore } from "@/lib/scoreboard";
 import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
@@ -28,10 +29,16 @@ import {
   type ContractWindow,
   type DeadMoneyEntry,
 } from "@/lib/team/contracts";
-import { gameLine, positionRank } from "@/lib/team/format";
-import { alignToCurrent, isUnavailableStatus, keepCurrentWhereEmpty, toAssignment, type Assignment } from "@/lib/team/lineup-model";
+import { gameLine, positionRank, shortName } from "@/lib/team/format";
+import { alignToCurrent, isUnavailableStatus, keepCurrentWhereEmpty, toAssignment, type Assignment, type LineupPlayerInfo } from "@/lib/team/lineup-model";
+import { lineupMustFix } from "@/lib/team/lineup-alert";
+import { saveMode } from "@/lib/team/save-mode";
+import type { LockType, WeekGame } from "@/lib/team/week-sheet";
+import type { LineupStatus } from "@/lib/realtime/events";
+import { lastFantasyWeek } from "@/lib/league-week";
+import { managerLabel } from "@/lib/manager-label";
 import { pickTier, projectedPickOrder, rookieScaleSalary } from "@/lib/team/picks";
-import { canStartStatus, effectiveRosterSettings, lineupWeekState, lockClock, rosterMoveCheck, type MoveContext, type RuleSpot } from "@/lib/team/roster-rules";
+import { canStartStatus, effectiveRosterSettings, lineupWeekState, lockClock, orList, rosterMoveCheck, type MoveContext, type RuleSpot } from "@/lib/team/roster-rules";
 import type { Avail, LineupEditorData, RosterLimits, RosterRow, RowActions } from "@/lib/team/types";
 
 const NEWS_WINDOW_MS = 72 * 3600_000;
@@ -214,6 +221,37 @@ export interface TeamPageData {
   editor: LineupEditorData;
   score: TeamWeekScore;
   deadCap: DeadCapItem[];
+  /** every team in standings order (the Teams sheet) */
+  teams: TeamsSheetRow[];
+}
+
+/** One row of the Teams sheet ("View any roster"), in standings order. */
+export interface TeamsSheetRow {
+  id: string;
+  name: string;
+  abbrev: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  rank: number;
+  record: string;
+  manager: string;
+}
+
+export function teamsSheetRows(standings: StandingRow[], owners: Map<string, string>): TeamsSheetRow[] {
+  return [...standings]
+    .sort((a, b) => a.rank - b.rank)
+    .map((s) => ({
+      id: s.team.id,
+      name: s.team.name,
+      abbrev: s.team.abbrev,
+      logoUrl: s.team.logoUrl,
+      primaryColor: s.team.primaryColor,
+      secondaryColor: s.team.secondaryColor,
+      rank: s.rank,
+      record: record(s.wins, s.losses, s.ties),
+      manager: managerLabel(s.team, owners.has(s.team.id) ? { name: owners.get(s.team.id)! } : null),
+    }));
 }
 
 /**
@@ -276,18 +314,28 @@ export async function taxiDeadlineKickedOff(settings: LeagueSettings, season: nu
 
 const asAvail = (c: { ok: true } | { ok: false; reason: string }): Avail => (c.ok ? { ok: true } : { ok: false, reason: c.reason });
 
-export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: number, opts: { manage: boolean; commishEdit: boolean }): Promise<TeamPageData> {
+/**
+ * Everything the Roster rows need for one team and week. `materialize` (default: `manage`) says whether reading the
+ * week may create its lineup rows (getLineup's carry-forward). A read-only view — another team, or the Matchup page,
+ * which any league member can open for any week — passes false and gets weekBoard's read-only preview of the same
+ * carry-forward: a viewed week must never freeze a lineup, or later lineup changes would stop carrying into it.
+ */
+export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: number, opts: { manage: boolean; commishEdit: boolean; materialize?: boolean }): Promise<TeamPageData> {
   const { league, settings, season } = ctx;
   const games = await weekGamesByTeam(season, week);
-  const [team, score, roster, standings, matchup, byes, dvp, deadAll] = await Promise.all([
+  const materialize = opts.materialize ?? opts.manage;
+  const [team, score, roster, standings, matchup, byes, dvp, deadAll, owners] = await Promise.all([
     db.team.findUniqueOrThrow({ where: { id: teamId }, include: { owner: true } }),
-    teamWeekScore(teamId, league.id, season, week, settings, { games }),
+    materialize
+      ? teamWeekScore(teamId, league.id, season, week, settings, { games })
+      : weekBoard(league.id, season, week, settings, { teamIds: [teamId], games }).then((b) => b.teams.get(teamId)!),
     getTeamRoster(teamId),
     computeStandings(league.id, season, settings),
     findMatchup(league.id, season, week, teamId),
     seasonByeWeeks(season),
     getDefenseVsPosition(season, Math.min(ctx.week, week) - 1, settings),
     leagueDeadCap(league.id),
+    db.team.findMany({ where: { leagueId: league.id }, select: { id: true, owner: { select: { name: true } } } }),
   ]);
   // one injury status everywhere (effectiveInjury): roster rows and lineup warnings match /players/inactives
   await applyResolvedInjuries([...roster.map((r) => r.player), ...[...score.starters, ...score.bench].map((l) => l.player)]);
@@ -361,10 +409,20 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
     const opp = gl.oppTeam;
     const e = dvp?.get(pos, opp);
     const sp = season$.get(p.id);
-    const bye = p.team ? (byes.get(p.team) ?? []).filter((w) => w >= settings.general.firstWeek)[0] ?? null : null;
+    const byeWeeks = p.team ? (byes.get(p.team) ?? []).filter((w) => w >= settings.general.firstWeek) : [];
+    const bye = byeWeeks[0] ?? null;
+    // the last three games he played before the current week (the Stats view's Last 3)
+    const played = Object.entries(sp?.byWeek ?? {})
+      .map(([w, v]) => [Number(w), v] as const)
+      .filter(([w, v]) => w < ctx.week && v !== 0)
+      .sort((a, b) => b[0] - a[0])
+      .slice(0, 3);
+    const last3 = played.length ? Math.round((played.reduce((a, [, v]) => a + v, 0) / played.length) * 100) / 100 : null;
     return {
       playerId: p.id,
       name: p.fullName,
+      short: shortName(p.fullName, pos),
+      espnId: p.espnId ?? null,
       position: p.position,
       pos,
       nflTeam: p.team,
@@ -386,7 +444,9 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
       seasonTotal: sp?.total ?? 0,
       seasonAvg: sp?.avg ?? 0,
       seasonGames: sp?.games ?? 0,
+      last3,
       byeWeek: bye,
+      byeWeeks,
       onBye: isOnBye(p.team, games),
       locked: isLocked(p.team, games, settings, clock),
       irIneligible: spot?.status === "IR" && !isIrEligible(p, settings),
@@ -426,9 +486,132 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
     taxiCanStart: settings.roster.taxiPlayersCanStart,
     lockOffsetMinutes: Math.max(0, settings.lineup.lockOffsetMinutes ?? 0),
     irPolicy: settings.roster.irActivationPolicy ?? "NONE",
-    irEligibleLabel: settings.roster.irRequireInjuryStatus ? settings.roster.irEligibleStatuses.join(" / ") : null,
+    irEligibleLabel: settings.roster.irRequireInjuryStatus ? orList(settings.roster.irEligibleStatuses) : null,
+    weekGames: weekGamesList(games),
+    lockType: settings.lineup.lockType as LockType,
+    allowEmptyStarterSlots: settings.roster.allowEmptyStarterSlots !== false,
+    lastWeek: lastFantasyWeek(settings),
+    firstWeek: settings.general.firstWeek,
+    taxiMaxYearsExp: settings.roster.taxiMaxYearsExp,
+    taxiCapShare: settings.roster.taxiCountsAgainstCap ? 100 : Math.max(0, Math.min(100, settings.roster.taxiCapPercent ?? 0)),
+    saveMode: saveMode({ own: !opts.commishEdit }),
   };
-  return { header, editor, score, deadCap };
+  const ownerNames = new Map(owners.filter((o) => o.owner).map((o) => [o.id, o.owner!.name]));
+  return { header, editor, score, deadCap, teams: teamsSheetRows(standings, ownerNames) };
+}
+
+/** A week's games, one entry per game (team → game map from weekGamesByTeam), serializable for the client. */
+export function weekGamesList(games: Map<string, NflGame>): WeekGame[] {
+  return [...new Set(games.values())].map((g) => ({ home: g.homeTeam, away: g.awayTeam, startTime: g.startTime.toISOString(), state: g.state }));
+}
+
+// ───────────────────────────── The Roster tab's red dot ─────────────────────────────
+
+/**
+ * Does `teamId`'s lineup for the current week need fixing (an empty spot, a starter who can't play or one on bye)?
+ * The same rule as the Roster page's alert card (lineupMustFix in @/lib/team/lineup-alert), read straight from the
+ * database: the saved lineup, effective injury statuses, this week's games and locks. GET /api/team/lineup-status.
+ */
+export async function loadLineupStatus(ctx: LeagueContext, teamId: string): Promise<LineupStatus> {
+  const { league, settings, season } = ctx;
+  const week = ctx.week;
+  const state = lineupWeekState(settings, league.phase, ctx.week, week);
+  if (!state.editable) return { mustFix: false, reason: null };
+  const [lineup, roster, games, matchup] = await Promise.all([
+    getLineup(teamId, league.id, season, week, settings),
+    db.rosterSpot.findMany({ where: { teamId }, select: { playerId: true, status: true, player: true } }),
+    weekGamesByTeam(season, week),
+    findMatchup(league.id, season, week, teamId),
+  ]);
+  if (!lineupWeekState(settings, league.phase, ctx.week, week, { hasMatchup: !!matchup }).editable) return { mustFix: false, reason: null };
+  await applyResolvedInjuries(roster.map((r) => r.player));
+  const now = new Date();
+  const clock = lockClock(settings, now);
+  const slots = expandSlots(settings);
+  const players = new Map<string, LineupPlayerInfo>(
+    roster.map((r) => [
+      r.playerId,
+      {
+        id: r.playerId,
+        name: r.player.fullName,
+        pos: normalizePosition(r.player.position),
+        rosterStatus: r.status,
+        startable: canStartStatus(r.status, settings),
+        locked: isLocked(r.player.team, games, settings, clock),
+        onBye: isOnBye(r.player.team, games),
+        injuryStatus: r.player.injuryStatus,
+        projected: 0,
+      },
+    ]),
+  );
+  const weekOpen = [...games.values()].some((g) => g.state === "pre" && g.startTime.getTime() > now.getTime());
+  return lineupMustFix({ assign: toAssignment(lineup, slots), slots, players, canIr: new Set(), weekOpen, editable: true });
+}
+
+// ───────────────────────────── The Roster page's sheets (Waivers, News) ─────────────────────────────
+
+export interface WaiversSheetData {
+  /** waiver priority (null: FAB with no priority tiebreak — the order doesn't matter) */
+  priority: { rank: number; of: number } | null;
+  /** remaining and starting waiver budget (null: no FAB) */
+  budget: { remaining: number | null; total: number } | null;
+  /** ISO time of the next claims run (null: claims run on demand) */
+  nextRun: string | null;
+  claims: { id: string; add: { id: string; name: string; position: string; nflTeam: string | null }; drop: { id: string; name: string } | null; bid: number | null }[];
+}
+
+export interface NewsSheetItem {
+  id: string;
+  headline: string;
+  publishedAt: string;
+  player: { id: string; name: string; position: string; nflTeam: string | null; espnId: string | null } | null;
+}
+
+/** The Waivers and News sheets of the Roster page, for `teamId` (the team whose page this is). */
+export async function loadRosterSheets(ctx: LeagueContext, teamId: string): Promise<{ waivers: WaiversSheetData; news: { items: NewsSheetItem[]; total: number } }> {
+  const { league, settings, season } = ctx;
+  const { loadMyClaims, loadFabTable, waiverOrderRelevant } = await import("@/lib/waivers/data");
+  const { nextWaiverRun } = await import("@/lib/waiver-schedule");
+  const { loadNewsFeed } = await import("@/lib/players/news");
+  const teamCtx: LeagueContext = teamId === ctx.myTeam?.id ? ctx : { ...ctx, myTeam: (await db.team.findUnique({ where: { id: teamId } })) ?? ctx.myTeam };
+  const [fab, claims, feed] = await Promise.all([loadFabTable(league.id, season), loadMyClaims(teamId), loadNewsFeed(teamCtx, { scope: "mine", pos: "ALL", nfl: null, category: null, page: 1 })]);
+  const mine = fab.find((r) => r.team.id === teamId);
+  const isFab = settings.waivers.type === "FAB";
+  const byPriority = [...fab].sort((a, b) => a.waiverPriority - b.waiverPriority);
+  const next = nextWaiverRun(settings);
+  const espn = new Map(
+    (
+      await db.player.findMany({
+        where: { id: { in: [...new Set(feed.entries.flatMap((e) => e.players.map((p) => p.id)))] } },
+        select: { id: true, espnId: true },
+      })
+    ).map((p) => [p.id, p.espnId]),
+  );
+  return {
+    waivers: {
+      priority: waiverOrderRelevant(settings) && mine ? { rank: byPriority.findIndex((r) => r.team.id === teamId) + 1, of: fab.length } : null,
+      budget: isFab ? { remaining: mine && !mine.unknown ? mine.remaining : null, total: mine?.budget ?? settings.waivers.faabBudget } : null,
+      nextRun: next ? next.toISOString() : null,
+      claims: claims.map((c) => ({
+        id: c.id,
+        add: { id: c.addPlayer.id, name: c.addPlayer.fullName, position: c.addPlayer.position, nflTeam: c.addPlayer.team },
+        drop: c.dropPlayer ? { id: c.dropPlayer.id, name: c.dropPlayer.fullName } : null,
+        bid: isFab ? c.bidAmount : null,
+      })),
+    },
+    news: {
+      total: feed.total,
+      items: feed.entries.map((e) => {
+        const p = e.players.find((x) => x.owner?.teamId === teamId) ?? e.players[0] ?? null;
+        return {
+          id: e.item.id,
+          headline: e.item.headline,
+          publishedAt: new Date(e.item.publishedAt).toISOString(),
+          player: p ? { id: p.id, name: p.fullName, position: p.position, nflTeam: p.team, espnId: espn.get(p.id) ?? null } : null,
+        };
+      }),
+    },
+  };
 }
 
 /** Hours a dropped player sits on waivers (null = straight to free agency) */

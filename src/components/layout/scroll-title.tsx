@@ -55,7 +55,9 @@ function placeSlot(bar: HTMLElement, slot: HTMLElement, inner: HTMLElement, clip
   const L = left.getBoundingClientRect().right + 8 - br.left;
   const R = right.getBoundingClientRect().left - 8 - br.left;
   const c = br.width / 2;
-  const w = inner.getBoundingClientRect().width;
+  // the title's own width: the inner span is capped at the centred slot (max-w-full), so a long title overflows it —
+  // scrollWidth reads the full run; the rect alone would always say "fits centred" and clip it under the pill group
+  const w = Math.max(inner.getBoundingClientRect().width, inner.scrollWidth);
   const fit = fitTitle(w, L, R, c);
   if (fit.mode === "centre") return true;
   if (fit.mode === "shift") {

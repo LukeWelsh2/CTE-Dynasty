@@ -79,7 +79,7 @@ export function WeekTitle({ basePath, week, currentWeek, maxWeek, extraQuery = {
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <label className="relative inline-flex items-center gap-1">
-        <h2 className="whitespace-nowrap text-[24px] font-bold leading-8 tracking-[-0.02em] text-ink sm:text-[26px]">Week {week}</h2>
+        <h2 className="whitespace-nowrap text-large-title text-ink">Week {week}</h2>
         <ChevronDownIcon />
         <select aria-label="Select week" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={week} onChange={(e) => router.push(href(Number(e.target.value)))}>
           {Array.from({ length: maxWeek }, (_, i) => i + 1).map((w) => (
@@ -105,4 +105,12 @@ function ChevronDownIcon() {
       <path d="m6 9 6 6 6-6" />
     </svg>
   );
+}
+
+/** The URL of week `w` for a WeekNav (`?week=` is dropped for the current week; other query params are kept). */
+export function weekHref({ basePath, currentWeek, extraQuery = {} }: WeekNav, w: number): string {
+  const q = new URLSearchParams(extraQuery);
+  if (w !== currentWeek) q.set("week", String(w));
+  const s = q.toString();
+  return `${basePath}${s ? `?${s}` : ""}`;
 }

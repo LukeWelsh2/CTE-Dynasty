@@ -1,17 +1,21 @@
-// My Team — the canonical "Roster" pattern (docs/DESIGN.md §6.2): round logo + name ▾ + owner + record, five
-// quick-action tiles (More opens the team summary + sub-pages), then "Week 12 ▾" with the view picker and Optimize,
-// and the roster in grey-bar sections with slot-pill rows (lineup moves, IR / taxi, drop, contracts all kept).
+// The Roster tab (/team) — the prototype's landing tab (docs/DESIGN.md §6.2): the team header (disc, name ▾ → Teams
+// sheet, manager · record · place, cap room · waiver budget), quick tiles (Add · Trades · Waivers · News · More), the
+// week row (Week ▾ · View ▾ · Optimize), the lineup alert, Starters / Bench / Reserves and the lock-rule footnote.
+// ?week=N picks the week (old /team?week= links keep working); ?team=<id> is commissioner mode (staged Save).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ButtonLink, EmptyState, PageHeader } from "@/components/ui/core";
+import { LineupEditor } from "@/components/team/lineup-editor";
+import { RosterHeader } from "@/components/team/roster-header";
+import { RosterViewProvider } from "@/components/team/sheets/view-context";
+import { TeamSwitcher } from "@/components/team/team-switcher";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
-import { loadTeamPage, resolveManagedTeam } from "@/lib/team/data";
+import { capForSeason } from "@/lib/team/contracts";
+import { loadRosterSheets, loadTeamPage, resolveManagedTeam } from "@/lib/team/data";
+import { availableViews } from "@/lib/team/format";
 import { clamp } from "@/lib/utils";
-import { LineupEditor } from "@/components/team/lineup-editor";
-import { RosterHeader } from "@/components/team/roster-header";
-import { TeamSwitcher } from "@/components/team/team-switcher";
 
 export const metadata: Metadata = { title: "Roster" };
 
@@ -21,17 +25,17 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
   const resolved = await resolveManagedTeam(ctx, sp.team);
   if (resolved.kind === "redirect") redirect(resolved.to);
   const commishTools = ctx.isCommish && ctx.settings.commissioner.canEditLineups;
-  const teams = commishTools ? await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
 
   if (resolved.kind === "none") {
+    const teams = commishTools ? await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
     return (
       <div>
         <PageHeader title="Roster" actions={commishTools ? <TeamSwitcher teams={teams} current={null} myTeamId={null} /> : undefined} />
-        <EmptyState title="You don't manage a team in this league">
+        <EmptyState title="You Don't Manage a Team in This League">
           {commishTools ? "As commissioner you can pick any team above to manage its lineup and roster." : "Ask the commissioner for an invite to an open team, or browse every roster."}
           <div className="mt-3">
             <ButtonLink href="/teams" variant="secondary" size="sm">
-              View all teams
+              View All Teams
             </ButtonLink>
           </div>
         </EmptyState>
@@ -39,31 +43,50 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
     );
   }
 
-  const maxWeek = lastFantasyWeek(ctx.settings);
+  const { settings } = ctx;
+  const maxWeek = lastFantasyWeek(settings);
   const requested = Number.parseInt(sp.week ?? "", 10);
   const week = clamp(Number.isFinite(requested) ? requested : ctx.week, 1, maxWeek);
-  const data = await loadTeamPage(ctx, resolved.teamId, week, { manage: true, commishEdit: resolved.commishEdit });
+  const [data, sheets] = await Promise.all([
+    loadTeamPage(ctx, resolved.teamId, week, { manage: true, commishEdit: resolved.commishEdit }),
+    loadRosterSheets(ctx, resolved.teamId),
+  ]);
   const teamQuery: Record<string, string> = resolved.commishEdit ? { team: resolved.teamId } : {};
-  const q = resolved.commishEdit ? `?team=${resolved.teamId}` : "";
-
-  const allTeams = commishTools ? teams : await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const q = resolved.commishEdit ? `?team=${encodeURIComponent(resolved.teamId)}` : "";
+  const { header } = data;
+  const cap = header.cap;
+  const next = cap?.bySeason.find((b) => b.season === ctx.season + 1) ?? null;
 
   return (
-    <div>
+    <RosterViewProvider views={availableViews({ showSalary: data.editor.showSalary, showContracts: data.editor.showContracts })}>
       <RosterHeader
-        data={data.header}
-        teams={allTeams}
+        data={header}
+        teams={data.teams}
         myTeamId={ctx.myTeam?.id ?? null}
         manageOthers={commishTools}
-        commishNote={resolved.commishEdit ? `Commissioner mode: you're editing ${data.header.team.name}'s lineup and roster. Changes are logged.` : undefined}
-        links={{ insights: `/team/insights${q}`, contracts: `/team/contracts${q}`, picks: `/team/picks${q}`, keepers: ctx.settings.keepers.enabled ? "/team/keepers" : null }}
+        commishNote={resolved.commishEdit ? `Commissioner mode: you're editing ${header.team.name}'s lineup and roster. Lineup changes save when you tap Save, and every change is logged.` : undefined}
+        sheets={{
+          waivers: sheets.waivers,
+          news: sheets.news,
+          timezone: settings.general.timezone,
+          links: {
+            insights: `/team/insights${q}`,
+            contracts: `/team/contracts${q}`,
+            picks: `/team/picks${q}`,
+            keepers: settings.keepers.enabled ? `/team/keepers${q}` : null,
+            transactions: `/transactions?team=${encodeURIComponent(resolved.teamId)}`,
+            matchup: header.matchup ? `/scoring/${header.matchup.id}` : null,
+            manageAnother: commishTools,
+          },
+        }}
       />
       <LineupEditor
         key={`${resolved.teamId}-${week}`}
         data={data.editor}
         deadCap={data.deadCap}
         weekNav={{ basePath: "/team", week, currentWeek: ctx.week, maxWeek, extraQuery: teamQuery }}
+        capChips={cap ? { roomNow: cap.space, nextSeason: next ? capForSeason(settings, 1) - next.committed : null } : null}
       />
-    </div>
+    </RosterViewProvider>
   );
 }

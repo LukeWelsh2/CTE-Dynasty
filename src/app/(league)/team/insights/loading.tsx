@@ -1,5 +1,6 @@
-import { TeamPageSkeleton } from "@/components/team/skeleton";
+// v4 loading state: the sub-page anatomy (title, chip row, KPIs, section bars over rows).
+import { TeamSubPageSkeleton } from "@/components/team/team-tabs";
 
 export default function Loading() {
-  return <TeamPageSkeleton title="Lineup insights" panels={5} />;
+  return <TeamSubPageSkeleton title="Lineup Insights" kpis={4} sections={3} />;
 }

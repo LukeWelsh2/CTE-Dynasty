@@ -44,3 +44,18 @@ export interface ScoringPlayEvent {
 export interface ScoresRefreshEvent {
   week: number;
 }
+
+/**
+ * Live events (topic league:<id>) after which the Roster tab's red dot re-asks GET /api/team/lineup-status: games
+ * moving (a game kicking off locks spots; injuries arrive with the refresh) and roster changes (trades, waiver runs,
+ * adds/drops). Not player.points: a player's points can't change whether a lineup must be fixed.
+ */
+export const LINEUP_STATUS_EVENTS = ["nfl.games", "scores.refresh", "trade.update", "waivers.processed", "transaction"] as const;
+export type LineupStatusEvent = (typeof LINEUP_STATUS_EVENTS)[number];
+
+/** GET /api/team/lineup-status: does my lineup for the current week need fixing (the Roster tab's red dot)? */
+export interface LineupStatus {
+  mustFix: boolean;
+  /** the alert's title ("QB spot is empty"), read to screen readers */
+  reason: string | null;
+}

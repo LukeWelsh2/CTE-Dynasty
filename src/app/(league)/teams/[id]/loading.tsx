@@ -1,5 +1,6 @@
-import { TeamPageSkeleton } from "@/components/team/skeleton";
+// Another team's page loads in the Roster layout (header disc and lines, tiles, week row, section bars, rows).
+import { RosterPageSkeleton } from "@/components/team/skeleton";
 
 export default function Loading() {
-  return <TeamPageSkeleton title="Team" panels={3} />;
+  return <RosterPageSkeleton />;
 }

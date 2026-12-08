@@ -12,6 +12,7 @@ import { MobileTabBar } from "./mobile-tab-bar";
 import { PushPrompt } from "./push-prompt";
 import { TestSiteBanner } from "./test-site-banner";
 import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
+import { RosterTabDot } from "@/components/team/roster-tab-dot";
 import { isTestSite } from "@/lib/site";
 
 /**
@@ -79,7 +80,9 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
             Phone Alerts
           </Link>
         </footer>
-        <MobileTabBar badges={{}} />
+        {/* the Roster tab's red dot (my lineup must be fixed): a client island that asks /api/team/lineup-status; `stamp`
+            changes on every server render of the shell (router.refresh, a server action) so it asks again */}
+        <MobileTabBar badges={myTeam ? { roster: <RosterTabDot leagueId={league.id} stamp={Date.now()} /> } : {}} />
         <FeedbackDialog />
       </div>
     </ShellProvider>

@@ -48,7 +48,7 @@ export async function startSimulationAction(input: { week: number; speed: string
       },
     });
     revalidatePath("/scoring", "layout");
-    return { ok: true, message: `Simulating week ${week}: ${res.state.gameIds.length} games, ${res.state.playerIds.length} rostered players.` };
+    return { ok: true, message: `Simulating Week ${week}: ${res.state.gameIds.length} games, ${res.state.playerIds.length} rostered players.` };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -73,7 +73,7 @@ export async function resetSimulationAction(): Promise<ActionResult> {
       },
     });
     revalidatePath("/scoring", "layout");
-    return { ok: true, message: `Simulation stopped — week ${res.week} restored (${res.stats} simulated stat lines removed).` };
+    return { ok: true, message: `Simulation stopped — Week ${res.week} restored (${res.stats} simulated stat lines removed).` };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

@@ -1,5 +1,6 @@
 "use client";
-// One-click "apply" for insight recommendations: saves a complete lineup via the lineup server action.
+// One-tap "Apply" for insight recommendations (v4): saves a complete lineup via the unchanged lineup server action.
+// Row size: a 40px blue capsule on phones, 32px from sm (with a 44px hit area); md: the 44/40px page button.
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { buttonClass } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { saveLineupAction } from "@/lib/team/actions";
 import type { LineupAssignmentLite } from "@/lib/team/lineup-model";
+import { friendlyError } from "@/lib/team/format";
 
 export function ApplyLineupButton({
   teamId,
@@ -27,7 +29,7 @@ export function ApplyLineupButton({
   successMessage?: string;
   variant?: "primary" | "secondary" | "gold" | "success";
   disabled?: boolean;
-  /** xs: 40px on phones / 28px from sm (row buttons) · md: 40px primary button */
+  /** xs: 40px on phones / 32px from sm (row buttons) · md: 44px / 40px from sm */
   size?: "xs" | "md";
   className?: string;
 }) {
@@ -37,7 +39,8 @@ export function ApplyLineupButton({
     <button
       type="button"
       disabled={pending || disabled}
-      className={size === "md" ? buttonClass(variant, "md", className) : buttonClass(variant, "xs", cn("h-10 px-3 text-footnote sm:h-7 sm:px-2.5 sm:text-xs", className))}
+      aria-busy={pending || undefined}
+      className={size === "md" ? buttonClass(variant, "md", cn("shrink-0", className)) : buttonClass(variant, "sm", cn("h-10 shrink-0 px-3.5 sm:h-8 sm:px-3", className))}
       onClick={() =>
         start(async () => {
           try {
@@ -48,12 +51,12 @@ export function ApplyLineupButton({
               router.refresh();
             }
           } catch (e) {
-            toast.error((e as Error).message);
+            toast.error(friendlyError(e));
           }
         })
       }
     >
-      {pending ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} className={size === "xs" ? "hidden sm:block" : undefined} />}
+      {pending ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Check size={14} aria-hidden className={size === "xs" ? "hidden sm:block" : undefined} />}
       {label}
     </button>
   );
