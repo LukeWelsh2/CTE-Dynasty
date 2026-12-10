@@ -249,7 +249,7 @@ test("buildKeyDates derives in-season milestones from settings", () => {
   );
   const dl = r.find((k) => k.key === "trade-deadline")!;
   assert.equal(dl.status, "past");
-  assert.equal(dl.label, "Trade deadline passed");
+  assert.equal(dl.label, "Trade Deadline Passed");
   assert.equal(dl.at, "2026-11-24T01:15:00.000Z");
   const po = r.find((k) => k.key === "playoffs")!;
   assert.equal(po.detail, "Week 15 · 6 teams · top 2 get byes");
@@ -305,7 +305,7 @@ test("buildKeyDates honors waiver, trade and trophy settings", () => {
   assert.equal(dl.href, "/trades");
   const trophy = buildKeyDates(keyInput({ phase: "PLAYOFFS", week: 17, patch: (s) => (s.general.championTrophyName = "Golden Helmet") }));
   const champ = trophy.find((k) => k.key === "championship")!;
-  assert.equal(champ.label, "Golden Helmet game");
+  assert.equal(champ.label, "Golden Helmet Game");
   assert.equal(champ.status, "live");
   assert.equal(trophy[0].key, "championship", "live items lead");
 });
@@ -383,24 +383,24 @@ test("tradeReceipts lists what each side received", () => {
   const r = tradeReceipts(
     ["t1", "t2"],
     [
-      { fromTeamId: "t1", toTeamId: "t2", type: "PLAYER", label: "Old label", playerName: "Rome Odunze", faabAmount: null },
+      { fromTeamId: "t1", toTeamId: "t2", type: "PLAYER", label: "Old label", playerName: "Dale Example", faabAmount: null },
       { fromTeamId: "t2", toTeamId: "t1", type: "PICK", label: "2027 1st (Team X)", playerName: null, faabAmount: null },
       { fromTeamId: "t2", toTeamId: "t1", type: "FAAB", label: null, playerName: null, faabAmount: 10 },
     ],
   );
   assert.deepEqual(r, [
-    { teamId: "t1", items: ["2027 1st (Team X)", "$10 FAB"] },
-    { teamId: "t2", items: ["Rome Odunze"] },
+    { teamId: "t1", items: ["2027 1st (Team X)", "$10 budget"] },
+    { teamId: "t2", items: ["Dale Example"] },
   ]);
 });
 
 test("recapTeaser reads headline, intro and awards defensively", () => {
   const t = recapTeaser("Week 11 Recap", {
-    headline: "Bell Ringers roll",
+    headline: "Puddle Jumpers roll",
     intro: "A wild week.",
     awards: [{ title: "Top Score", value: "166.98 pts", teamId: "t1" }, { nope: true }, { title: "Closest Game", value: "+2.1" }],
   });
-  assert.equal(t.headline, "Bell Ringers roll");
+  assert.equal(t.headline, "Puddle Jumpers roll");
   assert.equal(t.intro, "A wild week.");
   assert.deepEqual(t.awards, [
     { title: "Top Score", value: "166.98 pts", teamId: "t1" },

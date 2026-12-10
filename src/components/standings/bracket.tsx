@@ -1,254 +1,508 @@
-// Playoff bracket rendering (server). Phones: `BracketList`, the rounds stacked top to bottom (round heading as a grey
-// section bar, each game as a two-line row: seed · logo · team · score / title odds). md+: `BracketBoard`, round
-// columns of game cards spaced so later rounds sit between the games that feed them.
-import Link from "next/link";
-import { LiveDot, TeamLogo } from "@/components/ui/core";
-import { SectionBar } from "@/components/ui/fantasy";
+"use client";
+/**
+ * The Playoff Bracket board (bracket-spec §3; REF/56): one bracket drawn as a tree of small outlined game cards with
+ * 1px connector arms, the champion / winner node and an extra card under the final (3rd place, 7th place).
+ *
+ * Layouts (one geometry, `treeLayout` in @/lib/playoffs/structure):
+ * - fit: the columns fill the width (every round, the node and the 3rd place game on one 390px screen) — brackets of
+ *   up to 3 rounds from 375px up;
+ * - scroll: snap columns clamp(156px, 60vw, 210px) with logos and full names — 4+ rounds, or below 375px.
+ * Both are rendered and CSS picks one, so the server markup never depends on the window.
+ *
+ * A tap on a card opens `BracketGameSheet` (both lineups, the bye sentence, the projection, …).
+ *
+ * Exported props (frozen for the hub / standings packages):
+ *   BracketBoard({ bracket, third?, name, node, teams, myTeamId, decimals, tz, reseed? })
+ *   - bracket: BracketView from loadPlayoffsView (@/lib/playoffs/view), one of view.brackets or view.placement
+ *   - third: the championship's 3rd place game (view.third) on the Championship board only
+ *   - name: the board's accessible name without "bracket" ("Championship", "Toilet Bowl", "Rookie Picks 1–3")
+ *   - node: the winner node ({ label: "Champion" | "Winner" | "Last Place" | "5th Place", gold, trophy, trophyName })
+ *     or null for none
+ *   - teams: BoardTeam by team id (record and manager for the sheet's team rows)
+ *   - myTeamId: your team (blue ring and abbreviation); decimals: settings.scoring.decimals; tz: league timezone
+ *   - reseed: settings.playoffs.reseed (TBD rows read "Highest seed left" / "Lowest seed left", shortened in the fit tree; rows keep the view order)
+ */
+import { useMemo, useState } from "react";
+import { Icon } from "@/components/ui/icons";
+import { TeamLogo } from "@/components/ui/core";
 import type { BracketGameView, BracketSide, BracketView } from "@/lib/playoffs/view";
-import { weekRangeLabel } from "@/lib/playoffs/structure";
-import { cn, fmtPts } from "@/lib/utils";
-import { fmtProb } from "./bits";
+import { TREE, treeLayout, treeMode, type TreeLayout } from "@/lib/playoffs/structure";
+import { cn, ordinal } from "@/lib/utils";
+import { BracketGameSheet, type BoardTeam } from "./bracket-game-sheet";
 
-function StatusPill({ status }: { status: BracketGameView["status"] }) {
-  const cls = "text-badge font-semibold uppercase tracking-[0.04em]";
-  if (status === "LIVE")
-    return (
-      <span className={cn("inline-flex items-center gap-1 text-live", cls)}>
-        <LiveDot className="h-1.5 w-1.5" /> Live
-      </span>
-    );
-  if (status === "FINAL") return <span className={cn("text-ink", cls)}>Final</span>;
-  if (status === "PROJECTED") return <span className={cn("text-muted", cls)}>Projected</span>;
-  return <span className={cn("text-muted", cls)}>Upcoming</span>;
+export type { BoardTeam } from "./bracket-game-sheet";
+
+export interface BoardNode {
+  /** caps label: "Champion" (championship) · "Winner" · "Last Place" (toilet bowl) · "5th Place" */
+  label: string;
+  /** the gold, filled trophy (the championship only); else an outlined grey trophy */
+  gold: boolean;
+  /** draw a trophy at all (placement games: no) */
+  trophy: boolean;
+  /** the last-place trophy's name for the accessible name ("Last Place: Team A (The Taco)") */
+  trophyName?: string | null;
 }
 
-/** The right-hand number of a side: score once started, else title odds (projected bracket) or projected points. */
-function SideValue({ side, status, advanced, size }: { side: BracketSide; status: BracketGameView["status"]; advanced: boolean; size: "sm" | "md" }) {
-  if (status === "FINAL" || status === "LIVE")
-    return (
-      <span className="shrink-0 text-right">
-        <span className={cn("numeral block font-semibold", size === "md" ? "text-headline leading-5" : "text-callout leading-5", advanced ? "text-ink" : "text-muted")}>{fmtPts(side.score ?? 0)}</span>
-        {status === "LIVE" && side.projected !== null && <span className="numeral block text-footnote leading-4 text-muted">{fmtPts(side.projected, 1)} proj</span>}
-      </span>
+export interface BracketBoardProps {
+  bracket: BracketView;
+  third?: BracketGameView | null;
+  name: string;
+  node: BoardNode | null;
+  teams: Record<string, BoardTeam>;
+  myTeamId: string | null;
+  decimals: number;
+  tz: string;
+  reseed?: boolean;
+}
+
+interface TreeGame {
+  game: BracketGameView;
+  /** rows top → bottom (the team from the upper feeder on top in later rounds, so the arms never cross) */
+  rows: [BracketSide, BracketSide];
+  /** short TBD texts for rows without a team */
+  tbd: [string, string];
+}
+
+const f1 = (v: number | null | undefined) => (v === null || v === undefined ? "–" : v.toFixed(1));
+const decided = (g: BracketGameView | undefined) => !!g && (g.bye || g.status === "FINAL");
+
+/** "Week 15" · "Wk 15–16" (a multi-week round, narrow column head) */
+function headWeeks(weeks: readonly number[]): string {
+  if (!weeks.length) return "";
+  return weeks.length > 1 ? `Wk ${weeks[0]}–${weeks[weeks.length - 1]}` : `Week ${weeks[0]}`;
+}
+
+/** Column head words: the bracket model's round heading without the side bracket's prefix. */
+function headText(b: BracketView, heading: string): string {
+  if (b.kind === "WINNERS") return heading;
+  let h = heading.replace(/^(Consolation|Toilet Bowl|Placement) /i, "");
+  if (/^semifinal$/i.test(h)) h = "Semifinals";
+  else if (/^(toilet bowl|final & 3rd place)$/i.test(h)) h = "Final";
+  else if (/^5th & 7th place$/i.test(h) || /^5th place semifinals?$/i.test(h)) h = h.replace(/ & 7th/, "");
+  return h.replace(/^./, (c) => c.toUpperCase());
+}
+
+/** The short feed a TBD row shows in its narrow card ("4/5 winner", "SF1 winner", "SF loser"). */
+export function shortFeed(placeholder: string | null, opts: { reseed?: boolean; slot?: number; top?: boolean } = {}): string {
+  const p = (placeholder ?? "").trim();
+  if (!p) return "TBD";
+  if (/^reseeded/i.test(p)) {
+    const s = opts.slot ?? 1;
+    // bracket-spec §6: "Highest seed left" / "Lowest seed left" (the fit tree shortens them, compactFeed)
+    return s === 1 ? (opts.top ? "Highest seed left" : "Lowest seed left") : `${ordinal(s)}-${opts.top ? "highest" : "lowest"} left`;
+  }
+  let m = /^(Winner|Loser) of #?(\d+) vs #?(\d+)$/i.exec(p);
+  if (m) return `${m[2]}/${m[3]} ${m[1]!.toLowerCase()}`;
+  m = /^(Winner|Loser) of (\S)\S* (\d+) vs (\d+)$/i.exec(p);
+  if (m) return `${m[2]!.toUpperCase()}${m[3]}/${m[4]} ${m[1]!.toLowerCase()}`;
+  m = /^(Winner|Loser) of .*?(quarterfinal|semifinal|round of \d+|round \d+)\s*(\d*)$/i.exec(p);
+  if (m) {
+    const r = m[2]!.toLowerCase();
+    const ab = r === "quarterfinal" ? "QF" : r === "semifinal" ? "SF" : r.startsWith("round of") ? `R${r.replace(/\D/g, "")}` : `R${r.replace(/\D/g, "")}`;
+    return `${ab}${m[3] ?? ""} ${m[1]!.toLowerCase()}`;
+  }
+  if (/semifinal loser/i.test(p)) return "SF loser";
+  m = /^(best|2nd-best|3rd-best|4th-best|higher|lower)-seeded (\w+) loser$/i.exec(p);
+  if (m) {
+    const r = m[2]!.toLowerCase();
+    const ab = r === "quarterfinal" ? "QF" : r === "semifinal" ? "SF" : r.slice(0, 2).toUpperCase();
+    const k = m[1]!.toLowerCase();
+    const n = k === "best" || k === "higher" ? 1 : k === "2nd-best" || k === "lower" ? 2 : k === "3rd-best" ? 3 : 4;
+    return `${ab} loser ${n}`;
+  }
+  if (/^winner of the /i.test(p)) return "Semi winner";
+  return p.length > 14 ? "TBD" : p;
+}
+
+/** The fit tree's narrow cards (~80px of text at 375): "Top seed left", "Low seed left", "2nd top left". */
+export function compactFeed(text: string): string {
+  return text
+    .replace(/^Highest seed left$/, "Top seed left")
+    .replace(/^Lowest seed left$/, "Low seed left")
+    .replace(/^(\d+(?:st|nd|rd|th))-highest left$/, "$1 top left")
+    .replace(/^(\d+(?:st|nd|rd|th))-lowest left$/, "$1 low left");
+}
+
+function advancer(g: BracketGameView | undefined, loserAdvances: boolean): string | null {
+  if (!g) return null;
+  if (g.bye) return g.home.team?.id ?? null;
+  if (g.status !== "FINAL") return null;
+  const w = g.home.won ? g.home : g.away.won ? g.away : null;
+  const l = g.home.lost && w !== g.home ? g.home : g.away.lost && w !== g.away ? g.away : null;
+  return (loserAdvances ? l : w)?.team?.id ?? null;
+}
+
+/** The bracket's tree games by round (extras — a 3rd / 7th place game in the final round — split off). */
+function treeGames(b: BracketView, reseed: boolean): { rounds: TreeGame[][]; extra: BracketGameView | null } {
+  const rounds: TreeGame[][] = [];
+  let extra: BracketGameView | null = null;
+  b.rounds.forEach((rd, r) => {
+    let games = [...rd.games].sort((x, y) => x.slot - y.slot);
+    if (r === b.rounds.length - 1 && games.length > 1 && b.rounds.length > 1) {
+      extra = games[1] ?? null;
+      games = games.slice(0, 1);
+    }
+    const prev = r > 0 ? rounds[r - 1]! : null;
+    rounds.push(
+      games.map((g) => {
+        let rows: [BracketSide, BracketSide] = [g.home, g.away];
+        if (prev && !reseed) {
+          const up = prev.find((x) => x.game.slot === 2 * g.slot - 1)?.game;
+          const a = advancer(up, b.loserAdvances);
+          if (a && a === g.away.team?.id) rows = [g.away, g.home];
+        }
+        const tbd = rows.map((s, i) => (s.team ? "" : shortFeed(s.placeholder, { reseed, slot: g.slot, top: i === 0 }))) as [string, string];
+        return { game: g, rows, tbd };
+      }),
     );
-  if (status === "PROJECTED" && side.champPct !== null)
-    return (
-      <span className="numeral shrink-0 text-right text-footnote text-muted" title="Chance to win the title">
-        <span className="font-semibold text-ink">{fmtProb(side.champPct)}</span> title
-      </span>
-    );
-  if (side.projected)
-    return (
-      <span className="numeral shrink-0 text-right text-footnote text-muted" title="Projected points">
-        {fmtPts(side.projected, 1)} proj
-      </span>
-    );
+  });
+  return { rounds, extra };
+}
+
+function nodeTeam(b: BracketView, final: BracketGameView | undefined): BracketSide["team"] {
+  if (b.winner) return b.winner;
+  if (b.kind === "PLACEMENT" && final?.status === "FINAL") return (final.home.won ? final.home : final.away.won ? final.away : null)?.team ?? null;
   return null;
 }
 
-function MedianChip({ median }: { median: string }) {
-  return (
-    <span
-      className={cn("shrink-0 rounded px-1 text-badge font-semibold uppercase leading-4 ring-1 ring-inset", median === "W" ? "text-win ring-win/40" : median === "L" ? "text-loss ring-loss/40" : "text-muted ring-line")}
-      title={`Against the week's league median: ${median}`}
-    >
-      Med {median}
-    </span>
+export function BracketBoard({ bracket, third = null, name, node, teams, myTeamId, decimals, tz, reseed = false }: BracketBoardProps) {
+  const { rounds, extra: sideExtra } = useMemo(() => treeGames(bracket, reseed), [bracket, reseed]);
+  const extra = third ?? sideExtra;
+  const layout = useMemo(
+    () =>
+      treeLayout(
+        rounds.map((rd) => ({ slots: rd.map((g) => g.game.slot), byes: rd.filter((g) => g.game.bye).map((g) => g.game.slot) })),
+        { extra: !!extra, node: !!node },
+      ),
+    [rounds, extra, node],
   );
-}
-
-function SideRow({ side, status, myTeamId, loserAdvances, size = "sm" }: { side: BracketSide; status: BracketGameView["status"]; myTeamId: string | null; loserAdvances: boolean; size?: "sm" | "md" }) {
-  const h = size === "md" ? "h-10" : "h-9";
-  if (!side.team) {
-    return (
-      <div className={cn("flex items-center gap-2 px-3", h)}>
-        <span className="w-5 shrink-0" />
-        <span className="shrink-0 rounded-full bg-sunken" style={{ width: size === "md" ? 24 : 20, height: size === "md" ? 24 : 20 }} aria-hidden />
-        <span className={cn("truncate text-footnote", side.placeholder === "BYE" ? "font-semibold uppercase tracking-[0.04em] text-muted" : "text-muted")}>{side.placeholder === "BYE" ? "Bye" : (side.placeholder ?? "TBD")}</span>
-      </div>
-    );
-  }
-  const mine = side.team.id === myTeamId;
-  // in the toilet bowl the loser advances: highlight the team that moves on, dim the one that escapes
-  const advanced = loserAdvances ? side.lost : side.won;
-  const out = loserAdvances ? side.won : side.lost;
+  const [open, setOpen] = useState<string | null>(null);
+  if (!rounds.length || !layout.cards.length) return null;
+  const all = [...rounds.flat(), ...(extra ? [{ game: extra, rows: [extra.home, extra.away] as [BracketSide, BracketSide], tbd: [shortFeed(extra.home.placeholder), shortFeed(extra.away.placeholder)] as [string, string] }] : [])];
+  const selected = open ? (all.find((g) => g.game.key === open) ?? null) : null;
+  const sd2 = all.some((g) => g.rows.some((s) => (s.seed ?? 0) >= 10));
+  const final = rounds[rounds.length - 1]?.[0]?.game;
+  const winner = nodeTeam(bracket, final);
+  const extraCaption = extra ? (extra === third || /3rd/i.test(extra.label) ? "3rd Place" : /7th/i.test(extra.label) ? "7th Place" : extra.label) : "";
+  const deep = treeMode(layout.rounds) === "scroll";
+  const props: TreeProps = { bracket, rounds, extra, extraCaption, layout, node, winner, teams, myTeamId, sd2, name, onOpen: setOpen };
+  const firstRound = bracket.rounds[0];
+  const nextRound = bracket.rounds[1];
   return (
-    <div className={cn("flex items-center gap-2 px-3", h, out && "opacity-60")}>
-      <span className="numeral w-5 shrink-0 text-right text-footnote font-semibold text-muted">{side.seed ?? ""}</span>
-      <TeamLogo team={side.team} size={size === "md" ? 24 : 20} />
-      <span
-        className={cn("min-w-0 flex-1 truncate", size === "md" ? "text-callout" : "text-footnote", advanced ? "font-bold" : "font-semibold", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
-        title={side.team.name}
-      >
-        {side.team.name}
-      </span>
-      {side.median && <MedianChip median={side.median} />}
-      <SideValue side={side} status={status} advanced={advanced || status === "LIVE"} size={size} />
-    </div>
-  );
-}
-
-/** two-part bar: the home side's chance (blue) vs the away side's (grey) */
-function ProbBar({ game }: { game: BracketGameView }) {
-  const p = game.home.winProb ?? 0.5;
-  return (
-    <div className="flex h-1 gap-px" role="img" aria-label={`Win probability ${Math.round(p * 100)}% to ${Math.round((game.away.winProb ?? 1 - p) * 100)}%`}>
-      <span className="bg-brand-600 dark:bg-brand-400" style={{ width: `${p * 100}%` }} />
-      <span className="flex-1 bg-ink/15 dark:bg-white/20" />
-    </div>
-  );
-}
-
-export function GameCard({ game, myTeamId, loserAdvances = false, className }: { game: BracketGameView; myTeamId: string | null; loserAdvances?: boolean; className?: string }) {
-  const showProb = (game.status === "LIVE" || game.status === "UPCOMING") && game.home.team && game.away.team && game.home.winProb !== null;
-  const mine = !!myTeamId && (game.home.team?.id === myTeamId || game.away.team?.id === myTeamId);
-  const body = (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-line/70 px-3 py-1">
-        <span className="truncate text-badge font-semibold uppercase tracking-[0.04em] text-muted">
-          {game.bye ? "First-round bye" : weekRangeLabel(game.weeks)}
-          {game.weeks.length > 1 && !game.bye ? " · total" : ""}
-        </span>
-        {!game.bye && <StatusPill status={game.status} />}
-      </div>
-      <div className="divide-y divide-line/70">
-        <SideRow side={game.home} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} />
-        <SideRow side={game.away} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} />
-      </div>
-      {showProb && <ProbBar game={game} />}
-    </>
-  );
-  const cls = cn(
-    "relative block w-full overflow-hidden rounded-[10px] bg-panel shadow-card",
-    game.status === "LIVE" && "shadow-[inset_3px_0_0_rgb(var(--c-live)),var(--shadow-card)]",
-    mine && game.status !== "LIVE" && "shadow-[inset_3px_0_0_rgb(var(--c-accent)),var(--shadow-card)]",
-    game.bye && "border border-dashed border-line bg-sunken/50 shadow-none",
-    className,
-  );
-  return game.matchupId ? (
-    <Link href={`/scoring/${game.matchupId}`} className={cn(cls, "transition-colors hover:bg-sunken/60")} aria-label={`${game.label}: ${game.home.team?.name ?? "TBD"} vs ${game.away.team?.name ?? "TBD"}`}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
-
-/**
- * md+: round columns; games are spaced so later rounds sit between the games that feed them. The 3rd place game sits
- * under the final, in the column's flow: the final stays centered while there's room below it for the 3rd place card,
- * and moves up rather than overlapping it (a small bracket, or live cards with projections).
- */
-export function BracketBoard({ bracket, myTeamId, third }: { bracket: BracketView; myTeamId: string | null; third?: BracketGameView | null }) {
-  const rounds = bracket.rounds.filter((r) => r.games.length);
-  if (!rounds.length) return <p className="px-4 pb-4 text-footnote text-muted">Not enough teams for a bracket.</p>;
-  // a column with the 3rd place game needs the final plus a 3rd place card (with its heading) above and below the
-  // center line: four card heights keep the final centered
-  const tallest = Math.max(...rounds.map((r) => r.games.length), third ? 4 : 0);
-  const games = (r: (typeof rounds)[number], ri: number) =>
-    r.games.map((g) => (
-      <div key={g.key} className={cn("relative", ri < rounds.length - 1 && "after:absolute after:left-full after:top-1/2 after:w-6 after:border-t after:border-line")}>
-        <GameCard game={g} myTeamId={myTeamId} loserAdvances={bracket.loserAdvances} />
-      </div>
-    ));
-  return (
-    <div className="scroll-thin relative overflow-x-auto border-t border-line/70">
-      <div className="flex min-w-max snap-x gap-6 p-4" style={{ minHeight: `${tallest * 104 + 32}px` }}>
-        {rounds.map((r, ri) => (
-          <section key={r.round} className="relative flex w-[264px] shrink-0 snap-start flex-col" aria-label={r.heading}>
-            <header className="mb-2 flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
-              <h3 className="text-headline text-ink">{r.heading}</h3>
-              <span className="text-footnote text-muted">{weekRangeLabel(r.weeks)}</span>
-            </header>
-            {third && ri === rounds.length - 1 ? (
-              <div className="flex flex-1 flex-col">
-                {/* equal-growing spacers above and below center the final; the lower one holds the 3rd place game and
-                    never shrinks below it */}
-                <div className="min-h-3 flex-1" aria-hidden />
-                <div className="flex flex-col gap-3">{games(r, ri)}</div>
-                <div className="flex flex-1 flex-col justify-end pt-4">
-                  <div className="eyebrow mb-1">3rd place game</div>
-                  <GameCard game={third} myTeamId={myTeamId} />
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-1 flex-col justify-around gap-3">{games(r, ri)}</div>
-            )}
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** One game as a list row (phones): week · status on a micro line, then the two sides. */
-function GameRow({ game, myTeamId, loserAdvances }: { game: BracketGameView; myTeamId: string | null; loserAdvances: boolean }) {
-  const mine = !!myTeamId && (game.home.team?.id === myTeamId || game.away.team?.id === myTeamId);
-  const showProb = (game.status === "LIVE" || game.status === "UPCOMING") && game.home.team && game.away.team && game.home.winProb !== null;
-  // a first-round bye: one line, the team and "Bye"
-  if (game.bye) {
-    const side = game.home.team ? game.home : game.away;
-    return (
-      <div className={cn("flex min-h-12 items-center gap-2 py-1.5 pr-4", mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
-        <div className="min-w-0 flex-1">
-          <SideRow side={side} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} size="md" />
-        </div>
-        <span className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-footnote font-semibold text-muted">Bye</span>
-      </div>
-    );
-  }
-  // the round bar already names the week(s); a game shows its status once it is set (live / final / upcoming)
-  const inner = (
-    <>
-      {(game.status !== "PROJECTED" || game.weeks.length > 1) && (
-        <div className="flex items-center justify-between gap-2 px-3 pt-2">
-          <span className="truncate text-footnote text-muted">{game.weeks.length > 1 ? `${weekRangeLabel(game.weeks)} · total` : ""}</span>
-          {game.status !== "PROJECTED" && <StatusPill status={game.status} />}
-        </div>
+      {deep ? (
+        <Tree {...props} mode="scroll" />
+      ) : (
+        <>
+          <div className="max-[374px]:hidden">
+            <Tree {...props} mode="fit" />
+          </div>
+          <div className="min-[375px]:hidden">
+            <Tree {...props} mode="scroll" />
+          </div>
+        </>
       )}
-      <div className="py-1">
-        <SideRow side={game.home} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} size="md" />
-        <SideRow side={game.away} status={game.status} myTeamId={myTeamId} loserAdvances={loserAdvances} size="md" />
-      </div>
-      {showProb && <ProbBar game={game} />}
+      <BracketGameSheet
+        open={!!selected}
+        onClose={() => setOpen(null)}
+        game={selected?.game ?? null}
+        rows={selected?.rows ?? null}
+        context={{ firstHeading: firstRound?.heading ?? "", nextHeading: nextRound?.heading ?? null, nextWeek: nextRound?.weeks[0] ?? null }}
+        teams={teams}
+        myTeamId={myTeamId}
+        decimals={decimals}
+        tz={tz}
+      />
     </>
-  );
-  const cls = cn(
-    "block transition-colors",
-    mine && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]",
-    game.status === "LIVE" && "shadow-[inset_3px_0_0_rgb(var(--c-live))]",
-  );
-  return game.matchupId ? (
-    <Link href={`/scoring/${game.matchupId}`} className={cn(cls, "hover:bg-sunken/70 active:bg-sunken")} aria-label={`${game.label}: ${game.home.team?.name ?? "TBD"} vs ${game.away.team?.name ?? "TBD"}`}>
-      {inner}
-    </Link>
-  ) : (
-    <div className={cls}>{inner}</div>
   );
 }
 
-/** Phones: the rounds stacked (round bar, then its games as rows); the 3rd place game after the final. */
-export function BracketList({ bracket, myTeamId, third }: { bracket: BracketView; myTeamId: string | null; third?: BracketGameView | null }) {
-  const rounds = bracket.rounds.filter((r) => r.games.length);
-  if (!rounds.length) return <p className="px-4 pb-4 text-footnote text-muted">Not enough teams for a bracket.</p>;
-  return (
-    <div className="space-y-3 px-3 pb-3">
-      {rounds.map((r, ri) => (
-        <section key={r.round} aria-label={r.heading}>
-          <SectionBar as="h3" title={r.heading} right={weekRangeLabel(r.weeks)} />
-          <div className="divide-y divide-line/70">
-            {r.games.map((g) => (
-              <GameRow key={g.key} game={g} myTeamId={myTeamId} loserAdvances={bracket.loserAdvances} />
-            ))}
-            {third && ri === rounds.length - 1 && (
-              <div>
-                <div className="eyebrow px-3 pt-3">3rd place game</div>
-                <GameRow game={third} myTeamId={myTeamId} loserAdvances={false} />
-              </div>
+interface TreeProps {
+  bracket: BracketView;
+  rounds: TreeGame[][];
+  extra: BracketGameView | null;
+  extraCaption: string;
+  layout: TreeLayout;
+  node: BoardNode | null;
+  winner: BracketSide["team"];
+  teams: Record<string, BoardTeam>;
+  myTeamId: string | null;
+  sd2: boolean;
+  name: string;
+  onOpen: (key: string) => void;
+}
+
+function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, teams, myTeamId, sd2, name, onOpen, mode }: TreeProps & { mode: "fit" | "scroll" }) {
+  const scroll = mode === "scroll";
+  const cols = layout.cols;
+  const colW = scroll ? "var(--po-col)" : `((100% - ${cols - 1} * var(--po-gut)) / ${cols})`;
+  const X = (c: number) => `calc(${colW} * ${c} + var(--po-gut) * ${c})`;
+  const XR = (c: number) => `calc(${colW} * ${c + 1} + var(--po-gut) * ${c})`;
+  const W = `calc(${colW})`;
+  const gameAt = new Map(rounds.flatMap((rd, r) => rd.map((g) => [`${r + 1}-${g.game.slot}`, g] as const)));
+  const nodeMine = !!winner && winner.id === myTeamId;
+  const nodeLabel = node ? `${node.label}: ${winner ? winner.name : "to be decided"}${node.trophyName && winner ? ` (${node.trophyName})` : ""}` : "";
+  const final = rounds[rounds.length - 1]?.[0]?.game;
+  const board = (
+    <div
+      role="group"
+      aria-label={`${name} bracket`}
+      className="relative"
+      style={{ height: layout.height, width: scroll ? `calc(${cols} * var(--po-col) + ${cols - 1} * var(--po-gut))` : undefined }}
+    >
+      {scroll && Array.from({ length: cols }, (_, c) => <i key={`snap${c}`} aria-hidden className="pointer-events-none absolute top-0 h-px snap-start" style={{ left: X(c) }} />)}
+      {bracket.rounds.map((rd, r) => {
+        const real = rd.games.filter((g) => !g.bye);
+        const live = real.some((g) => g.status === "LIVE");
+        const fin = real.length > 0 && real.every((g) => g.status === "FINAL");
+        return (
+          <div key={`h${r}`} className="absolute top-0 flex min-w-0 flex-col" style={{ left: X(r), width: W, height: TREE.head }}>
+            <span className="truncate font-label text-label uppercase text-muted">{headText(bracket, rd.heading)}</span>
+            <span className={cn("flex min-w-0 items-center truncate text-footnote", live ? "font-bold text-ink" : "text-muted")}>
+              {live ? (
+                <>
+                  <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-live-dot" />
+                  Live
+                </>
+              ) : fin ? (
+                "Final"
+              ) : (
+                headWeeks(rd.weeks)
+              )}
+            </span>
+          </div>
+        );
+      })}
+      {layout.arms.map((a, i) => {
+        const on = a.kind === "s" ? a.from.every(([r, s]) => decided(gameAt.get(`${r}-${s}`)?.game)) && a.from.length === 2 : decided(gameAt.get(`${a.from[0]![0]}-${a.from[0]![1]}`)?.game);
+        const half = "calc(var(--po-gut) / 2)";
+        const style: React.CSSProperties =
+          a.kind === "s" ? { left: `calc(${XR(a.col)} + ${half})`, width: half, top: a.y } : { left: XR(a.col), width: half, top: a.y, height: a.h };
+        return (
+          <i
+            key={`a${i}`}
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute border-0 border-solid",
+              on ? "border-ink" : "border-line",
+              a.kind === "t" && "rounded-tr-sm border-r border-t",
+              a.kind === "b" && "rounded-br-sm border-b border-r",
+              a.kind === "s" && "border-t",
+            )}
+            style={style}
+          />
+        );
+      })}
+      {rounds.map((rd) =>
+        rd.map((g) => {
+          const card = layout.cards.find((c) => c.round === g.game.round && c.slot === g.game.slot);
+          if (!card) return null;
+          return (
+            <GameCard
+              key={g.game.key}
+              g={g}
+              mode={mode}
+              sd2={sd2}
+              myTeamId={myTeamId}
+              teams={teams}
+              onOpen={onOpen}
+              style={{ left: X(card.col), width: W, top: card.y + (g.game.bye ? (TREE.card - TREE.bye) / 2 : 0) }}
+            />
+          );
+        }),
+      )}
+      {node && layout.node && (
+        <>
+          <i
+            aria-hidden
+            className={cn("pointer-events-none absolute border-0 border-solid", final?.status === "FINAL" ? "border-ink" : "border-line", layout.node.line.kind === "v" ? "border-l" : "border-t")}
+            style={
+              layout.node.line.kind === "v"
+                ? { left: `calc(${X(layout.node.line.col)} + ${W} / 2)`, width: 1, top: layout.node.line.y, height: layout.node.line.h }
+                : { left: XR(layout.node.line.col), width: "var(--po-gut)", top: layout.node.line.y }
+            }
+          />
+          <div
+            role="img"
+            aria-label={nodeLabel}
+            className={cn("pointer-events-none absolute flex flex-col items-center gap-0.5 text-center", layout.champCol ? "justify-center" : "justify-end")}
+            style={{ left: X(layout.node.col), width: W, top: layout.node.y, height: layout.node.h }}
+          >
+            {node.trophy && <Icon name="trophy" size={22} filled={node.gold} className={node.gold ? "text-gold" : "text-muted"} />}
+            <span className="whitespace-nowrap font-label text-label uppercase text-muted">{node.label}</span>
+            {winner ? (
+              <b className={cn("max-w-full truncate text-title-2", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{scroll ? winner.name : winner.abbrev}</b>
+            ) : (
+              <b className="text-callout text-muted">TBD</b>
             )}
           </div>
-        </section>
-      ))}
+        </>
+      )}
+      {extra && layout.extra && (
+        <>
+          <span className="absolute whitespace-nowrap font-label text-label uppercase text-muted" style={{ left: X(layout.extra.col), top: layout.extra.capY }}>
+            {extraCaption}
+          </span>
+          <GameCard
+            g={{ game: extra, rows: [extra.home, extra.away], tbd: [shortFeed(extra.home.placeholder), shortFeed(extra.away.placeholder)] }}
+            mode={mode}
+            sd2={sd2}
+            myTeamId={myTeamId}
+            teams={teams}
+            onOpen={onOpen}
+            style={{ left: X(layout.extra.col), width: W, top: layout.extra.y }}
+          />
+        </>
+      )}
     </div>
+  );
+  if (!scroll) return <div className="[--po-gut:16px] md:max-w-[720px]">{board}</div>;
+  return (
+    <div className="-mx-4 snap-x snap-mandatory overflow-x-auto overscroll-x-contain px-4 [--po-col:clamp(156px,60vw,210px)] [--po-gut:16px] [scroll-padding-left:16px] [scrollbar-width:none] max-[374px]:[--po-gut:12px] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+      {board}
+    </div>
+  );
+}
+
+function sideName(s: BracketSide, g: BracketGameView, myTeamId: string | null) {
+  if (s.team) return `${s.seed !== null ? `${s.seed} seed ` : ""}${s.team.name}${s.team.id === myTeamId ? " (your team)" : ""}`;
+  return g.bye ? "a bye" : (s.placeholder ?? "to be decided").toLowerCase();
+}
+
+/** The card's spoken name: "Quarterfinal: 3 seed Team C 70.7 versus 6 seed Team F 87.7, live, Team F 71% to win". */
+function cardLabel(g: BracketGameView, [a, b]: [BracketSide, BracketSide], myTeamId: string | null): string {
+  if (g.bye) return `${g.label}: ${sideName(a, g, myTeamId)}, bye`;
+  const val = (s: BracketSide) => (!s.team ? "" : g.status === "LIVE" || g.status === "FINAL" ? ` ${f1(s.score)}` : g.status === "UPCOMING" && s.projected ? ` projected ${f1(s.projected)}` : "");
+  let st = "";
+  if (g.status === "LIVE" && a.team && b.team) {
+    const lead = (a.winProb ?? 0.5) >= (b.winProb ?? 0.5) ? a : b;
+    st = `, live, ${lead.team!.name} ${Math.round((lead.winProb ?? 0.5) * 100)}% to win`;
+  } else if (g.status === "FINAL") {
+    const w = a.won ? a : b.won ? b : null;
+    st = w?.team ? `, final, ${w.team.name} won` : ", final";
+  } else if (g.status === "PROJECTED") st = ", if the season ended today";
+  const med = [a, b].filter((s) => s.team && s.median).map((s) => `, ${s.team!.name} ${s.median} against the league median`);
+  return `${g.label}: ${sideName(a, g, myTeamId)}${val(a)} versus ${sideName(b, g, myTeamId)}${val(b)}${st}${med.join("")}`;
+}
+
+function GameCard({
+  g,
+  mode,
+  sd2,
+  myTeamId,
+  teams,
+  onOpen,
+  style,
+}: {
+  g: TreeGame;
+  mode: "fit" | "scroll";
+  sd2: boolean;
+  myTeamId: string | null;
+  teams: Record<string, BoardTeam>;
+  onOpen: (key: string) => void;
+  style: React.CSSProperties;
+}) {
+  const { game, rows } = g;
+  const [a, b] = rows;
+  const live = game.status === "LIVE";
+  const mine = !!myTeamId && (a.team?.id === myTeamId || b.team?.id === myTeamId);
+  const wa = a.winProb ?? 0.5;
+  const wb = b.winProb ?? 1 - wa;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(game.key)}
+      aria-label={cardLabel(game, rows, myTeamId)}
+      data-bracket-game={game.key}
+      data-bye={game.bye ? "" : undefined}
+      data-status={game.status}
+      className={cn(
+        "absolute grid overflow-hidden bg-surface text-left transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken",
+        // a bye card is drawn 28px tall; its ::before makes the tap target 44px (overflow stays visible so the box isn't clipped)
+        game.bye ? "h-7 grid-rows-[28px] overflow-visible rounded-sm before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']" : "h-14 grid-rows-[27px_1px_27px] rounded-md",
+        mine ? "shadow-you" : "shadow-card",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
+      )}
+      style={style}
+    >
+      <CardRow g={game} side={a} other={b} tbd={g.tbd[0]} mode={mode} sd2={sd2} myTeamId={myTeamId} teams={teams} />
+      {!game.bye && (
+        <>
+          <span aria-hidden className="bg-line" />
+          <CardRow g={game} side={b} other={a} tbd={g.tbd[1]} mode={mode} sd2={sd2} myTeamId={myTeamId} teams={teams} />
+        </>
+      )}
+      {live && a.team && b.team && (
+        <span aria-hidden className="absolute bottom-2 left-0 top-2 grid w-[3px] grid-rows-2 gap-y-1">
+          <i className="relative overflow-hidden rounded-r-2xs bg-meter">
+            <b className={cn("absolute inset-x-0 bottom-0 rounded-r-2xs", wa >= wb ? "bg-win-bar" : "bg-win-trail")} style={{ height: `${(wa * 100).toFixed(1)}%` }} />
+          </i>
+          <i className="relative overflow-hidden rounded-r-2xs bg-meter">
+            <b className={cn("absolute inset-x-0 top-0 rounded-r-2xs", wb > wa ? "bg-win-bar" : "bg-win-trail")} style={{ height: `${(wb * 100).toFixed(1)}%` }} />
+          </i>
+        </span>
+      )}
+    </button>
+  );
+}
+
+function CardRow({
+  g,
+  side,
+  other,
+  tbd,
+  mode,
+  sd2,
+  myTeamId,
+  teams,
+}: {
+  g: BracketGameView;
+  side: BracketSide;
+  other: BracketSide;
+  tbd: string;
+  mode: "fit" | "scroll";
+  sd2: boolean;
+  myTeamId: string | null;
+  teams: Record<string, BoardTeam>;
+}) {
+  const scroll = mode === "scroll";
+  const grid = scroll ? "grid-cols-[14px_24px_minmax(0,1fr)_auto] gap-x-1.5 px-2.5" : cn(sd2 ? "grid-cols-[15px_minmax(0,1fr)_auto]" : "grid-cols-[11px_minmax(0,1fr)_auto]", "gap-x-[3px] pl-[7px] pr-[5px] max-[389px]:pl-[5px] max-[389px]:pr-1");
+  if (!side.team) {
+    return (
+      <span className={cn("grid min-w-0 items-center", grid)}>
+        <span />
+        {scroll && <span />}
+        <span className="truncate text-footnote text-muted" title={tbd}>
+          {scroll ? tbd : compactFeed(tbd)}
+        </span>
+        <span />
+      </span>
+    );
+  }
+  let value = "";
+  let score = false;
+  let q = false;
+  const record = (id: string) => (g.status !== "LIVE" && g.status !== "FINAL" ? (teams[id]?.record ?? "") : "");
+  if (g.bye) value = "Bye";
+  else if (g.status === "PROJECTED" || !other.team) value = record(side.team.id);
+  // before kickoff: the projection (the record when there is none yet)
+  else if (g.status === "UPCOMING") value = side.projected ? f1(side.projected) : record(side.team.id);
+  else if (g.status === "LIVE") {
+    value = f1(side.score);
+    score = true;
+    q = (side.score ?? 0) < (other.score ?? 0);
+  } else if (g.status === "FINAL") {
+    value = f1(side.score);
+    score = true;
+    q = side.lost;
+  }
+  const mine = side.team.id === myTeamId;
+  return (
+    <span className={cn("grid min-w-0 items-center", grid)}>
+      <span className="numeral text-footnote text-muted">{side.seed ?? ""}</span>
+      {scroll && <TeamLogo team={side.team} size={24} />}
+      <span className={cn("min-w-0 truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")}>{scroll ? side.team.name : side.team.abbrev}</span>
+      <span className={cn("whitespace-nowrap", !scroll && "max-[389px]:ml-[3px]", score ? cn("font-score text-score-row", q ? "text-muted" : "text-ink") : "numeral text-footnote text-muted")}>{value}</span>
+    </span>
   );
 }

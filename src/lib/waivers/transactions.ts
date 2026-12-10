@@ -3,7 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pickShortLabel } from "@/lib/picks";
 import { searchName } from "@/lib/utils";
-import { groupTransactions, parseTxFilter, txTypesFor, type TxFilterKey } from "@/lib/waivers/tx-logic";
+import { shortName } from "@/lib/team/format";
+import { budgetAssetLabel, groupTransactions, parseTxFilter, tradeKpis, txTypesFor, type TradeKpis, type TradeRowData, type TxFilterKey } from "@/lib/waivers/tx-logic";
 
 export interface TxQuery {
   season: number | null;
@@ -44,11 +45,11 @@ export function txWhere(leagueId: string, q: TxQuery): Prisma.TransactionWhereIn
   return where;
 }
 
-const playerSelect = { id: true, fullName: true, position: true, team: true, injuryStatus: true } as const;
+const playerSelect = { id: true, fullName: true, position: true, team: true, injuryStatus: true, espnId: true } as const;
 const teamSelect = { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true } as const;
 
 type TeamLite = { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string };
-type PlayerLite = { id: string; fullName: string; position: string; team: string | null; injuryStatus: string | null };
+type PlayerLite = { id: string; fullName: string; position: string; team: string | null; injuryStatus: string | null; espnId: string | null };
 
 export interface LogRow {
   id: string;
@@ -150,7 +151,7 @@ export async function queryTransactions(leagueId: string, q: TxQuery, pageSize =
                   a.type === "PICK" && a.pick
                     ? `${pickShortLabel(a.pick)}${a.pick.originalTeamId !== a.fromTeamId ? ` (${teamMap.get(a.pick.originalTeamId)?.abbrev ?? "via"})` : ""}`
                     : a.type === "FAAB"
-                      ? `$${a.faabAmount ?? 0} FAB`
+                      ? budgetAssetLabel(a.faabAmount)
                       : (a.player?.fullName ?? a.label ?? "Player"),
                 player: a.player,
                 salary: a.salary,
@@ -196,6 +197,94 @@ export async function txFilterOptions(leagueId: string) {
     db.transaction.findMany({ where: { leagueId }, distinct: ["week"], select: { week: true }, orderBy: { week: "asc" } }),
   ]);
   return { seasons: seasons.map((s) => s.season), weeks: weeks.map((w) => w.week) };
+}
+
+// ───────── League trades (compact rows + the KPI four) ─────────
+
+/** Trade states that belong in the league's trade list: done, undone, or accepted and in the league's review. */
+export const LEAGUE_TRADE_STATUSES = ["COMPLETED", "REVERSED", "ACCEPTED"] as const;
+
+export interface TradeRowQuery {
+  /** null / undefined = every season */
+  season?: number | null;
+  teamId?: string | null;
+  week?: number | null;
+  /** a player name or asset words */
+  q?: string;
+  /** newest first; default every match */
+  take?: number;
+}
+
+/**
+ * The league's trades as compact-row data (newest first) plus the Transactions KPI four for the same filter. Reads only
+ * public states (`LEAGUE_TRADE_STATUSES`). `tz` formats each row's date ("Oct 8").
+ */
+export async function loadTradeRows(leagueId: string, tz: string, f: TradeRowQuery = {}): Promise<{ rows: TradeRowData[]; kpis: TradeKpis; total: number }> {
+  const where: Prisma.TradeWhereInput = { leagueId, status: { in: [...LEAGUE_TRADE_STATUSES] } };
+  if (f.season != null) where.season = f.season;
+  if (f.week != null) where.week = f.week;
+  if (f.teamId) where.teams = { some: { teamId: f.teamId } };
+  if (f.q) {
+    const sn = searchName(f.q);
+    const match: Prisma.TradeAssetWhereInput[] = [{ label: { contains: f.q, mode: "insensitive" } }];
+    if (sn) match.push({ player: { searchName: { contains: sn } } });
+    where.assets = { some: { OR: match } };
+  }
+  const trades = await db.trade.findMany({ where, include: tradeRowInclude, orderBy: [{ createdAt: "desc" }], take: 500 });
+  const all = tradeRowsFrom(trades, tz);
+  return { rows: f.take ? all.slice(0, f.take) : all, kpis: tradeKpis(all), total: all.length };
+}
+
+/**
+ * The newest `take` league trades (every season) as compact rows, plus how many there are — for a teaser (the League
+ * hub's Recent Trades). Same rows and order as `loadTradeRows`, but only the shown trades are read in full.
+ */
+export async function loadRecentTradeRows(leagueId: string, tz: string, take: number): Promise<{ rows: TradeRowData[]; total: number }> {
+  const where: Prisma.TradeWhereInput = { leagueId, status: { in: [...LEAGUE_TRADE_STATUSES] } };
+  // the row date is completedAt ?? acceptedAt ?? createdAt, which SQL can't order by here: rank the light rows first
+  const light = await db.trade.findMany({ where, select: { id: true, completedAt: true, acceptedAt: true, createdAt: true } });
+  const ids = light
+    .map((t) => ({ id: t.id, at: (t.completedAt ?? t.acceptedAt ?? t.createdAt).toISOString() }))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, Math.max(0, take))
+    .map((t) => t.id);
+  const trades = ids.length ? await db.trade.findMany({ where: { id: { in: ids } }, include: tradeRowInclude }) : [];
+  return { rows: tradeRowsFrom(trades, tz), total: light.length };
+}
+
+const tradeRowInclude = {
+  teams: { include: { team: { select: teamSelect } } },
+  assets: { include: { player: { select: playerSelect }, pick: true } },
+} satisfies Prisma.TradeInclude;
+
+/** Trades (read with `tradeRowInclude`) as compact-row data, newest first. */
+function tradeRowsFrom(trades: Prisma.TradeGetPayload<{ include: typeof tradeRowInclude }>[], tz: string): TradeRowData[] {
+  const fmtDay = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" });
+  return trades
+    .map((t) => {
+      const at = t.completedAt ?? t.acceptedAt ?? t.createdAt;
+      return {
+        id: t.id,
+        status: t.status,
+        date: fmtDay.format(at),
+        at: at.toISOString(),
+        season: t.season,
+        week: t.week > 0 ? t.week : null,
+        sides: t.teams.map((tt) => ({
+          team: tt.team,
+          receives: t.assets
+            .filter((a) => a.toTeamId === tt.teamId)
+            .map((a) =>
+              a.type === "PICK"
+                ? { kind: "PICK" as const, label: a.pick ? pickShortLabel(a.pick) : (a.label ?? "Draft pick"), salary: null, player: null }
+                : a.type === "FAAB"
+                  ? { kind: "BUDGET" as const, label: budgetAssetLabel(a.faabAmount), salary: null, player: null }
+                  : { kind: "PLAYER" as const, label: a.player ? shortName(a.player.fullName, a.player.position) : (a.label ?? "Player"), salary: a.salary, player: a.player },
+            ),
+        })),
+      };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Flat rows for CSV export */

@@ -525,3 +525,43 @@ test("championshipOutcome waits for every week of the final round (weeksPerRound
   );
   assert.equal(championshipOutcome(both, finalWeeks.length)?.winner.teamId, "D", "D wins 230–220 over the two weeks");
 });
+
+// ───────── History page: weekly highs + the season score spread ─────────
+import { seasonScoreSpread, weeklyHighs } from "@/lib/stats/history";
+
+test("weeklyHighs: one row per regular-season week, newest first, ties listed, playoffs and other seasons skipped", () => {
+  const games = gamesFromMatchups(
+    [
+      m(2026, 1, "A", "B", 150, 120),
+      m(2026, 1, "C", "D", 150, 100),
+      m(2026, 2, "A", "B", 90, 140),
+      m(2026, 2, "C", "D", 100, 110),
+      m(2025, 3, "A", "B", 300, 10),
+      m(2026, 15, "A", "B", 200, 100, { isPlayoff: true }),
+    ],
+    ownerOf,
+  );
+  const rows = weeklyHighs(games, 2026);
+  assert.deepEqual(
+    rows.map((r) => [r.week, r.teamId, r.pf, r.tiedTeamIds]),
+    [
+      [2, "B", 140, []],
+      [1, "A", 150, ["C"]],
+    ],
+  );
+  assert.equal(rows[0].ownerKey, "ub");
+  assert.deepEqual(weeklyHighs(games, 2024), []);
+});
+
+test("seasonScoreSpread: high, low and mean team score of a season's regular-season games", () => {
+  const games = gamesFromMatchups(
+    [m(2026, 1, "A", "B", 150, 120), m(2026, 2, "A", "B", 90, 140), m(2026, 3, "C", "D", 0, 0), m(2026, 15, "A", "B", 300, 1, { isPlayoff: true }), m(2025, 1, "A", "B", 400, 5)],
+    ownerOf,
+  );
+  const s = seasonScoreSpread(games, 2026);
+  assert.deepEqual(s.high, { teamId: "A", week: 1, pf: 150 });
+  assert.deepEqual(s.low, { teamId: "A", week: 2, pf: 90 });
+  assert.equal(s.average, 125); // (150 + 120 + 90 + 140) / 4 — the unplayed 0–0 game is left out
+  assert.equal(s.games, 4);
+  assert.deepEqual(seasonScoreSpread(games, 2027), { high: null, low: null, average: null, games: 0 });
+});

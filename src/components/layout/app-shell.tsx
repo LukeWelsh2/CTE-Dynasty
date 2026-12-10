@@ -17,12 +17,13 @@ import { isTestSite } from "@/lib/site";
 
 /**
  * Every signed-in page (design system v4): the top bar (phones: glass circles, sticky and frosted once scrolled;
- * desktop: today's bar), the desktop section menus, the live score strip, the test-site banner and push prompt, the
- * page, the desktop footer and the phone tab bar. `ShellProvider` lets a page publish its title to the phone top bar.
+ * desktop: today's bar), the desktop section menus, the live score strip (md+; phones see it on the League hub), the
+ * test-site banner and push prompt, the page, the desktop footer and the phone tab bar. `ShellProvider` lets a page publish its title to the phone top bar.
  */
 export async function AppShell({ ctx, children }: { ctx: LeagueContext; children: React.ReactNode }) {
   const { league, settings, season, week, user, myTeam } = ctx;
-  const hiddenHrefs = settings.standings.showPowerRankings === false ? ["/standings/power"] : [];
+  // links the league switched off (the ⋯ sheet and the desktop menus drop them)
+  const hiddenHrefs = [...(settings.standings.showPowerRankings === false ? ["/standings/power"] : []), ...(settings.keepers.enabled ? [] : ["/team/keepers"])];
   const [matchups, unread, standings, chatUnread, chatChannels] = await Promise.all([
     db.matchup.findMany({ where: { leagueId: league.id, season, week }, include: { homeTeam: true, awayTeam: true }, orderBy: { id: "asc" } }),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
@@ -65,7 +66,10 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
           myMatchupId={myMatchupId}
         />
         <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
-        <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+        {/* the score strip runs on every desktop page; on phones it lives on the League hub (This Week) instead */}
+        <div className="hidden md:block">
+          <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+        </div>
         {isTestSite() && <TestSiteBanner />}
         <PushPrompt />
         {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}

@@ -1,4 +1,5 @@
-// Playoff odds table + seed-distribution heat map (server components).
+// Playoff odds table + seed-distribution heat map (server components; v4: `.tbl` under a SectionBar, label-face heads).
+// Props are frozen (the Standings page's odds view uses them too).
 import type { SnapshotTeamOdds } from "@/lib/sim/playoff-odds";
 import type { ClinchStatus } from "@/lib/sim/clinch";
 import type { TeamLite } from "@/lib/playoffs/view";
@@ -62,24 +63,24 @@ export function OddsTable({
 }) {
   const sorted = sortOdds(rows);
   return (
-    <div className="scroll-thin relative overflow-x-auto border-t border-line/70">
+    <div className="scroll-thin relative overflow-x-auto">
       <table className="tbl min-w-[880px] [&_td]:whitespace-nowrap">
         <caption className="sr-only">Playoff odds by team</caption>
         <thead>
           <tr>
             <th className="tbl-sticky min-w-[200px]">Team</th>
             <th className="num">Record</th>
-            {hasRemaining && <th className="num" title="Average final record across simulations">Proj. record</th>}
-            <th className="num" title="Average final regular-season points for">Proj. PF</th>
+            {hasRemaining && <th className="num" title="Average final record across simulations">Proj Record</th>}
+            <th className="num" title="Average final regular-season points for">Proj PF</th>
             <th className="num">Playoffs</th>
             <th className="num" title="First-round bye">Bye</th>
             {showDivision && <th className="num" title="Win the division">Division</th>}
             <th className="num" title="Reach the championship">Finals</th>
             <th className="num" title="Win the championship">Title</th>
-            <th className="num" title="Average seed when making the playoffs">Avg seed</th>
+            <th className="num" title="Average seed when making the playoffs">Avg Seed</th>
             {hasRemaining && leverageWeek !== null && (
               <th className="num" title={`Playoff odds if they win in Week ${leverageWeek} minus if they lose`}>
-                Wk {leverageWeek} swing
+                Wk {leverageWeek} Swing
               </th>
             )}
           </tr>
@@ -159,14 +160,14 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
           <caption className="sr-only">Chance of finishing as each playoff seed</caption>
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left text-footnote font-semibold uppercase tracking-[0.04em] text-muted sm:px-2">Team</th>
+              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left font-label text-label uppercase text-muted sm:px-2">Team</th>
               {seeds.map((s) => (
-                <th key={s} className={cn("px-1 py-1 text-center text-footnote font-semibold uppercase tracking-[0.04em]", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
+                <th key={s} className={cn("px-1 py-1 text-center font-label text-label uppercase", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
                   #{s}
-                  {s <= byes && <span className="block text-badge font-medium normal-case tracking-normal text-muted">bye</span>}
+                  {s <= byes && <span className="block text-badge normal-case text-muted">bye</span>}
                 </th>
               ))}
-              <th className="px-1 py-1 text-center text-footnote font-semibold uppercase tracking-[0.04em] text-muted">Out</th>
+              <th className="px-1 py-1 text-center font-label text-label uppercase text-muted">Out</th>
             </tr>
           </thead>
           <tbody>
@@ -175,7 +176,7 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
               const cells = [...seeds.map((s) => ({ key: `#${s}`, p: o.seedDist[s - 1] ?? 0, label: `the #${s} seed` })), { key: "out", p: out, label: "missing the playoffs" }];
               return (
                 <tr key={team.id}>
-                  <th scope="row" title={team.name} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-semibold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <th scope="row" title={team.name} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-bold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {/* phones: the abbreviation keeps every seed column on screen */}
                     <span className="sm:hidden">{team.abbrev}</span>
                     <span className="hidden sm:inline">{team.name}</span>
@@ -188,7 +189,7 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
                         title={`${team.name}: ${fmtProb(c.p)} chance of ${c.label}`}
                         style={c.p > 0 ? heat(c.p) : undefined}
                         className={cn(
-                          "h-8 min-w-[34px] rounded-[3px] text-center font-semibold tabular-nums sm:min-w-[40px]",
+                          "h-8 min-w-[34px] rounded-sm text-center font-bold tabular-nums sm:min-w-[40px]",
                           c.p > 0 ? "bg-[color:var(--hl)] text-[color:var(--tl)] dark:bg-[color:var(--hd)] dark:text-[color:var(--td)]" : "bg-sunken/60 text-muted",
                           c.key === "out" && "border-l-2 border-panel",
                         )}
@@ -205,7 +206,7 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-footnote text-muted">
         <span>Chance (%)</span>
-        <span className="inline-flex overflow-hidden rounded" aria-hidden>
+        <span className="inline-flex overflow-hidden rounded-sm" aria-hidden>
           {LIGHT.map((c, i) => (
             <span key={c} className="h-2.5 w-4 bg-[color:var(--hl)] dark:bg-[color:var(--hd)]" style={{ "--hl": c, "--hd": DARK[i] } as React.CSSProperties} />
           ))}

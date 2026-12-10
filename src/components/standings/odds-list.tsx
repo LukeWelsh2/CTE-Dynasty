@@ -1,11 +1,14 @@
 "use client";
-// Phone playoff odds (docs/DESIGN.md §5.2): one row per team — logo · team (+ record, manager) · two numbers chosen by
-// a column switcher (Playoffs | Seeding | Projection); tapping a row opens every column of the desktop table as a
-// stat grid. md+ shows the full OddsTable instead.
+// Phone playoff odds (docs/DESIGN.md §5.2, v4 list): one 64px row per team — logo 40 · team (+ YOU) / record ·
+// clinch · manager · two label-over-value numbers chosen by a segmented column switcher (Odds | Seeding |
+// Projection); tapping a row opens every column of the desktop table as a stat grid. md+ shows OddsTable instead.
+// Props are frozen (the Standings page's odds view uses this list too).
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Stat, TeamLogo } from "@/components/ui/core";
+import { SegmentedControl } from "@/components/ui/client";
+import { YouTag } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 
 export interface PhoneOddsRow {
@@ -34,7 +37,7 @@ type Mode = "odds" | "seed" | "proj";
 
 function Delta({ d }: { d: number | null }) {
   if (!d) return null;
-  return <span className={cn("text-footnote font-semibold", d > 0 ? "text-win" : "text-loss")}>{`${d > 0 ? "▲" : "▼"}${Math.abs(d)}`}</span>;
+  return <span className={cn("text-footnote font-bold", d > 0 ? "text-win" : "text-loss")}>{`${d > 0 ? "▲" : "▼"}${Math.abs(d)}`}</span>;
 }
 
 export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRow[]; swingLabel: string | null; hasRemaining: boolean }) {
@@ -45,30 +48,12 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
     ["seed", "Seeding"],
     ...(hasRemaining ? ([["proj", "Projection"]] as [Mode, string][]) : []),
   ];
-  const heads: Record<Mode, [string, string]> = { odds: ["Playoffs", "Title"], seed: ["Bye", "Avg seed"], proj: ["Proj rec", "Proj PF"] };
+  const heads: Record<Mode, [string, string]> = { odds: ["Playoffs", "Title"], seed: ["Bye", "Avg Seed"], proj: ["Proj Rec", "Proj PF"] };
   return (
     <div>
-      <div role="radiogroup" aria-label="Columns" className="flex gap-2 px-3 pb-2">
-        {modes.map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={mode === v}
-            onClick={() => setMode(v)}
-            className={cn("inline-flex h-10 items-center rounded-full px-4 text-callout font-semibold transition-colors", mode === v ? "bg-brand-600 text-white" : "bg-sunken text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl ariaLabel="Columns" full value={mode} onChange={setMode} options={modes.map(([value, label]) => ({ value, label }))} className="mb-2" />
       <ol aria-label="Playoff odds">
-        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-4 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
-          <span className="flex-1">Team</span>
-          <span className="w-[4.25rem] whitespace-nowrap text-right">{heads[mode][0]}</span>
-          <span className="w-[4.25rem] whitespace-nowrap text-right">{heads[mode][1]}</span>
-          <span className="w-3.5" />
-        </li>
+
         {rows.map((r, i) => {
           const expanded = open === r.team.id;
           const a =
@@ -81,25 +66,25 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
             );
           const b = mode === "odds" ? r.title : mode === "seed" ? r.avgSeed : r.projPF;
           return (
-            <li key={r.team.id} className={cn(i > 0 && "border-t border-line/70")}>
+            <li key={r.team.id} className={cn(i > 0 && "border-t border-line")}>
               <button
                 type="button"
                 aria-expanded={expanded}
                 onClick={() => setOpen(expanded ? null : r.team.id)}
-                className={cn(
-                  "flex min-h-[56px] w-full items-center gap-2.5 py-2 pl-4 pr-2 text-left transition-colors hover:bg-sunken/70",
-                  r.mine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]",
-                )}
+                className="flex min-h-16 w-full items-center gap-3 py-2 text-left transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
               >
-                <TeamLogo team={r.team} size={26} />
+                <TeamLogo team={r.team} size={40} />
                 <span className="min-w-0 flex-1">
-                  <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                    {r.team.name}
+                  <span className="flex min-w-0 items-center">
+                    <span title={r.team.name} className="truncate text-headline text-ink">
+                      {r.team.name}
+                    </span>
+                    {r.mine && <YouTag />}
                   </span>
-                  <span className="block truncate text-footnote leading-[18px] text-muted">
+                  <span className="mt-0.5 block truncate text-footnote text-muted">
                     {r.record}
                     {r.marker ? (
-                      <span className="font-semibold" title={r.marker.title}>
+                      <span className="font-bold" title={r.marker.title}>
                         {" "}
                         · {r.marker.code}
                       </span>
@@ -107,26 +92,32 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                     {r.owner ? ` · ${r.owner}` : ""}
                   </span>
                 </span>
-                <span className="numeral w-[4.25rem] shrink-0 text-right text-headline text-ink">{a}</span>
-                <span className="numeral w-[4.25rem] shrink-0 text-right text-headline text-ink">{b}</span>
+                <span className="flex w-14 shrink-0 flex-col items-end">
+                  <span className="whitespace-nowrap font-label text-label uppercase text-muted">{heads[mode][0]}</span>
+                  <span className="numeral whitespace-nowrap text-headline text-ink">{a}</span>
+                </span>
+                <span className="flex w-14 shrink-0 flex-col items-end">
+                  <span className="whitespace-nowrap font-label text-label uppercase text-muted">{heads[mode][1]}</span>
+                  <span className="numeral whitespace-nowrap text-headline text-ink">{b}</span>
+                </span>
                 <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
               </button>
               {expanded && (
-                <div className="border-t border-line/70 bg-sunken px-4 py-3 motion-safe:animate-fade-in">
+                <div className="mb-2 rounded-bcard bg-sunken px-4 py-3 motion-safe:animate-fade-in">
                   <div className="grid grid-cols-3 gap-x-3 gap-y-3">
                     <Stat size="sm" label="Record" value={r.record} />
-                    {r.projRecord && <Stat size="sm" label="Proj rec" value={r.projRecord} />}
+                    {r.projRecord && <Stat size="sm" label="Proj Rec" value={r.projRecord} />}
                     <Stat size="sm" label="Proj PF" value={r.projPF} />
                     <Stat size="sm" label="Playoffs" value={r.playoff} tone={r.playoffClinched ? "good" : undefined} sub={<Delta d={r.playoffDelta} />} />
                     <Stat size="sm" label="Bye" value={r.bye} />
                     {r.division !== null && <Stat size="sm" label="Division" value={r.division} />}
                     <Stat size="sm" label="Finals" value={r.finals} />
                     <Stat size="sm" label="Title" value={r.title} sub={<Delta d={r.titleDelta} />} />
-                    <Stat size="sm" label="Avg seed" value={r.avgSeed} />
+                    <Stat size="sm" label="Avg Seed" value={r.avgSeed} />
                     {swingLabel && r.swing !== null && <Stat size="sm" label={swingLabel} value={r.swing} />}
                   </div>
-                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                    Team page ›
+                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout text-brand-600 hover:underline dark:text-brand-400">
+                    Team Page ›
                   </Link>
                 </div>
               )}

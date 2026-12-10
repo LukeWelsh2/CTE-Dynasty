@@ -330,8 +330,9 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
   if (waiversRun) {
     out.push({
       key: "waivers",
-      label: s.waivers.type === "FAB" ? "FAB waivers process" : "Waivers process",
-      detail: s.waivers.continuousFreeAgency ? "Unclaimed players become free agents" : null,
+      label: "Waivers Process",
+      // v4 words: "Waiver Budget", never "FAB"
+      detail: [s.waivers.type === "FAB" ? "Waiver Budget bids" : null, s.waivers.continuousFreeAgency ? "Unclaimed players become free agents" : null].filter(Boolean).join(" · ") || null,
       at: iso(input.nextWaiver),
       week: null,
       status: "upcoming",
@@ -345,7 +346,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
     const passed = phase === "REGULAR" && week > dl;
     out.push({
       key: "trade-deadline",
-      label: passed ? "Trade deadline passed" : "Trade deadline",
+      label: passed ? "Trade Deadline Passed" : "Trade Deadline",
       detail: `End of Week ${dl}`,
       at: iso(weekWindows.get(dl)?.last),
       week: dl,
@@ -358,7 +359,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
   if (s.roster.taxiSlots > 0 && s.roster.taxiDeadlineWeek != null && preOrRegular && week <= s.roster.taxiDeadlineWeek) {
     out.push({
       key: "taxi-deadline",
-      label: "Taxi squad deadline",
+      label: "Taxi Squad Deadline",
       detail: `Week ${s.roster.taxiDeadlineWeek} kickoff`,
       at: iso(weekWindows.get(s.roster.taxiDeadlineWeek)?.first),
       week: s.roster.taxiDeadlineWeek,
@@ -373,7 +374,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
     const byes = s.playoffs.byes > 0 ? ` · top ${s.playoffs.byes} get byes` : "";
     out.push({
       key: "playoffs",
-      label: "Playoffs begin",
+      label: "Playoffs Begin",
       detail: `Week ${start} · ${s.playoffs.teams} teams${byes}`,
       at: iso(weekWindows.get(start)?.first),
       week: start,
@@ -392,7 +393,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
     const live = phase === "PLAYOFFS" && week >= champStart;
     out.push({
       key: "championship",
-      label: trophy ? `${trophy} game` : "Championship",
+      label: trophy ? `${trophy} Game` : "Championship",
       detail: weekRangeLabel(champWeeks),
       at: iso(weekWindows.get(champStart)?.first),
       week: champStart,
@@ -405,7 +406,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
   const draftEntry = (type: "ROOKIE" | "AUCTION", key: string, label: string, href: string, settingsAt: string | null) => {
     const active = input.drafts.find((d) => d.type === type && (d.status === "LIVE" || d.status === "PAUSED"));
     if (active) {
-      out.push({ key, label: `${label} ${active.status === "PAUSED" ? "paused" : "live now"}`, detail: active.name, at: iso(active.startTime), week: null, status: "live", href });
+      out.push({ key, label: `${label} ${active.status === "PAUSED" ? "Paused" : "Live Now"}`, detail: active.name, at: iso(active.startTime), week: null, status: "live", href });
       return;
     }
     const scheduled = input.drafts
@@ -413,7 +414,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
       .sort((a, b) => (a.startTime?.getTime() ?? Infinity) - (b.startTime?.getTime() ?? Infinity))[0];
     if (scheduled) {
       if (scheduled.startTime && !future(scheduled.startTime)) {
-        out.push({ key, label: `${label} starting`, detail: scheduled.name, at: iso(scheduled.startTime), week: null, status: "live", href });
+        out.push({ key, label: `${label} Starting`, detail: scheduled.name, at: iso(scheduled.startTime), week: null, status: "live", href });
       } else {
         out.push({ key, label, detail: scheduled.name, at: iso(scheduled.startTime), week: null, status: "upcoming", href });
       }
@@ -422,17 +423,17 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
     const when = validDate(settingsAt);
     if (when && future(when)) out.push({ key, label, detail: null, at: iso(when), week: null, status: "upcoming", href });
   };
-  draftEntry("ROOKIE", "rookie-draft", "Rookie draft", "/draft/rookie", s.draft.rookie.scheduledFor);
-  draftEntry("AUCTION", "auction", "Salary auction", "/draft/auction", s.draft.auction.scheduledFor);
+  draftEntry("ROOKIE", "rookie-draft", "Rookie Draft", "/draft/rookie", s.draft.rookie.scheduledFor);
+  draftEntry("AUCTION", "auction", "Salary Auction", "/draft/auction", s.draft.auction.scheduledFor);
 
   // Keepers
   if (s.keepers.enabled) {
     const opens = validDate(s.keepers.windowOpens);
     const deadline = validDate(s.keepers.deadline);
-    if (opens && future(opens)) out.push({ key: "keeper-window", label: "Keeper window opens", detail: null, at: iso(opens), week: null, status: "upcoming", href: "/team/keepers" });
+    if (opens && future(opens)) out.push({ key: "keeper-window", label: "Keeper Window Opens", detail: null, at: iso(opens), week: null, status: "upcoming", href: "/team/keepers" });
     if (deadline && future(deadline)) {
       const max = s.keepers.maxKeepers != null ? `Up to ${s.keepers.maxKeepers} keepers` : null;
-      out.push({ key: "keeper-deadline", label: "Keeper deadline", detail: max, at: iso(deadline), week: null, status: "upcoming", href: "/team/keepers" });
+      out.push({ key: "keeper-deadline", label: "Keeper Deadline", detail: max, at: iso(deadline), week: null, status: "upcoming", href: "/team/keepers" });
     }
   }
 
@@ -443,18 +444,18 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
   const extra = s.roster.offseasonMaxActiveRoster;
   // the cutdown only ends the offseason roster limit (activeRosterLimit), so it matters only when that limit is larger
   if (cutdown && future(cutdown.due) && extra !== null && extra !== undefined && extra > s.roster.maxActiveRoster) {
-    out.push({ key: "cutdown", label: "Roster cutdown", detail: `Active roster max ${extra} → ${s.roster.maxActiveRoster}`, at: iso(cutdown.shown), week: null, status: "upcoming", href: "/team" });
+    out.push({ key: "cutdown", label: "Roster Cutdown", detail: `Active roster max ${extra} → ${s.roster.maxActiveRoster}`, at: iso(cutdown.shown), week: null, status: "upcoming", href: "/team" });
   }
   const compliance = deadlineShownAt(s.salaryCap.complianceDate, tz);
   if (s.salaryCap.enabled && compliance && future(compliance.due)) {
     // the ceiling teams must be under (capLimit: the cap, or cap + softCapMaxOverage for a soft cap)
     const limit = capLimit(s);
     const detail = limit === null ? `$${s.salaryCap.cap.toLocaleString()} soft cap` : `$${limit.toLocaleString()} ${capLimitLabel(s)}`;
-    out.push({ key: "cap-compliance", label: "Cap compliance deadline", detail, at: iso(compliance.shown), week: null, status: "upcoming", href: "/team/contracts" });
+    out.push({ key: "cap-compliance", label: "Cap Compliance Deadline", detail, at: iso(compliance.shown), week: null, status: "upcoming", href: "/team/contracts" });
   }
   const dues = validDate(s.general.duesDueDate);
   if (s.general.leagueDues > 0 && dues && future(dues)) {
-    out.push({ key: "dues", label: "League dues due", detail: `$${s.general.leagueDues.toLocaleString()} per team`, at: iso(dues), week: null, status: "upcoming", href: "/rules" });
+    out.push({ key: "dues", label: "League Dues Due", detail: `$${s.general.leagueDues.toLocaleString()} per team`, at: iso(dues), week: null, status: "upcoming", href: "/rules" });
   }
 
   const statusOrder = { live: 0, upcoming: 1, past: 2 } as const;
@@ -558,7 +559,7 @@ export function tradeReceipts(teamOrder: string[], assets: TradeAssetInput[]): {
     teamId,
     items: assets
       .filter((a) => a.toTeamId === teamId)
-      .map((a) => (a.type === "PLAYER" ? a.playerName ?? a.label : a.type === "FAAB" ? a.label ?? (a.faabAmount != null ? `$${a.faabAmount} FAB` : null) : a.label))
+      .map((a) => (a.type === "PLAYER" ? a.playerName ?? a.label : a.type === "FAAB" ? a.label ?? (a.faabAmount != null ? `$${a.faabAmount} budget` : null) : a.label))
       .filter((x): x is string => !!x && !!x.trim()),
   }));
 }
@@ -576,7 +577,7 @@ const TX_LABELS: Record<string, string> = {
   TAXI: "Taxi",
   ACTIVATE: "Activate",
   CONTRACT: "Contract",
-  FAAB: "FAB",
+  FAAB: "Waiver Budget",
   COMMISSIONER: "Commish",
 };
 

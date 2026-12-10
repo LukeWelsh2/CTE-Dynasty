@@ -22,8 +22,18 @@ export interface NavItem {
   overviewLabel?: string;
 }
 
+/**
+ * Where "/" sends a signed-in manager (src/app/(landing)/page.tsx → landingFor in @/lib/hub/landing): the Roster tab.
+ * A viewer without a team, or with an unread recent announcement, goes to the League hub instead.
+ */
+export const LANDING = "/team";
+
+/** The League hub (Stage 3): the desktop "Home" item and the phone League tab open it. */
+export const LEAGUE_HUB = "/league";
+
 export const MAIN_NAV: NavItem[] = [
-  { key: "home", label: "Home", href: "/", match: ["/$"] },
+  // "Home" is the League hub (the label stays "Home" on desktop); it lights on /league exactly ("$" = exact)
+  { key: "home", label: "Home", href: LEAGUE_HUB, match: ["/league$"] },
   {
     key: "roster",
     label: "Roster",
@@ -121,7 +131,8 @@ export const MAIN_NAV: NavItem[] = [
     label: "League",
     href: "/league",
     overviewLabel: "League Hub",
-    match: ["/league", "/chat", "/managers", "/rules", "/recaps", "/history"],
+    // the hub itself lights "Home"; the section lights on its sub-pages
+    match: ["/league/", "/chat", "/managers", "/rules", "/recaps", "/history"],
     children: [
       { key: "league.chat", label: "League Chat", href: "/chat", description: "Live chat with the league" },
       { key: "league.managers", label: "Managers", href: "/managers", description: "Profiles & in-depth stats" },
@@ -153,10 +164,14 @@ export const MAIN_NAV: NavItem[] = [
   },
 ];
 
-/** Whether a top-level section is the current one (its tab is highlighted). */
+/**
+ * Whether a top-level section is the current one (its tab is highlighted). Query, hash and a trailing slash are
+ * ignored; a match ending in "$" is exact, any other match is a path prefix.
+ */
 export function navItemActive(item: NavItem, path: string): boolean {
-  if (item.href === "/") return path === "/";
-  return (item.match ?? [item.href]).some((m) => path === m || path.startsWith(m + "/") || path.startsWith(m + "?") || (m.endsWith("$") ? false : path.startsWith(m)));
+  const p = normalizePath(path);
+  if (item.href === "/" && !item.match) return p === "/";
+  return (item.match ?? [item.href]).some((m) => (m.endsWith("$") ? p === m.slice(0, -1) : p.startsWith(m)));
 }
 
 /**
@@ -181,9 +196,9 @@ export function visibleNav(isCommish: boolean, hiddenHrefs: string[] = []): NavI
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Phone tab bar (below md). Stage 1 set: Roster · Matchup · Players · Trades · League. The League tab opens Home (/)
-// until the League hub takes over (Stage 3), so Home stays one tap away; it lights on / (exact only), /league and every
-// League sub-page. /settings/** lights no tab.
+// Phone tab bar (below md): Roster · Matchup · Players · Trades · League. The League tab opens the League hub (/league,
+// Stage 3) and lights on it and every League sub-page. "/" is a redirect (LANDING), so it lights no tab; /settings/**
+// lights no tab either.
 
 export type TabKey = "roster" | "matchup" | "players" | "trades" | "league";
 
@@ -206,8 +221,7 @@ export const PHONE_TABS: PhoneTab[] = [
   {
     key: "league",
     label: "League",
-    href: "/",
-    exact: ["/"],
+    href: LEAGUE_HUB,
     match: [
       "/league",
       "/standings",
@@ -271,13 +285,13 @@ export function activeTabKey(path: string): TabKey | null {
 /** Each tab's root page: where the back circle goes on a cold load, and where a tab tap lands. */
 export const BACK_ROOTS: Record<TabKey, string> = Object.fromEntries(PHONE_TABS.map((t) => [t.key, t.href])) as Record<TabKey, string>;
 
-/** Pages that are tab roots besides the tab hrefs themselves (the League hub is a League root alongside Home). */
-const EXTRA_ROOTS = ["/league"];
+/** Pages that are tab roots besides the tab hrefs themselves ("/" only redirects, see LANDING). */
+const EXTRA_ROOTS = ["/"];
 
 /**
  * Whether the path is a tab root (the top bar shows the Message Board circle there instead of a back circle).
- * `/`, `/league`, `/team`, `/scoring/my`, `/players` and `/trades` always are; pass `myMatchupId` so the
- * viewer's own matchup (`/scoring/<id>`, where /scoring/my lands) counts as the Matchup root too.
+ * `/league`, `/team`, `/scoring/my`, `/players` and `/trades` always are (and "/", which redirects); pass
+ * `myMatchupId` so the viewer's own matchup (`/scoring/<id>`, where /scoring/my lands) counts as the Matchup root too.
  */
 export function isTabRoot(path: string, opts: { myMatchupId?: string | null } = {}): boolean {
   const p = normalizePath(path);
@@ -285,7 +299,7 @@ export function isTabRoot(path: string, opts: { myMatchupId?: string | null } = 
   return !!opts.myMatchupId && p === `/scoring/${opts.myMatchupId}`;
 }
 
-/** The root of the tab the path belongs to, else "/" (e.g. /settings/profile). */
+/** The root of the tab the path belongs to, else "/" (e.g. /settings/profile; "/" redirects to the landing page). */
 export function backRootFor(path: string): string {
   const key = activeTabKey(path);
   return key ? BACK_ROOTS[key] : "/";

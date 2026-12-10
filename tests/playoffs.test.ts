@@ -22,6 +22,16 @@ import {
   seedPositions,
   sideBrackets,
   SLOT_BASE,
+  bracketHubValue,
+  bracketSegments,
+  bracketStateLine,
+  pickSegment,
+  reseedNote,
+  segmentsFit,
+  treeLayout,
+  treeMode,
+  type HubViewLike,
+  type SegmentViewLike,
 } from "@/lib/playoffs/structure";
 import { leagueSeeds } from "@/lib/playoffs/seeding";
 import { advancersFor, bracketGames, buildBracketSeeds, placementEntries, placementShapeFor, playoffGameContexts, playoffGameWinProb, seedingWindow, validManualSeeds, type StoredBracket } from "@/lib/playoffs/bracket";
@@ -578,4 +588,162 @@ test("a 3-way tie for the last playoff spot is settled by the whole group's tieb
     assert.deepEqual(div.map((r) => r.team.id), ["A", "D", "B", "C"]);
     assert.equal(tiebreakNotes(div, {}, settings.standings.divisionTiebreakers, { division: true }).get("D"), notes.get("D"));
   }
+});
+
+// ───────── Playoff Bracket page helpers (segments, tree geometry, hub value, state line) ─────────
+
+const segView = (brackets: SegmentViewLike["brackets"], placement: number | null, teamCount = 12, playoffTeams = 6): SegmentViewLike => ({
+  brackets,
+  placement: placement === null ? null : { teamCount: placement },
+  teamCount,
+  playoffTeams,
+});
+
+test("bracketSegments: consolation + toilet bowl on → Championship, Consolation, Toilet Bowl", () => {
+  const settings = settingsWith({ playoffs: { consolationBracket: true, toiletBowl: true, rookiePickBrackets: false } });
+  const segs = bracketSegments(
+    settings,
+    segView(
+      [
+        { kind: "WINNERS", title: "Championship bracket", picks: null },
+        { kind: "CONSOLATION", title: "Consolation bracket", picks: null },
+        { kind: "TOILET", title: "Toilet Bowl", picks: null },
+      ],
+      null,
+    ),
+  );
+  assert.deepEqual(segs.map((s) => [s.key, s.label]), [
+    ["championship", "Championship"],
+    ["consolation", "Consolation"],
+    ["toilet", "Toilet Bowl"],
+  ]);
+  assert.equal(segmentsFit(segs.map((s) => s.short)), true, "the three labels fit one control at 360");
+  assert.equal(pickSegment(segs, "toilet")?.kind, "TOILET");
+  assert.equal(pickSegment(segs, "TOILET")?.kind, "TOILET");
+  assert.equal(pickSegment(segs, "nope")?.kind, "WINNERS", "unknown values fall back to the championship");
+  assert.equal(pickSegment(segs, null)?.kind, "WINNERS");
+});
+
+test("bracketSegments: rookie-pick brackets → Championship, two pick brackets and Placement with pick ranges", () => {
+  const settings = settingsWith({ playoffs: { rookiePickBrackets: true, placementGames: ["FIFTH"] } });
+  const segs = bracketSegments(
+    settings,
+    segView(
+      [
+        { kind: "WINNERS", title: "Championship bracket", picks: null },
+        { kind: "TOILET", title: "Rookie picks 1–3", picks: [1, 3] },
+        { kind: "CONSOLATION", title: "Rookie picks 4–6", picks: [4, 6] },
+      ],
+      2,
+    ),
+  );
+  assert.deepEqual(segs.map((s) => s.label), ["Championship", "Rookie Picks 1–3", "Rookie Picks 4–6", "Placement · Picks 7–8"]);
+  assert.deepEqual(segs.map((s) => s.short), ["Championship", "Picks 1–3", "Picks 4–6", "Placement"]);
+  assert.deepEqual(segs[3]!.picks, [7, 8]);
+  assert.equal(segs.some((s) => s.label === "Consolation" || s.label === "Toilet Bowl"), false);
+  assert.equal(new Set(segs.map((s) => s.key)).size, segs.length, "keys are unique");
+  // placement games without rookie-pick brackets keep the plain label
+  const plain = bracketSegments(settingsWith({ playoffs: { rookiePickBrackets: false } }), segView([{ kind: "WINNERS", title: "Championship bracket", picks: null }], 2));
+  assert.deepEqual(plain.map((s) => s.label), ["Championship", "Placement Games"]);
+});
+
+test("bracketSegments: both side brackets off → Championship only (the page shows no control)", () => {
+  const settings = settingsWith({ playoffs: { consolationBracket: false, toiletBowl: false, rookiePickBrackets: false, placementGames: [] } });
+  const segs = bracketSegments(settings, segView([{ kind: "WINNERS", title: "Championship bracket", picks: null }], null));
+  assert.deepEqual(segs.map((s) => s.label), ["Championship"]);
+  assert.equal(segmentsFit(["Championship", "Picks 1–3", "Picks 4–6", "Placement"]), false, "four segments become a chip row");
+});
+
+test("treeLayout: 6-team championship geometry (byes, champion node, 3rd place card)", () => {
+  const t = treeLayout([{ slots: [1, 2, 3, 4], byes: [1, 3] }, { slots: [1, 2] }, { slots: [1] }], { extra: true });
+  const y = (r: number, s: number) => t.cards.find((c) => c.round === r && c.slot === s)!.y - 42;
+  assert.deepEqual([1, 2, 3, 4].map((s) => y(1, s)), [0, 68, 136, 204]);
+  assert.deepEqual([1, 2].map((s) => y(2, s)), [34, 170]);
+  assert.equal(y(3, 1), 102);
+  assert.equal(t.height, 304);
+  assert.equal(t.cols, 3);
+  assert.equal(t.champCol, false);
+  assert.deepEqual(t.cards.filter((c) => c.bye).map((c) => c.slot), [1, 3]);
+  // the node sits 18 above the final and 62 high; the 3rd place caption 22 under the final, its card 18 below that
+  assert.equal(t.node!.y, 42 + 102 - 18 - 62);
+  assert.equal(t.node!.line.kind, "v");
+  assert.equal(t.extra!.capY, 42 + 102 + 56 + 22);
+  assert.equal(t.extra!.y, 42 + 102 + 56 + 22 + 18);
+  // three arms per later game (┐ ┘ ─): 2 semifinals + the final
+  assert.equal(t.arms.length, 9);
+  const sf1 = t.arms.filter((a) => a.to[0] === 2 && a.to[1] === 1);
+  assert.deepEqual(sf1.map((a) => [a.kind, a.y - 42, a.h]), [
+    ["t", 28, 34],
+    ["b", 62, 34],
+    ["s", 62, 0],
+  ]);
+  assert.equal(treeMode(3), "fit");
+});
+
+test("treeLayout: short brackets give the winner its own column; deep brackets scroll", () => {
+  const side3 = treeLayout([{ slots: [1, 2], byes: [1] }, { slots: [1] }]);
+  assert.equal(side3.height, 168, "3-team side bracket");
+  assert.equal(side3.champCol, true);
+  assert.equal(side3.cols, 3);
+  assert.equal(side3.node!.line.kind, "s");
+  assert.equal(side3.node!.col, 2);
+  const four = treeLayout([{ slots: [1, 2] }, { slots: [1] }]);
+  assert.equal(four.height, 168);
+  assert.equal(four.cards.find((c) => c.round === 2)!.y - 42, 34);
+  // a 4-team rookie-pick bracket with its 3rd place game under the final
+  const four3 = treeLayout([{ slots: [1, 2] }, { slots: [1] }], { extra: true });
+  assert.equal(four3.height, 42 + 34 + 56 + 22 + 18 + 56 + 2);
+  // 8 teams: no byes, the same 3-round geometry
+  const eight = treeLayout([{ slots: [1, 2, 3, 4] }, { slots: [1, 2] }, { slots: [1] }], { extra: true });
+  assert.equal(eight.height, 304);
+  assert.equal(eight.cards.some((c) => c.bye), false);
+  // 16 teams: 4 rounds → the scroll layout
+  const sixteen = treeLayout([{ slots: [1, 2, 3, 4, 5, 6, 7, 8] }, { slots: [1, 2, 3, 4] }, { slots: [1, 2] }, { slots: [1] }]);
+  assert.equal(treeMode(sixteen.rounds), "scroll");
+  assert.equal(sixteen.cards.find((c) => c.round === 4)!.y - 42, (0 + 7 * 68) / 2);
+  // a 2-team bracket: one game and the winner column
+  const two = treeLayout([{ slots: [1] }]);
+  assert.equal(two.cols, 2);
+  assert.equal(two.arms.length, 0);
+  assert.equal(treeLayout([]).cards.length, 0);
+});
+
+const hubRound = (heading: string, weeks: number[], statuses: ("PROJECTED" | "UPCOMING" | "LIVE" | "FINAL")[], byes = 0) => ({
+  heading,
+  weeks,
+  games: [...Array.from({ length: byes }, () => ({ status: "UPCOMING" as const, bye: true })), ...statuses.map((status) => ({ status, bye: false }))],
+});
+
+test("bracketHubValue and bracketStateLine follow the bracket's moment", () => {
+  const base = (rounds: HubViewLike["rounds"], mode: HubViewLike["mode"] = "LIVE", champion: HubViewLike["champion"] = null): HubViewLike => ({ mode, champion, schedule: { firstWeek: 15 }, rounds });
+  const projected = base([hubRound("Quarterfinals", [15], ["PROJECTED", "PROJECTED"], 2), hubRound("Semifinals", [16], ["PROJECTED", "PROJECTED"]), hubRound("Championship", [17], ["PROJECTED"])], "PROJECTED");
+  assert.deepEqual(bracketHubValue(projected), { kind: "week", text: "Week 15", short: "Wk 15", label: "Playoffs start Week 15" });
+  assert.deepEqual(bracketStateLine(projected, 11), { kind: "projected", text: "If the season ended today · after Week 11" });
+
+  const qfLive = base([hubRound("Quarterfinals", [15], ["LIVE", "FINAL"], 2), hubRound("Semifinals", [16], ["UPCOMING", "UPCOMING"]), hubRound("Championship", [17], ["UPCOMING"])]);
+  assert.equal(bracketHubValue(qfLive).text, "Quarterfinals · Live");
+  assert.equal(bracketHubValue(qfLive).kind, "live");
+  assert.deepEqual(bracketStateLine(qfLive, 14), { kind: "live", text: "Quarterfinals · Live · Week 15" });
+
+  const qfDone = base([hubRound("Quarterfinals", [15], ["FINAL", "FINAL"], 2), hubRound("Semifinals", [16], ["UPCOMING", "UPCOMING"]), hubRound("Championship", [17], ["UPCOMING"])]);
+  assert.equal(bracketHubValue(qfDone).text, "Week 16");
+  assert.deepEqual(bracketStateLine(qfDone, 14), { kind: "upcoming", text: "Semifinals · Week 16" });
+
+  const twoWeek = base([hubRound("Semifinals", [15, 16], ["UPCOMING", "UPCOMING"]), hubRound("Championship", [17, 18], ["UPCOMING"])]);
+  assert.equal(bracketStateLine(twoWeek, 14).text, "Semifinals · Weeks 15–16");
+
+  const allFinal = base([hubRound("Semifinals", [15], ["FINAL", "FINAL"]), hubRound("Championship", [16], ["FINAL"])]);
+  assert.deepEqual(bracketStateLine(allFinal, 14), { kind: "final", text: "Championship · Final" });
+
+  const champ = base(allFinal.rounds, "LIVE", { abbrev: "TA", name: "Team A" });
+  assert.deepEqual(bracketHubValue(champ), { kind: "champion", text: "TA", short: "TA", label: "Champion: Team A" });
+  assert.deepEqual(bracketStateLine(champ, 14), { kind: "champion", text: "Champion · ", strong: "Team A" });
+});
+
+test("reseedNote describes the fixed pairings after the byes", () => {
+  assert.equal(reseedNote(bracketPlan(6), false), "no reseeding: #1 plays the 4/5 winner; #2 plays the 3/6 winner");
+  assert.equal(reseedNote(bracketPlan(6), true), "reseeded each round: the best seed left plays the worst");
+  assert.equal(reseedNote(bracketPlan(8), false), null, "no byes: nothing to explain");
+  assert.equal(reseedNote(bracketPlan(2), false), null);
+  assert.equal(reseedNote(bracketPlan(12), false), "no reseeding: #1 plays the 8/9 winner; #4 plays the 5/12 winner; #2 plays the 7/10 winner; #3 plays the 6/11 winner");
 });

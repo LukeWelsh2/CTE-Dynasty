@@ -34,21 +34,9 @@ export function safeColor(c: string | null | undefined, fallback = "#1f3fa1"): s
   return c && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.trim()) ? c.trim() : fallback;
 }
 
-// The UI-kit logo keeps a 9px minimum font, so four-letter abbreviations overflow small badges.
-const SMALL_LOGO_FONT: [number, string][] = [
-  [16, "!text-[6px]"],
-  [18, "!text-[6.5px]"],
-  [20, "!text-[7.5px]"],
-  [22, "!text-[8px]"],
-  [25, "!text-[8.5px]"],
-  [28, "!text-[8.5px]"],
-];
-
-/** TeamLogo that keeps long abbreviations inside the badge at small sizes. */
+/** The team's disc (the kit TeamLogo sizes its monogram to the disc). */
 export function RecapLogo({ team, size = 24, className }: { team: RecapTeam; size?: number; className?: string }) {
-  const label = (team.abbrev || team.name.slice(0, 3)).slice(0, 4);
-  const fit = !team.logoUrl && label.length > 3 ? SMALL_LOGO_FONT.find(([max]) => size <= max)?.[1] : undefined;
-  return <TeamLogo team={team} size={size} className={cn(fit, className)} />;
+  return <TeamLogo team={team} size={size} className={className} />;
 }
 
 /** Compact award names for dense lists. */
@@ -70,14 +58,14 @@ export function TeamName({ team, className, logo = 24, showRecord = false }: { t
       {logo !== false && <RecapLogo team={team} size={logo} />}
       <span className="min-w-0">
         {team.id ? (
-          <Link href={`/teams/${team.id}`} title={team.name} className="block truncate font-semibold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400">
+          <Link href={`/teams/${team.id}`} title={team.name} className="block truncate font-bold leading-6 text-ink [@media(hover:hover)]:hover:text-brand-600 [@media(hover:hover)]:hover:underline dark:[@media(hover:hover)]:hover:text-brand-400">
             {team.name}
           </Link>
         ) : (
-          <span className="block truncate font-semibold">{team.name}</span>
+          <span className="block truncate font-bold">{team.name}</span>
         )}
         {showRecord && (team.record || team.owner) && (
-          <span className="block truncate text-footnote leading-tight text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-footnote text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>
         )}
       </span>
     </span>
@@ -96,17 +84,18 @@ const AWARD_ICONS: Record<AwardKey, typeof Trophy> = {
   WAIVER_HERO: Waves,
 };
 
-// v3: colour has a job — the week's top score is the one trophy (gold); good news green, bad news red, the rest neutral
+// v4: a quiet grey disc; the glyph tells the award. The week's top score keeps the one trophy colour (gold = trophy
+// glyphs only); good news green, bad news red, the rest grey.
 const AWARD_TONES: Record<AwardKey, string> = {
-  TOP_SCORE: "bg-gold-400/20 text-gold-700 dark:bg-gold-400/15 dark:text-gold-400",
-  LOWEST_SCORE: "bg-red-500/10 text-loss dark:bg-red-400/15",
-  BIGGEST_BLOWOUT: "bg-sunken text-ink",
-  CLOSEST_GAME: "bg-sunken text-ink",
-  BEST_DECISION: "bg-green-500/10 text-win dark:bg-green-400/15",
-  BENCH_BLUNDER: "bg-red-500/10 text-loss dark:bg-red-400/15",
-  LUCKIEST_WIN: "bg-green-500/10 text-win dark:bg-green-400/15",
-  UNLUCKIEST_LOSS: "bg-sunken text-ink",
-  WAIVER_HERO: "bg-sunken text-ink",
+  TOP_SCORE: "bg-sunken text-gold",
+  LOWEST_SCORE: "bg-sunken text-loss",
+  BIGGEST_BLOWOUT: "bg-sunken text-muted",
+  CLOSEST_GAME: "bg-sunken text-muted",
+  BEST_DECISION: "bg-sunken text-win",
+  BENCH_BLUNDER: "bg-sunken text-loss",
+  LUCKIEST_WIN: "bg-sunken text-win",
+  UNLUCKIEST_LOSS: "bg-sunken text-muted",
+  WAIVER_HERO: "bg-sunken text-muted",
 };
 
 export function AwardIcon({ k, size = 18, className }: { k: AwardKey; size?: number; className?: string }) {
@@ -121,7 +110,7 @@ export function AwardIcon({ k, size = 18, className }: { k: AwardKey; size?: num
 export function MoveArrow({ change, className }: { change: number; className?: string }) {
   if (change > 0)
     return (
-      <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold text-win", className)} title={`Up ${change}`}>
+      <span className={cn("numeral inline-flex items-center gap-0.5 text-footnote font-bold text-win", className)} title={`Up ${change}`}>
         <ArrowUp size={13} aria-hidden />
         {change}
         <span className="sr-only">places up</span>
@@ -129,7 +118,7 @@ export function MoveArrow({ change, className }: { change: number; className?: s
     );
   if (change < 0)
     return (
-      <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold text-loss", className)} title={`Down ${-change}`}>
+      <span className={cn("numeral inline-flex items-center gap-0.5 text-footnote font-bold text-loss", className)} title={`Down ${-change}`}>
         <ArrowDown size={13} aria-hidden />
         {-change}
         <span className="sr-only">places down</span>
@@ -173,7 +162,7 @@ export function WinProbChart({ series, homeColor, awayColor, homeName, awayName,
         <path d={area} fill={safeColor(homeColor)} opacity="0.12" />
         <path d={d} fill="none" stroke={safeColor(homeColor)} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
-      <figcaption className="eyebrow flex justify-between">
+      <figcaption className="flex justify-between font-label text-label uppercase text-muted">
         <span>Kickoff</span>
         <span>Final</span>
       </figcaption>
@@ -184,24 +173,24 @@ export function WinProbChart({ series, homeColor, awayColor, homeName, awayName,
 /** Efficiency bar (0..1) colored by quality. */
 export function EffBar({ value, className, compact = false }: { value: number; className?: string; compact?: boolean }) {
   const pctv = Math.round(value * 100);
-  const tone = value >= 0.95 ? "bg-win" : value >= 0.85 ? "bg-brand-600" : value >= 0.75 ? "bg-amber-500" : "bg-loss";
+  const tone = value >= 0.95 ? "bg-win" : value >= 0.85 ? "bg-brand-600" : value >= 0.75 ? "bg-warn" : "bg-loss";
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <div className={cn("h-1.5 w-full min-w-[60px] overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]", compact && "hidden sm:block")} aria-hidden>
+      <div className={cn("h-1.5 w-full min-w-[60px] overflow-hidden rounded-full bg-meter", compact && "hidden sm:block")} aria-hidden>
         <div className={cn("h-full rounded-full", tone)} style={{ width: `${Math.max(2, pctv)}%` }} />
       </div>
-      <span className={cn("numeral shrink-0 text-right text-footnote font-semibold", compact ? "w-full sm:w-10" : "w-10")}>{pctv}%</span>
+      <span className={cn("numeral shrink-0 text-right text-footnote font-bold", compact ? "w-full sm:w-10" : "w-10")}>{pctv}%</span>
     </div>
   );
 }
 
-/** Section title between cards (DESIGN §2: 17px bold, sentence case) — one grey line, explanations in the ⓘ. */
+/** Section title between blocks (18/24 bold, Title Case) — one grey line, explanations in the ⓘ. */
 export function SectionTitle({ id, title, subtitle, actions, info }: { id?: string; title: string; subtitle?: React.ReactNode; actions?: React.ReactNode; info?: React.ReactNode }) {
   return (
     <div id={id} className="mb-2 flex scroll-mt-16 items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1">
-          <h2 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
+          <h2 className="truncate text-title-2 text-ink">{title}</h2>
           {info && <InfoButton title={title}>{info}</InfoButton>}
         </div>
         {subtitle && <p className="truncate text-footnote text-muted">{subtitle}</p>}

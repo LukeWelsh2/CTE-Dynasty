@@ -41,6 +41,7 @@ import { buildHeadline, buildIntro, fill, hashSeed, matchupBlurb, pickVariant, p
 import { escapeHtml, renderRecapEmail, safeColor } from "@/lib/recap/html";
 import { wantsRecapEmail } from "@/lib/recap/jobs";
 import { RECAP_VERSION, isRecapContent, isRecapShape, type PlayerPerf, type RecapContent } from "@/lib/recap/types";
+import { recapHref, recapTeaserData, type ArchiveCard } from "@/lib/recap/queries";
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -937,4 +938,60 @@ test("recap content: playoff weeks without multi-week game context are rebuilt; 
   const won = renderRecapEmail(done, "CTE Dynasty", { appUrl: "https://cte.example", teamId: "B" });
   assert.ok(won.html.includes("Bravo beat Alpha &lt;script&gt; 245.00–230.00 over 2 weeks"));
   assert.match(won.text, /YOUR WEEK: Beat Alpha <script> 245\.00-230\.00 over 2 weeks/);
+});
+
+// ── League hub teaser (recapTeaserData / recapHref) ── invented fixtures
+
+function teaserCard(over: Partial<ArchiveCard> = {}): ArchiveCard {
+  const team = (id: string, name: string, abbrev: string) => ({ id, name, abbrev, logoUrl: null, primaryColor: "#123456", secondaryColor: "#ffffff", owner: null, record: null, rank: null });
+  return {
+    week: 7,
+    status: "READY",
+    recapId: "r7",
+    headline: "Comets Run Away With It",
+    intro: "A wild week.",
+    weekLabel: "Week 7",
+    generatedAt: null,
+    sentAt: null,
+    awards: [],
+    high: { teamId: "t1", score: 151.25 },
+    low: { teamId: "t2", score: 77.5 },
+    average: 112.4,
+    results: [],
+    matchupOfWeek: null,
+    teams: { t1: team("t1", "Comet Crew", "CMT"), t2: team("t2", "Gravel Pit", "GRV") },
+    ...over,
+  };
+}
+
+test("recapHref: current season has no query, other seasons carry ?season", () => {
+  assert.equal(recapHref(7, 2030, 2030), "/recaps/7");
+  assert.equal(recapHref(15, 2029, 2030), "/recaps/15?season=2029");
+});
+
+test("recapTeaserData: a written recap keeps its headline and intro, names the high and low teams", () => {
+  const d = recapTeaserData(teaserCard(), { season: 2030, currentSeason: 2030, decimals: 2 });
+  assert.equal(d.status, "READY");
+  assert.equal(d.headline, "Comets Run Away With It");
+  assert.equal(d.intro, "A wild week.");
+  assert.deepEqual(d.high, { teamId: "t1", name: "Comet Crew", abbrev: "CMT", score: 151.25 });
+  assert.deepEqual(d.low, { teamId: "t2", name: "Gravel Pit", abbrev: "GRV", score: 77.5 });
+  assert.equal(d.average, 112.4);
+  assert.equal(d.href, "/recaps/7");
+});
+
+test("recapTeaserData: a pending week gets a fallback headline and an intro naming the leader", () => {
+  const d = recapTeaserData(teaserCard({ status: "PENDING", recapId: null, headline: null, intro: null }), { season: 2029, currentSeason: 2030, decimals: 1 });
+  assert.equal(d.status, "PENDING");
+  assert.equal(d.headline, "Week 7 is final");
+  assert.match(d.intro, /^Every Week 7 game is final\. Comet Crew led the league with 151\.3\b/);
+  assert.equal(d.href, "/recaps/7?season=2029");
+});
+
+test("recapTeaserData: unknown team ids and an empty week stay safe", () => {
+  const d = recapTeaserData(teaserCard({ high: { teamId: "gone", score: 90 }, low: null, average: null, intro: null }), { season: 2030, currentSeason: 2030, decimals: 2 });
+  assert.equal(d.high?.name, "Unknown team");
+  assert.equal(d.high?.abbrev, "?");
+  assert.equal(d.low, null);
+  assert.equal(d.average, null);
 });

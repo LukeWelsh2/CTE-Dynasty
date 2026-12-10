@@ -1,4 +1,5 @@
-// Small presentational pieces shared by the League Home modules (server-safe).
+// Small presentational pieces from the old League Home (server-safe). Still used: contrastPair / safeColor (the
+// scoring pages); the hub has its own Try Again card (src/components/league/module-error.tsx).
 import { CircleAlert } from "lucide-react";
 import { Panel } from "@/components/ui/core";
 import { cn } from "@/lib/utils";

@@ -1,9 +1,10 @@
 "use client";
 // Rule suggestion board client widgets: vote buttons, propose / edit form (with settings-patch preview),
-// filters, comment form, commissioner workflow panel and live refresh.
+// filters, comment form, commissioner workflow panel and live refresh. Colours are theme tokens; a chosen vote is the
+// one interactive blue (the thumb says which way).
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Ban, CheckCircle2, Loader2, Pause, Pencil, Plus, RotateCcw, ThumbsDown, ThumbsUp, Undo2, Vote, Wand2, XCircle } from "lucide-react";
+import { AlertTriangle, Loader2, ThumbsDown, ThumbsUp, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
@@ -11,6 +12,7 @@ import { useLiveEvents } from "@/lib/realtime/client";
 import { cn } from "@/lib/utils";
 import { isoToLocalInput, localInputToIso } from "@/lib/commissioner/time";
 import { PROPOSAL_CATEGORIES, STATUS_META, type ProposalCategory, type ProposalStatus } from "@/lib/proposals/logic";
+import { categoryTitle } from "./proposal-bits";
 import {
   applyProposalPatchAction,
   commentProposalAction,
@@ -86,17 +88,15 @@ export function VoteButtons({
         aria-label={`${label}${active ? " (your vote — tap to clear)" : ""}, ${n} vote${n === 1 ? "" : "s"}`}
         title={open ? (active ? "Your vote — tap again to clear" : label) : "Voting is closed"}
         className={cn(
-          "inline-flex items-center justify-center gap-1 rounded-md border font-bold tabular-nums transition-colors disabled:cursor-default",
-          layout === "column" ? "h-10 w-14 text-footnote sm:h-8 sm:text-xs" : "h-10 min-w-[96px] px-3 text-headline sm:h-9 sm:text-sm",
+          "numeral relative inline-flex items-center justify-center gap-1 rounded-full font-bold transition-colors duration-press active:duration-0 disabled:cursor-default",
+          layout === "column" ? "h-8 w-14 text-footnote after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']" : "h-10 min-w-[104px] px-3 text-callout",
           active
-            ? value === 1
-              ? "border-green-700 bg-green-700 text-white dark:border-green-600 dark:bg-green-600"
-              : "border-[rgb(208_31_43)] bg-[rgb(208_31_43)] text-white"
-            : cn("border-line bg-panel text-ink", open && (value === 1 ? "hover:border-win hover:text-win" : "hover:border-loss hover:text-loss")),
+            ? "bg-brand-600 text-white active:bg-brand-700"
+            : cn("bg-pill text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))]", open && "active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken", !open && "text-muted"),
         )}
       >
-        <Icon size={layout === "column" ? 13 : 15} /> {n}
-        {layout === "row" && <span className="font-semibold">{value === 1 ? "Support" : "Oppose"}</span>}
+        <Icon size={layout === "column" ? 13 : 15} aria-hidden /> {n}
+        {layout === "row" && <span>{value === 1 ? "Support" : "Oppose"}</span>}
       </button>
     );
   };
@@ -111,9 +111,12 @@ export function VoteButtons({
           onClick={() => cast(0)}
           disabled={!open}
           aria-pressed={mine === 0}
-          className={cn("h-10 rounded-md border px-3 text-headline sm:h-9 sm:text-sm", mine === 0 ? "border-ink/40 bg-ink/60 text-white dark:bg-white/30" : "border-line bg-panel text-muted hover:text-ink")}
+          className={cn(
+            "numeral h-10 rounded-full px-3 text-callout font-bold transition-colors duration-press active:duration-0",
+            mine === 0 ? "bg-brand-600 text-white active:bg-brand-700" : "bg-pill text-muted shadow-[inset_0_0_0_1px_rgb(var(--c-line))] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken",
+          )}
         >
-          Abstain {counts.abstain ? <span className="tabular-nums">{counts.abstain}</span> : null}
+          Abstain {counts.abstain ? <span>{counts.abstain}</span> : null}
         </button>
       )}
       {pending && <Loader2 size={12} className="animate-spin text-muted" />}
@@ -136,24 +139,24 @@ type PatchPreview = { changes: { label: string; from: string; to: string }[]; wa
 
 function PatchPreviewTable({ p }: { p: PatchPreview }) {
   return (
-    <div className="mt-2 space-y-2 text-xs">
+    <div className="mt-2 space-y-2 text-footnote">
       {p.errors.map((e) => (
         <div key={e} className="flex items-start gap-1.5 text-loss">
           <XCircle size={13} className="mt-px shrink-0" /> {e}
         </div>
       ))}
       {p.locked.length > 0 && (
-        <div className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+        <div className="flex items-start gap-1.5 text-warn">
           <AlertTriangle size={13} className="mt-px shrink-0" /> {p.locked.join(", ")} settings are locked in season — this can only be applied after the season.
         </div>
       )}
       {p.warnings.map((w) => (
-        <div key={w} className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+        <div key={w} className="flex items-start gap-1.5 text-warn">
           <AlertTriangle size={13} className="mt-px shrink-0" /> {w}
         </div>
       ))}
       {p.changes.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-line">
+        <div className="overflow-x-auto">
           <table className="tbl w-full">
             <thead>
               <tr>
@@ -165,9 +168,9 @@ function PatchPreviewTable({ p }: { p: PatchPreview }) {
             <tbody>
               {p.changes.map((c) => (
                 <tr key={c.label + c.to}>
-                  <td className="font-semibold">{c.label}</td>
+                  <td className="font-bold">{c.label}</td>
                   <td className="text-muted">{c.from}</td>
-                  <td className="font-semibold text-win">{c.to}</td>
+                  <td className="font-bold text-win">{c.to}</td>
                 </tr>
               ))}
             </tbody>
@@ -216,7 +219,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
     <form id="proposal-form" onSubmit={submit} className="space-y-3">
       <label className="block">
         <span className="label">Title</span>
-        <input className="input" value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={120} required placeholder="e.g. Expand the taxi squad to 5 spots" autoFocus />
+        <input className="input" value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={120} required placeholder="Expand the taxi squad to 5 spots" autoFocus />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
@@ -224,7 +227,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
           <select className="input" value={v.category} onChange={(e) => set("category", e.target.value)}>
             {PROPOSAL_CATEGORIES.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.label}
+                {categoryTitle(c.value)}
               </option>
             ))}
           </select>
@@ -243,7 +246,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
       </div>
       <label className="block">
         <span className="label flex justify-between">
-          The proposal <span className={cn(v.body.length > 4500 ? "text-amber-600" : "text-muted")}>{v.body.length}/5000</span>
+          The proposal <span className={cn("numeral", v.body.length > 4500 ? "text-warn" : "text-muted")}>{v.body.length}/5000</span>
         </span>
         <textarea
           className="input min-h-[150px] py-2"
@@ -255,17 +258,15 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
         />
       </label>
       {isCommish && (
-        <div className="rounded-lg border border-dashed border-line bg-sunken/40 p-3">
+        <div className="rounded-bcard bg-sunken p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="label mb-0 flex items-center gap-1">
-              <Wand2 size={12} /> Settings patch (commissioner, optional)
-            </span>
+            <span className="label mb-0">Settings patch (commissioner, optional)</span>
             <button type="button" onClick={check} disabled={checking || !v.settingsPatch.trim()} className={buttonClass("secondary", "sm")}>
-              {checking ? <Loader2 size={12} className="animate-spin" /> : null} Check patch
+              {checking ? <Loader2 size={12} className="animate-spin" /> : null} Check Patch
             </button>
           </div>
           <textarea
-            className="input mt-1 min-h-[80px] py-2 font-mono text-xs"
+            className="input mt-1 min-h-[80px] py-2 font-mono text-footnote"
             value={v.settingsPatch}
             onChange={(e) => {
               set("settingsPatch", e.target.value);
@@ -276,7 +277,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
             aria-label="Settings patch JSON"
           />
           <p className="mt-1 text-footnote text-muted">
-            JSON merged into the league settings when the proposal is adopted with “Adopt &amp; apply”, e.g. <code className="font-mono">{PATCH_EXAMPLE}</code> or{" "}
+            JSON merged into the league settings when the proposal is adopted with “Adopt and Apply”, e.g. <code className="font-mono">{PATCH_EXAMPLE}</code> or{" "}
             <code className="font-mono">{'{ "scoring": { "positionOverrides": { "TE": { "rec": 1.75 } } } }'}</code>.
           </p>
           {preview && <PatchPreviewTable p={preview} />}
@@ -287,7 +288,7 @@ function ProposalForm({ draft, isCommish, season, onDone }: { draft: ProposalDra
           Cancel
         </Button>
         <Button type="submit" size="md" disabled={pending}>
-          {pending && <Loader2 size={14} className="animate-spin" />} {v.id ? "Save changes" : "Post proposal"}
+          {pending && <Loader2 size={14} className="animate-spin" />} {v.id ? "Save Changes" : "Post Proposal"}
         </Button>
       </div>
     </form>
@@ -315,9 +316,9 @@ export function ProposalEditorButton({
   return (
     <>
       <button type="button" className={buttonClass(variant, size)} onClick={() => setOpen(true)}>
-        {editing ? <Pencil size={14} /> : <Plus size={14} />} {label ?? (editing ? "Edit" : "Propose a rule")}
+        {label ?? (editing ? "Edit" : "Propose a Rule")}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit proposal" : "Propose a rule change"} size="lg">
+      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit Proposal" : "Propose a Rule Change"} size="lg">
         <ProposalForm
           draft={draft ?? { title: "", body: "", category: "GENERAL", settingsPatch: "", effectiveSeason: null }}
           isCommish={isCommish}
@@ -340,10 +341,10 @@ export function UrlSelect({ param, value, options, label, className }: { param: 
   const pathname = usePathname();
   const sp = useSearchParams();
   return (
-    <label className={cn("flex min-w-0 items-center gap-2 text-footnote font-semibold text-muted", className)}>
-      <span className="whitespace-nowrap">{label}</span>
+    <label className={cn("flex min-w-0 items-center gap-2", className)}>
+      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
       <select
-        className="input h-10 min-w-0 flex-1 py-0 text-sm sm:h-9"
+        className="input h-10 min-w-0 flex-1 py-0 text-callout"
         value={value}
         onChange={(e) => {
           const q = new URLSearchParams(sp.toString());
@@ -389,7 +390,7 @@ export function CommentForm({ id, disabled }: { id: string; disabled?: string })
   const router = useRouter();
   const [body, setBody] = useState("");
   const [pending, start] = useTransition();
-  if (disabled) return <p className="text-sm text-muted">{disabled}</p>;
+  if (disabled) return <p className="text-callout text-muted">{disabled}</p>;
   return (
     <form
       className="space-y-2"
@@ -421,9 +422,9 @@ export function CommentForm({ id, disabled }: { id: string; disabled?: string })
         }}
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-footnote text-muted">{body.length ? `${body.length}/2000 · ⌘/Ctrl+Enter to post` : "Comments notify the author."}</span>
+        <span className="min-w-0 text-footnote text-muted">{body.length ? `${body.length}/2000 · ⌘/Ctrl+Enter to post` : "Comments notify the author."}</span>
         <Button type="submit" size="md" disabled={pending || !body.trim()}>
-          {pending && <Loader2 size={14} className="animate-spin" />} Post comment
+          {pending && <Loader2 size={14} className="animate-spin" />} Post Comment
         </Button>
       </div>
     </form>
@@ -431,8 +432,6 @@ export function CommentForm({ id, disabled }: { id: string; disabled?: string })
 }
 
 // ───────────────────────────── Workflow ─────────────────────────────
-
-const STATUS_ICON: Record<ProposalStatus, typeof Vote> = { OPEN: RotateCcw, VOTING: Vote, ADOPTED: CheckCircle2, REJECTED: XCircle, TABLED: Pause, WITHDRAWN: Undo2 };
 
 export function ProposalWorkflow({
   id,
@@ -500,33 +499,46 @@ export function ProposalWorkflow({
   };
 
   const labelFor = (s: ProposalStatus) =>
-    s === "OPEN" ? (status === "VOTING" ? "Cancel vote (back to discussion)" : status === "WITHDRAWN" ? "Reopen my proposal" : "Reopen discussion") : s === "VOTING" ? "Open league vote" : s === "ADOPTED" ? (hasPatch ? "Adopt (& apply)" : "Adopt") : s === "REJECTED" ? "Reject" : s === "TABLED" ? "Table" : "Withdraw my proposal";
+    s === "OPEN"
+      ? status === "VOTING"
+        ? "Cancel the Vote"
+        : status === "WITHDRAWN"
+          ? "Reopen My Proposal"
+          : "Reopen Discussion"
+      : s === "VOTING"
+        ? "Open a League Vote"
+        : s === "ADOPTED"
+          ? hasPatch && applyNow
+            ? "Adopt and Apply"
+            : "Adopt"
+          : s === "REJECTED"
+            ? "Reject"
+            : s === "TABLED"
+              ? "Table"
+              : "Withdraw My Proposal";
 
   if (!allowed.length && !canDelete && !(isCommish && status === "ADOPTED" && hasPatch && !patchApplied)) return null;
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
-        {allowed.map((s) => {
-          const Icon = STATUS_ICON[s];
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setTarget(target === s ? null : s)}
-              aria-expanded={target === s}
-              className={buttonClass(target === s ? "primary" : s === "ADOPTED" ? "success" : s === "REJECTED" || s === "WITHDRAWN" ? "secondary" : "secondary", "md")}
-            >
-              <Icon size={14} /> {labelFor(s)}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap gap-2">
+        {allowed.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setTarget(target === s ? null : s)}
+            aria-expanded={target === s}
+            className={buttonClass(target === s ? "primary" : s === "REJECTED" || s === "WITHDRAWN" ? "danger" : "secondary", "md")}
+          >
+            {labelFor(s)}
+          </button>
+        ))}
         {isCommish && status === "ADOPTED" && hasPatch && !patchApplied && (
           <button
             type="button"
             disabled={pending || !canApply || !!patchBlockedReason}
             title={patchBlockedReason ?? (canApply ? undefined : "Needs full commissioner powers")}
-            className={buttonClass("success", "md")}
+            className={buttonClass("primary", "md")}
             onClick={() =>
               start(async () => {
                 if (!window.confirm("Apply this proposal's settings change to the league now?")) return;
@@ -539,14 +551,14 @@ export function ProposalWorkflow({
               })
             }
           >
-            <Wand2 size={14} /> Apply settings change
+            Apply the Settings Change
           </button>
         )}
         {canDelete && (
           <button
             type="button"
             disabled={pending}
-            className={buttonClass("ghost", "md", "text-loss")}
+            className={buttonClass("danger", "md")}
             onClick={() =>
               start(async () => {
                 if (!window.confirm("Delete this proposal, its votes and comments? This can't be undone.")) return;
@@ -559,15 +571,17 @@ export function ProposalWorkflow({
               })
             }
           >
-            <Ban size={14} /> Delete
+            Delete
           </button>
         )}
       </div>
-      {isCommish && status === "ADOPTED" && hasPatch && !patchApplied && patchBlockedReason && <p className="text-xs text-muted">{patchBlockedReason}</p>}
+      {isCommish && status === "ADOPTED" && hasPatch && !patchApplied && patchBlockedReason && <p className="text-footnote text-muted">{patchBlockedReason}</p>}
 
       {target && (
-        <div className="space-y-2 rounded-lg border border-line bg-sunken/50 p-3">
-          <div className="text-sm font-semibold">{STATUS_META[target].label}: {STATUS_META[target].hint.toLowerCase()}</div>
+        <div className="space-y-2 rounded-bcard bg-sunken p-3">
+          <div className="text-headline text-ink">
+            {STATUS_META[target].label}: <span className="font-normal text-muted">{STATUS_META[target].hint.toLowerCase()}</span>
+          </div>
           {target === "VOTING" && (
             <label className="block">
               <span className="label">Voting closes ({tz.replace(/_/g, " ")})</span>
@@ -588,12 +602,12 @@ export function ProposalWorkflow({
             </label>
           )}
           {target === "ADOPTED" && passing === false && (
-            <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+            <p className="flex items-start gap-1.5 text-footnote text-warn">
               <AlertTriangle size={13} className="mt-px shrink-0" /> Support is below the league&apos;s vote threshold — make sure the league agrees before adopting.
             </p>
           )}
           {target === "ADOPTED" && hasPatch && (
-            <label className={cn("flex items-start gap-2 text-sm", (!canApply || patchBlockedReason || futureSeason) && "opacity-60")}>
+            <label className={cn("flex items-start gap-2 text-callout", (!canApply || patchBlockedReason || futureSeason) && "opacity-dim")}>
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -603,7 +617,7 @@ export function ProposalWorkflow({
               />
               <span>
                 <b>Apply the settings change now</b>
-                <span className="block text-xs text-muted">
+                <span className="block text-footnote text-muted">
                   {!canApply
                     ? "Needs full commissioner powers."
                     : patchBlockedReason
@@ -617,14 +631,14 @@ export function ProposalWorkflow({
           )}
           <label className="block">
             <span className="label">{target === "VOTING" ? "Message to the league (optional)" : "Resolution note (optional)"}</span>
-            <textarea className="input min-h-[60px] py-2" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder={target === "REJECTED" ? "e.g. Failed 4–8" : target === "ADOPTED" ? "e.g. Passed 9–3, starts next season" : ""} />
+            <textarea className="input min-h-[60px] py-2" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder={target === "REJECTED" ? "Failed 4–8" : target === "ADOPTED" ? "Passed 9–3, starts next season" : ""} />
           </label>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="md" onClick={() => setTarget(null)}>
               Cancel
             </Button>
-            <Button type="button" size="md" onClick={go} disabled={pending} variant={target === "REJECTED" ? "danger" : target === "ADOPTED" ? "success" : "primary"}>
-              {pending && <Loader2 size={14} className="animate-spin" />} Confirm: {labelFor(target)}
+            <Button type="button" size="md" onClick={go} disabled={pending} variant={target === "REJECTED" || target === "WITHDRAWN" ? "danger" : "primary"}>
+              {pending && <Loader2 size={14} className="animate-spin" />} {labelFor(target)}
             </Button>
           </div>
         </div>

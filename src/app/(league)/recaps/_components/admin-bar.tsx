@@ -1,13 +1,13 @@
 "use client";
-// Commissioner recap controls: refresh, preview the email (sandboxed iframe, optionally personalized
-// for a team) and send it to the league.
+// Commissioner recap controls (v4: a grey "Recap Tools" section bar over a status line and capsule buttons): refresh,
+// preview the email (sandboxed iframe, optionally personalized for a team) and send it to the league.
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Loader2, Mail, RefreshCw, Send, Settings2 } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { ActionButton, Modal } from "@/components/ui/client";
-import { buttonClass } from "@/components/ui/core";
+import { SectionBar, buttonClass } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { generateRecapAction, previewRecapEmailAction, sendRecapAction } from "@/lib/recap/actions";
 
@@ -55,54 +55,49 @@ export function RecapAdminBar({
   };
 
   return (
-    <section aria-label="Commissioner recap tools" className="card mb-4 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-headline text-ink sm:text-sm">Commissioner</div>
-          <div className="text-footnote text-muted">
-            {sentAt ? `Emailed ${sentAt}` : "Not emailed yet"} · generated {generatedAt}
-            {recapEnabled ? ` · auto-sends ${scheduleText}` : " · auto-email off"}
-          </div>
-        </div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-          <ActionButton
-            action={() => generateRecapAction({ season, week })}
-            onDone={() => router.refresh()}
-            variant="secondary"
-            size="md"
-            className="w-full sm:w-auto"
-            title="Rebuild the recap from the latest stats, standings and projections"
-          >
-            <RefreshCw size={14} aria-hidden /> Refresh
-          </ActionButton>
-          <button type="button" className={buttonClass("secondary", "md", "w-full sm:w-auto")} onClick={openPreview}>
-            <Eye size={14} aria-hidden /> Preview email
-          </button>
-          <ActionButton
-            action={() => sendRecapAction({ season, week, resend: !!sentAt })}
-            onDone={() => router.refresh()}
-            confirm={
-              sentAt
-                ? `This recap was already emailed (${sentAt}). Send it to all ${recipients} managers again?`
-                : `Email the Week ${week} recap to all ${recipients} managers now? Managers who turned recap emails off are skipped.`
-            }
-            variant={sentAt ? "secondary" : "primary"}
-            size="md"
-            className="w-full sm:w-auto"
-          >
-            <Send size={14} aria-hidden /> {sentAt ? "Resend" : "Send now"}
-          </ActionButton>
-          <Link href="/commissioner/settings?tab=notifications" className={buttonClass("ghost", "md", "w-full sm:w-auto")} title="Recap schedule and awards settings">
-            <Settings2 size={14} aria-hidden /> Settings
-          </Link>
-        </div>
+    <SectionBar title="Recap Tools" value="Commissioner" className="mb-6" sticky={false}>
+      <p className="py-2 text-footnote text-muted">
+        {sentAt ? `Emailed ${sentAt}` : "Not emailed yet"} · written {generatedAt}
+        {recapEnabled ? ` · emails go out ${scheduleText}` : " · automatic emails are off"}
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <ActionButton
+          action={() => generateRecapAction({ season, week })}
+          onDone={() => router.refresh()}
+          variant="secondary"
+          size="md"
+          className="w-full sm:w-auto"
+          title="Rebuild the recap from the latest stats, standings and projections"
+        >
+          Refresh
+        </ActionButton>
+        <button type="button" className={buttonClass("secondary", "md", "w-full sm:w-auto")} onClick={openPreview}>
+          Preview Email
+        </button>
+        <ActionButton
+          action={() => sendRecapAction({ season, week, resend: !!sentAt })}
+          onDone={() => router.refresh()}
+          confirm={
+            sentAt
+              ? `This recap was already emailed (${sentAt}). Send it to all ${recipients} managers again?`
+              : `Email the Week ${week} recap to all ${recipients} managers now? Managers who turned recap emails off are skipped.`
+          }
+          variant={sentAt ? "secondary" : "primary"}
+          size="md"
+          className="w-full sm:w-auto"
+        >
+          {sentAt ? "Resend" : "Send Now"}
+        </ActionButton>
+        <Link href="/commissioner/settings?tab=notifications" className={buttonClass("ghost", "md", "w-full sm:w-auto")} title="Recap schedule and awards settings">
+          Settings
+        </Link>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Email preview" size="xl">
+      <Modal open={open} onClose={() => setOpen(false)} title="Email Preview" size="xl">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="label">Subject</div>
-            <div className="flex items-start gap-1.5 text-headline text-ink sm:text-sm">
+            <div className="flex items-start gap-1.5 text-headline text-ink">
               <Mail size={14} className="mt-1 shrink-0 text-muted" aria-hidden />
               <span className="min-w-0 break-words">{subject || "Rendering…"}</span>
             </div>
@@ -127,13 +122,13 @@ export function RecapAdminBar({
             // the email is a 600px table layout: on phones it scrolls inside the frame
             <iframe title="Recap email preview" sandbox="" srcDoc={html} className={cn("h-[55vh] w-full rounded-lg border border-line bg-white transition-opacity sm:h-[65vh]", loading && "opacity-60")} />
           ) : (
-            <div className="flex h-[55vh] w-full items-center justify-center rounded-lg border border-line bg-sunken text-sm text-muted sm:h-[65vh]">
+            <div className="flex h-[55vh] w-full items-center justify-center rounded-lg border border-line bg-sunken text-callout text-muted sm:h-[65vh]">
               <Loader2 size={18} className="mr-2 animate-spin" aria-hidden /> Rendering the email…
             </div>
           )}
         </div>
         <p className="mt-2 text-footnote text-muted">Each manager&apos;s copy adds a personal &ldquo;Your week&rdquo; box. Links in the preview are disabled.</p>
       </Modal>
-    </section>
+    </SectionBar>
   );
 }

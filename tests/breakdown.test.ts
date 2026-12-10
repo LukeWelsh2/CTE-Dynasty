@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { conferenceTables, divisionTables, gamesBehind, gridRowRecord, pointsRanks, readConferences, scheduleGrid, sortDivision, type BreakdownInput, type GridMatchup } from "@/lib/playoffs/breakdown";
 import { gridSectionFor, gridSections, groupForGrid } from "@/lib/team/grid";
 import { DEFAULT_SETTINGS, deepMerge, type LeagueSettings } from "@/lib/settings/schema";
+import { gamesOutText, roundShort, standingsHubValue } from "@/components/standings/playoff-picture";
+import { cutLineIndex } from "@/components/standings/cut-line";
+import { divisionShortNames, gbText } from "@/components/standings/standings-tables";
+import { tiebreakChainWords } from "@/lib/playoffs/tiebreak-notes";
 
 const row = (teamId: string, division: string | null, rank: number, divisionRank: number, wins: number, losses: number, pointsFor: number, ties = 0): BreakdownInput => ({
   teamId,
@@ -191,4 +195,80 @@ test("roster grid sections and grouping", () => {
   assert.deepEqual(g.get("QB")!.map((x) => x.id), [1, 4]);
   assert.deepEqual(g.get("RB")!.map((x) => x.id), [3]);
   if (keys.includes("IR")) assert.deepEqual(g.get("IR")!.map((x) => x.id), [2]);
+});
+
+// ───────── Standings page helpers (S3-B): the hub value, the cut lines, the row words ─────────
+
+const hubRow = (id: string, rank: number, wins: number, losses: number, ties = 0) => ({ team: { id }, rank, wins, losses, ties });
+
+test("standingsHubValue: ordinal rank and an en-dash record for the viewer's team", () => {
+  const rows = [hubRow("t-a", 1, 9, 2), hubRow("t-b", 2, 8, 3), hubRow("t-c", 6, 6, 5), hubRow("t-d", 11, 3, 7, 1), hubRow("t-e", 12, 1, 10)];
+  assert.equal(standingsHubValue(rows, "t-c"), "6th · 6–5");
+  assert.equal(standingsHubValue(rows, "t-a"), "1st · 9–2");
+  assert.equal(standingsHubValue(rows, "t-b"), "2nd · 8–3");
+  assert.equal(standingsHubValue(rows, "t-d"), "11th · 3–7–1");
+  assert.equal(standingsHubValue(rows, "t-e"), "12th · 1–10");
+  assert.equal(standingsHubValue(rows, null), null);
+  assert.equal(standingsHubValue(rows, "nobody"), null);
+});
+
+/** twelve teams in rank order; the first `n` are seeded 1..n unless `seeds` says otherwise */
+function cutInput(n: number, byes: number, seeds?: string[]) {
+  const order = Array.from({ length: 12 }, (_, i) => `t${i + 1}`);
+  const seeded = seeds ?? order.slice(0, n);
+  return { order, seedOf: new Map(seeded.map((id, i) => [id, i + 1] as const)), playoffTeams: n, byes };
+}
+
+test("cutLineIndex: the playoff line under seed N and the bye line under seed B (4, 6 and 8 teams)", () => {
+  assert.deepEqual(cutLineIndex(cutInput(4, 0)), { playoffAfter: 4, byeAfter: null });
+  assert.deepEqual(cutLineIndex(cutInput(6, 2)), { playoffAfter: 6, byeAfter: 2 });
+  assert.deepEqual(cutLineIndex(cutInput(8, 0)), { playoffAfter: 8, byeAfter: null });
+  // byes in an 8-team field (a 4-bye bracket) and a 6-team field with 2 byes that are not the top two rows
+  assert.deepEqual(cutLineIndex(cutInput(8, 4)), { playoffAfter: 8, byeAfter: 4 });
+  assert.deepEqual(cutLineIndex(cutInput(4, 2)), { playoffAfter: 4, byeAfter: 2 });
+});
+
+test("cutLineIndex: no lines when the seeds are not simply the top rows, or nobody is left out", () => {
+  // a division winner ranked 9th takes the 4th seed: no single playoff line in standings order
+  const divWinner = cutInput(6, 2, ["t1", "t2", "t3", "t9", "t4", "t5"]);
+  assert.deepEqual(cutLineIndex(divWinner), { playoffAfter: null, byeAfter: 2 });
+  // the 3rd-ranked team holds a bye seed (seed 2): no bye line either
+  assert.deepEqual(cutLineIndex(cutInput(6, 2, ["t1", "t3", "t2", "t4", "t5", "t6"])), { playoffAfter: 6, byeAfter: null });
+  // every team makes it: nothing below the line
+  const all = { order: ["a", "b", "c", "d"], seedOf: new Map([["a", 1], ["b", 2], ["c", 3], ["d", 4]] as const), playoffTeams: 4, byes: 0 };
+  assert.deepEqual(cutLineIndex(all), { playoffAfter: null, byeAfter: null });
+  // no playoffs configured
+  assert.deepEqual(cutLineIndex({ ...cutInput(0, 0), seedOf: new Map() }), { playoffAfter: null, byeAfter: null });
+  // byes can't reach the playoff line
+  assert.deepEqual(cutLineIndex(cutInput(4, 4)), { playoffAfter: 4, byeAfter: null });
+});
+
+test("standings row words: games back, games out, round short names, division letters", () => {
+  assert.equal(gbText(0), "–");
+  assert.equal(gbText(-1), "–");
+  assert.equal(gbText(1), "1");
+  assert.equal(gbText(0.5), "½");
+  assert.equal(gbText(2.5), "2½");
+  assert.equal(gamesOutText(0), "Out on tiebreaker");
+  assert.equal(gamesOutText(1), "1 game out");
+  assert.equal(gamesOutText(1.5), "1½ games out");
+  assert.equal(gamesOutText(3), "3 games out");
+  assert.equal(roundShort("Quarterfinals"), "QF");
+  assert.equal(roundShort("Semifinals"), "SF");
+  assert.equal(roundShort("Championship"), "Final");
+  assert.equal(roundShort("Round of 16"), "R16");
+  assert.deepEqual([...divisionShortNames(DIVS).entries()], [["east", "E"], ["west", "W"]]);
+  assert.deepEqual([...divisionShortNames([{ id: "n1", name: "North" }, { id: "n2", name: "Northeast" }, { id: "s", name: "South" }]).values()], ["NORTH", "NORTHE", "SOUTH"]);
+  assert.deepEqual([...divisionShortNames([{ id: "a", name: "Lakeshore One" }, { id: "b", name: "Lakeshore Two" }]).values()], ["D1", "D2"]);
+});
+
+test("tiebreakChainWords: the configured steps, then the tail unless a coin flip ends it", () => {
+  const withFlip = tiebreakChainWords(["H2H", "POINTS_FOR", "COIN_FLIP"]);
+  assert.deepEqual(withFlip.steps, ["Head-to-head record", "Total points for", "Coin flip"]);
+  assert.deepEqual(withFlip.tail, []);
+  const noFlip = tiebreakChainWords(["H2H"]);
+  assert.deepEqual(noFlip.steps, ["Head-to-head record"]);
+  assert.ok(noFlip.tail.length > 0, "the ranking adds steps after the configured ones");
+  assert.ok(noFlip.tail.every((s) => s === s.toLowerCase()), "the tail reads inside a sentence");
+  assert.ok(!noFlip.tail.includes("head-to-head record"), "a configured step is not repeated");
 });

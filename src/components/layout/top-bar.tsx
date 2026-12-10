@@ -49,8 +49,12 @@ import { Back, Bell, ChatBubble, ChevronDown, ChevronRight, Close, Icon, Magnifi
 import { useLiveEvents } from "@/lib/realtime/client";
 import { cn } from "@/lib/utils";
 import { notificationBodyText } from "@/lib/players/news-text";
+import { budgetWords } from "@/lib/waivers/tx-logic";
 import { logoutAction, switchLeagueAction } from "@/lib/auth/actions";
-import { activeChildHref, isTabRoot, navItemActive, visibleNav, type NavItem } from "./nav-config";
+import { notificationHref } from "@/lib/notifications/href";
+import { NOTIFICATIONS_READ_EVENT } from "@/components/community/notification-list";
+import { activeChildHref, activeTabKey, isTabRoot, LEAGUE_HUB, navItemActive, visibleNav, type NavItem } from "./nav-config";
+import { announceNotificationsRead, useChatUnread, useUnreadNotifications, type NotificationsReadDetail } from "./live-counts";
 import { ScrollTitle, ShellHistory, useShellBack } from "./scroll-title";
 import { openFeedback } from "@/components/feedback/feedback-dialog";
 
@@ -334,17 +338,30 @@ interface NotificationItem {
   type: string;
 }
 
-/** The bell's state: unread count (live on user:<id>), the latest 30, mark one / all read. */
+/**
+ * The bell's state: unread count (live on user:<id>; it follows reads made in the inbox or anywhere else on the page
+ * through "cte:notifications-read", and resyncs with the server count after a refresh), the latest 30, mark one / all
+ * read (announced to the page's other counts, e.g. the League hub's Notifications card).
+ */
 function useNotificationFeed(userId: string, initialUnread: number) {
-  const [unread, setUnread] = useState(initialUnread);
+  const [unread, setUnread] = useUnreadNotifications(userId, initialUnread, { ignoreSource: "bell" });
   const [items, setItems] = useState<NotificationItem[] | null>(null);
 
   useLiveEvents([`user:${userId}`], (e) => {
-    if (e.type === "notification") {
-      setUnread((u) => u + 1);
-      setItems((list) => (list ? [e.data as NotificationItem, ...list].slice(0, 30) : list));
-    }
+    if (e.type === "notification") setItems((list) => (list ? [e.data as NotificationItem, ...list].slice(0, 30) : list));
   });
+
+  // reads made elsewhere (the inbox): keep the loaded rows' read state in step
+  useEffect(() => {
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<NotificationsReadDetail>).detail;
+      if (!d || d.source === "bell") return;
+      const at = d.unread ? null : new Date().toISOString();
+      setItems((l) => l?.map((n) => (d.ids === "all" || d.ids.includes(n.id) ? { ...n, readAt: d.ids === "all" && d.unread ? n.readAt : at } : n)) ?? l);
+    };
+    window.addEventListener(NOTIFICATIONS_READ_EVENT, on);
+    return () => window.removeEventListener(NOTIFICATIONS_READ_EVENT, on);
+  }, []);
 
   const load = useCallback(() => {
     fetch("/api/notifications", { cache: "no-store" })
@@ -356,15 +373,20 @@ function useNotificationFeed(userId: string, initialUnread: number) {
   const markAll = useCallback(() => {
     setUnread(0);
     setItems((l) => l?.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })) ?? l);
+    announceNotificationsRead({ ids: "all", unread: false, source: "bell" });
     void fetch("/api/notifications", { method: "POST", body: JSON.stringify({ all: true }) }).catch(() => undefined);
-  }, []);
+  }, [setUnread]);
 
-  const markRead = useCallback((n: NotificationItem) => {
-    if (n.readAt) return;
-    setUnread((u) => Math.max(0, u - 1));
-    setItems((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
-    void fetch("/api/notifications", { method: "POST", body: JSON.stringify({ ids: [n.id] }) }).catch(() => undefined);
-  }, []);
+  const markRead = useCallback(
+    (n: NotificationItem) => {
+      if (n.readAt) return;
+      setUnread((u) => Math.max(0, u - 1));
+      setItems((l) => l?.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? l);
+      announceNotificationsRead({ ids: [n.id], unread: false, source: "bell" });
+      void fetch("/api/notifications", { method: "POST", body: JSON.stringify({ ids: [n.id] }) }).catch(() => undefined);
+    },
+    [setUnread],
+  );
 
   return { unread, items, load, markAll, markRead };
 }
@@ -460,13 +482,13 @@ function NotificationGroups({ feed, tz, onPick, inset }: { feed: NotificationFee
                       <span className="flex items-start justify-between gap-3">
                         <span className={cn("min-w-0 text-subhead text-ink", read ? "font-medium" : "font-bold")}>
                           {!read && <span className="sr-only">Unread: </span>}
-                          {n.title}
+                          {budgetWords(n.title)}
                         </span>
                         <span className="shrink-0 whitespace-nowrap text-footnote text-muted" suppressHydrationWarning>
                           {time.format(new Date(n.createdAt))}
                         </span>
                       </span>
-                      {n.body && <span className="mt-0.5 line-clamp-3 block whitespace-pre-line text-post text-muted">{notificationBodyText(n.type, n.body)}</span>}
+                      {n.body && <span className="mt-0.5 line-clamp-3 block whitespace-pre-line text-post text-muted">{budgetWords(notificationBodyText(n.type, n.body))}</span>}
                     </span>
                     {n.url && <ChevronRight size={13} className="mt-3 text-faint" />}
                   </button>
@@ -517,7 +539,8 @@ function NotificationsSheet({ open, onClose, feed, tz }: { open: boolean; onClos
         onPick={(n) => {
           feed.markRead(n);
           onClose();
-          if (n.url) router.push(n.url);
+          const href = notificationHref(n);
+          if (href) router.push(href);
         }}
       />
     </Modal>
@@ -587,7 +610,8 @@ function DesktopBell({ feed, tz }: { feed: NotificationFeed; tz?: string }) {
               onPick={(n) => {
                 setOpen(false);
                 feed.markRead(n);
-                if (n.url) router.push(n.url);
+                const href = notificationHref(n);
+                if (href) router.push(href);
               }}
             />
           </div>
@@ -606,57 +630,13 @@ function DesktopBell({ feed, tz }: { feed: NotificationFeed; tz?: string }) {
 
 // ───────── Message Board circle ─────────
 
-/** Unread Message Board posts: GET /api/chat/unread on mount, on focus, after leaving /chat and on live chat events. */
-function useChatUnread(userId: string, initial: number, channelIds: string[]) {
-  const [unread, setUnread] = useState(initial);
-  const path = usePathname() ?? "/";
-  const prevPath = useRef(path);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refresh = useCallback(() => {
-    fetch("/api/chat/unread", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { unread?: unknown } | null) => {
-        if (d && typeof d.unread === "number") setUnread(d.unread);
-      })
-      .catch(() => undefined);
-  }, []);
-  const soon = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(refresh, 500);
-  }, [refresh]);
-
-  useEffect(() => {
-    refresh();
-    const onFocus = () => refresh();
-    const onVisible = () => document.visibilityState === "visible" && refresh();
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [refresh]);
-  // reading the board marks posts read: recount on the way out
-  useEffect(() => {
-    if (prevPath.current !== path && (prevPath.current === "/chat" || prevPath.current.startsWith("/chat/"))) refresh();
-    prevPath.current = path;
-  }, [path, refresh]);
-
-  useLiveEvents([`user:${userId}`, ...channelIds.map((id) => `chat:${id}`)], (e) => {
-    if (e.type === "chat.message" || e.type === "chat.delete" || e.type === "chat.activity") soon();
-    else if (e.type === "notification" && String((e.data as { type?: unknown } | null)?.type ?? "").startsWith("CHAT")) soon();
-  });
-  return unread;
-}
-
 const CIRCLE = "glass-circle relative flex h-[45px] w-[45px] shrink-0 items-center justify-center text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
 
 // ───────── The ⋯ sheet ─────────
 
-/** Section glyphs (keyed by the section's href). */
+/** Section glyphs (keyed by the section's href; "Home" by its key: it shares the League hub's href). */
+const sectionIcon = (item: NavItem) => (item.key === "home" ? House : (SECTION_ICON[item.href] ?? FileText));
 const SECTION_ICON: Record<string, typeof House> = {
-  "/": House,
   "/team": ClipboardList,
   "/players": UserSearch,
   "/scoring": Swords,
@@ -677,7 +657,7 @@ function SectionAccordion({ item, path, open, onToggle }: { item: NavItem; path:
   const links = children.some((c) => c.href === item.href) ? children : [{ key: `${item.key}.overview`, label: item.overviewLabel ?? `${item.label} Home`, href: item.href }, ...children];
   const active = navItemActive(item, path);
   const here = active ? activeChildHref(links, path) : null;
-  const SectionIcon = SECTION_ICON[item.href] ?? FileText;
+  const SectionIcon = sectionIcon(item);
   const panelId = `more-${item.key.replace(/\W+/g, "-")}`;
   return (
     <div className={cn(CARD, "overflow-hidden")}>
@@ -774,7 +754,7 @@ function MoreSheet({
                 key={item.key}
                 href={item.href}
                 icon={(() => {
-                  const I = SECTION_ICON[item.href] ?? FileText;
+                  const I = sectionIcon(item);
                   return <I size={20} aria-hidden />;
                 })()}
                 title={item.label}
@@ -881,7 +861,10 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
             </button>
           )}
         </div>
-        <ScrollTitle home={league.name} barRef={barRef} />
+        {/* the hub's own large title is the league name: no second copy in the bar until it scrolls away; a pushed League
+            page (Standings, Bracket, …) rests with an empty centre, its title appearing once its large title scrolls
+            away (the prototype's pushed-page bar) */}
+        <ScrollTitle home={path === LEAGUE_HUB || (!root && activeTabKey(path) === "league") ? null : league.name} barRef={barRef} />
         <div data-tb-right className="glass-circle flex h-[45px] w-[99px] shrink-0 items-center px-0.5 text-ink">
           <button
             type="button"
@@ -909,7 +892,7 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
 
       {/* desktop: today's layout */}
       <div className="mx-auto hidden h-14 max-w-[1400px] items-center gap-3 px-4 md:flex">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-field" aria-label={`${league.name} home`}>
+        <Link href={LEAGUE_HUB} className="flex shrink-0 items-center gap-2.5 rounded-field" aria-label={`${league.name} home`}>
           <LeagueMark logoUrl={league.logoUrl} />
           <span>
             <span className="block text-headline-lg tracking-[-0.01em]">{league.name}</span>

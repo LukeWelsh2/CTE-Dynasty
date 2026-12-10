@@ -476,3 +476,346 @@ export function applyLastPlaceRule(
       : [...pool].sort((a, b) => (info.pointsFor.get(a) ?? 0) - (info.pointsFor.get(b) ?? 0))[0]!;
   return [...order.filter((id) => id !== last), last];
 }
+
+// ───────── Playoff Bracket page: segments, fit-tree layout, hub value, state line (pure, display only) ─────────
+// Inputs are structural (a subset of PlayoffsView / BracketView from ./view) so these stay free of server imports.
+
+/** What `bracketSegments` reads from a bracket view. */
+export interface SegmentBracketLike {
+  kind: BracketKind;
+  title: string;
+  picks: [number, number] | null;
+}
+
+export interface SegmentViewLike {
+  brackets: readonly SegmentBracketLike[];
+  placement: { teamCount: number } | null;
+  /** teams in the league and in the championship bracket (placement pick range under rookie-pick brackets) */
+  teamCount: number;
+  playoffTeams: number;
+}
+
+export interface BracketSegment {
+  /** the `?bracket=` value */
+  key: string;
+  kind: BracketKind;
+  /** full label (chips, the board's accessible name): "Championship", "Rookie Picks 1–3", "Placement · Picks 7–8" */
+  label: string;
+  /** short label for a segmented control: "Championship", "Picks 1–3", "Placement" */
+  short: string;
+  /** rookie draft picks the bracket decides (rookie-pick brackets and their placement games) */
+  picks: [number, number] | null;
+}
+
+export const SEGMENT_KEYS: Record<BracketKind, string> = { WINNERS: "championship", CONSOLATION: "consolation", TOILET: "toilet", PLACEMENT: "placement", THIRD: "third" };
+
+const range = (p: [number, number]) => (p[0] === p[1] ? `${p[0]}` : `${p[0]}–${p[1]}`);
+
+/**
+ * The Playoff Bracket page's segments: Championship, then each side bracket in the view's order with the title the
+ * bracket model gives it (Consolation / Toilet Bowl, or under settings.playoffs.rookiePickBrackets the two rookie-pick
+ * brackets labelled with their pick ranges), then Placement Games when the view has them (labelled with their
+ * rookie-pick range under rookie-pick brackets). Never a fixed list: a league with one bracket gets one segment (the
+ * page then shows no control).
+ */
+export function bracketSegments(settings: Pick<LeagueSettings, "playoffs">, view: SegmentViewLike): BracketSegment[] {
+  const out: BracketSegment[] = [];
+  const rookie = !!settings.playoffs.rookiePickBrackets;
+  for (const b of view.brackets) {
+    if (b.kind === "WINNERS") {
+      out.push({ key: SEGMENT_KEYS.WINNERS, kind: "WINNERS", label: "Championship", short: "Championship", picks: null });
+      continue;
+    }
+    if (b.picks) {
+      out.push({ key: SEGMENT_KEYS[b.kind], kind: b.kind, label: `Rookie Picks ${range(b.picks)}`, short: `Picks ${range(b.picks)}`, picks: b.picks });
+      continue;
+    }
+    const label = b.kind === "CONSOLATION" ? "Consolation" : b.kind === "TOILET" ? "Toilet Bowl" : b.title;
+    out.push({ key: SEGMENT_KEYS[b.kind], kind: b.kind, label, short: label, picks: null });
+  }
+  if (view.placement && view.placement.teamCount >= 2) {
+    const first = view.teamCount - view.playoffTeams + 1;
+    const picks: [number, number] | null = rookie ? [first, first + view.placement.teamCount - 1] : null;
+    out.push({ key: SEGMENT_KEYS.PLACEMENT, kind: "PLACEMENT", label: picks ? `Placement · Picks ${range(picks)}` : "Placement Games", short: "Placement", picks });
+  }
+  // a championship segment always leads (a view always has its championship bracket first)
+  out.sort((a, b) => (a.kind === "WINNERS" ? -1 : b.kind === "WINNERS" ? 1 : 0));
+  return out;
+}
+
+/** The selected segment for a `?bracket=` value (unknown values fall back to the first segment). */
+export function pickSegment(segments: readonly BracketSegment[], param: string | null | undefined): BracketSegment | null {
+  if (!segments.length) return null;
+  const v = (param ?? "").toLowerCase();
+  return segments.find((s) => s.key === v) ?? segments[0]!;
+}
+
+/**
+ * Whether the segments fit one segmented control on a 360px phone with the bracket page's tighter 6px segment padding
+ * (the prototype's `.po-segw`): "Championship · Consolation · Toilet Bowl" fits; four pick ranges become a chip row.
+ */
+export function segmentsFit(labels: readonly string[]): boolean {
+  if (!labels.length || labels.length > 4) return false;
+  const chars = labels.reduce((n, l) => n + l.length, 0);
+  return chars <= Math.floor((324 - 12 * labels.length) / 7.8);
+}
+
+// ── Fit-to-width tree geometry (bracket-spec §3.2). Vertical positions in px; columns are indices (CSS does x). ──
+
+export const TREE = {
+  /** column head: caps round name + week line */
+  head: 34,
+  /** head → first card */
+  headGap: 8,
+  /** game card (27 + 1 + 27 + 1) */
+  card: 56,
+  /** bye card (one row), centred in its 56 slot */
+  bye: 28,
+  /** first-round card ↔ card */
+  gap: 12,
+  /** champion / winner node */
+  node: 62,
+  /** node ↔ final card */
+  nodeGap: 18,
+  /** final card ↔ "3RD PLACE" caption */
+  thirdCap: 22,
+  /** caption ↔ 3rd place card */
+  thirdCard: 18,
+} as const;
+
+/** Column gutter (the connector arms live in it): 16, or 12 under 375px. */
+export const treeGutter = (width: number) => (width < 375 ? 12 : 16);
+
+export interface TreeRoundInput {
+  /** slots of the round's tree games (a side bracket's 3rd place game is passed as `extra`, not here) */
+  slots: readonly number[];
+  /** slots drawn as one-row bye cards (round 1 only) */
+  byes?: readonly number[];
+}
+
+export interface TreeCard {
+  round: number;
+  slot: number;
+  col: number;
+  /** top of the card's slot (a bye card is centred in it: +14) */
+  y: number;
+  bye: boolean;
+}
+
+export interface TreeArm {
+  /** t: ┐ from the upper feeder; b: ┘ from the lower feeder; s: ─ stub into the target */
+  kind: "t" | "b" | "s";
+  /** column whose right edge the arm starts from */
+  col: number;
+  y: number;
+  h: number;
+  /** feeder (round, slot) for t / b; both feeders for s */
+  from: [number, number][];
+  to: [number, number];
+}
+
+export interface TreeLayout {
+  rounds: number;
+  cols: number;
+  /** the winner gets a column of its own (fewer than 3 rounds); otherwise the node sits above the final */
+  champCol: boolean;
+  height: number;
+  cards: TreeCard[];
+  arms: TreeArm[];
+  /** champion / winner node and the 1px line that joins it to the final */
+  node: { col: number; y: number; h: number; line: { kind: "v" | "s"; col: number; y: number; h: number } } | null;
+  /** extra card under the final (3rd place game, a 7th place game): caption and card tops */
+  extra: { col: number; capY: number; y: number } | null;
+}
+
+/**
+ * Bracket tree geometry (bracket-spec §3.2): first-round slots stacked 56 + 12 apart, every later card centred on its
+ * two feeders (slots 2s−1 and 2s of the round before), the champion node 18 above the final (or in its own column
+ * when the bracket has fewer than 3 rounds), and an optional extra card ("3RD PLACE") 22 + 18 under the final. All y
+ * values include the column head; `height` is the board height. 6-team championship: QF 0 / 68 / 136 / 204, SF 34 /
+ * 170, final 102, height 304; 3-team side bracket: 168.
+ */
+export function treeLayout(rounds: readonly TreeRoundInput[], opts: { extra?: boolean; node?: boolean } = {}): TreeLayout {
+  const R = rounds.length;
+  const empty: TreeLayout = { rounds: 0, cols: 0, champCol: false, height: 0, cards: [], arms: [], node: null, extra: null };
+  if (!R || !rounds[0]!.slots.length) return empty;
+  const node = opts.node !== false;
+  const champCol = node && R < 3;
+  const cols = R + (champCol ? 1 : 0);
+  const pitch = TREE.card + TREE.gap;
+  // y (relative to the first card) by round → slot
+  const ys: Map<number, number>[] = [];
+  const first = [...rounds[0]!.slots].sort((a, b) => a - b);
+  const minSlot = first[0]!;
+  ys.push(new Map(first.map((s) => [s, (s - minSlot) * pitch])));
+  for (let r = 1; r < R; r++) {
+    const prev = ys[r - 1]!;
+    const m = new Map<number, number>();
+    for (const s of rounds[r]!.slots) {
+      const a = prev.get(2 * s - 1);
+      const b = prev.get(2 * s);
+      const y = a !== undefined && b !== undefined ? (a + b) / 2 : (a ?? b ?? (prev.size ? Math.min(...prev.values()) : 0));
+      m.set(s, y);
+    }
+    ys.push(m);
+  }
+  const lastSlots = [...rounds[R - 1]!.slots].sort((a, b) => a - b);
+  const fy = ys[R - 1]!.get(lastSlots[0]!) ?? 0;
+  const n1Span = Math.max(...ys[0]!.values()) + TREE.card;
+  let top = 0;
+  if (node && !champCol) top = Math.max(0, TREE.node + TREE.nodeGap - fy);
+  let h = n1Span;
+  // every card's bottom (later rounds never reach below round 1, but a lone feeder can)
+  for (const m of ys) for (const y of m.values()) h = Math.max(h, y + TREE.card);
+  if (opts.extra) h = Math.max(h, fy + TREE.card + TREE.thirdCap + TREE.thirdCard + TREE.card);
+  if (champCol) h = Math.max(h, fy + TREE.card / 2 + TREE.node / 2);
+  const T = (y: number) => TREE.head + TREE.headGap + top + y;
+  const cards: TreeCard[] = [];
+  rounds.forEach((rd, r) => {
+    const byes = new Set(rd.byes ?? []);
+    for (const s of rd.slots) cards.push({ round: r + 1, slot: s, col: r, y: T(ys[r]!.get(s)!), bye: byes.has(s) });
+  });
+  const arms: TreeArm[] = [];
+  for (let r = 1; r < R; r++) {
+    const prev = ys[r - 1]!;
+    for (const s of rounds[r]!.slots) {
+      const ct = ys[r]!.get(s)! + TREE.card / 2;
+      const fa = prev.has(2 * s - 1) ? 2 * s - 1 : null;
+      const fb = prev.has(2 * s) ? 2 * s : null;
+      const from: [number, number][] = [];
+      if (fa !== null) {
+        const ca = prev.get(fa)! + TREE.card / 2;
+        arms.push({ kind: "t", col: r - 1, y: T(Math.min(ca, ct)), h: Math.abs(ct - ca), from: [[r, fa]], to: [r + 1, s] });
+        from.push([r, fa]);
+      }
+      if (fb !== null) {
+        const cb = prev.get(fb)! + TREE.card / 2;
+        arms.push({ kind: "b", col: r - 1, y: T(Math.min(ct, cb)), h: Math.abs(cb - ct), from: [[r, fb]], to: [r + 1, s] });
+        from.push([r, fb]);
+      }
+      if (from.length) arms.push({ kind: "s", col: r - 1, y: T(ct), h: 0, from, to: [r + 1, s] });
+    }
+  }
+  let nodeOut: TreeLayout["node"] = null;
+  if (node) {
+    nodeOut = champCol
+      ? { col: R, y: T(fy + TREE.card / 2 - TREE.node / 2), h: TREE.node, line: { kind: "s", col: R - 1, y: T(fy + TREE.card / 2), h: 0 } }
+      : { col: R - 1, y: T(fy - TREE.nodeGap - TREE.node), h: TREE.node, line: { kind: "v", col: R - 1, y: T(fy - TREE.nodeGap), h: TREE.nodeGap } };
+  }
+  const extra = opts.extra ? { col: R - 1, capY: T(fy + TREE.card + TREE.thirdCap), y: T(fy + TREE.card + TREE.thirdCap + TREE.thirdCard) } : null;
+  return { rounds: R, cols, champCol, height: TREE.head + TREE.headGap + top + h + 2, cards, arms, node: nodeOut, extra };
+}
+
+/** Fit (columns fill the width) unless the bracket is deeper than 3 rounds; the page also switches below 375px. */
+export function treeMode(rounds: number): "fit" | "scroll" {
+  return rounds > 3 ? "scroll" : "fit";
+}
+
+// ── The hub's "Playoff Bracket" card value (bracket-spec §1.1) ──
+
+export interface HubRoundLike {
+  heading: string;
+  weeks: readonly number[];
+  games: readonly { status: "PROJECTED" | "UPCOMING" | "LIVE" | "FINAL"; bye: boolean }[];
+}
+
+export interface HubViewLike {
+  mode: "LIVE" | "PROJECTED";
+  champion: { abbrev: string; name: string } | null;
+  schedule: { firstWeek: number };
+  /** the championship bracket's rounds */
+  rounds: readonly HubRoundLike[];
+  /** the 3rd place game (live alongside the final) */
+  third?: { status: "PROJECTED" | "UPCOMING" | "LIVE" | "FINAL" } | null;
+}
+
+export interface BracketHubValue {
+  /** week: "Week 15" (the next playoff week) · live: a round is being played · champion: the title is decided */
+  kind: "week" | "live" | "champion";
+  /** "Week 15" · "Quarterfinals · Live" · the champion's abbreviation */
+  text: string;
+  /** a narrow form: "Wk 15" · "Live" · the abbreviation */
+  short: string;
+  /** spoken: "Next playoff week: Week 15" · "Quarterfinals, live" · "Champion: Team A" */
+  label: string;
+}
+
+const weeksText = (weeks: readonly number[]) => (weeks.length > 1 ? `Weeks ${weeks[0]}–${weeks[weeks.length - 1]}` : weeks.length ? `Week ${weeks[0]}` : "");
+
+/** The round being played or next to be played (null when every round is final). */
+export function currentRound<T extends HubRoundLike>(rounds: readonly T[]): T | null {
+  for (const r of rounds) {
+    const real = r.games.filter((g) => !g.bye);
+    if (!real.length) continue;
+    if (!real.every((g) => g.status === "FINAL")) return r;
+  }
+  return null;
+}
+
+/**
+ * The hub card's trailing value: the champion once decided, "‹Round› · Live" while a playoff week is on, else the next
+ * playoff week ("Week 15"; after the quarterfinals "Week 16").
+ */
+export function bracketHubValue(view: HubViewLike): BracketHubValue {
+  if (view.champion) return { kind: "champion", text: view.champion.abbrev, short: view.champion.abbrev, label: `Champion: ${view.champion.name}` };
+  if (view.mode === "LIVE") {
+    const live = view.rounds.find((r) => r.games.some((g) => !g.bye && g.status === "LIVE")) ?? (view.third?.status === "LIVE" ? view.rounds[view.rounds.length - 1] : undefined);
+    if (live) return { kind: "live", text: `${live.heading} · Live`, short: "Live", label: `${live.heading}, live` };
+    const next = currentRound(view.rounds);
+    if (next && next.weeks.length) return { kind: "week", text: `Week ${next.weeks[0]}`, short: `Wk ${next.weeks[0]}`, label: `Next playoff week: Week ${next.weeks[0]}` };
+  }
+  const w = view.rounds[0]?.weeks[0] ?? view.schedule.firstWeek;
+  return { kind: "week", text: `Week ${w}`, short: `Wk ${w}`, label: `Playoffs start Week ${w}` };
+}
+
+// ── The page's state line under the title (bracket-spec §2.2) ──
+
+export interface StateLine {
+  kind: "projected" | "upcoming" | "live" | "final" | "champion";
+  /** the text after the live dot / trophy */
+  text: string;
+  /** the champion's name (kind "champion": bold in the line) */
+  strong?: string;
+}
+
+/**
+ * "If the season ended today · after Week 11" · "Quarterfinals · Week 15" · "● Quarterfinals · Live · Week 15" ·
+ * "Quarterfinals · Final" · "🏆 Champion · Team A". `afterWeek` = the last regular-season week with every game final.
+ */
+export function bracketStateLine(view: HubViewLike & { championName?: string | null }, afterWeek: number): StateLine {
+  if (view.champion) return { kind: "champion", text: "Champion · ", strong: view.champion.name };
+  if (view.mode === "PROJECTED") return { kind: "projected", text: afterWeek > 0 ? `If the season ended today · after Week ${afterWeek}` : "If the season ended today" };
+  const live = view.rounds.find((r) => r.games.some((g) => !g.bye && g.status === "LIVE"));
+  if (live) return { kind: "live", text: `${live.heading} · Live · ${weeksText(live.weeks)}` };
+  const next = currentRound(view.rounds);
+  if (next) {
+    const real = next.games.filter((g) => !g.bye);
+    // a round under way between the weeks of a multi-week game reads live above; none started: the round and its week
+    return { kind: real.some((g) => g.status === "FINAL") ? "live" : "upcoming", text: `${next.heading} · ${weeksText(next.weeks)}` };
+  }
+  const last = view.rounds[view.rounds.length - 1];
+  return { kind: "final", text: last ? `${last.heading} · Final` : "Final" };
+}
+
+/**
+ * The format note under the board: how the bracket pairs up after round 1 without reseeding ("no reseeding: #1 plays
+ * the 4/5 winner; #2 plays the 3/6 winner"), or that it reseeds. Null when nothing needs saying.
+ */
+export function reseedNote(plan: BracketPlan, reseed: boolean): string | null {
+  if (plan.rounds < 2) return null;
+  if (reseed) return "reseeded each round: the best seed left plays the worst";
+  if (!plan.byes) return null;
+  const r1 = roundPairings(plan, 1, false, new Map());
+  if (!r1) return null;
+  const parts: string[] = [];
+  for (let s = 1; s <= plan.size / 4; s++) {
+    const a = r1[2 * s - 2];
+    const b = r1[2 * s - 1];
+    if (!a || !b) continue;
+    const bye = a.away === null ? a : b.away === null ? b : null;
+    const game = bye === a ? b : a;
+    if (!bye || bye.home === null || game.away === null || game.home === null) continue;
+    parts.push(`#${bye.home} plays the ${game.home}/${game.away} winner`);
+  }
+  return parts.length ? `no reseeding: ${parts.join("; ")}` : null;
+}

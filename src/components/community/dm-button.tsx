@@ -1,11 +1,12 @@
 "use client";
 // "Message" button: opens (or creates) a direct-message channel with a manager. `iconOnly` renders a 40px round
-// icon button (list rows) with the label as its accessible name.
+// icon button (list rows: the chat bubble in the interactive blue) with the label as its accessible name.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 export function DmButton({
@@ -46,16 +47,16 @@ export function DmButton({
         aria-label={label}
         title={label}
         className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-600 transition-colors hover:bg-brand-600/[0.08] active:bg-brand-600/[0.12] disabled:opacity-60 dark:text-brand-400 dark:hover:bg-brand-400/10",
+          "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-600 transition-colors duration-press after:absolute after:-inset-0.5 after:content-[''] active:bg-pressed-fill active:duration-0 disabled:opacity-dim dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken",
           className,
         )}
       >
-        {busy ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={19} />}
+        {busy ? <Loader2 size={18} className="animate-spin" /> : <Icon name="chatBubble" size={20} />}
       </button>
     );
   return (
     <button type="button" disabled={busy} className={buttonClass(variant, size, className)} onClick={open}>
-      {busy ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />}
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <Icon name="chatBubble" size={15} />}
       {label}
     </button>
   );

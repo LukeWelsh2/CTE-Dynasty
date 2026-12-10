@@ -1,6 +1,7 @@
 "use client";
 // Playoff / bye / title odds by week. Up to three highlighted teams get categorical colors (validated
 // reference slots 1-3); every other team is a recessive gray context line. One axis (percent).
+// Props are frozen: OddsTrendChart({ teams, history, initial, byes }) — the Standings odds view uses it too.
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SegmentedControl } from "@/components/ui/client";
@@ -44,9 +45,9 @@ function useDark() {
 }
 
 const METRICS: { key: Metric; label: string }[] = [
-  { key: "playoff", label: "Make playoffs" },
+  { key: "playoff", label: "Make Playoffs" },
   { key: "bye", label: "Bye" },
-  { key: "champ", label: "Win title" },
+  { key: "champ", label: "Win Title" },
 ];
 
 export function OddsTrendChart({ teams, history, initial, byes }: { teams: TrendTeam[]; history: TrendPoint[]; initial: string[]; byes: number }) {
@@ -76,10 +77,10 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
 
   return (
     <div>
-      <SegmentedControl<Metric> ariaLabel="Odds shown" value={metric} onChange={setMetric} options={metrics.map((m) => ({ value: m.key, label: m.label }))} />
+      <SegmentedControl<Metric> ariaLabel="Odds shown" full value={metric} onChange={setMetric} options={metrics.map((m) => ({ value: m.key, label: m.label }))} />
       <p className="mb-1.5 mt-3 text-footnote text-muted">Highlight up to 3 teams</p>
       {/* one scrolling row of team chips (fades at the edge that has more) */}
-      <ScrollRow role="group" aria-label="Highlighted teams" className="-mx-4 mb-3 gap-2 px-4 pb-1">
+      <ScrollRow role="group" aria-label="Highlighted teams" className="-mx-4 mb-3 scroll-px-4 gap-2 px-4 pb-1">
         {teams.map((t) => {
           const on = picked.includes(t.id);
           return (
@@ -89,8 +90,8 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
               aria-pressed={on}
               onClick={() => toggle(t.id)}
               className={cn(
-                "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-footnote font-semibold transition-colors sm:h-8 sm:px-3",
-                on ? "bg-panel text-ink shadow-[inset_0_0_0_1.5px_rgb(var(--c-ink)/0.35)]" : "bg-sunken text-muted hover:text-ink",
+                "relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-chip px-3 text-footnote font-bold transition-colors duration-press after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+                on ? "bg-surface text-ink shadow-card" : "bg-sunken text-muted active:bg-pressed-fill [@media(hover:hover)]:hover:text-ink",
               )}
             >
               <span className="inline-block h-[3px] w-3.5 rounded" style={{ background: on ? colorOf(t.id) : c.context }} aria-hidden />
@@ -100,7 +101,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
         })}
       </ScrollRow>
       {history.length < 2 ? (
-        <p className="rounded-lg bg-sunken px-3 py-6 text-center text-footnote text-muted">The trend fills in as odds are recomputed after each week.</p>
+        <p className="rounded-bcard bg-sunken px-3 py-6 text-center text-footnote text-muted">The trend fills in as odds are recomputed after each week.</p>
       ) : (
         <div className="h-64 w-full select-none sm:h-72" style={{ touchAction: "pan-y" }} role="img" aria-label={`${METRICS.find((m) => m.key === metric)!.label} odds by week for every team; the odds table above lists the current values`}>
           <ResponsiveContainer width="100%" height="100%">
@@ -120,7 +121,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
                     .sort((a, b) => (picked.includes(b.id) ? 1 : 0) - (picked.includes(a.id) ? 1 : 0) || b.v - a.v);
                   return (
                     <div className="raised max-w-[240px] px-3 py-2 text-footnote">
-                      <div className="mb-1 font-semibold text-muted">After Week {label}</div>
+                      <div className="mb-1 font-bold text-muted">After Week {label}</div>
                       <ul className="space-y-0.5">
                         {vals.map((p) => (
                           <li key={p.id} className={cn("flex items-center gap-2", picked.includes(p.id) ? "text-ink" : "text-muted")}>

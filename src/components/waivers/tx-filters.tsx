@@ -1,11 +1,14 @@
 "use client";
-// Transaction log filters: the type as a scrolling chip row (one tap), then team / season / week selects and the
-// player search — behind a "Filters" toggle on phones (open when one of them is set), always visible from md.
-// Selects submit the GET form on change; the search submits on Enter / Go. Works as a plain GET form without JS.
-import { useRef, useState } from "react";
+// Transaction log filters (v4): the type as a scrolling chip row (one tap), then a second row with the "Filters" chip
+// (team · season · week · player, in a bottom sheet), one removable chip per filter that is set, and the CSV export
+// capsule. Every chip is a plain link (works without JS); the sheet is a GET form that drops empty / default values.
+// URL contract (unchanged): type · team · season ("all" = every season) · week · q · page.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
-import { buttonClass, chipClass } from "@/components/ui/core";
+import { useState } from "react";
+import { Download, Search, SlidersHorizontal, X } from "lucide-react";
+import { Button, buttonClass, chipClass } from "@/components/ui/core";
+import { Modal } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { cn } from "@/lib/utils";
 
@@ -16,17 +19,52 @@ export interface TxFilterOptions {
   weeks: { value: string; label: string }[];
 }
 
-export function TxFilters({ options, values, defaultSeason }: { options: TxFilterOptions; values: { type: string; team: string; season: string; week: string; q: string }; defaultSeason?: string }) {
-  const form = useRef<HTMLFormElement>(null);
-  const typeInput = useRef<HTMLInputElement>(null);
+export interface TxFilterValues {
+  type: string;
+  team: string;
+  season: string;
+  week: string;
+  q: string;
+}
+
+/** "/transactions?…" for these values with `patch` applied (page 1; the default season and "all" types drop out). */
+export function txHref(values: TxFilterValues, patch: Partial<TxFilterValues>, defaultSeason?: string, base = "/transactions"): string {
+  const v = { ...values, ...patch };
+  const p = new URLSearchParams();
+  if (v.type && v.type !== "all") p.set("type", v.type);
+  if (v.team) p.set("team", v.team);
+  if (v.season && v.season !== defaultSeason) p.set("season", v.season);
+  if (v.week) p.set("week", v.week);
+  if (v.q.trim()) p.set("q", v.q.trim());
+  const s = p.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+export function TxFilters({ options, values, defaultSeason, csvHref }: { options: TxFilterOptions; values: TxFilterValues; defaultSeason?: string; csvHref: string }) {
   const router = useRouter();
-  const active = [values.team, values.week, values.q, values.season && values.season !== defaultSeason ? values.season : ""].filter(Boolean).length;
-  const [open, setOpen] = useState(active > 0);
-  const submit = () => form.current?.requestSubmit();
-  const select = (name: string, label: string, value: string, opts: { value: string; label: string }[]) => (
-    <label className="min-w-0">
-      <span className="label">{label}</span>
-      <select name={name} defaultValue={value} onChange={submit} className="input h-10 sm:h-9">
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(values);
+  const seasonSet = !!values.season && values.season !== defaultSeason;
+  const active = [values.team, values.week, values.q, seasonSet ? values.season : ""].filter(Boolean).length;
+  const label = (list: { value: string; label: string }[], v: string) => list.find((o) => o.value === v)?.label ?? v;
+  const set: { key: keyof TxFilterValues; text: string }[] = [
+    ...(values.team ? [{ key: "team" as const, text: label(options.teams, values.team) }] : []),
+    ...(seasonSet ? [{ key: "season" as const, text: label(options.seasons, values.season) }] : []),
+    ...(values.week ? [{ key: "week" as const, text: label(options.weeks, values.week) }] : []),
+    ...(values.q ? [{ key: "q" as const, text: `“${values.q}”` }] : []),
+  ];
+  const openSheet = () => {
+    setDraft(values);
+    setOpen(true);
+  };
+  const apply = () => {
+    setOpen(false);
+    router.push(txHref(draft, {}, defaultSeason));
+  };
+  const select = (name: "team" | "season" | "week", text: string, opts: { value: string; label: string }[]) => (
+    <label className="block min-w-0">
+      <span className="label">{text}</span>
+      <select name={name} value={draft[name]} onChange={(e) => setDraft((d) => ({ ...d, [name]: e.target.value }))} className="input">
         {opts.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -36,88 +74,82 @@ export function TxFilters({ options, values, defaultSeason }: { options: TxFilte
     </label>
   );
   return (
-    <form
-      ref={form}
-      method="get"
-      action="/transactions"
-      onSubmit={(e) => {
-        // keep the URL clean: drop empty / default filters (works without JS as a plain GET form too)
-        e.preventDefault();
-        const p = new URLSearchParams();
-        for (const [k, v] of new FormData(e.currentTarget).entries()) {
-          const s = String(v).trim();
-          if (s && !(k === "type" && s === "all")) p.set(k, s);
-        }
-        const qs = p.toString();
-        router.push(qs ? `/transactions?${qs}` : "/transactions");
-      }}
-      className="space-y-3"
-    >
-      <input ref={typeInput} type="hidden" name="type" defaultValue={values.type} />
-      <div className="flex items-center gap-2">
-        <ScrollRow className="-ml-3 min-w-0 flex-1 gap-2 pl-3 scroll-pl-3 sm:ml-0 sm:pl-0 sm:scroll-pl-0" aria-label="Transaction type" role="radiogroup">
-          {options.types.map((t) => {
-            const on = t.value === values.type;
-            return (
-              <button
-                key={t.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                data-active={on || undefined}
-                className={chipClass(on)}
-                onClick={() => {
-                  if (typeInput.current) typeInput.current.value = t.value;
-                  submit();
-                }}
-              >
-                {t.value === "all" ? "All" : t.label}
-              </button>
-            );
-          })}
-        </ScrollRow>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="tx-more-filters"
-          onClick={() => setOpen((o) => !o)}
-          className={cn(chipClass(open || active > 0), "shrink-0 md:hidden")}
-        >
+    <div className="space-y-2">
+      <ScrollRow as="nav" className="-mx-4 scroll-px-4 gap-2 px-4 py-1.5" aria-label="Transaction type">
+        {options.types.map((t) => {
+          const on = t.value === values.type;
+          return (
+            <Link key={t.value} href={txHref(values, { type: t.value }, defaultSeason)} scroll={false} aria-current={on ? "true" : undefined} data-active={on || undefined} className={chipClass(on)}>
+              {t.value === "all" ? "All" : t.label}
+            </Link>
+          );
+        })}
+      </ScrollRow>
+      <div className="flex flex-wrap items-center gap-2 py-1">
+        <button type="button" onClick={openSheet} aria-haspopup="dialog" className={chipClass(active > 0)}>
           <SlidersHorizontal size={15} aria-hidden />
           Filters{active ? ` · ${active}` : ""}
-          <ChevronDown size={14} className={cn("transition-transform", open && "rotate-180")} aria-hidden />
         </button>
+        {set.map((f) => (
+          <Link key={f.key} href={txHref(values, { [f.key]: f.key === "season" ? (defaultSeason ?? "") : "" }, defaultSeason)} scroll={false} className={cn(chipClass(false), "max-w-[60vw] sm:max-w-xs")} aria-label={`Remove filter ${f.text}`}>
+            <span className="truncate">{f.text}</span>
+            <X size={14} className="shrink-0 text-muted" aria-hidden />
+          </Link>
+        ))}
+        <a href={csvHref} download className={buttonClass("secondary", "sm", "ml-auto")} aria-label="Export these transactions as a CSV file">
+          <Download size={15} aria-hidden /> CSV
+        </a>
       </div>
-      <div id="tx-more-filters" className={cn("card grid-cols-2 gap-x-3 gap-y-2 p-3 md:grid lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.6fr)]", open ? "grid" : "hidden")}>
-        <div className="col-span-2 lg:col-span-1">{select("team", "Team", values.team, options.teams)}</div>
-        {select("season", "Season", values.season, options.seasons)}
-        {select("week", "Week", values.week, options.weeks)}
-        <label className="col-span-2 min-w-0 lg:col-span-1">
-          <span className="label">Player</span>
-          <span className="relative flex items-center gap-1.5">
-            <Search size={15} className="pointer-events-none absolute left-2.5 text-muted" aria-hidden />
-            <input type="search" name="q" defaultValue={values.q} placeholder="Search players or notes" className="input h-10 min-w-0 flex-1 pl-8 sm:h-9" aria-label="Search transactions by player" />
-            <button type="submit" className={buttonClass("secondary", "md", "shrink-0")}>
-              Go
-            </button>
-            {values.q && (
-              <a href={clearQ(values)} className={buttonClass("ghost", "md", "shrink-0 px-2.5")} aria-label="Clear player search">
-                <X size={16} />
-              </a>
-            )}
-          </span>
-        </label>
-      </div>
-    </form>
-  );
-}
 
-function clearQ(v: { type: string; team: string; season: string; week: string }) {
-  const q = new URLSearchParams();
-  if (v.type && v.type !== "all") q.set("type", v.type);
-  if (v.team) q.set("team", v.team);
-  if (v.season) q.set("season", v.season);
-  if (v.week) q.set("week", v.week);
-  const s = q.toString();
-  return s ? `/transactions?${s}` : "/transactions";
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Filters"
+        subtitle="Narrow the log by team, season, week or player."
+        footer={
+          <>
+            <Button variant="secondary" size="lg" type="button" onClick={() => setDraft({ ...values, team: "", week: "", q: "", season: defaultSeason ?? "" })}>
+              Clear
+            </Button>
+            <Button size="lg" type="submit" form="tx-filter-form">
+              Show Results
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="tx-filter-form"
+          method="get"
+          action="/transactions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            apply();
+          }}
+          className="space-y-3"
+        >
+          {values.type !== "all" && <input type="hidden" name="type" value={values.type} />}
+          {select("team", "Team", options.teams)}
+          <div className="grid grid-cols-2 gap-3">
+            {select("season", "Season", options.seasons)}
+            {select("week", "Week", options.weeks)}
+          </div>
+          <label className="block min-w-0">
+            <span className="label">Player</span>
+            <span className="relative flex items-center">
+              <Search size={15} className="pointer-events-none absolute left-3 text-muted" aria-hidden />
+              <input
+                type="search"
+                name="q"
+                value={draft.q}
+                onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))}
+                placeholder="Search players or notes"
+                className="input min-w-0 flex-1 pl-9"
+                aria-label="Search transactions by player"
+              />
+            </span>
+          </label>
+        </form>
+      </Modal>
+    </div>
+  );
 }

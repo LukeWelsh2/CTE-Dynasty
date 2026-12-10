@@ -5,11 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BACK_ROOTS,
+  LANDING,
+  LEAGUE_HUB,
   MAIN_NAV,
   PHONE_TABS,
   activeTabKey,
   backRootFor,
   isTabRoot,
+  navItemActive,
   normalizePath,
   tabActive,
   visibleNav,
@@ -18,8 +21,8 @@ import {
 
 // Every route family in the app (one representative path each) → the one tab it lights, or null for none.
 const ROUTES: [string, TabKey | null][] = [
-  // League (opens Home until the hub takes over; "/" lights it only exactly)
-  ["/", "league"],
+  // League (opens the hub, /league; "/" only redirects — to the Roster or the hub — and lights nothing)
+  ["/", null],
   ["/league", "league"],
   ["/standings", "league"],
   ["/standings/breakdown", "league"],
@@ -107,11 +110,11 @@ test("phone tabs: the Stage-1 set, in order, with their roots", () => {
       ["matchup", "/scoring/my"],
       ["players", "/players"],
       ["trades", "/trades"],
-      ["league", "/"],
+      ["league", "/league"],
     ],
   );
   for (const t of PHONE_TABS) assert.ok(t.label.trim().length > 0, `${t.key} has a label`);
-  assert.deepEqual(BACK_ROOTS, { roster: "/team", matchup: "/scoring/my", players: "/players", trades: "/trades", league: "/" });
+  assert.deepEqual(BACK_ROOTS, { roster: "/team", matchup: "/scoring/my", players: "/players", trades: "/trades", league: "/league" });
 });
 
 test("phone tabs: every route family lights exactly the expected tab (or none)", () => {
@@ -122,10 +125,12 @@ test("phone tabs: every route family lights exactly the expected tab (or none)",
   }
 });
 
-test("phone tabs: whole segments only, '/' exact, queries / hashes / trailing slashes ignored", () => {
+test("phone tabs: whole segments only, '/' lights nothing, queries / hashes / trailing slashes ignored", () => {
   const tab = (k: TabKey) => PHONE_TABS.find((t) => t.key === k)!;
-  // "/" lights League only exactly
-  assert.equal(tabActive("/", tab("league")), true);
+  // "/" redirects (Roster or the hub), so no tab owns it; the hub and its hash do
+  assert.equal(tabActive("/", tab("league")), false);
+  assert.equal(tabActive("/league", tab("league")), true);
+  assert.equal(tabActive("/league#notes", tab("league")), true);
   assert.equal(tabActive("/x", tab("league")), false);
   assert.equal(tabActive("/settings/profile", tab("league")), false);
   // a prefix that isn't a whole segment doesn't count
@@ -139,7 +144,8 @@ test("phone tabs: whole segments only, '/' exact, queries / hashes / trailing sl
   assert.equal(activeTabKey("/waivers#results"), "trades");
   assert.equal(activeTabKey("/team/keepers#league"), "roster");
   assert.equal(activeTabKey("/players?status=available"), "players");
-  assert.equal(activeTabKey("/?tab=x"), "league");
+  assert.equal(activeTabKey("/?tab=x"), null);
+  assert.equal(activeTabKey("/league?x=1#notes"), "league");
   // the legacy argument order (tab, path) still works
   assert.equal(tabActive(tab("roster"), "/team/picks"), true);
   assert.equal(tabActive({ href: "/", match: [] }, "/"), true);
@@ -155,8 +161,9 @@ test("tab roots and the back circle's fallback", () => {
   assert.equal(isTabRoot("/scoring/m2", { myMatchupId: "m1" }), false);
   assert.equal(isTabRoot("/scoring/m1", { myMatchupId: null }), false);
 
-  assert.equal(backRootFor("/standings"), "/");
-  assert.equal(backRootFor("/commissioner/import/accuracy"), "/");
+  assert.equal(backRootFor("/standings"), "/league");
+  assert.equal(backRootFor("/commissioner/import/accuracy"), "/league");
+  assert.equal(backRootFor("/chat"), "/league");
   assert.equal(backRootFor("/team/contracts"), "/team");
   assert.equal(backRootFor("/teams/grid"), "/team");
   assert.equal(backRootFor("/trades/history"), "/trades");
@@ -242,4 +249,24 @@ test("MAIN_NAV: commissioner-only and hidden entries filter, nothing else drops"
   );
   // the source list is untouched
   assert.equal(MAIN_NAV.find((s) => s.key === "standings")!.children!.length, 4);
+});
+
+test("MAIN_NAV: Home opens the League hub and lights only there; League lights on its sub-pages", () => {
+  assert.equal(LEAGUE_HUB, "/league");
+  assert.equal(LANDING, "/team");
+  const home = MAIN_NAV.find((s) => s.key === "home")!;
+  const league = MAIN_NAV.find((s) => s.key === "league")!;
+  assert.equal(home.label, "Home");
+  assert.equal(home.href, "/league");
+  for (const p of ["/league", "/league/", "/league?x=1", "/league#notes"]) {
+    assert.equal(navItemActive(home, p), true, `Home on ${p}`);
+    assert.equal(navItemActive(league, p), false, `League not on ${p}`);
+  }
+  for (const p of ["/", "/team", "/chat", "/leagues"]) assert.equal(navItemActive(home, p), false, `Home not on ${p}`);
+  for (const p of ["/chat", "/managers/u1", "/rules/suggestions", "/recaps/7", "/history"]) assert.equal(navItemActive(league, p), true, `League on ${p}`);
+  // exactly one section lights on the hub
+  assert.deepEqual(
+    MAIN_NAV.filter((s) => navItemActive(s, "/league")).map((s) => s.key),
+    ["home"],
+  );
 });

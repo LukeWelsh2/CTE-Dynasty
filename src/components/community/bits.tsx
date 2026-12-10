@@ -1,9 +1,107 @@
-// Small shared pieces for the League / community pages (server-safe).
+// Small shared pieces for the League / community pages (server-safe), design system v4:
+//   NumCol (a caps label over a bold number at a row's right: "HIGH / 214.84", "RECORD / 9–2"),
+//   KeyTiles (grey key tiles in one row: "SALARY CAP / $300"), FlatList (rows with full-width hairlines),
+//   DiscRow (a 40px disc · bold title (+ YOU / a caps tag) · one grey line · number columns, optionally a link),
+//   SectionNav (the in-page jump chips), ExpandRow (a row that opens in place), LeagueTabs (kept for older pages).
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
-import { Avatar, ResultPill as KitResultPill, TabLinks, TeamLogo, chipClass } from "@/components/ui/core";
+import { Avatar, ResultPill as KitResultPill, TabLinks, TeamLogo, YouTag, chipClass } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
+import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
+
+/** A caps label over a bold number, right-aligned at a row's end ("HIGH / 214.84"). `wide` keeps 4-digit points. */
+export function NumCol({ label, value, wide, className, tone }: { label: string; value: React.ReactNode; wide?: boolean; className?: string; tone?: "win" | "loss" | "muted" }) {
+  return (
+    <span className={cn("flex shrink-0 flex-col items-end text-right", wide ? "min-w-[56px]" : "min-w-[44px]", className)}>
+      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
+      <span className={cn("numeral whitespace-nowrap text-headline", tone === "win" ? "text-win" : tone === "loss" ? "text-loss" : tone === "muted" ? "text-muted" : "text-ink")}>{value}</span>
+    </span>
+  );
+}
+
+export type KeyTile = { label: string; value: React.ReactNode; sub?: React.ReactNode; title?: string };
+
+/** Grey key tiles in one row, 4px apart, the row's outer corners rounded: a caps label over an 18px bold value. */
+export function KeyTiles({ items, className }: { items: KeyTile[]; className?: string }) {
+  return (
+    <dl className={cn("grid auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-bcard", className)}>
+      {items.map((it) => (
+        <div key={it.label} title={it.title} className="flex min-h-12 min-w-0 flex-col items-center justify-center bg-sunken px-1 py-1.5 text-center">
+          <dt className="max-w-full truncate font-label text-label uppercase text-muted">{it.label}</dt>
+          <dd className="numeral max-w-full truncate text-title-2 text-ink">{it.value}</dd>
+          {it.sub != null && <dd className="max-w-full truncate text-footnote text-muted">{it.sub}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A flat list: rows on the page with full-width hairlines between them (no card). */
+export function FlatList({ children, className, as: Tag = "ul" }: { children: React.ReactNode; className?: string; as?: "ul" | "ol" }) {
+  return <Tag className={cn("[&>li+li]:border-t [&>li+li]:border-line", className)}>{children}</Tag>;
+}
+
+/**
+ * The v4 list row: a 40px disc (team logo, avatar, glyph) · a bold title (YOU tag / a caps `tag` after it) over one
+ * grey line · number columns at the right · a chevron for links. 64px tall; `wrap` lets the title run to two lines.
+ */
+export function DiscRow({
+  href,
+  lead,
+  title,
+  sub,
+  mine,
+  tag,
+  right,
+  chevron,
+  wrap,
+  className,
+  titleText,
+}: {
+  href?: string;
+  lead?: React.ReactNode;
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  mine?: boolean;
+  /** a caps tag after the title ("NO MANAGER") */
+  tag?: React.ReactNode;
+  right?: React.ReactNode;
+  chevron?: boolean;
+  wrap?: boolean;
+  className?: string;
+  titleText?: string;
+}) {
+  const inner = (
+    <>
+      {lead && <span className="flex shrink-0 items-center">{lead}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline">
+          <span className={cn("min-w-0 text-subhead font-bold text-ink", wrap ? "line-clamp-2 [text-wrap:pretty]" : "truncate")} title={titleText ?? (typeof title === "string" ? title : undefined)}>
+            {title}
+          </span>
+          {mine && <YouTag />}
+          {tag && <span className="ml-1.5 shrink-0 whitespace-nowrap font-label text-label uppercase text-muted">{tag}</span>}
+        </span>
+        {sub != null && sub !== false && sub !== "" && <span className={cn("mt-0.5 block text-footnote text-muted", wrap ? "line-clamp-2" : "truncate")}>{sub}</span>}
+      </span>
+      {right != null && <span className="flex shrink-0 items-center gap-3">{right}</span>}
+      {chevron && href && <Icon name="chevronRight" size={13} className="-mr-0.5 shrink-0 text-faint" />}
+    </>
+  );
+  const cls = cn("flex min-h-16 items-center gap-3 py-2.5", className);
+  return href ? (
+    <Link href={href} className={cn(cls, "-mx-4 px-4 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken")}>
+      {inner}
+    </Link>
+  ) : (
+    <div className={cls}>{inner}</div>
+  );
+}
+
+/** A 40px grey disc with a glyph (the Champions trophy, an award). */
+export function GlyphDisc({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken text-muted [&>svg]:h-5 [&>svg]:w-5", className)}>{children}</span>;
+}
 
 export function LeagueTabs({ active }: { active: "hub" | "managers" | "suggestions" | "history" | "chat" | "rules" }) {
   return (
@@ -43,12 +141,12 @@ export function ManagerChip({ m, size = 28, showTeam = true, className }: { m: M
     <>
       <Avatar name={m.name} src={m.avatarUrl} size={size} />
       <span className="min-w-0">
-        <span className="block truncate font-semibold text-ink" title={m.name}>
+        <span className="block truncate font-bold text-ink" title={m.name}>
           {m.name}
         </span>
         {showTeam && m.team && (
           <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-muted" title={m.team.name}>
-            <TeamLogo team={m.team} size={14} className="shrink-0 rounded-[3px]" /> <span className="truncate">{m.team.name}</span>
+            <TeamLogo team={m.team} size={16} round className="shrink-0" /> <span className="truncate">{m.team.name}</span>
           </span>
         )}
       </span>
@@ -76,11 +174,11 @@ export function signed(n: number, d = 1) {
   return n > 0 ? `+${v}` : v;
 }
 
-/** Sticky in-page section navigation (anchor chips) for long pages: scrolls sideways with a fade on phones. */
+/** In-page jump chips for long pages (v4 chip row): one row of grey chips that scrolls sideways on phones. */
 export function SectionNav({ items, className }: { items: { id: string; label: string }[]; className?: string }) {
   return (
-    <div className={cn("sticky top-0 max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] z-20 -mx-4 mb-4 border-b border-line/70 bg-surface sm:-mx-4", className)}>
-      <ScrollRow as="nav" snap={false} aria-label="On this page" className="gap-2 px-4 py-2 sm:px-4">
+    <div className={cn("-mx-4 mb-4 min-w-0", className)}>
+      <ScrollRow as="nav" snap={false} aria-label="On this page" className="-my-1.5 gap-1 px-4 py-1.5">
         {items.map((i) => (
           <a key={i.id} href={`#${i.id}`} className={chipClass(false, "md")}>
             {i.label}
@@ -95,21 +193,20 @@ export function SectionNav({ items, className }: { items: { id: string; label: s
  * A list row that expands in place (server-safe <details>, the Standings pattern): the summary is the row (≥56px,
  * chevron on the right), the body renders below on a sunken band — use it for the columns a phone can't show.
  */
-export function ExpandRow({ summary, children, mine, className }: { summary: React.ReactNode; children: React.ReactNode; mine?: boolean; className?: string }) {
+export function ExpandRow({ summary, children, mine: _mine, className }: { summary: React.ReactNode; children: React.ReactNode; /** kept for older callers: show the YOU tag in the summary instead */ mine?: boolean; className?: string }) {
   return (
     <li>
       <details className="group">
         <summary
           className={cn(
-            "flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70 [&::-webkit-details-marker]:hidden",
-            mine && "shadow-[inset_3px_0_0_rgb(var(--c-accent))]",
+            "-mx-4 flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-2 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken [&::-webkit-details-marker]:hidden",
             className,
           )}
         >
           {summary}
-          <ChevronDown size={16} className="-mr-1 shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
+          <Icon name="chevronDown" size={12} className="shrink-0 text-muted transition-transform duration-quick group-open:rotate-180" />
         </summary>
-        <div className="bg-sunken px-4 py-3">{children}</div>
+        <div className="mb-2 rounded-md bg-sunken px-4 py-3">{children}</div>
       </details>
     </li>
   );

@@ -1,84 +1,26 @@
-// Weekly recap archive — "What happened each week?". Summary strip (recaps · latest · season high · emailed) → the
-// latest recap as a white feature card (headline, intro, award rows, one blue button) → every earlier week as one
-// tappable row (headline + the week's top award). Each week's full awards, matchup of the week and finals live on
-// its recap page, one tap away. Completed weeks without a recap can still be opened (generated on demand).
+// /recaps — the League Journalist (design system v4, REF/61). "What happened each week?" Large title, the season
+// segments when the league has several, the commissioner's Backfill capsule, the in-progress week, then the latest
+// recap as a news block (headline, the story's first four lines, "High score · Average · Read") and every earlier
+// week as a row (the top scorer's disc, the headline, "Week n · Emailed", HIGH). Completed weeks without a recap open
+// too (the recap is written on demand).
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight, ChevronRight, Hourglass, Mail, Newspaper } from "lucide-react";
-import { Alert, ButtonLink, EmptyState, PageHeader, Panel, SegmentedLinks, SummaryStrip } from "@/components/ui/core";
+import { Alert, ButtonLink, EmptyState, MoreLink, PageHeader, SectionBar, SegmentedLinks } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
-import { cn } from "@/lib/utils";
+import { Icon } from "@/components/ui/icons";
+import { DiscRow, NumCol } from "@/components/community/bits";
 import { getLeagueContext } from "@/lib/league";
-import { loadRecapArchive, type ArchiveCard } from "@/lib/recap/queries";
-import { AWARD_SHORT, AwardIcon, fmtWhen, pts, RecapLogo, teamOf } from "./_components/bits";
+import { loadRecapArchive, recapHref, recapTeaserData } from "@/lib/recap/queries";
+import { fmtWhen, pts, RecapLogo, teamOf } from "./_components/bits";
 import { BackfillRecapsButton } from "./_components/backfill-button";
+import { RecapTeaser } from "./_components/teaser";
 
-export const metadata: Metadata = { title: "Weekly Recaps" };
+export const metadata: Metadata = { title: "League Journalist" };
 
 const DAY_NAMES: Record<string, string> = { SUN: "Sunday", MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday" };
 
 function hourText(h: number) {
   const hr = ((h + 11) % 12) + 1;
   return `${hr}:00 ${h < 12 ? "AM" : "PM"}`;
-}
-
-/** Award rows: icon · short award name · team · value. */
-function AwardList({ card, limit }: { card: ArchiveCard; limit: number }) {
-  if (!card.awards.length) return null;
-  return (
-    <ShowMore as="ul" initial={limit} className="divide-y divide-line/70" moreLabel={card.awards.length > limit ? `${card.awards.length - limit} more award${card.awards.length - limit === 1 ? "" : "s"}` : undefined}>
-      {card.awards.map((a) => {
-        const t = teamOf(card.teams, a.teamId);
-        return (
-          <li key={a.key} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-            <AwardIcon k={a.key} size={15} />
-            <span className="min-w-0 flex-1">
-              <span className="eyebrow block truncate" title={a.title}>
-                {AWARD_SHORT[a.key] ?? a.title}
-              </span>
-              <span className="block truncate text-headline leading-5 text-ink sm:text-sm" title={t.name}>
-                {t.name}
-              </span>
-            </span>
-            <span className="numeral shrink-0 text-headline text-ink">{a.value}</span>
-          </li>
-        );
-      })}
-    </ShowMore>
-  );
-}
-
-/** Final scores for a week whose recap isn't written yet. */
-function WeekResults({ card, decimals, limit = 3 }: { card: ArchiveCard; decimals: number; limit?: number }) {
-  if (!card.results.length) return null;
-  return (
-    <ShowMore as="ul" initial={limit} className="divide-y divide-line/70">
-      {card.results.map((r) => {
-        const w = teamOf(card.teams, r.winnerId);
-        const l = teamOf(card.teams, r.loserId);
-        return (
-          <li key={r.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-            <RecapLogo team={w} size={28} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{w.name}</span>
-              <span className="block truncate text-footnote text-muted">
-                {r.leading ? (r.tie ? "level with" : "leads") : r.tie ? "tied" : "def."} {l.name}
-                {r.leading ? ` · wk ${r.leading.leg} of ${r.leading.legs}` : r.weeks ? ` · ${r.weeks} wks${r.winnerScore === r.loserScore ? ", tiebreaker" : ""}` : ""}
-              </span>
-            </span>
-            <span className="numeral shrink-0 text-right text-headline text-ink sm:text-sm">
-              {pts(r.winnerScore, decimals)}
-              <span className="block text-footnote font-normal text-muted">{pts(r.loserScore, decimals)}</span>
-            </span>
-          </li>
-        );
-      })}
-    </ShowMore>
-  );
-}
-
-function recapHref(week: number, season: number, current: number) {
-  return season === current ? `/recaps/${week}` : `/recaps/${week}?season=${season}`;
 }
 
 export default async function RecapsPage({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
@@ -92,19 +34,18 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
   const [feature, ...rest] = archive.cards;
   const d = archive.decimals;
   const missing = archive.cards.filter((c) => c.status === "PENDING").length;
-  const written = archive.cards.length - missing;
   const emailed = archive.cards.filter((c) => c.sentAt).length;
-  const seasonHigh = archive.cards.reduce<{ score: number; team: ReturnType<typeof teamOf>; week: number } | null>(
-    (best, c) => (c.high && (!best || c.high.score > best.score) ? { score: c.high.score, team: teamOf(c.teams, c.high.teamId), week: c.week } : best),
+  const written = archive.cards.length - missing;
+  const seasonHigh = archive.cards.reduce<{ score: number; teamId: string; week: number } | null>(
+    (best, c) => (c.high && (!best || c.high.score > best.score) ? { score: c.high.score, teamId: c.high.teamId, week: c.week } : best),
     null,
   );
 
   return (
-    <div>
+    <div className="mx-auto max-w-3xl">
       <PageHeader
-        kicker={`${season} season`}
-        title="Weekly recaps"
-        subtitle={n.weeklyRecapEnabled ? `Emailed ${schedule}` : "Awards, storylines and report cards"}
+        title="League Journalist"
+        shortTitle="Journalist"
         actions={ctx.isCommish && missing > 0 ? <BackfillRecapsButton season={season} missing={missing} /> : undefined}
       />
 
@@ -117,113 +58,73 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
         />
       )}
 
-      {archive.cards.length > 0 && (
-        // 2×2 on phones so no number or subline is cut
-        <SummaryStrip
-          className="mb-4 grid-cols-2 sm:grid-cols-4"
-          items={[
-            { label: "Recaps", value: written, sub: missing ? `${missing} to write` : `${archive.cards.length} weeks` },
-            { label: "Latest", value: feature ? `Wk ${feature.week}` : "—", sub: feature?.sentAt ? fmtWhen(feature.sentAt, tz, false) : "web only", href: feature ? recapHref(feature.week, season, ctx.season) : undefined, title: feature?.sentAt ? `Emailed ${fmtWhen(feature.sentAt, tz)}` : undefined },
-            seasonHigh
-              ? { label: "Season high", value: seasonHigh.score.toFixed(1), sub: `${seasonHigh.team.abbrev} · wk ${seasonHigh.week}`, title: `Season high: ${seasonHigh.team.name}, ${pts(seasonHigh.score, d)} in Week ${seasonHigh.week}` }
-              : { label: "Season high", value: "—" },
-            { label: "Emailed", value: emailed, sub: n.weeklyRecapEnabled ? "league" : "auto off", title: n.weeklyRecapEnabled ? "Recaps emailed to the league" : "Automatic recap emails are off" },
-          ]}
-        />
-      )}
-
       {archive.inProgressWeek && season === ctx.season && (
-        <Alert tone="info" className="mb-4 flex flex-wrap items-center gap-3">
-          <Hourglass size={16} className="shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <b>Week {archive.inProgressWeek}</b> is in progress · recap when every game is final
-          </span>
-          <ButtonLink href={`/scoring?week=${archive.inProgressWeek}`} size="sm" variant="secondary">
-            Live scoring
-          </ButtonLink>
+        <Alert tone="info" className="mb-4">
+          <b>Week {archive.inProgressWeek}</b> is in progress. Its recap is written when every game is final.{" "}
+          <MoreLink href={`/scoring?week=${archive.inProgressWeek}`}>Live Scoring</MoreLink>
         </Alert>
       )}
 
       {!feature ? (
         season === ctx.season ? (
-          <EmptyState title="No recaps yet" icon={<Newspaper size={24} />}>
-            The first recap arrives after Week {settings.general.firstWeek} is final: awards, every matchup, lineup efficiency, standings movement and a preview of the next week.
+          <EmptyState title="No Recaps Yet" icon={<Icon name="newsDoc" size={32} />}>
+            The journalist writes one after Week {settings.general.firstWeek} is final: awards, every matchup, lineup efficiency, standings movement and a preview of the next week.
           </EmptyState>
         ) : (
-          <EmptyState title={`No recaps for the ${season} season`} icon={<Newspaper size={24} />}>
+          <EmptyState title={`No Recaps for ${season}`} icon={<Icon name="newsDoc" size={32} />}>
             The league has no completed weeks on record for {season}.
             <div className="mt-4">
               <ButtonLink href="/recaps" size="sm" variant="secondary">
-                {ctx.season} recaps
+                {ctx.season} Recaps
               </ButtonLink>
             </div>
           </EmptyState>
         )
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-          {/* the latest recap */}
-          <section className="card overflow-hidden" aria-labelledby="latest-title">
-            <div className="px-4 pb-3 pt-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow">Latest · {feature.weekLabel}</span>
-                {feature.sentAt && (
-                  <span className="inline-flex items-center gap-1 text-footnote text-muted">
-                    <Mail size={12} aria-hidden /> Emailed {fmtWhen(feature.sentAt, tz, false)}
-                  </span>
-                )}
-              </div>
-              <h2 id="latest-title" className="mt-1.5 text-[22px] font-bold leading-[1.2] tracking-[-0.015em] text-ink">
-                <Link href={recapHref(feature.week, season, ctx.season)} className="hover:underline">
-                  {feature.headline ?? `Week ${feature.week} is final`}
-                </Link>
-              </h2>
-              {feature.intro ? (
-                <p className="mt-2 line-clamp-3 max-w-[70ch] text-callout leading-relaxed text-muted sm:text-sm">{feature.intro}</p>
-              ) : (
-                <p className="mt-2 text-callout text-muted sm:text-sm">
-                  Every Week {feature.week} game is final.{feature.high ? ` ${teamOf(feature.teams, feature.high.teamId).name} led the league with ${pts(feature.high.score, d)}.` : ""}
-                </p>
-              )}
-            </div>
-            <div className="border-t border-line/70">{feature.awards.length > 0 ? <AwardList card={feature} limit={4} /> : <WeekResults card={feature} decimals={d} limit={4} />}</div>
-            <div className="border-t border-line/70 p-4">
-              <ButtonLink href={recapHref(feature.week, season, ctx.season)} size="md" className="w-full sm:w-auto">
-                {feature.status === "READY" ? `Read the Week ${feature.week} recap` : `Write & read Week ${feature.week}`} <ArrowRight size={15} aria-hidden />
-              </ButtonLink>
-            </div>
-          </section>
+        <>
+          <RecapTeaser teaser={recapTeaserData(feature, { season, currentSeason: ctx.season, decimals: d })} />
+          <p className="mt-1 text-footnote text-muted">
+            {feature.status === "PENDING" ? "Not written yet" : feature.sentAt ? `Emailed ${fmtWhen(feature.sentAt, tz, false)}` : "Web only, not emailed"}
+          </p>
 
           {rest.length > 0 && (
-            <Panel title="Earlier weeks" subtitle={`${rest.length} week${rest.length === 1 ? "" : "s"}`} noPad>
-              <ShowMore as="ul" initial={6} className="divide-y divide-line/70 border-t border-line/70">
+            <SectionBar
+              className="mt-6"
+              title="Earlier Recaps"
+              value={`${rest.length} week${rest.length === 1 ? "" : "s"}`}
+              info={
+                <p>
+                  The journalist writes a recap once every game of a week is final{n.weeklyRecapEnabled ? ` and emails it to the league ${schedule}` : "; automatic recap emails are off"}. {emailed} of{" "}
+                  {archive.cards.length} weeks were emailed this season.
+                </p>
+              }
+              infoTitle="About Recaps"
+            >
+              <ShowMore as="ul" initial={8} className="[&>li+li]:border-t [&>li+li]:border-line">
                 {rest.map((card) => {
-                  const top = card.awards.find((a) => a.key === "TOP_SCORE") ?? card.awards[0];
-                  const topTeam = top ? teamOf(card.teams, top.teamId) : card.high ? teamOf(card.teams, card.high.teamId) : null;
+                  const top = card.high ? teamOf(card.teams, card.high.teamId) : null;
+                  const state = card.status === "PENDING" ? "Not written yet" : card.sentAt ? "Emailed" : "Web only";
                   return (
                     <li key={card.week}>
-                      <Link href={recapHref(card.week, season, ctx.season)} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-sunken/70 active:bg-sunken">
-                        <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-sunken leading-none">
-                          <span className="text-badge font-semibold uppercase tracking-[0.04em] text-muted">Wk</span>
-                          <span className="numeral text-title-2 font-bold text-ink">{card.week}</span>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="line-clamp-2 text-headline leading-5 text-ink sm:text-sm">{card.headline ?? `Week ${card.week} final`}</span>
-                          <span className="mt-0.5 block truncate text-footnote leading-[18px] text-muted">
-                            <span className={cn("font-semibold", card.status === "PENDING" ? "text-amber-700 dark:text-amber-300" : card.sentAt ? "text-ink" : "text-muted")}>
-                              {card.status === "PENDING" ? "Not written" : card.sentAt ? "Emailed" : "Web only"}
-                            </span>
-                            {topTeam ? ` · ${top ? AWARD_SHORT[top.key] ?? top.title : "Top score"}: ${topTeam.abbrev} ${top ? top.value : card.high ? pts(card.high.score, d) : ""}` : ""}
-                          </span>
-                        </span>
-                        <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
-                      </Link>
+                      <DiscRow
+                        href={recapHref(card.week, season, ctx.season)}
+                        wrap
+                        lead={top ? <RecapLogo team={top} size={40} /> : <span className="grid h-10 w-10 place-items-center rounded-full bg-sunken text-muted"><Icon name="newsDoc" size={20} /></span>}
+                        title={card.headline ?? `Week ${card.week} is final`}
+                        sub={`Week ${card.week} · ${state}`}
+                        right={card.high ? <NumCol label="High" value={pts(card.high.score, d)} wide /> : undefined}
+                      />
                     </li>
                   );
                 })}
               </ShowMore>
-            </Panel>
+            </SectionBar>
           )}
-        </div>
+          <p className="mt-3 text-footnote text-muted">
+            {written} of {archive.cards.length} week{archive.cards.length === 1 ? "" : "s"} written · {emailed} emailed
+            {seasonHigh ? ` · season high ${pts(seasonHigh.score, d)} by ${feature.teams[seasonHigh.teamId]?.name ?? "a team"} in Week ${seasonHigh.week}` : ""}
+          </p>
+        </>
       )}
     </div>
   );

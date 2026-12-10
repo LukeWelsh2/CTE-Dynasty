@@ -288,6 +288,7 @@ export default async function WaiversPage() {
 
           {fab && (
             <Panel
+              id="budget"
               className="order-4 min-w-0 lg:order-none"
               title="FAB left"
               subtitle={`${season} · $${w.faabBudget} per team${w.faabTradable && settings.trades.allowFaabTrading ? " · tradable" : ""}`}
@@ -331,6 +332,7 @@ export default async function WaiversPage() {
 
           {orderRelevant && (
             <Panel
+              id="order"
               className="order-5 min-w-0 lg:order-none"
               title="Waiver order"
               subtitle={w.priorityType === "ROLLING" ? (fab ? "Rolling · a won tie moves a team to the back" : "Rolling · a win moves a team to the back") : "Resets after every run · worst record first"}

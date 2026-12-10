@@ -189,3 +189,55 @@ export function seasonSummaries(finishes: Map<string, FinishLike[]>, games: Game
       };
     });
 }
+
+// ───────── One season's weekly scores (the History page's HIGH · AVERAGE · LOW trio and Weekly High Scores) ─────────
+
+export interface WeeklyHigh {
+  season: number;
+  week: number;
+  teamId: string;
+  ownerKey: string;
+  pf: number;
+  /** other teams that tied the high score that week */
+  tiedTeamIds: string[];
+}
+
+/** The top score of every regular-season week of `season`, newest week first (a tie lists the other teams). */
+export function weeklyHighs(games: GameRow[], season: number): WeeklyHigh[] {
+  const byWeek = new Map<number, GameRow[]>();
+  for (const g of games) {
+    if (g.season !== season || g.isPlayoff) continue;
+    (byWeek.get(g.week) ?? byWeek.set(g.week, []).get(g.week)!).push(g);
+  }
+  const out: WeeklyHigh[] = [];
+  for (const [week, list] of byWeek) {
+    const top = Math.max(...list.map((g) => g.pf));
+    if (!(top > 0)) continue;
+    const leaders = list.filter((g) => g.pf === top).sort((a, b) => a.teamId.localeCompare(b.teamId));
+    out.push({ season, week, teamId: leaders[0].teamId, ownerKey: leaders[0].ownerKey, pf: top, tiedTeamIds: leaders.slice(1).map((g) => g.teamId) });
+  }
+  return out.sort((a, b) => b.week - a.week);
+}
+
+export interface ScoreSpread {
+  high: { teamId: string; week: number; pf: number } | null;
+  low: { teamId: string; week: number; pf: number } | null;
+  /** mean team score; null with no scored games */
+  average: number | null;
+  games: number;
+}
+
+/** Highest, lowest and average team score over the regular-season weeks of `season` (unplayed 0–0 sides ignored). */
+export function seasonScoreSpread(games: GameRow[], season: number): ScoreSpread {
+  const rows = games.filter((g) => g.season === season && !g.isPlayoff && (g.pf > 0 || g.pa > 0));
+  if (!rows.length) return { high: null, low: null, average: null, games: 0 };
+  let hi = rows[0];
+  let lo = rows[0];
+  let sum = 0;
+  for (const g of rows) {
+    if (g.pf > hi.pf || (g.pf === hi.pf && g.week < hi.week)) hi = g;
+    if (g.pf < lo.pf || (g.pf === lo.pf && g.week < lo.week)) lo = g;
+    sum += g.pf;
+  }
+  return { high: { teamId: hi.teamId, week: hi.week, pf: hi.pf }, low: { teamId: lo.teamId, week: lo.week, pf: lo.pf }, average: Math.round((sum / rows.length) * 100) / 100, games: rows.length };
+}

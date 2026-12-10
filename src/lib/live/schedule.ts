@@ -5,7 +5,9 @@ import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { winProbability, type TeamWeekScore } from "@/lib/scoreboard";
 import { playoffGameOdds, weekBoard } from "@/lib/live/board";
-import { playoffGameContexts, type PlayoffGameContext } from "@/lib/playoffs/bracket";
+import { buildBracketSeeds, loadManualSeeds, loadStoredBracket, playoffGameContexts, type PlayoffGameContext } from "@/lib/playoffs/bracket";
+import { bracketPlan, roundPairings } from "@/lib/playoffs/structure";
+import type { StandingRow } from "@/lib/standings";
 import { leagueKeyDates, matchupRoundLabel, playoffWeekInfo, regularSeasonLastWeek } from "@/lib/live/format";
 import { standingsMap, teamRef } from "@/lib/live/queries";
 import type { TeamRef } from "@/lib/live/types";
@@ -127,7 +129,47 @@ export async function loadSchedule(ctx: LeagueContext) {
   const keyDates = leagueKeyDates(settings).map((k) => {
     const d = dateBy.get(k.week);
     const at = endOfWeek.has(k.key) ? d?._max.startTime : d?._min.startTime;
-    return { ...k, start: at?.toISOString() ?? null };
+    return { ...k, label: KEY_DATE_TITLES[k.key] ?? k.label, start: at?.toISOString() ?? null };
   });
   return { games, weeks, teams: teams.map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev })), standings, pfRank, keyDates };
+}
+
+/** Key-date row titles in Title Case (v4), by leagueKeyDates key; the source keeps its sentence-case labels. */
+const KEY_DATE_TITLES: Record<string, string> = {
+  taxi: "Taxi Squad Deadline",
+  rivalry: "Rivalry Week",
+  reverse: "Reverse Scoring Week",
+  trade: "Trade Deadline",
+  regend: "Regular Season Ends",
+  playoffs: "Playoffs Begin",
+  championship: "Championship",
+};
+
+export interface PlayoffProjection {
+  /** true once the commissioner's bracket is seeded (stored); false = "if the season ended today" */
+  seeded: boolean;
+  /** championship-bracket seeds (seed = bracket position seed, displaySeed = the number shown) */
+  seeds: { teamId: string; seed: number; displaySeed: number }[];
+  /** round-1 pairings of local seeds (null = an empty bye slot); null for conference brackets (see /playoffs) */
+  pairings: { home: number | null; away: number | null }[] | null;
+  rounds: number;
+}
+
+/**
+ * Round 1 of the championship bracket for the schedule's Playoffs section: the stored bracket once seeded, else the
+ * seeds the current standings would give (commissioner's manual order when allowed). Read-only: it never stores.
+ */
+export async function loadPlayoffProjection(ctx: Pick<LeagueContext, "league" | "season" | "settings">, standings: Map<string, StandingRow>): Promise<PlayoffProjection | null> {
+  const { league, season, settings } = ctx;
+  const rows = [...standings.values()].sort((a, b) => a.rank - b.rank);
+  if (rows.length < 2 || settings.playoffs.teams < 2) return null;
+  const [stored, manual] = await Promise.all([loadStoredBracket(league.id, season), loadManualSeeds(league.id, season)]);
+  const b = stored ?? buildBracketSeeds(rows, settings, season, manual?.teamIds ?? null);
+  const plan = bracketPlan(b.winners.length);
+  return {
+    seeded: !!stored,
+    seeds: b.winners.map((w) => ({ teamId: w.teamId, seed: w.seed, displaySeed: w.displaySeed })),
+    pairings: b.conferenceMode ? null : roundPairings(plan, 1, b.reseed, new Map()),
+    rounds: plan.rounds,
+  };
 }

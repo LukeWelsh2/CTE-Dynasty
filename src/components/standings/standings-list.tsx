@@ -1,12 +1,15 @@
 "use client";
-// Phone standings (docs/DESIGN.md → Reference screens → Standings): ranked rows with at most four visible columns —
-// rank · team (+ manager) · two key numbers picked by a column switcher (Overview | Points | Form). Tapping a row
-// expands every other column as a stat grid (nothing in the desktop table is lost), plus the tiebreak note.
+// Phone Full Standings (v4; DESIGN.md "lists before tables"): flat ranked rows under a label-face column head, two or
+// three numbers picked by a column switcher (Record · Points · Form · Ranks). Tapping a row opens every other column of
+// the desktop table as a stat grid (nothing is lost), with the tiebreak note and a link to the team.
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { ResultPill, Stat, TeamLogo } from "@/components/ui/core";
+import { Stat, TeamLogo } from "@/components/ui/core";
+import { SegmentedControl } from "@/components/ui/client";
+import { YouTag } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
+import { CutLine } from "./cut-line";
 
 export interface PhoneStandingsRow {
   team: { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string };
@@ -15,13 +18,16 @@ export interface PhoneStandingsRow {
   mine: boolean;
   marker: { code: string; title: string } | null;
   seed: number | null;
-  /** conference playoffs: "N1" instead of "#1" */
+  /** conference playoffs: "N1" instead of "1" */
   seedLabel?: string | null;
   byeSeed: boolean;
   record: string;
   pct: string;
   gb: string;
+  /** division record */
   div: string | null;
+  /** place in the division ("E2") */
+  divPlace: string | null;
   pf: string;
   pa: string;
   diff: number;
@@ -29,6 +35,8 @@ export interface PhoneStandingsRow {
   last5: ("W" | "L" | "T")[];
   allPlay: string | null;
   median: string | null;
+  /** power rank (null when the league hides power rankings) */
+  power: number | null;
   hiWk: number;
   avg: string;
   odds: string | null;
@@ -41,133 +49,110 @@ export interface PhoneStandingsRow {
   tieNote: string | null;
 }
 
-type Mode = "overview" | "points" | "form";
+type Mode = "record" | "points" | "form" | "ranks";
+
+function Last5({ results }: { results: ("W" | "L" | "T")[] }) {
+  if (!results.length) return <span className="text-muted">–</span>;
+  return (
+    <span className="inline-flex gap-[3px]" aria-label={`Last ${results.length}: ${results.join(" ")}`}>
+      {results.map((x, k) => (
+        <span key={k} aria-hidden className={cn("inline-block w-[1.05em] text-center", x === "W" ? "text-win" : x === "L" ? "text-loss" : "text-muted")}>
+          {x}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const W = { sm: "w-9", md: "w-12", lg: "w-16", l5: "w-[4.75rem]" } as const;
 
 export function StandingsList({
   rows,
   playoffAfter,
   byeAfter,
   hasOdds,
-  title,
-  subtitle,
-  label = "Overall standings",
+  label = "Full standings",
 }: {
   rows: PhoneStandingsRow[];
   playoffAfter: number | null;
   byeAfter: number | null;
   hasOdds: boolean;
-  /** card title (division view: one list per division) */
-  title?: string;
-  subtitle?: string;
   label?: string;
 }) {
-  const [mode, setMode] = useState<Mode>("overview");
+  const [mode, setMode] = useState<Mode>("record");
   const [open, setOpen] = useState<string | null>(null);
-  const heads: Record<Mode, [string, string]> = {
-    overview: ["W-L-T", hasOdds ? "Playoff" : "PF"],
-    points: ["PF", "PA"],
-    form: ["Strk", "Last 5"],
-  };
-  const cut = (label: string, dotted?: boolean) => (
-    <li aria-hidden className="flex items-center gap-2 px-4 py-0.5 text-badge font-semibold uppercase tracking-[0.06em] text-muted">
-      <span className={cn("h-px flex-1 border-t border-ink/25 dark:border-white/25", dotted ? "border-dotted" : "border-dashed")} />
-      {label}
-      <span className={cn("h-px flex-1 border-t border-ink/25 dark:border-white/25", dotted ? "border-dotted" : "border-dashed")} />
-    </li>
-  );
+  const hasRanks = rows.some((r) => r.divPlace !== null || r.allPlay !== null || r.power !== null);
+  const options: { value: Mode; label: string }[] = [
+    { value: "record", label: "Record" },
+    { value: "points", label: "Points" },
+    { value: "form", label: "Form" },
+    ...(hasRanks ? [{ value: "ranks" as const, label: "Ranks" }] : []),
+  ];
+  const first = rows[0];
+  const cols: { key: string; head: string; title?: string; w: string; cell: (r: PhoneStandingsRow) => React.ReactNode }[] =
+    mode === "record"
+      ? [
+          { key: "wl", head: "W-L", w: W.md, cell: (r) => r.record },
+          { key: "gb", head: "GB", title: "Games back", w: W.sm, cell: (r) => <span className={r.gb === "–" ? "text-muted" : undefined}>{r.gb}</span> },
+        ]
+      : mode === "points"
+        ? [
+            { key: "pf", head: "PF", title: "Points for", w: W.lg, cell: (r) => r.pf },
+            { key: "pa", head: "PA", title: "Points against", w: W.lg, cell: (r) => r.pa },
+          ]
+        : mode === "form"
+          ? [
+              { key: "st", head: "Strk", title: "Streak", w: W.sm, cell: (r) => r.streak || "–" },
+              { key: "l5", head: "Last 5", w: W.l5, cell: (r) => <Last5 results={r.last5} /> },
+            ]
+          : [
+              ...(first?.divPlace !== null ? [{ key: "div", head: "Div", title: "Place in the division", w: W.sm, cell: (r: PhoneStandingsRow) => r.divPlace ?? "–" }] : []),
+              ...(first?.allPlay !== null ? [{ key: "ap", head: "All-Play", w: W.lg, cell: (r: PhoneStandingsRow) => r.allPlay ?? "–" }] : []),
+              ...(first?.power !== null ? [{ key: "pwr", head: "Pwr", title: "Power ranking", w: W.sm, cell: (r: PhoneStandingsRow) => r.power || "–" }] : []),
+            ];
   return (
-    <div className="card overflow-hidden">
-      {title && (
-        <div className="flex items-baseline justify-between gap-3 px-4 pt-3.5">
-          <h2 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
-          {subtitle && <span className="shrink-0 text-footnote text-muted">{subtitle}</span>}
-        </div>
-      )}
-      {/* column switcher: light pills inside the card (the page-level view switch above is the segmented track) */}
-      <div role="radiogroup" aria-label="Columns" className="flex gap-2 px-3 pb-2 pt-3">
-        {(
-          [
-            ["overview", "Overview"],
-            ["points", "Points"],
-            ["form", "Form"],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={mode === v}
-            onClick={() => setMode(v)}
-            className={cn(
-              "inline-flex h-10 items-center rounded-full px-4 text-callout font-semibold transition-colors",
-              mode === v ? "bg-brand-600 text-white" : "bg-sunken text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <div>
+      <SegmentedControl options={options} value={mode} onChange={setMode} full ariaLabel="Columns" className="mb-3" />
       <ol aria-label={label}>
-        <li aria-hidden className="flex items-center gap-2.5 border-y border-line/70 py-1.5 pl-3 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
-          <span className="w-5 text-center">#</span>
+        <li aria-hidden className="flex h-8 items-center gap-2 border-b border-rule font-label text-label uppercase text-muted">
+          <span className="w-5 text-right">#</span>
           <span className="flex-1">Team</span>
-          <span className="w-11 whitespace-nowrap text-right">{heads[mode][0]}</span>
-          <span className={cn("whitespace-nowrap text-right", mode === "form" ? "w-[4.5rem]" : "w-[3.25rem]")}>{heads[mode][1]}</span>
+          {cols.map((c) => (
+            <span key={c.key} className={cn("shrink-0 whitespace-nowrap text-right", c.w)}>
+              {c.head}
+            </span>
+          ))}
           <span className="w-3.5" />
         </li>
         {rows.map((r, i) => {
           const expanded = open === r.team.id;
-          const a = mode === "overview" ? r.record : mode === "points" ? r.pf : r.streak || "—";
-          const b =
-            mode === "overview" ? (
-              hasOdds ? (
-                <span className={cn(r.oddsClinched ? "text-win" : r.oddsOut ? "text-muted" : "text-ink")}>{r.odds ?? "—"}</span>
-              ) : (
-                r.pf
-              )
-            ) : mode === "points" ? (
-              r.pa
-            ) : (
-              <span className="inline-flex gap-[2px]">
-                {r.last5.length ? r.last5.map((x, k) => <ResultPill key={k} result={x} className="h-4 min-w-4 rounded-[4px] px-0 text-[10px]" />) : "—"}
-              </span>
-            );
+          const afterCut = (playoffAfter !== null && i === playoffAfter) || (byeAfter !== null && i === byeAfter);
           return (
             <Fragment key={r.team.id}>
-              {byeAfter !== null && i === byeAfter && cut("Bye line", true)}
-              {playoffAfter !== null && i === playoffAfter && cut("Playoff line")}
-              <li className={cn((i > 0 && i !== playoffAfter && i !== byeAfter) && "border-t border-line/70")}>
+              {byeAfter !== null && i === byeAfter && <CutLine as="li" label="Bye Line" tone="bye" />}
+              {playoffAfter !== null && i === playoffAfter && <CutLine as="li" />}
+              <li className={cn(i > 0 && !afterCut && "border-t border-line")}>
                 <button
                   type="button"
                   aria-expanded={expanded}
                   onClick={() => setOpen(expanded ? null : r.team.id)}
-                  className={cn(
-                    "flex min-h-[56px] w-full items-center gap-2.5 py-2 pl-3 pr-2 text-left transition-colors hover:bg-sunken/70",
-                    r.mine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]",
-                  )}
+                  className="flex min-h-12 w-full items-center gap-2 py-1.5 text-left transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
                 >
-                  <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{r.rank}</span>
-                  <TeamLogo team={r.team} size={26} />
-                  <span className="min-w-0 flex-1">
-                    <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                      {r.team.name}
-                    </span>
-                    <span className="block truncate text-footnote leading-[18px] text-muted">
-                      {r.seed ? <span title={r.seedLabel ? `Seed ${r.seedLabel}` : r.byeSeed ? `Seed ${r.seed} (bye)` : `Seed ${r.seed}`}>{r.seedLabel ?? `#${r.seed}`} · </span> : null}
-                      {r.marker ? (
-                        <span className="font-semibold" title={r.marker.title}>
-                          {r.marker.code} ·{" "}
-                        </span>
-                      ) : null}
-                      {r.owner ?? "No manager"}
-                    </span>
+                  <span className={cn("numeral w-5 shrink-0 text-right text-headline text-muted", r.tieNote && "underline decoration-dotted underline-offset-2")}>{r.rank}</span>
+                  <TeamLogo team={r.team} size={24} />
+                  <span className="flex min-w-0 flex-1 items-center">
+                    <span className="truncate text-headline text-ink">{r.team.name}</span>
+                    {r.mine && <YouTag />}
                   </span>
-                  <span className="numeral w-11 shrink-0 text-right text-headline text-ink">{a}</span>
-                  <span className={cn("numeral shrink-0 text-right text-headline", mode === "form" ? "w-[4.5rem]" : "w-[3.25rem]")}>{b}</span>
-                  <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
+                  {cols.map((c) => (
+                    <span key={c.key} title={c.title} className={cn("numeral shrink-0 whitespace-nowrap text-right text-headline text-ink", c.w)}>
+                      {c.cell(r)}
+                    </span>
+                  ))}
+                  <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-muted transition-transform duration-quick", expanded && "rotate-180")} aria-hidden />
                 </button>
                 {expanded && (
-                  <div className="border-t border-line/70 bg-sunken px-4 py-3 motion-safe:animate-fade-in">
+                  <div className="rounded-md bg-sunken px-4 py-3 motion-safe:animate-fade-in">
                     <div className="grid grid-cols-3 gap-x-3 gap-y-3">
                       <Stat size="sm" label="W-L-T" value={r.record} />
                       <Stat size="sm" label="Pct" value={r.pct} />
@@ -175,34 +160,33 @@ export function StandingsList({
                       <Stat size="sm" label="PF" value={r.pf} />
                       <Stat size="sm" label="PA" value={r.pa} />
                       <Stat size="sm" label="Diff" value={`${r.diff > 0 ? "+" : ""}${r.diff.toFixed(2)}`} tone={r.diff >= 0 ? "good" : "bad"} />
-                      <Stat size="sm" label="Streak" value={r.streak || "—"} tone={r.streak.startsWith("W") ? "good" : r.streak.startsWith("L") ? "bad" : undefined} />
-                      <Stat
-                        size="sm"
-                        label="Last 5"
-                        value={
-                          <span className="inline-flex gap-[2px] align-middle">
-                            {r.last5.length ? r.last5.map((x, k) => <ResultPill key={k} result={x} className="h-4 min-w-4 rounded-[4px] px-0 text-[10px]" />) : "—"}
-                          </span>
-                        }
-                      />
-                      {r.div !== null && <Stat size="sm" label="Div" value={r.div} />}
-                      {r.allPlay !== null && <Stat size="sm" label="All-play" value={r.allPlay} />}
+                      <Stat size="sm" label="Streak" value={r.streak || "–"} tone={r.streak.startsWith("W") ? "good" : r.streak.startsWith("L") ? "bad" : undefined} />
+                      <Stat size="sm" label="Last 5" value={<Last5 results={r.last5} />} />
+                      {r.divPlace !== null && <Stat size="sm" label="Div" value={r.divPlace} />}
+                      {r.div !== null && <Stat size="sm" label="Div Rec" value={r.div} />}
+                      {r.allPlay !== null && <Stat size="sm" label="All-Play" value={r.allPlay} />}
+                      {r.power !== null && <Stat size="sm" label="Pwr" value={r.power || "–"} />}
                       {r.median !== null && <Stat size="sm" label="Median" value={r.median} />}
-                      <Stat size="sm" label="High wks" value={r.hiWk} />
+                      <Stat size="sm" label="High Wks" value={r.hiWk} />
                       <Stat size="sm" label="Avg" value={r.avg} />
                       {r.divOdds != null && <Stat size="sm" label="Div %" value={r.divOdds} />}
                       {hasOdds && (
                         <Stat
                           size="sm"
-                          label="Playoff"
-                          value={r.odds ?? "—"}
+                          label="Playoffs"
+                          value={r.odds ?? "–"}
                           sub={r.oddsDelta ? <span className={r.oddsDelta > 0 ? "text-win" : "text-loss"}>{`${r.oddsDelta > 0 ? "▲" : "▼"}${Math.abs(r.oddsDelta)} wk`}</span> : undefined}
                         />
                       )}
                     </div>
-                    {r.tieNote && <p className="mt-3 text-footnote leading-[18px] text-muted">{r.tieNote}</p>}
-                    <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                      Team page ›
+                    <p className="mt-3 text-footnote text-muted">
+                      {r.owner ?? "No manager"}
+                      {r.seed ? ` · ${r.seedLabel ? `Seed ${r.seedLabel}` : `${r.byeSeed ? "Bye seed" : "Seed"} ${r.seed}`}` : ""}
+                      {r.marker ? ` · ${r.marker.title}` : ""}
+                    </p>
+                    {r.tieNote && <p className="mt-1 text-footnote text-muted">{r.tieNote}</p>}
+                    <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-1 inline-flex min-h-11 items-center text-callout text-brand-600 dark:text-brand-400">
+                      Team Page ›
                     </Link>
                   </div>
                 )}
@@ -235,66 +219,62 @@ export interface PhoneAllPlayRow {
 export function AllPlayList({ rows }: { rows: PhoneAllPlayRow[] }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="card overflow-hidden">
-      <ol aria-label="All-play standings">
-        <li aria-hidden className="flex items-center gap-2.5 border-b border-line/70 py-1.5 pl-3 pr-2 text-footnote font-semibold uppercase tracking-[0.04em] text-muted">
-          <span className="w-5 text-center">#</span>
-          <span className="flex-1">Team</span>
-          <span className="w-[4.5rem] whitespace-nowrap text-right">All-play</span>
-          <span className="w-12 whitespace-nowrap text-right">Luck</span>
-          <span className="w-3.5" />
-        </li>
-        {rows.map((r, i) => {
-          const expanded = open === r.team.id;
-          const luckTone = r.luck >= 0.5 ? "text-win" : r.luck <= -0.5 ? "text-loss" : "text-muted";
-          const luck = `${r.luck > 0 ? "+" : ""}${r.luck.toFixed(1)}`;
-          return (
-            <li key={r.team.id} className={cn(i > 0 && "border-t border-line/70")}>
-              <button
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => setOpen(expanded ? null : r.team.id)}
-                className={cn(
-                  "flex min-h-[56px] w-full items-center gap-2.5 py-2 pl-3 pr-2 text-left transition-colors hover:bg-sunken/70",
-                  r.mine && "bg-brand-600/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.08]",
-                )}
-              >
-                <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{r.rank}</span>
-                <TeamLogo team={r.team} size={26} />
-                <span className="min-w-0 flex-1">
-                  <span title={r.team.name} className={cn("block truncate text-headline leading-5", r.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                    {r.team.name}
-                  </span>
-                  <span className="block truncate text-footnote leading-[18px] text-muted">
-                    {r.actual} actual{r.owner ? ` · ${r.owner}` : ""}
-                  </span>
+    <ol aria-label="All-play standings">
+      <li aria-hidden className="flex h-8 items-center gap-2 border-b border-rule font-label text-label uppercase text-muted">
+        <span className="w-5 text-right">#</span>
+        <span className="flex-1">Team</span>
+        <span className="w-16 whitespace-nowrap text-right">All-Play</span>
+        <span className="w-12 whitespace-nowrap text-right">Luck</span>
+        <span className="w-3.5" />
+      </li>
+      {rows.map((r, i) => {
+        const expanded = open === r.team.id;
+        const luckTone = r.luck >= 0.5 ? "text-win" : r.luck <= -0.5 ? "text-loss" : "text-muted";
+        const luck = `${r.luck > 0 ? "+" : ""}${r.luck.toFixed(1)}`;
+        return (
+          <li key={r.team.id} className={cn(i > 0 && "border-t border-line")}>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setOpen(expanded ? null : r.team.id)}
+              className="flex min-h-14 w-full items-center gap-2 py-1.5 text-left transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
+            >
+              <span className="numeral w-5 shrink-0 text-right text-headline text-muted">{r.rank}</span>
+              <TeamLogo team={r.team} size={24} />
+              <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 items-center">
+                  <span className="truncate text-headline text-ink">{r.team.name}</span>
+                  {r.mine && <YouTag />}
                 </span>
-                <span className="numeral w-[4.5rem] shrink-0 text-right text-headline text-ink">{r.allPlay}</span>
-                <span className={cn("numeral w-12 shrink-0 text-right text-headline", luckTone)}>{luck}</span>
-                <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
-              </button>
-              {expanded && (
-                <div className="border-t border-line/70 bg-sunken px-4 py-3 motion-safe:animate-fade-in">
-                  <div className="grid grid-cols-3 gap-x-3 gap-y-3">
-                    <Stat size="sm" label="All-play" value={r.allPlay} />
-                    <Stat size="sm" label="AP pct" value={r.apPct} />
-                    <Stat size="sm" label="Actual" value={r.actual} />
-                    <Stat size="sm" label="Exp. W" value={r.expW} />
-                    <Stat size="sm" label="Luck" value={luck} tone={r.luck >= 0.5 ? "good" : r.luck <= -0.5 ? "bad" : "muted"} />
-                    <Stat size="sm" label="PF" value={r.pf} />
-                    <Stat size="sm" label="High wks" value={r.hiWk} />
-                    <Stat size="sm" label="Low wks" value={r.loWk} />
-                    <Stat size="sm" label="Best" value={r.best} />
-                  </div>
-                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                    Team page ›
-                  </Link>
+                <span className="block truncate text-footnote text-muted">
+                  {r.actual} actual{r.owner ? ` · ${r.owner}` : ""}
+                </span>
+              </span>
+              <span className="numeral w-16 shrink-0 text-right text-headline text-ink">{r.allPlay}</span>
+              <span className={cn("numeral w-12 shrink-0 text-right text-headline", luckTone)}>{luck}</span>
+              <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-muted transition-transform duration-quick", expanded && "rotate-180")} aria-hidden />
+            </button>
+            {expanded && (
+              <div className="rounded-md bg-sunken px-4 py-3 motion-safe:animate-fade-in">
+                <div className="grid grid-cols-3 gap-x-3 gap-y-3">
+                  <Stat size="sm" label="All-Play" value={r.allPlay} />
+                  <Stat size="sm" label="AP Pct" value={r.apPct} />
+                  <Stat size="sm" label="Actual" value={r.actual} />
+                  <Stat size="sm" label="Exp W" value={r.expW} />
+                  <Stat size="sm" label="Luck" value={luck} tone={r.luck >= 0.5 ? "good" : r.luck <= -0.5 ? "bad" : "muted"} />
+                  <Stat size="sm" label="PF" value={r.pf} />
+                  <Stat size="sm" label="High Wks" value={r.hiWk} />
+                  <Stat size="sm" label="Low Wks" value={r.loWk} />
+                  <Stat size="sm" label="Best" value={r.best} />
                 </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+                <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-1 inline-flex min-h-11 items-center text-callout text-brand-600 dark:text-brand-400">
+                  Team Page ›
+                </Link>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

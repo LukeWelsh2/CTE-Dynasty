@@ -10,7 +10,8 @@
 //   - `ShellHistory` (mounted once, by the top bar): keeps this tab's stack of in-app pages in sessionStorage, so the
 //     back circle knows whether Back stays in the app, and remembers each page's scroll position, restoring it after a
 //     Back / Forward when the page did not restore it itself. An in-app link to another page's `#anchor` (a stored
-//     notification's `/waivers#results`) scrolls to that section once the page has rendered it.
+//     notification's `/waivers#results`) scrolls to that section once the page has rendered it, and so does a full
+//     page load of one (`/league#notes` from a phone alert, `/waivers#order`, `/team/keepers#league`).
 //   - `useShellBack(path)`: the back circle's action — router.back() when the previous page was in the app, else the
 //     current tab's root (`backRootFor`).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -396,6 +397,11 @@ export function ShellHistory(): null {
       } catch {}
       writeStack(loadNavStack(readStack(), pathname, navType));
       committedKey = key;
+      // a full page load of /page#id (a link from another site, a phone alert, a bookmark): the browser's own fragment
+      // scroll can run while the page is still its loading skeleton and land at the top — bring the section in once
+      // it exists (/league#notes, /waivers#order, /team/keepers#league). Not on a reload: the browser restores that.
+      const firstHash = hashTargetId(location.hash);
+      if (firstHash && navType === "navigate") scrollToHash(firstHash);
       return;
     }
     const pop = popMark && popMark.key === key && Date.now() - popMark.at < 3000 ? popMark : null;

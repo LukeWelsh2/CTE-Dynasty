@@ -3,7 +3,7 @@
 import type { WeeklyRecap } from "@prisma/client";
 import { db } from "@/lib/db";
 import { playoffGameContexts } from "@/lib/playoffs/bracket";
-import { completedWeeks } from "./compute";
+import { completedWeeks, fmtNum } from "./compute";
 import { buildWeeklyRecap, recapGameOf, RecapError } from "./generate";
 import { isRecapContent, type RecapAward, type RecapContent, type RecapTeam } from "./types";
 
@@ -19,6 +19,10 @@ export interface ArchiveCard {
   awards: RecapAward[];
   /** high scorer of the week (from matchups, works for pending weeks too) */
   high: { teamId: string; score: number } | null;
+  /** low scorer of the week (from matchups, works for pending weeks too) */
+  low: { teamId: string; score: number } | null;
+  /** the league's average team score of the week (from matchups) */
+  average: number | null;
   /**
    * final scores of the week (winner first), from the matchup rows. A week of a multi-week playoff game shows the
    * game's combined score through that week: `leading` = the game wasn't over yet (winner = the team ahead), `weeks`
@@ -65,6 +69,8 @@ export async function loadRecapArchive(leagueId: string, season: number, current
       { teamId: m.awayTeamId!, score: m.awayScore },
     ]);
     const high = sides.length ? sides.reduce((a, b) => (b.score > a.score ? b : a)) : null;
+    const low = sides.length ? sides.reduce((a, b) => (b.score < a.score ? b : a)) : null;
+    const average = sides.length ? sides.reduce((a, b) => a + b.score, 0) / sides.length : null;
     const results = wm
       .map((m) => {
         const g = recapGameOf(games.get(m.id));
@@ -104,6 +110,8 @@ export async function loadRecapArchive(leagueId: string, season: number, current
       sentAt: r?.sentAt?.toISOString() ?? null,
       awards: content?.awards ?? [],
       high,
+      low,
+      average,
       results,
       matchupOfWeek:
         content?.matchupOfWeek && motwM
@@ -151,4 +159,70 @@ export async function loadRecapView(leagueId: string, season: number, week: numb
 export async function latestRecapSummary(leagueId: string, season: number): Promise<{ week: number; headline: string; sentAt: Date | null; url: string } | null> {
   const r = await db.weeklyRecap.findFirst({ where: { leagueId, season }, orderBy: { week: "desc" }, select: { week: true, title: true, sentAt: true } });
   return r ? { week: r.week, headline: r.title, sentAt: r.sentAt, url: `/recaps/${r.week}` } : null;
+}
+
+// ───────── The latest recap as a news block (the League hub's "Latest Recap", the League Journalist's top) ─────────
+//
+// FROZEN CONTRACT (S3-E → S3-A):
+//   loadRecapTeaser(leagueId: string, season: number): Promise<RecapTeaserData | null>
+//     the newest completed week of `season` (written or not; opening a pending week writes it), null before Week 1 is final
+//   recapTeaserData(card: ArchiveCard, opts: { season: number; currentSeason: number; decimals: number }): RecapTeaserData
+//     the same shape from a card of loadRecapArchive (pure)
+//   RecapTeaserData = {
+//     week: 11, season: 2026, status: "READY" | "PENDING",
+//     headline: "0.98 points: Team A edges Team B…",      // "Week 11 is final" while no recap is written
+//     intro: "Lineups are locked in the history books…",  // the story (the block clamps it to four lines)
+//     high: { teamId, name: "Team A", abbrev: "TA", score: 175.06 } | null,
+//     average: 133.04 | null, low: { teamId, name, abbrev, score } | null,
+//     decimals: 2, href: "/recaps/11" (or "/recaps/11?season=2025" for an older season)
+//   }
+// Render it with <RecapTeaser teaser={…} /> from "@/app/(league)/recaps/_components/teaser" (server-safe).
+
+export interface RecapTeaserData {
+  week: number;
+  season: number;
+  status: "READY" | "PENDING";
+  headline: string;
+  intro: string;
+  high: { teamId: string; name: string; abbrev: string; score: number } | null;
+  low: { teamId: string; name: string; abbrev: string; score: number } | null;
+  average: number | null;
+  decimals: number;
+  href: string;
+}
+
+/** The recap page of a week ("/recaps/11", "/recaps/11?season=2025" for another season). */
+export function recapHref(week: number, season: number, currentSeason: number): string {
+  return season === currentSeason ? `/recaps/${week}` : `/recaps/${week}?season=${season}`;
+}
+
+export function recapTeaserData(card: ArchiveCard, opts: { season: number; currentSeason: number; decimals: number }): RecapTeaserData {
+  const who = (x: { teamId: string; score: number } | null) => {
+    if (!x) return null;
+    const t = card.teams[x.teamId];
+    return { teamId: x.teamId, name: t?.name ?? "Unknown team", abbrev: t?.abbrev ?? "?", score: x.score };
+  };
+  const high = who(card.high);
+  const fmt = (n: number) => fmtNum(n, opts.decimals);
+  const intro =
+    card.intro ??
+    `Every Week ${card.week} game is final.${high ? ` ${high.name} led the league with ${fmt(high.score)}.` : ""} The recap is written when you open it.`;
+  return {
+    week: card.week,
+    season: opts.season,
+    status: card.status,
+    headline: card.headline ?? `Week ${card.week} is final`,
+    intro,
+    high,
+    low: who(card.low),
+    average: card.average,
+    decimals: opts.decimals,
+    href: recapHref(card.week, opts.season, opts.currentSeason),
+  };
+}
+
+export async function loadRecapTeaser(leagueId: string, season: number): Promise<RecapTeaserData | null> {
+  const archive = await loadRecapArchive(leagueId, season, season);
+  const latest = archive.cards[0];
+  return latest ? recapTeaserData(latest, { season, currentSeason: season, decimals: archive.decimals }) : null;
 }

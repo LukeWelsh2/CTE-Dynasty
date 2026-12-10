@@ -1,16 +1,20 @@
-// One week's recap: hero + storyline, Matchup of the Week, awards, every matchup, lineup efficiency, top
-// NFL performers, standings / playoff-odds movement, transactions, next-week preview and injuries.
+// /recaps/[week] — one week's recap (design system v4, REF/62): "Week 11 Recap", the headline and
+// "Week 11 · Final · Tue, Nov 24", the numbers trio (HIGH with the scorer, AVERAGE, LOW), the story, "Matchup of the
+// Week" as a grey box, the "Awards" list, the jump chips and then every module as a grey section bar (scores,
+// efficiency, top performers, standings and odds movement, transactions, next week, injuries); the commissioner's
+// Recap Tools (refresh, preview the email, send) and the week navigation close the page.
 // Generated on demand when the week is complete but no recap exists yet.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CalendarClock, Hourglass } from "lucide-react";
-import { ButtonLink, EmptyState, SummaryStrip } from "@/components/ui/core";
+import { ButtonLink, EmptyState, PageHeader, SummaryStrip } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { loadRecapView } from "@/lib/recap/queries";
+import type { RecapContent } from "@/lib/recap/types";
 import { RecapAdminBar } from "../_components/admin-bar";
-import { fmtWhen, pctText, pts } from "../_components/bits";
+import { fmtWhen, pts } from "../_components/bits";
 import {
   AwardsGrid,
   EfficiencyTable,
@@ -18,7 +22,9 @@ import {
   MatchupOfWeek,
   NextWeekPreview,
   PlayoffOddsMovers,
-  RecapHero,
+  RecapHeadline,
+  RecapStory,
+  RecapWeekNav,
   ScoresGrid,
   SectionNav,
   StandingsMovement,
@@ -48,6 +54,23 @@ function hourText(h: number) {
   return `${hr}:00 ${h < 12 ? "AM" : "PM"}`;
 }
 
+function dayText(d: Date, tz: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz }).format(d);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(d);
+  }
+}
+
+/** The week's high and low scorers (team + score) from the recap's matchups. */
+function extremes(c: RecapContent) {
+  const sides = c.matchups.flatMap((m) => [m.home, m.away]);
+  if (!sides.length) return { high: null, low: null };
+  const high = sides.reduce((a, b) => (b.score > a.score ? b : a));
+  const low = sides.reduce((a, b) => (b.score < a.score ? b : a));
+  return { high: c.teams[high.teamId] ?? null, low: c.teams[low.teamId] ?? null };
+}
+
 export default async function RecapWeekPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const [{ week: rawWeek }, sp, ctx] = await Promise.all([params, searchParams, getLeagueContext()]);
   const week = parseWeek(rawWeek);
@@ -62,41 +85,37 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
 
   if (view.state !== "READY") {
     const latest = view.weeks.length ? view.weeks[view.weeks.length - 1] : null;
+    const playoffWeek = week >= settings.playoffs.startWeek && week <= lastFantasyWeek(settings) && season === ctx.season;
     return (
       <div className="mx-auto max-w-3xl">
-        <div className="eyebrow mb-4">
-          Week {week} recap · {season}
-        </div>
+        <PageHeader title={`Week ${week} Recap`} subtitle={season !== ctx.season ? `${season} season` : undefined} />
         {view.state === "NOT_FINAL" ? (
-          <EmptyState title={view.started ? `Week ${week} is still being played` : `Week ${week} hasn't kicked off yet`} icon={view.started ? <Hourglass size={24} /> : <CalendarClock size={24} />}>
+          <EmptyState title={view.started ? `Week ${week} Is Still Being Played` : `Week ${week} Hasn't Kicked Off`} icon={<Icon name="clock" size={32} />}>
             The recap is written once every Week {week} matchup is final{n.weeklyRecapEnabled ? `, and emailed to the league ${schedule}` : ""}.
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <ButtonLink href={`/scoring?week=${week}`} size="sm">
-                {view.started ? "Live scoreboard" : "Week preview"}
+                {view.started ? "Live Scoreboard" : "Week Preview"}
               </ButtonLink>
               {latest && (
                 <ButtonLink href={`/recaps/${latest}?season=${season}`} size="sm" variant="secondary">
-                  Week {latest} recap
+                  Week {latest} Recap
                 </ButtonLink>
               )}
             </div>
           </EmptyState>
         ) : view.state === "NO_MATCHUPS" ? (
-          <EmptyState
-            title={week >= settings.playoffs.startWeek && week <= lastFantasyWeek(settings) && season === ctx.season ? `Week ${week} is a playoff week` : `No Week ${week} matchups`}
-            icon={<CalendarClock size={24} />}
-          >
-            {week >= settings.playoffs.startWeek && week <= lastFantasyWeek(settings) && season === ctx.season
+          <EmptyState title={playoffWeek ? `Week ${week} Is a Playoff Week` : `No Week ${week} Matchups`} icon={<Icon name="clock" size={32} />}>
+            {playoffWeek
               ? `Week ${week} playoff matchups are set once the bracket reaches that round. Its recap follows when every game is final.`
               : `There are no matchups scheduled for Week ${week} of the ${season} season.`}
             <div className="mt-4">
               <ButtonLink href={`/recaps?season=${season}`} size="sm" variant="secondary">
-                All recaps
+                All Recaps
               </ButtonLink>
             </div>
           </EmptyState>
         ) : (
-          <EmptyState title="The recap couldn't be generated" icon={<Hourglass size={24} />}>
+          <EmptyState title="The Recap Couldn't Be Written" icon={<Icon name="warn" size={32} />}>
             {view.message}
           </EmptyState>
         )}
@@ -107,27 +126,54 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
   // times always render in the league's current timezone (settings.general.timezone)
   const c = { ...view.content, timezone: tz };
   const idx = view.weeks.indexOf(week);
-  const prev = idx > 0 ? view.weeks[idx - 1] : view.weeks.filter((w) => w < week).pop() ?? null;
-  const next = idx >= 0 && idx < view.weeks.length - 1 ? view.weeks[idx + 1] : view.weeks.find((w) => w > week) ?? null;
+  const prev = idx > 0 ? view.weeks[idx - 1] : (view.weeks.filter((w) => w < week).pop() ?? null);
+  const next = idx >= 0 && idx < view.weeks.length - 1 ? view.weeks[idx + 1] : (view.weeks.find((w) => w > week) ?? null);
   const myTeamId = ctx.myTeam?.id ?? null;
-  const recipients = ctx.isCommish ? await db.leagueMember.count({ where: { leagueId: ctx.league.id } }) : 0;
+  const [recipients, lastGame] = await Promise.all([
+    ctx.isCommish ? db.leagueMember.count({ where: { leagueId: ctx.league.id } }) : Promise.resolve(0),
+    db.nflGame.findFirst({ where: { season, week, seasonType: "REG" }, orderBy: { startTime: "desc" }, select: { startTime: true } }),
+  ]);
   const teamList = Object.values(c.teams)
     .map((t) => ({ id: t.id, name: t.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // the recap goes up the day after the week's last game; without the NFL schedule, the day it was written
+  const finalDay = lastGame ? dayText(new Date(lastGame.startTime.getTime() + 86_400_000), tz) : dayText(new Date(c.generatedAt), tz);
+  const meta = `${c.weekLabel} · Final · ${finalDay}`;
+  const { high, low } = extremes(c);
 
   return (
-    <div>
-      <RecapHero c={c} sentAt={view.recap.sentAt} prev={prev} next={next} />
-      {/* the week in four numbers (2×2 on phones so nothing is cut) */}
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title={`Week ${week} Recap`} subtitle={season !== ctx.season ? `${season} season` : undefined} />
+      <RecapHeadline c={c} meta={meta} />
       <SummaryStrip
-        className="mb-4 grid-cols-2 sm:grid-cols-4"
+        className="mb-4"
         items={[
-          { label: "High score", value: pts(c.stats.highScore, c.decimals) },
-          { label: "Low score", value: pts(c.stats.lowScore, c.decimals) },
-          { label: "League avg", value: pts(c.stats.average, c.decimals) },
-          { label: "Efficiency", value: pctText(c.stats.averageEfficiency), sub: "league avg" },
+          {
+            label: "High",
+            value: (
+              <>
+                {pts(c.stats.highScore, c.decimals)}
+                {high && <span className="ml-1 font-label text-callout uppercase text-muted">{high.abbrev}</span>}
+              </>
+            ),
+            title: high ? `High score: ${high.name}, ${pts(c.stats.highScore, c.decimals)}` : undefined,
+          },
+          { label: "Average", value: pts(c.stats.average, c.decimals), title: `Median ${pts(c.stats.median, c.decimals)}` },
+          { label: "Low", value: pts(c.stats.lowScore, c.decimals), title: low ? `Low score: ${low.name}, ${pts(c.stats.lowScore, c.decimals)}` : undefined },
         ]}
       />
+      <RecapStory c={c} />
+      <MatchupOfWeek c={c} myTeamId={myTeamId} />
+      <AwardsGrid c={c} isCommish={ctx.isCommish} />
+      <SectionNav c={c} />
+      <ScoresGrid c={c} myTeamId={myTeamId} />
+      <EfficiencyTable c={c} myTeamId={myTeamId} />
+      <TopPerformers c={c} />
+      <StandingsMovement c={c} myTeamId={myTeamId} />
+      <PlayoffOddsMovers c={c} />
+      <TransactionsBlock c={c} />
+      <NextWeekPreview c={c} myTeamId={myTeamId} />
+      <InjuriesToWatch c={c} myTeamId={myTeamId} />
       {ctx.isCommish && (
         <RecapAdminBar
           season={season}
@@ -140,23 +186,7 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
           scheduleText={schedule}
         />
       )}
-      <SectionNav c={c} />
-      <MatchupOfWeek c={c} />
-      <AwardsGrid c={c} isCommish={ctx.isCommish} />
-      <div className="grid grid-cols-1 gap-x-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
-          <ScoresGrid c={c} />
-          <EfficiencyTable c={c} myTeamId={myTeamId} />
-          <TopPerformers c={c} />
-          <TransactionsBlock c={c} />
-        </div>
-        <aside className="min-w-0">
-          <StandingsMovement c={c} myTeamId={myTeamId} />
-          <PlayoffOddsMovers c={c} />
-          <InjuriesToWatch c={c} myTeamId={myTeamId} />
-        </aside>
-      </div>
-      <NextWeekPreview c={c} myTeamId={myTeamId} />
+      <RecapWeekNav c={c} sentAt={view.recap.sentAt} prev={prev} next={next} />
     </div>
   );
 }

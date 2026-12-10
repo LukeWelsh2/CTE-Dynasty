@@ -1,89 +1,133 @@
-// Web version of a weekly recap (server component) rendered from the stored RecapContent. v3 layout (docs/DESIGN.md):
-// white cards, 17px sentence-case section titles, award / player / team lists as rows, the week's matchups as
-// compact score cards (per-team notes one tap away), next week as MatchupRows; explanations behind ⓘ.
+// Web version of a weekly recap (server components) rendered from the stored RecapContent, design system v4 (REF/62):
+// the article head (headline, "Week 11 · Final · Tue, Nov 24", the story), "Matchup of the Week" as a grey box, the
+// "Awards" list, then every module as a grey section bar over flat rows: Final Scores, Lineup Efficiency, Top NFL
+// Performers, Standings Movement, Playoff Odds Movers, Trades and Transactions, the next week's preview and Injuries
+// to Watch. Section anchors (#motw, #awards, #scores, #efficiency, #performers, #standings, #odds, #transactions,
+// #next, #injuries) are kept. Explanations sit behind ⓘ; per-game detail behind a disclosure row.
 import Link from "next/link";
-import { ArrowLeftRight, ChevronDown, HeartPulse, Repeat, UserMinus, UserPlus } from "lucide-react";
-import { Badge, Chip, EmptyState, InjuryTag, MatchupRow, MoreLink, NflLogo, Panel, PlayerHeadshot, PosBadge, StatGrid, WinProbBar } from "@/components/ui/core";
+import { ArrowLeftRight, HeartPulse, Repeat, UserMinus, UserPlus } from "lucide-react";
+import {
+  Badge,
+  BarTotal,
+  Collapsible,
+  EmptyState,
+  GreyBox,
+  InjuryTag,
+  MatchupRow,
+  MoreLink,
+  NflLogo,
+  PlayerHeadshot,
+  PosBadge,
+  SectionBar,
+  SectionHeader,
+  SeeAll,
+  StatGrid,
+  WinProbBar,
+  YouTag,
+  chipClass,
+} from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { ShowMore } from "@/components/ui/client";
+import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
+import { budgetWords } from "@/lib/waivers/tx-logic";
 import { previewGameNote, recapGameLine, showWinnerLow } from "@/lib/recap/compute";
 import type { RecapContent, RecapMatchup, RecapSide } from "@/lib/recap/types";
-import { AwardIcon, EffBar, fmtWhen, MoveArrow, pctText, pts, RecapLogo, safeColor, SectionTitle, TeamName, teamOf, WinProbChart } from "./bits";
+import { AwardIcon, EffBar, fmtWhen, MoveArrow, pctText, pts, RecapLogo, safeColor, TeamName, teamOf, WinProbChart } from "./bits";
 
 type C = RecapContent;
 
+// flat rows on the page, full-width hairlines between them
+const FLAT = "[&>li+li]:border-t [&>li+li]:border-line";
+
 function PlayerName({ p, className }: { p: { id: string; name: string; position: string; nflTeam: string | null }; className?: string }) {
   return (
-    <Link href={`/players/${p.id}`} title={p.name} className={cn("py-[3px] font-semibold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400", className)}>
+    <Link href={`/players/${p.id}`} title={p.name} className={cn("py-[3px] font-bold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400", className)}>
       {p.name}
     </Link>
   );
 }
 
-/** Jump chips for the recap's sections: a sticky row that scrolls sideways on phones. */
+/** Jump chips for the recap's modules: one row of grey chips that scrolls sideways on phones. */
 export function SectionNav({ c }: { c: C }) {
   const items = [
-    c.matchupOfWeek && { id: "motw", label: "Matchup of the week" },
+    c.matchupOfWeek && { id: "motw", label: "Matchup of the Week" },
     c.awards.length && { id: "awards", label: "Awards" },
     c.matchups.length && { id: "scores", label: "Scores" },
     c.efficiency.length && { id: "efficiency", label: "Efficiency" },
-    c.topPerformers.length && { id: "performers", label: "Top players" },
+    c.topPerformers.length && { id: "performers", label: "Top Players" },
     c.standings.length && { id: "standings", label: "Standings" },
-    c.playoffOdds?.rows.length && { id: "odds", label: "Playoff odds" },
-    (c.transactions.trades.length || c.transactions.moves.length) && { id: "transactions", label: "Transactions" },
-    c.nextWeek && { id: "next", label: `Week ${c.nextWeek.week} preview` },
+    c.playoffOdds?.rows.length && { id: "odds", label: "Playoff Odds" },
+    { id: "transactions", label: "Transactions" },
+    c.nextWeek && { id: "next", label: `Week ${c.nextWeek.week} Preview` },
     c.nextWeek && !c.nextWeek.historical && { id: "injuries", label: "Injuries" },
   ].filter(Boolean) as { id: string; label: string }[];
   return (
-    <nav aria-label="Recap sections" className="bar-top sticky top-0 max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] z-20 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:rounded-card sm:px-2">
-      <ScrollRow className="gap-2">
+    <nav aria-label="Recap sections" className="-mx-4 mb-6 min-w-0">
+      <ScrollRow snap={false} className="-my-1.5 gap-1 px-4 py-1.5">
         {items.map((i) => (
-          <Chip key={i.id} href={`#${i.id}`} size="sm">
+          <a key={i.id} href={`#${i.id}`} className={chipClass(false, "md")}>
             {i.label}
-          </Chip>
+          </a>
         ))}
       </ScrollRow>
     </nav>
   );
 }
 
-/** Title block: kicker, headline, the storyline, prev / next. The week's numbers follow as a SummaryStrip (page). */
-export function RecapHero({ c, sentAt, prev, next }: { c: C; sentAt: Date | null; prev: number | null; next: number | null }) {
-  const tz = c.timezone;
-  const seasonQs = (w: number) => `/recaps/${w}?season=${c.season}`;
+/** The article head: headline, "Week 11 · Final · Tue, Nov 24", then (after the page's numbers) the story. */
+export function RecapHeadline({ c, meta }: { c: C; meta: string }) {
   return (
     <header className="mb-4">
-      <div className="eyebrow mb-1">
-        {c.weekLabel} recap · {c.season}
-      </div>
-      <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">{c.headline}</h1>
-      <p className="mt-2 max-w-[70ch] text-callout leading-relaxed text-ink/85">{c.intro}</p>
-      {c.specialNote && <p className="mt-3 inline-block rounded-lg bg-gold-400/15 px-3 py-1.5 text-callout text-gold-700 dark:text-gold-400">{c.specialNote}</p>}
-      <p className="mt-2 text-footnote text-muted">
-        Updated {fmtWhen(c.generatedAt, tz)}
-        {sentAt ? ` · emailed ${fmtWhen(sentAt, tz, false)}` : ""}
-      </p>
-      <nav aria-label="Other weeks" className="mt-3 flex items-center justify-between gap-2">
+      <h2 className="text-headline-lg text-ink [text-wrap:pretty]">{c.headline}</h2>
+      <p className="mt-1 text-footnote text-muted">{meta}</p>
+    </header>
+  );
+}
+
+export function RecapStory({ c }: { c: C }) {
+  return (
+    <div className="mb-6">
+      <p className="max-w-[70ch] text-body text-article [text-wrap:pretty]">{c.intro}</p>
+      {c.specialNote && (
+        <GreyBox className="mt-4" title="Special Note" icon={<Icon name="trophy" size={20} className="text-gold" />}>
+          {c.specialNote}
+        </GreyBox>
+      )}
+    </div>
+  );
+}
+
+/** Previous / next week and the archive, plus when the recap was written and emailed. */
+export function RecapWeekNav({ c, sentAt, prev, next }: { c: C; sentAt: Date | null; prev: number | null; next: number | null }) {
+  const href = (w: number) => `/recaps/${w}?season=${c.season}`;
+  const pill = "inline-flex min-h-10 items-center rounded-full bg-pill px-3.5 text-callout text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken";
+  return (
+    <footer className="mt-8">
+      <nav aria-label="Other weeks" className="flex items-center justify-between gap-2">
         {prev ? (
-          <Link href={seasonQs(prev)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
-            ← Week {prev}
+          <Link href={href(prev)} className={pill}>
+            <Icon name="chevronLeft" size={13} className="mr-1.5 text-muted" />
+            Week {prev}
           </Link>
         ) : (
           <span />
         )}
-        <Link href={`/recaps?season=${c.season}`} className="inline-flex min-h-10 items-center text-callout font-semibold text-brand-600 hover:underline dark:text-brand-400">
-          All recaps
-        </Link>
+        <MoreLink href={`/recaps?season=${c.season}`}>All Recaps</MoreLink>
         {next ? (
-          <Link href={seasonQs(next)} className="inline-flex min-h-10 items-center rounded-full bg-panel px-3.5 text-callout font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken">
-            Week {next} →
+          <Link href={href(next)} className={pill}>
+            Week {next}
+            <Icon name="chevronRight" size={13} className="ml-1.5 text-muted" />
           </Link>
         ) : (
           <span />
         )}
       </nav>
-    </header>
+      <p className="mt-3 text-center text-footnote text-muted">
+        Written {fmtWhen(c.generatedAt, c.timezone)}
+        {sentAt ? ` · emailed ${fmtWhen(sentAt, c.timezone, false)}` : " · not emailed"}
+      </p>
+    </footer>
   );
 }
 
@@ -93,23 +137,25 @@ function GameLine({ c, m, className }: { c: C; m: RecapMatchup; className?: stri
   if (!g) return null;
   const line = recapGameLine(g, { id: m.home.teamId, name: teamOf(c.teams, m.home.teamId).name }, { id: m.away.teamId, name: teamOf(c.teams, m.away.teamId).name }, c.decimals);
   return (
-    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-footnote leading-snug", className)}>
-      <span className={cn("shrink-0 rounded px-1.5 py-px text-badge font-bold uppercase tracking-[0.04em]", g.decided ? "bg-gold-400/20 text-gold-700 dark:text-gold-400" : "bg-sunken text-muted")}>
-        {g.decided ? `${g.legs}-wk total` : `Wk ${g.leg} of ${g.legs}`}
-      </span>
-      <span className={cn("min-w-0", g.decided ? "font-semibold text-ink" : "text-muted")}>{line}</span>
+    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-footnote", className)}>
+      <span className="shrink-0 rounded-sm bg-sunken px-1.5 font-label text-label uppercase text-muted">{g.decided ? `${g.legs}-Week Total` : `Week ${g.leg} of ${g.legs}`}</span>
+      <span className={cn("min-w-0", g.decided ? "font-bold text-ink" : "text-muted")}>{line}</span>
     </p>
   );
 }
 
-/** One team line of a matchup: logo · name + record · score (winner bold). */
-function SideLine({ c, side, won, tie, top }: { c: C; side: RecapSide; won: boolean; tie?: boolean; top?: boolean }) {
+/** One team line of a matchup: logo · name (YOU) + record · score (the winner's in ink). */
+function SideLine({ c, side, won, tie, top, myTeamId }: { c: C; side: RecapSide; won: boolean; tie?: boolean; top?: boolean; myTeamId?: string | null }) {
   const t = teamOf(c.teams, side.teamId);
   return (
     <div className="flex min-h-12 items-center gap-3 py-1.5">
       <RecapLogo team={t} size={32} />
       <div className="min-w-0 flex-1">
-        <TeamName team={t} logo={false} showRecord className="text-callout sm:text-sm" />
+        <div className="flex min-w-0 items-baseline">
+          <TeamName team={t} logo={false} className="text-subhead" />
+          {myTeamId && side.teamId === myTeamId && <YouTag />}
+        </div>
+        {(t.record || t.owner) && <div className="truncate text-footnote text-muted">{[t.record, t.owner].filter(Boolean).join(" · ")}</div>}
         {top && side.top && (
           <div className="mt-0.5 flex min-w-0 items-baseline gap-1 text-footnote text-muted">
             <span className="shrink-0">Top</span>
@@ -118,14 +164,14 @@ function SideLine({ c, side, won, tie, top }: { c: C; side: RecapSide; won: bool
           </div>
         )}
       </div>
-      {won && <Badge tone="green">W</Badge>}
-      {tie && <Badge>T</Badge>}
-      <span className={cn("numeral w-[76px] shrink-0 text-right text-[22px] font-semibold", won ? "text-ink" : "text-muted")}>{pts(side.score, c.decimals)}</span>
+      {won && <span className="shrink-0 font-label text-label uppercase text-win">Win</span>}
+      {tie && <span className="shrink-0 font-label text-label uppercase text-muted">Tie</span>}
+      <span className={cn("w-[72px] shrink-0 text-right font-score text-score-row", won ? "text-ink" : "text-muted")}>{pts(side.score, c.decimals)}</span>
     </div>
   );
 }
 
-export function MatchupOfWeek({ c }: { c: C }) {
+export function MatchupOfWeek({ c, myTeamId }: { c: C; myTeamId?: string | null }) {
   const motw = c.matchupOfWeek;
   const m = motw ? c.matchups.find((x) => x.id === motw.matchupId) : null;
   if (!motw || !m) return null;
@@ -133,27 +179,25 @@ export function MatchupOfWeek({ c }: { c: C }) {
   const away = teamOf(c.teams, m.away.teamId);
   const pre = m.preGameHomeWinProb;
   const winnerPre = pre === null || !m.winnerTeamId ? null : m.winnerTeamId === m.home.teamId ? pre : 1 - pre;
+  const margin = m.game ? Math.abs(m.game.homeTotal - m.game.awayTotal) : m.margin;
   return (
-    <section id="motw" className="mb-5 scroll-mt-16" aria-labelledby="motw-title">
-      <Panel
-        title={<span id="motw-title">Matchup of the week</span>}
-        actions={<Badge tone="brand">{motw.reasonLabel}</Badge>}
-        bodyClassName="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)]"
-      >
-        <div className="min-w-0">
-          <div className="divide-y divide-line/70">
-            <SideLine c={c} side={m.away} won={m.winnerTeamId === m.away.teamId} top />
-            <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} top />
-          </div>
-          <GameLine c={c} m={m} className="pb-1" />
-          <p className="mt-2 max-w-[70ch] text-callout leading-relaxed text-ink sm:text-sm">{motw.summary}</p>
-          {m.blurb !== motw.summary && <p className="mt-1.5 max-w-[70ch] text-callout leading-relaxed text-muted sm:text-footnote">{m.blurb}</p>}
+    <section className="mb-6" aria-labelledby="motw">
+      <SectionHeader id="motw" title="Matchup of the Week" action={<MoreLink href={`/scoring/${m.id}`}>Box Score</MoreLink>} />
+      <GreyBox title={motw.reasonLabel} icon={<Icon name="vsBox" size={20} />}>
+        <p>{motw.summary}</p>
+        {m.blurb !== motw.summary && <p className="mt-2 text-post text-muted">{m.blurb}</p>}
+      </GreyBox>
+      <Collapsible summary="Scores and Win Probability" meta={`Margin ${pts(margin, c.decimals)}`} className="mt-1">
+        <div className="[&>div+div]:border-t [&>div+div]:border-line">
+          <SideLine c={c} side={m.away} won={m.winnerTeamId === m.away.teamId} top myTeamId={myTeamId} />
+          <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} top myTeamId={myTeamId} />
         </div>
-        <div className="min-w-0 space-y-4 rounded-xl bg-sunken p-3">
+        <GameLine c={c} m={m} className="pb-2" />
+        <div className="space-y-4 rounded-md bg-sunken p-3">
           {m.wpSeries.length >= 2 ? (
             <div>
               <div className="mb-1 flex items-center justify-between text-footnote">
-                <span className="font-semibold text-ink">Win probability</span>
+                <span className="font-bold text-ink">Win Probability</span>
                 {motw.wpSwing !== null && <span className="text-muted">{pctText(motw.wpSwing)} swing</span>}
               </div>
               <WinProbChart series={m.wpSeries} homeColor={home.primaryColor} awayColor={away.primaryColor} homeName={home.name} awayName={away.name} />
@@ -171,11 +215,11 @@ export function MatchupOfWeek({ c }: { c: C }) {
           )}
           {pre !== null && (
             <div>
-              <div className="mb-1.5 flex justify-between text-footnote font-semibold text-muted">
+              <div className="mb-1.5 flex justify-between font-label text-label uppercase text-muted">
                 <span className="numeral">
                   {away.abbrev} {pctText(1 - pre)}
                 </span>
-                <span className="uppercase tracking-[0.04em]">Pre-game</span>
+                <span>Pre-Game</span>
                 <span className="numeral">
                   {home.abbrev} {pctText(pre)}
                 </span>
@@ -186,64 +230,59 @@ export function MatchupOfWeek({ c }: { c: C }) {
           <StatGrid
             cols={2}
             items={[
-              { label: m.game ? (m.game.decided ? `${m.game.legs}-wk margin` : "Margin so far") : "Margin", value: pts(m.game ? Math.abs(m.game.homeTotal - m.game.awayTotal) : m.margin, c.decimals) },
-              { label: m.game ? "Combined (wk)" : "Combined", value: pts(m.combined, c.decimals) },
+              { label: m.game ? (m.game.decided ? `${m.game.legs}-Week Margin` : "Margin So Far") : "Margin", value: pts(margin, c.decimals) },
+              { label: m.game ? "Combined (Week)" : "Combined", value: pts(m.combined, c.decimals) },
             ]}
           />
-          <MoreLink href={`/scoring/${m.id}`}>Box score</MoreLink>
         </div>
-      </Panel>
+      </Collapsible>
     </section>
   );
 }
 
 export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
   if (!c.awards.length) return null;
-  const award = (a: C["awards"][number]) => {
-    const t = teamOf(c.teams, a.teamId);
-    return (
-      <>
-        <div className="flex items-start gap-3">
-          <AwardIcon k={a.key} size={16} />
-          <div className="min-w-0 flex-1">
-            <div className="eyebrow">{a.title}</div>
-            <TeamName team={t} logo={20} className="mt-1 text-callout sm:text-sm" />
-          </div>
-          <div className="numeral shrink-0 text-[20px] font-semibold text-ink">{a.value}</div>
-        </div>
-        <p className="mt-2 text-callout leading-snug text-muted sm:text-footnote">{a.detail}</p>
-        {a.player && (
-          <div className="mt-2 flex items-center gap-2 border-t border-line/70 pt-2 text-footnote">
-            <PlayerHeadshot player={{ id: a.player.id, fullName: a.player.name, position: a.player.position }} size={28} />
-            <PlayerName p={a.player} className="min-w-0 truncate" />
-            <span className="shrink-0 text-muted">
-              {a.player.position}
-              {a.player.nflTeam ? ` · ${a.player.nflTeam}` : ""}
-            </span>
-            <span className="numeral ml-auto shrink-0 font-semibold">{pts(a.player.points, c.decimals)}</span>
-          </div>
-        )}
-      </>
-    );
-  };
   return (
-    <section className="mb-5" aria-labelledby="awards">
-      <SectionTitle id="awards" title="Weekly awards" subtitle={`${c.awards.length} award${c.awards.length === 1 ? "" : "s"}`} actions={isCommish ? <MoreLink href="/commissioner/settings?tab=niche">Choose</MoreLink> : undefined} />
-      {/* phones: one card of award rows; md+: a grid of cards */}
-      <ul className="card divide-y divide-line/70 overflow-hidden md:hidden">
-        {c.awards.map((a) => (
-          <li key={a.key} className="px-4 py-3">
-            {award(a)}
-          </li>
-        ))}
+    <section className="mb-6" aria-labelledby="awards">
+      <SectionHeader id="awards" title="Awards" sub={`${c.awards.length} award${c.awards.length === 1 ? "" : "s"} this week`} action={isCommish ? <MoreLink href="/commissioner/settings?tab=niche">Choose</MoreLink> : undefined} />
+      <ul className={cn(FLAT, "border-y border-line")}>
+        {c.awards.map((a) => {
+          const t = a.teamId ? teamOf(c.teams, a.teamId) : null;
+          return (
+            <li key={a.key} className="flex gap-3 py-3">
+              {t && t.id ? <RecapLogo team={t} size={32} className="mt-0.5" /> : <AwardIcon k={a.key} size={16} className="mt-0.5" />}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-subhead font-bold text-ink">
+                    {a.title}
+                    {t && t.id && (
+                      <span className="font-normal text-muted">
+                        {" · "}
+                        <Link href={`/teams/${t.id}`} className="hover:underline" title={t.name}>
+                          {t.abbrev}
+                        </Link>
+                      </span>
+                    )}
+                  </span>
+                  <span className="numeral shrink-0 text-headline text-ink">{a.value}</span>
+                </div>
+                <p className="mt-0.5 text-post text-muted">{a.detail}</p>
+                {a.player && (
+                  <div className="mt-1.5 flex items-center gap-2 text-footnote">
+                    <PlayerHeadshot player={{ id: a.player.id, fullName: a.player.name, position: a.player.position }} size={24} />
+                    <PlayerName p={a.player} className="min-w-0 truncate" />
+                    <span className="shrink-0 text-muted">
+                      {a.player.position}
+                      {a.player.nflTeam ? ` · ${a.player.nflTeam}` : ""}
+                    </span>
+                    <span className="numeral ml-auto shrink-0 font-bold text-ink">{pts(a.player.points, c.decimals)}</span>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
-      <div className="hidden grid-cols-2 gap-3 md:grid xl:grid-cols-3">
-        {c.awards.map((a) => (
-          <article key={a.key} className="card flex flex-col p-4">
-            {award(a)}
-          </article>
-        ))}
-      </div>
     </section>
   );
 }
@@ -251,8 +290,8 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
 function SideNotes({ c, side }: { c: C; side: RecapSide }) {
   const t = teamOf(c.teams, side.teamId);
   return (
-    <div className="min-w-0 space-y-1 text-footnote leading-snug">
-      <div className="truncate font-semibold text-ink" title={t.name}>
+    <div className="min-w-0 space-y-1 text-footnote">
+      <div className="truncate font-bold text-ink" title={t.name}>
         {t.abbrev}
       </div>
       {side.top ? (
@@ -268,7 +307,7 @@ function SideNotes({ c, side }: { c: C; side: RecapSide }) {
         <div className="flex min-w-0 items-baseline gap-1" title={`${side.benchMiss.benched.name} (${pts(side.benchMiss.benched.points, c.decimals)}) sat while ${side.benchMiss.started.name} scored ${pts(side.benchMiss.started.points, c.decimals)}`}>
           <span className="shrink-0 text-muted">Bench</span>
           <PlayerName p={side.benchMiss.benched} className="min-w-0 truncate" />
-          <span className="numeral shrink-0 font-semibold text-loss">+{pts(side.benchMiss.diff, c.decimals)}</span>
+          <span className="numeral shrink-0 font-bold text-loss">+{pts(side.benchMiss.diff, c.decimals)}</span>
         </div>
       ) : (
         <div className="text-muted">No bench misses</div>
@@ -278,197 +317,196 @@ function SideNotes({ c, side }: { c: C; side: RecapSide }) {
   );
 }
 
-function MatchupCard({ c, m }: { c: C; m: RecapMatchup }) {
+function MatchupItem({ c, m, myTeamId }: { c: C; m: RecapMatchup; myTeamId: string | null }) {
   // a week of a multi-week game that isn't over has no winner, but it isn't a tie either
   const tie = m.winnerTeamId === null && !(m.game && !m.game.decided);
   const label = m.rivalry ?? m.label ?? (m.kind === "PLAYOFF" ? "Playoffs" : m.kind === "CONSOLATION" ? "Consolation" : null);
   return (
-    <article className="card flex flex-col overflow-hidden">
-      <div className="flex min-h-10 items-center justify-between gap-2 px-4 pt-2">
-        <span className="eyebrow truncate">{label ?? (c.matchupOfWeek?.matchupId === m.id ? "Matchup of the week" : "Final")}</span>
-        <MoreLink href={`/scoring/${m.id}`}>Box score</MoreLink>
+    <li className="py-2">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <span className="truncate font-label text-label uppercase text-muted">{label ?? (c.matchupOfWeek?.matchupId === m.id ? "Matchup of the Week" : "Final")}</span>
+        <MoreLink href={`/scoring/${m.id}`}>Box Score</MoreLink>
       </div>
-      <div className="divide-y divide-line/70 px-4">
-        <SideLine c={c} side={m.away} won={m.winnerTeamId === m.away.teamId} tie={tie} />
-        <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} tie={tie} />
-      </div>
-      <GameLine c={c} m={m} className="px-4 pb-1.5" />
-      <p className="px-4 pb-3 pt-1 text-callout leading-snug text-ink/85 sm:text-footnote">{m.blurb}</p>
+      <SideLine c={c} side={m.away} won={m.winnerTeamId === m.away.teamId} tie={tie} myTeamId={myTeamId} />
+      <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} tie={tie} myTeamId={myTeamId} />
+      <GameLine c={c} m={m} className="pb-1" />
+      <p className="pt-1 text-post text-article">{m.blurb}</p>
       {/* each team's top player, biggest bench miss and lineup efficiency: one tap away */}
-      <details className="group mt-auto border-t border-line/70">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-callout font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
-          Top players, bench, efficiency
-          <ChevronDown size={16} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
-        </summary>
-        <div className="grid grid-cols-2 gap-3 bg-sunken px-4 py-3">
+      <Collapsible summary="Top Players, Bench and Efficiency">
+        <div className="grid grid-cols-2 gap-3 rounded-md bg-sunken p-3">
           <SideNotes c={c} side={m.away} />
           <SideNotes c={c} side={m.home} />
         </div>
-      </details>
-    </article>
+      </Collapsible>
+    </li>
   );
 }
 
-export function ScoresGrid({ c }: { c: C }) {
+export function ScoresGrid({ c, myTeamId = null }: { c: C; myTeamId?: string | null }) {
   if (!c.matchups.length) return null;
   return (
-    <section className="mb-5" aria-labelledby="scores">
-      <SectionTitle id="scores" title="Final scores" subtitle={`${c.matchups.length} game${c.matchups.length === 1 ? "" : "s"}`} info={<p>Every game of the week. Open a game&apos;s details for each team&apos;s top performer, biggest bench miss and lineup efficiency.</p>} />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <SectionBar
+      id="scores"
+      className="mb-6"
+      title="Final Scores"
+      value={`${c.matchups.length} game${c.matchups.length === 1 ? "" : "s"}`}
+      info={<p>Every game of the week. Open a game&apos;s details for each team&apos;s top performer, biggest bench miss and lineup efficiency.</p>}
+    >
+      <ul className={FLAT}>
         {c.matchups.map((m) => (
-          <MatchupCard key={m.id} c={c} m={m} />
+          <MatchupItem key={m.id} c={c} m={m} myTeamId={myTeamId} />
         ))}
-      </div>
-    </section>
+      </ul>
+    </SectionBar>
   );
 }
 
 export function EfficiencyTable({ c, myTeamId }: { c: C; myTeamId: string | null }) {
   if (!c.efficiency.length) return null;
   return (
-    <section className="mb-5" aria-labelledby="efficiency">
-      <SectionTitle id="efficiency" title="Lineup efficiency" subtitle="Points scored vs the best lineup" info={<p>Points scored ÷ the best possible lineup in hindsight (actual points, players on the roster at lock). “Left” is the points left on the bench.</p>} />
-      <div className="card overflow-hidden">
-        <div className="max-h-[520px] overflow-auto">
-          <table className="tbl table-fixed">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-8">#</th>
-                <th>Team</th>
-                <th className="num w-[68px]">Actual</th>
-                <th className="num hidden w-[72px] sm:table-cell">Optimal</th>
-                <th className="num w-[56px]">Left</th>
-                <th className="w-14 text-right sm:w-[34%] sm:text-left">
-                  <span className="sm:hidden">Eff</span>
-                  <span className="hidden sm:inline">Efficiency</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.efficiency.map((e, i) => {
-                const t = teamOf(c.teams, e.teamId);
-                return (
-                  <tr key={e.teamId} className={cn(myTeamId === e.teamId && "row-mine")}>
-                    <td className="numeral text-muted">{i + 1}</td>
-                    <td className="min-w-0">
-                      <TeamName team={t} logo={20} className="max-w-full" />
-                    </td>
-                    <td className="num">{pts(e.starterPoints, c.decimals)}</td>
-                    <td className="num hidden sm:table-cell">{pts(e.optimalPoints, c.decimals)}</td>
-                    <td className={cn("num", e.pointsLeft >= 20 && "font-semibold text-loss")}>{pts(e.pointsLeft, c.decimals)}</td>
-                    <td>
-                      <EffBar value={e.efficiency} compact />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+    <SectionBar
+      id="efficiency"
+      className="mb-6"
+      title="Lineup Efficiency"
+      value={<BarTotal label="Avg" value={pctText(c.stats.averageEfficiency)} />}
+      info={<p>Points scored ÷ the best possible lineup in hindsight (actual points, players on the roster at lock). “Left” is the points left on the bench.</p>}
+    >
+      <div className="overflow-x-auto">
+        <table className="tbl table-fixed">
+          <thead>
+            <tr>
+              <th className="w-8">#</th>
+              <th>Team</th>
+              <th className="num w-[64px]">Actual</th>
+              <th className="num hidden w-[72px] sm:table-cell">Optimal</th>
+              <th className="num w-[52px]">Left</th>
+              <th className="w-14 text-right sm:w-[34%] sm:text-left">
+                <span className="sm:hidden">Eff</span>
+                <span className="hidden sm:inline">Efficiency</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.efficiency.map((e, i) => {
+              const t = teamOf(c.teams, e.teamId);
+              return (
+                <tr key={e.teamId} className={cn(myTeamId === e.teamId && "row-mine")}>
+                  <td className="numeral text-muted">{i + 1}</td>
+                  <td className="min-w-0">
+                    <TeamName team={t} logo={20} className="max-w-full" />
+                  </td>
+                  <td className="num">{pts(e.starterPoints, c.decimals)}</td>
+                  <td className="num hidden sm:table-cell">{pts(e.optimalPoints, c.decimals)}</td>
+                  <td className={cn("num", e.pointsLeft >= 20 && "font-bold text-loss")}>{pts(e.pointsLeft, c.decimals)}</td>
+                  <td>
+                    <EffBar value={e.efficiency} compact />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </section>
+    </SectionBar>
   );
 }
 
 export function TopPerformers({ c }: { c: C }) {
   if (!c.topPerformers.length) return null;
   return (
-    <section className="mb-5" aria-labelledby="performers">
-      <SectionTitle id="performers" title="Top NFL performers" subtitle="League scoring · who owns them" />
-      <div className="card overflow-hidden">
-      <ShowMore as="ol" initial={5} className="divide-y divide-line/70">
+    <SectionBar id="performers" className="mb-6" title="Top NFL Performers" value="League scoring" info={<p>The week&apos;s best players in this league&apos;s scoring, and which team owns each one.</p>}>
+      <ShowMore as="ol" initial={5} className={FLAT}>
         {c.topPerformers.map((p, i) => {
           const owner = p.ownerTeamId ? teamOf(c.teams, p.ownerTeamId) : null;
           return (
-            <li key={p.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
+            <li key={p.id} className="flex min-h-16 items-center gap-3 py-2.5">
               <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{i + 1}</span>
               <PlayerHeadshot player={{ id: p.id, fullName: p.name, position: p.position }} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <PlayerName p={p} className="min-w-0 truncate text-callout sm:text-sm" />
+                  <PlayerName p={p} className="min-w-0 truncate text-subhead" />
                   <PosBadge pos={p.position} />
                   {p.nflTeam && <span className="shrink-0 text-footnote text-muted">{p.nflTeam}</span>}
                 </div>
                 {p.statLine && <div className="truncate text-footnote text-muted">{p.statLine}</div>}
-                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-5">
+                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote">
                   {owner ? (
                     <>
                       <TeamName team={owner} logo={16} className="min-w-0" />
-                      {!p.started && <Badge tone="red">Benched</Badge>}
+                      {!p.started && <Badge variant="status" tone="red">Benched</Badge>}
                     </>
                   ) : (
-                    <Badge tone="green">Free agent</Badge>
+                    <Badge variant="status" tone="green">
+                      Free Agent
+                    </Badge>
                   )}
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="numeral text-[20px] font-semibold text-ink">{pts(p.points, c.decimals)}</div>
-                {p.projected > 0 && <div className="numeral text-footnote text-muted">proj {pts(p.projected, c.decimals)}</div>}
+                <div className="font-score text-score-row text-ink">{pts(p.points, c.decimals)}</div>
+                {p.projected > 0 && <div className="numeral text-footnote text-muted">Proj {pts(p.projected, c.decimals)}</div>}
               </div>
             </li>
           );
         })}
       </ShowMore>
-      </div>
-    </section>
+    </SectionBar>
   );
 }
 
 export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | null }) {
   if (!c.standings.length) return null;
   return (
-    <section className="mb-5" aria-labelledby="standings">
-      <SectionTitle id="standings" title="Standings movement" subtitle={`After Week ${c.week}`} actions={<MoreLink href="/standings">Standings</MoreLink>} />
-      <div className="card overflow-hidden">
-        <div className="max-h-[560px] overflow-auto">
-          <table className="tbl table-fixed">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-8">#</th>
-                <th className="w-10">
-                  <span className="sr-only">Change</span>
-                </th>
-                <th>Team</th>
-                <th className="num w-[72px]">W-L</th>
-                <th className="num w-[72px]">PF</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.standings.map((s) => {
-                const t = teamOf(c.teams, s.teamId);
-                return (
-                  <tr key={s.teamId} className={cn(myTeamId === s.teamId && "row-mine")}>
-                    <td className="numeral font-semibold">{s.rank}</td>
-                    <td>
-                      <MoveArrow change={s.change} />
-                    </td>
-                    <td>
-                      <div className="min-w-0">
-                        <TeamName team={t} logo={20} className="max-w-full" />
-                        {c.lastPlace?.teamId === s.teamId && (
-                          <div className="truncate pl-7 text-footnote font-semibold text-amber-700 dark:text-amber-300" title="Last place trophy holder">
-                            {c.lastPlace.trophy}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="num whitespace-nowrap">
-                      {s.result && (
-                        <span className={cn("mr-1.5 text-footnote font-bold", s.result === "W" ? "text-win" : s.result === "L" ? "text-loss" : "text-muted")} title={`Week ${c.week}: ${s.result === "W" ? "win" : s.result === "L" ? "loss" : "tie"}`}>
-                          {s.result}
-                        </span>
+    <SectionBar id="standings" className="mb-6" title="Standings Movement" value={`After Week ${c.week}`}>
+      <div className="overflow-x-auto">
+        <table className="tbl table-fixed">
+          <thead>
+            <tr>
+              <th className="w-8">#</th>
+              <th className="w-10">
+                <span className="sr-only">Change</span>
+              </th>
+              <th>Team</th>
+              <th className="num w-[72px]">W-L</th>
+              <th className="num w-[72px]">PF</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.standings.map((s) => {
+              const t = teamOf(c.teams, s.teamId);
+              return (
+                <tr key={s.teamId} className={cn(myTeamId === s.teamId && "row-mine")}>
+                  <td className="numeral font-bold">{s.rank}</td>
+                  <td>
+                    <MoveArrow change={s.change} />
+                  </td>
+                  <td>
+                    <div className="min-w-0">
+                      <TeamName team={t} logo={20} className="max-w-full" />
+                      {c.lastPlace?.teamId === s.teamId && (
+                        <div className="truncate pl-7 text-footnote font-bold text-warn" title="Last place trophy holder">
+                          {c.lastPlace.trophy}
+                        </div>
                       )}
-                      {s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`}
-                    </td>
-                    <td className="num">{pts(s.pointsFor, c.decimals)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </td>
+                  <td className="num whitespace-nowrap">
+                    {s.result && (
+                      <span className={cn("mr-1.5 text-footnote font-bold", s.result === "W" ? "text-win" : s.result === "L" ? "text-loss" : "text-muted")} title={`Week ${c.week}: ${s.result === "W" ? "win" : s.result === "L" ? "loss" : "tie"}`}>
+                        {s.result}
+                      </span>
+                    )}
+                    {s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`}
+                  </td>
+                  <td className="num">{pts(s.pointsFor, c.decimals)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </section>
+      <SeeAll href="/standings">Standings</SeeAll>
+    </SectionBar>
   );
 }
 
@@ -476,29 +514,27 @@ export function PlayoffOddsMovers({ c }: { c: C }) {
   const o = c.playoffOdds;
   if (!o || !o.rows.length) return null;
   return (
-    <section className="mb-5" aria-labelledby="odds">
-      <SectionTitle id="odds" title="Playoff odds movers" subtitle={o.fromWeek ? `Since Week ${o.fromWeek}` : `Through Week ${o.toWeek}`} actions={<MoreLink href="/playoffs">Playoffs</MoreLink>} />
-      <div className="card overflow-hidden">
-      <ShowMore as="ul" initial={6} className="divide-y divide-line/70">
+    <SectionBar id="odds" className="mb-6" title="Playoff Odds Movers" value={o.fromWeek ? `Since Week ${o.fromWeek}` : `Through Week ${o.toWeek}`}>
+      <ShowMore as="ul" initial={6} className={FLAT}>
         {o.rows.map((r) => {
           const t = teamOf(c.teams, r.teamId);
           const d = Math.round(r.delta * 100);
           return (
-            <li key={r.teamId} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-              <TeamName team={t} logo={24} className="min-w-0 flex-1 text-callout sm:text-sm" />
+            <li key={r.teamId} className="flex min-h-12 items-center gap-3 py-2">
+              <TeamName team={t} logo={24} className="min-w-0 flex-1 text-subhead" />
               <span className="flex shrink-0 items-center gap-2">
-                <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-ink/[0.07] sm:block dark:bg-white/[0.08]" aria-hidden>
-                  <span className="block h-full rounded-full bg-brand-600 dark:bg-brand-400" style={{ width: `${Math.round(r.after * 100)}%` }} />
+                <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-meter sm:block" aria-hidden>
+                  <span className="block h-full rounded-full bg-brand-600" style={{ width: `${Math.round(r.after * 100)}%` }} />
                 </span>
                 <span className="numeral w-11 text-right text-headline text-ink">{pctText(r.after)}</span>
               </span>
-              <span className={cn("numeral w-10 shrink-0 text-right text-footnote font-semibold", d > 0 ? "text-win" : d < 0 ? "text-loss" : "text-muted")}>{d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "0"}</span>
+              <span className={cn("numeral w-10 shrink-0 text-right text-footnote font-bold", d > 0 ? "text-win" : d < 0 ? "text-loss" : "text-muted")}>{d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "0"}</span>
             </li>
           );
         })}
       </ShowMore>
-      </div>
-    </section>
+      <SeeAll href="/playoffs">Playoff Odds</SeeAll>
+    </SectionBar>
   );
 }
 
@@ -507,83 +543,96 @@ const MOVE_ICON = { ADD: UserPlus, WAIVER: UserPlus, DROP: UserMinus, MOVE: Arro
 export function TransactionsBlock({ c }: { c: C }) {
   const tx = c.transactions;
   const commishMoves = tx.moves.filter((m) => m.byCommissioner).length;
+  const summary = `${tx.adds} add${tx.adds === 1 ? "" : "s"} · ${tx.drops} drop${tx.drops === 1 ? "" : "s"} · ${tx.trades.length} trade${tx.trades.length === 1 ? "" : "s"}`;
   if (!tx.trades.length && !tx.moves.length) {
     return (
-      <section className="mb-5" aria-labelledby="transactions">
-        <SectionTitle id="transactions" title="Trades & transactions" />
-        <EmptyState title="A quiet week on the wire" icon={<Repeat size={22} />}>
+      <SectionBar id="transactions" className="mb-6" title="Trades and Transactions" value={summary}>
+        <EmptyState variant="row" title="A Quiet Week on the Wire" icon={<Repeat size={20} />}>
           No trades, adds or drops in Week {c.week}.
         </EmptyState>
-      </section>
+      </SectionBar>
     );
   }
   return (
-    <section className="mb-5" aria-labelledby="transactions">
-      <SectionTitle
-        id="transactions"
-        title="Trades & transactions"
-        subtitle={`${tx.adds} add${tx.adds === 1 ? "" : "s"} · ${tx.drops} drop${tx.drops === 1 ? "" : "s"} · ${tx.trades.length} trade${tx.trades.length === 1 ? "" : "s"}${tx.faabSpent ? ` · $${tx.faabSpent} FAB` : ""}${commishMoves ? ` · ${commishMoves} by commish` : ""}`}
-        actions={<MoreLink href="/transactions">Log</MoreLink>}
-      />
-      <div className="space-y-3">
+    <SectionBar
+      id="transactions"
+      className="mb-6"
+      title="Trades and Transactions"
+      value={summary}
+      info={
+        <p>
+          {summary}
+          {tx.faabSpent ? ` · $${tx.faabSpent} of waiver budget spent` : ""}
+          {commishMoves ? ` · ${commishMoves} by the commissioner` : ""}.
+        </p>
+      }
+    >
+      <ul className={FLAT}>
         {tx.trades.map((tr) => (
-          <article key={tr.tradeId} className="card p-4">
+          <li key={tr.tradeId} className="py-3">
             <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote">
               <ArrowLeftRight size={15} className="text-muted" aria-hidden />
-              <span className="eyebrow">Trade</span>
+              <span className="font-label text-label uppercase text-muted">Trade</span>
               <span className="text-muted">{fmtWhen(tr.at, c.timezone)}</span>
-              {tr.status === "REVERSED" && <Badge tone="red">Reversed by commissioner</Badge>}
+              {tr.status === "REVERSED" && (
+                <Badge variant="status" tone="red">
+                  Reversed by Commissioner
+                </Badge>
+              )}
             </div>
-            <div className={cn("grid gap-3", tr.sides.length > 1 && "sm:grid-cols-2")}>
+            <div className={cn("grid gap-2", tr.sides.length > 1 && "sm:grid-cols-2")}>
               {tr.sides.map((s) => (
-                <div key={s.teamId} className="min-w-0 rounded-lg bg-sunken p-3">
-                  <TeamName team={teamOf(c.teams, s.teamId)} logo={20} className="text-callout sm:text-sm" />
-                  <div className="eyebrow mt-1.5">Receives</div>
-                  <ul className="mt-0.5 space-y-0.5 text-callout sm:text-footnote">{s.received.length ? s.received.map((r) => <li key={r}>{r}</li>) : <li className="text-muted">Nothing</li>}</ul>
+                <div key={s.teamId} className="min-w-0 rounded-md bg-sunken p-3">
+                  <TeamName team={teamOf(c.teams, s.teamId)} logo={20} className="text-subhead" />
+                  <div className="mt-1.5 font-label text-label uppercase text-muted">Receives</div>
+                  <ul className="mt-0.5 space-y-0.5 text-post text-ink">{s.received.length ? s.received.map((r) => <li key={r}>{budgetWords(r)}</li>) : <li className="text-muted">Nothing</li>}</ul>
                 </div>
               ))}
             </div>
-          </article>
+          </li>
         ))}
         {tx.moves.length > 0 && (
-          <div className="card overflow-hidden">
-          <ShowMore as="ul" initial={5} className="divide-y divide-line/70">
-            {tx.moves.map((mv, i) => {
-              const Icon = MOVE_ICON[mv.type] ?? UserPlus;
-              const t = mv.teamId ? teamOf(c.teams, mv.teamId) : null;
-              return (
-                <li key={`${mv.at}-${i}`} className="flex items-start gap-3 px-4 py-2.5 text-callout sm:text-footnote">
-                  <Icon size={16} className={cn("mt-0.5 shrink-0", mv.type === "DROP" ? "text-loss" : mv.type === "MOVE" ? "text-muted" : "text-win")} aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      {t && <TeamName team={t} logo={16} className="min-w-0 text-footnote leading-5" />}
-                      {mv.byCommissioner && <Badge tone="neutral">Commish</Badge>}
+          <li>
+            <ShowMore as="ul" initial={5} className={FLAT}>
+              {tx.moves.map((mv, i) => {
+                const MoveIcon = MOVE_ICON[mv.type] ?? UserPlus;
+                const t = mv.teamId ? teamOf(c.teams, mv.teamId) : null;
+                return (
+                  <li key={`${mv.at}-${i}`} className="flex items-start gap-3 py-2.5 text-post">
+                    <MoveIcon size={16} className={cn("mt-0.5 shrink-0", mv.type === "DROP" ? "text-loss" : mv.type === "MOVE" ? "text-muted" : "text-win")} aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {t && <TeamName team={t} logo={16} className="min-w-0 text-footnote" />}
+                        {mv.byCommissioner && <Badge variant="status">Commissioner</Badge>}
+                      </div>
+                      <div className="text-ink">{budgetWords(mv.description)}</div>
                     </div>
-                    <div className="text-ink">{mv.description}</div>
-                  </div>
-                  <span className="shrink-0 text-footnote text-muted">{fmtWhen(mv.at, c.timezone, false)}</span>
-                </li>
-              );
-            })}
-          </ShowMore>
-          </div>
+                    <span className="shrink-0 text-footnote text-muted">{fmtWhen(mv.at, c.timezone, false)}</span>
+                  </li>
+                );
+              })}
+            </ShowMore>
+          </li>
         )}
-        {(tx.biggestFaab || tx.mostActiveTeamId) && (
-          <p className="text-footnote text-muted">
-            {tx.biggestFaab && (
-              <>
-                Biggest splash: <b className="text-ink">{teamOf(c.teams, tx.biggestFaab.teamId).name}</b> paid ${tx.biggestFaab.amount} for {tx.biggestFaab.player?.name ?? "a player"}.{" "}
-              </>
-            )}
-            {tx.mostActiveTeamId && (
-              <>
-                Most active: <b className="text-ink">{teamOf(c.teams, tx.mostActiveTeamId).name}</b>.
-              </>
-            )}
-          </p>
-        )}
-      </div>
-    </section>
+      </ul>
+      {(tx.biggestFaab || tx.mostActiveTeamId || tx.faabSpent > 0) && (
+        <p className="py-2 text-footnote text-muted">
+          {tx.faabSpent > 0 && <>${tx.faabSpent} of waiver budget spent. </>}
+          {tx.biggestFaab && (
+            <>
+              Biggest splash: <b className="text-ink">{teamOf(c.teams, tx.biggestFaab.teamId).name}</b> paid ${tx.biggestFaab.amount} for {tx.biggestFaab.player?.name ?? "a player"}.{" "}
+            </>
+          )}
+          {tx.mostActiveTeamId && (
+            <>
+              Most active: <b className="text-ink">{teamOf(c.teams, tx.mostActiveTeamId).name}</b>.
+            </>
+          )}
+          {commishMoves > 0 && <> {commishMoves} move{commishMoves === 1 ? "" : "s"} by the commissioner.</>}
+        </p>
+      )}
+      <SeeAll href="/transactions">Transactions</SeeAll>
+    </SectionBar>
   );
 }
 
@@ -597,22 +646,21 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
   const nw = c.nextWeek;
   if (!nw) return null;
   return (
-    <section className="mb-5" aria-labelledby="next">
-      <SectionTitle
-        id="next"
-        title={`Week ${nw.week} preview`}
-        subtitle={nw.historical ? "Pre-game projections" : "Projections as of this recap"}
-        info={<p>{nw.historical ? `Pre-game projections and win probabilities. This recap was written after Week ${nw.week} kicked off.` : "Projected scores and win probabilities as of this recap."}</p>}
-        actions={<MoreLink href={`/scoring?week=${nw.week}`}>Scoreboard</MoreLink>}
-      />
+    <SectionBar
+      id="next"
+      className="mb-6"
+      title={`Week ${nw.week} Preview`}
+      value={nw.historical ? "Pre-game projections" : "Projections"}
+      info={<p>{nw.historical ? `Pre-game projections and win probabilities. This recap was written after Week ${nw.week} kicked off.` : "Projected scores and win probabilities as of this recap."}</p>}
+    >
       {nw.matchups.length ? (
-        <ul className="card divide-y divide-line/70 overflow-hidden">
+        <ul className={FLAT}>
           {nw.matchups.map((m) => {
             const a = teamOf(c.teams, m.away.teamId);
             const h = teamOf(c.teams, m.home.teamId);
             const mine = !!myTeamId && (m.away.teamId === myTeamId || m.home.teamId === myTeamId);
             return (
-              <li key={m.id}>
+              <li key={m.id} className="-mx-4">
                 <MatchupRow
                   href={`/scoring/${m.id}`}
                   mine={mine}
@@ -631,17 +679,20 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
           })}
         </ul>
       ) : (
-        <EmptyState title="Matchups not set yet">Week {nw.week} pairings appear once the schedule or bracket is set.</EmptyState>
+        <EmptyState variant="row" title="Matchups Not Set Yet">
+          Week {nw.week} pairings appear once the schedule or bracket is set.
+        </EmptyState>
       )}
+      <SeeAll href={`/scoring?week=${nw.week}`}>Week {nw.week} Scoreboard</SeeAll>
       {nw.marquee.length > 0 && (
-        <Panel title="NFL games to watch" subtitle="Most league starters' projected points" className="mt-3" noPad>
-          <ul className="grid grid-cols-1 divide-y divide-line/70 border-t border-line/70 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+        <SectionBar title="NFL Games to Watch" value="Most league starters" className="mt-4" sticky={false} as="h3">
+          <ul className={cn(FLAT, "sm:grid sm:grid-cols-2 sm:gap-x-6 sm:[&>li+li]:border-t-0 sm:[&>li]:border-b sm:[&>li]:border-line")}>
             {nw.marquee.map((g) => (
-              <li key={g.id} className="flex flex-col gap-1 px-4 py-2.5 sm:border-r sm:border-line/70 sm:last:border-r-0">
-                <div className="flex items-center gap-1.5 text-headline sm:text-sm">
+              <li key={g.id} className="flex flex-col gap-1 py-2.5">
+                <div className="flex items-center gap-1.5 text-headline">
                   <NflLogo abbr={g.away} size={22} />
                   {g.away}
-                  <span className="text-muted">@</span>
+                  <span className="font-normal text-muted">@</span>
                   <NflLogo abbr={g.home} size={22} />
                   {g.home}
                 </div>
@@ -663,9 +714,9 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
               </li>
             ))}
           </ul>
-        </Panel>
+        </SectionBar>
       )}
-    </section>
+    </SectionBar>
   );
 }
 
@@ -673,19 +724,17 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
   // a backfilled recap has no injury report for a week that was already being played
   if (!c.nextWeek || c.nextWeek.historical) return null;
   return (
-    <section className="mb-5" aria-labelledby="injuries">
-      <SectionTitle id="injuries" title="Injuries to watch" subtitle={`Projected Week ${c.nextWeek.week} starters`} actions={<MoreLink href="/injuries">Report</MoreLink>} />
+    <SectionBar id="injuries" className="mb-6" title="Injuries to Watch" value={`Week ${c.nextWeek.week} starters`}>
       {c.injuries.length ? (
-        <div className="card overflow-hidden">
-        <ShowMore as="ul" initial={5} className="divide-y divide-line/70">
+        <ShowMore as="ul" initial={5} className={FLAT}>
           {c.injuries.map((r) => {
             const t = teamOf(c.teams, r.teamId);
             return (
-              <li key={`${r.teamId}-${r.player.id}`} className={cn("flex min-h-[56px] items-center gap-3 px-4 py-2", myTeamId === r.teamId && "mine shadow-[inset_3px_0_0_rgb(var(--c-accent))]")}>
+              <li key={`${r.teamId}-${r.player.id}`} className="flex min-h-14 items-center gap-3 py-2">
                 <PlayerHeadshot player={{ id: r.player.id, fullName: r.player.name, position: r.player.position }} size={32} />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <PlayerName p={r.player} className="min-w-0 truncate text-callout sm:text-sm" />
+                    <PlayerName p={r.player} className="min-w-0 truncate text-subhead" />
                     <InjuryTag status={r.status} />
                   </div>
                   <div className="truncate text-footnote text-muted">
@@ -696,19 +745,19 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="max-w-[64px] truncate text-footnote font-semibold text-muted">{t.abbrev}</span>
+                  {myTeamId === r.teamId ? <YouTag className="ml-0" /> : <span className="max-w-[64px] truncate text-footnote font-bold text-muted">{t.abbrev}</span>}
                   <RecapLogo team={t} size={22} />
                 </div>
               </li>
             );
           })}
         </ShowMore>
-        </div>
       ) : (
-        <EmptyState title="Clean bill of health" icon={<HeartPulse size={22} />}>
+        <EmptyState variant="row" title="Clean Bill of Health" icon={<HeartPulse size={20} />}>
           No projected starters carry an injury designation right now.
         </EmptyState>
       )}
-    </section>
+      <SeeAll href="/injuries">Injury Report</SeeAll>
+    </SectionBar>
   );
 }

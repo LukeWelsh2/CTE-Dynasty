@@ -1,10 +1,10 @@
 // /rules/suggestions — the league's rule suggestion board: propose, discuss, vote, adopt.
 // Main question: "What's up for a vote, and have I voted?" Summary: voting · in discussion · adopted · votes to pass.
-// Controls: status chips (with counts) + category / sort. Primary: proposals as rows (vote buttons, status, title,
-// 2-line excerpt, support bar, meta). Secondary: recently adopted; "How it works" collapsed.
+// Controls: status chips (with counts) + category / sort. Primary: proposals as flat rows under a section bar (vote
+// buttons, status pill, title, 2-line excerpt, support bar, meta). Secondary: recently adopted; "How It Works" collapsed.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BookOpen, CalendarClock, CheckCircle2, ChevronRight, MessageSquare, Scale, Wand2 } from "lucide-react";
+import { Scale } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { plainText } from "@/lib/chat/format";
@@ -22,29 +22,30 @@ import {
   type ProposalStatus,
   type StatusFilter,
 } from "@/lib/proposals/logic";
-import { Avatar, Badge, ButtonLink, Chip, Collapsible, EmptyState, ListRow, PageHeader, Panel, SummaryStrip } from "@/components/ui/core";
+import { Avatar, BarTotal, ButtonCard, ButtonLink, ButtonStack, Chip, Collapsible, EmptyState, PageHeader, SectionBar, SummaryStrip } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { ScrollRow } from "@/components/ui/scroll-row";
-import { LeagueTabs } from "@/components/community/bits";
-import { CategoryBadge, StatusBadge, VoteBar } from "@/components/community/proposal-bits";
+import { DiscRow, GlyphDisc } from "@/components/community/bits";
+import { CategoryBadge, StatusBadge, VoteBar, categoryTitle } from "@/components/community/proposal-bits";
 import { ProposalEditorButton, ProposalLiveRefresh, UrlSelect, VoteButtons } from "@/components/community/proposals";
 import { cn, timeAgo } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Rule Suggestions" };
 export const dynamic = "force-dynamic";
 
-const FILTERS: { key: StatusFilter; label: string }[] = [
-  { key: "active", label: "Active" },
-  { key: "VOTING", label: "Voting" },
-  { key: "OPEN", label: "Discussion" },
-  { key: "ADOPTED", label: "Adopted" },
-  { key: "REJECTED", label: "Rejected" },
-  { key: "TABLED", label: "Tabled" },
-  { key: "WITHDRAWN", label: "Withdrawn" },
-  { key: "all", label: "All" },
+const FILTERS: { key: StatusFilter; label: string; title: string }[] = [
+  { key: "active", label: "Active", title: "Active Proposals" },
+  { key: "VOTING", label: "Voting", title: "Up for a Vote" },
+  { key: "OPEN", label: "Discussion", title: "In Discussion" },
+  { key: "ADOPTED", label: "Adopted", title: "Adopted" },
+  { key: "REJECTED", label: "Rejected", title: "Rejected" },
+  { key: "TABLED", label: "Tabled", title: "Tabled" },
+  { key: "WITHDRAWN", label: "Withdrawn", title: "Withdrawn" },
+  { key: "all", label: "All", title: "Every Proposal" },
 ];
 const SORTS: { value: ProposalSort; label: string }[] = [
-  { value: "ending", label: "Ending soon" },
-  { value: "top", label: "Top votes" },
+  { value: "ending", label: "Ending Soon" },
+  { value: "top", label: "Top Votes" },
   { value: "newest", label: "Newest" },
 ];
 
@@ -106,50 +107,46 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
   };
 
   return (
-    <div>
+    <div className="mx-auto max-w-5xl">
       <ProposalLiveRefresh leagueId={ctx.league.id} />
-      <LeagueTabs active="suggestions" />
       <PageHeader
-        kicker="League rules"
-        title="Rule votes"
+        title="Rule Suggestions"
+        shortTitle="Suggestions"
         subtitle={`${needed} of ${managers} managers (${threshold}%) must support a rule to pass`}
         actions={
           <>
-            <ButtonLink href="/rules" variant="secondary" size="md">
-              <BookOpen size={15} /> Rulebook
+            <ButtonLink href="/rules" variant="secondary" size="sm">
+              Rulebook
             </ButtonLink>
-            <ProposalEditorButton isCommish={ctx.isCommish} season={ctx.season} size="md" />
+            <ProposalEditorButton isCommish={ctx.isCommish} season={ctx.season} size="sm" />
           </>
         }
       />
 
       <SummaryStrip
-        className="max-[379px]:grid-cols-2"
         items={[
           { label: "Voting", value: String(votingNow), sub: needVotes ? `${needVotes} need you` : "open now", tone: needVotes ? "brand" : undefined, href: "/rules/suggestions?status=VOTING" },
-          { label: "Talks", value: String(counts.get("OPEN") ?? 0), sub: "open", title: "In discussion", href: "/rules/suggestions?status=OPEN" },
+          { label: "In Talks", value: String(counts.get("OPEN") ?? 0), sub: "open", title: "In discussion", href: "/rules/suggestions?status=OPEN" },
           { label: "Adopted", value: String(list.filter((p) => p.status === "ADOPTED").length), sub: "all time", href: "/rules/suggestions?status=ADOPTED" },
-          { label: "To pass", value: `${needed}/${managers}`, sub: `${threshold}%` },
+          { label: "To Pass", value: `${needed}/${managers}`, sub: `${threshold}%` },
         ]}
       />
 
       {needVotes > 0 && (
-        <Link
-          href="/rules/suggestions?status=VOTING"
-          className="mt-3 flex min-h-12 items-center gap-3 rounded-card bg-brand-600/[0.08] px-4 py-2 text-headline text-ink transition-colors hover:bg-brand-600/[0.12] sm:text-sm dark:bg-brand-400/15"
-        >
-          <Scale size={18} className="shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
-          <span className="min-w-0 flex-1">{needVotes === 1 ? "1 rule needs your vote" : `${needVotes} rules need your vote`}</span>
-          <span className="inline-flex shrink-0 items-center text-brand-600 dark:text-brand-400">
-            Vote <ChevronRight size={16} aria-hidden />
-          </span>
-        </Link>
+        <ButtonStack className="mt-4">
+          <ButtonCard
+            href="/rules/suggestions?status=VOTING"
+            icon={<Scale aria-hidden />}
+            title={needVotes === 1 ? "1 Rule Needs Your Vote" : `${needVotes} Rules Need Your Vote`}
+            detail="Vote"
+          />
+        </ButtonStack>
       )}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mt-6 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
-          <div className="mb-3 space-y-2">
-            <ScrollRow as="nav" aria-label="Filter by status" snap={false} className="-mx-4 gap-2 px-4 sm:mx-0 sm:px-0">
+          <div className="mb-2 space-y-2">
+            <ScrollRow as="nav" aria-label="Filter by status" snap={false} className="-mx-4 gap-1 px-4 sm:mx-0 sm:px-0">
               {FILTERS.map((f) => {
                 const n = counts.get(f.key) ?? 0;
                 return (
@@ -159,112 +156,118 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                 );
               })}
             </ScrollRow>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <UrlSelect param="category" label="Category" value={category} options={[{ value: "", label: "All" }, ...PROPOSAL_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]} />
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-4">
+              <UrlSelect param="category" label="Category" value={category} options={[{ value: "", label: "All" }, ...PROPOSAL_CATEGORIES.map((c) => ({ value: c.value, label: categoryTitle(c.value) }))]} />
               <UrlSelect param="sort" label="Sort" value={sort} options={SORTS} />
             </div>
           </div>
 
-          {shown.length === 0 ? (
-            <EmptyState title={list.length ? "No proposals match these filters" : "No rule suggestions yet"} icon={<Scale size={28} />}>
-              {list.length ? (
-                <>
-                  Try another status or category.{" "}
-                  <Link href="/rules/suggestions?status=all" className="link">
-                    Show every proposal
-                  </Link>
-                </>
-              ) : (
-                "Think the taxi squad is too small or the TE premium too big? Post the first proposal — the league gets notified and can vote right away."
-              )}
-              <div className="mt-3 flex justify-center">
-                <ProposalEditorButton isCommish={ctx.isCommish} season={ctx.season} />
-              </div>
-            </EmptyState>
-          ) : (
-            <ul className="card divide-y divide-line/70 overflow-hidden">
-              {shown.map((p) => {
-                const a = authorBy.get(p.authorId);
-                const name = a?.profile?.displayName?.trim() || a?.name || "Former manager";
-                const open = votingOpen(p, now);
-                const ended = votingEnded(p, now);
-                return (
-                  <li key={p.id} className="flex gap-3 px-4 py-3.5">
-                    <div className="shrink-0 pt-0.5">
-                      <VoteButtons id={p.id} myVote={p.myVote} support={p.support} oppose={p.oppose} open={open} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge status={p.status} ended={ended} />
-                        <CategoryBadge category={p.category} />
-                        {p.settingsPatch ? (
-                          <Badge tone="purple" title="Includes a machine-readable settings change">
-                            <Wand2 size={11} /> Settings
-                          </Badge>
-                        ) : null}
-                        {p.effectiveSeason ? <Badge tone="neutral">From {p.effectiveSeason}</Badge> : null}
+          <SectionBar title={FILTERS.find((f) => f.key === status)?.title ?? "Proposals"} value={<BarTotal label="Shown" value={shown.length} />}>
+            {shown.length === 0 ? (
+              <EmptyState variant="row" title={list.length ? "No Proposals Match" : "No Rule Suggestions Yet"} icon={<Scale />}>
+                {list.length ? (
+                  <>
+                    Try another status or category.{" "}
+                    <Link href="/rules/suggestions?status=all" className="link">
+                      Show every proposal
+                    </Link>
+                  </>
+                ) : (
+                  "Think the taxi squad is too small or the TE premium too big? Post the first proposal and the league can vote right away."
+                )}
+              </EmptyState>
+            ) : (
+              <ul className="[&>li+li]:border-t [&>li+li]:border-line">
+                {shown.map((p) => {
+                  const a = authorBy.get(p.authorId);
+                  const name = a?.profile?.displayName?.trim() || a?.name || "Former manager";
+                  const open = votingOpen(p, now);
+                  const ended = votingEnded(p, now);
+                  return (
+                    <li key={p.id} className="flex gap-3 py-3">
+                      <div className="shrink-0 pt-0.5">
+                        <VoteButtons id={p.id} myVote={p.myVote} support={p.support} oppose={p.oppose} open={open} />
                       </div>
-                      <Link href={`/rules/suggestions/${p.id}`} className="mt-1.5 block text-title-2 font-bold leading-snug tracking-[-0.01em] hover:underline">
-                        {p.title}
-                      </Link>
-                      {p.status === "VOTING" && p.votingEndsAt && (
-                        <div className={cn("mt-0.5 inline-flex items-center gap-1 text-footnote font-semibold", open ? "text-brand-600 dark:text-brand-400" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
-                          <CalendarClock size={13} aria-hidden /> {open ? countdown(p.votingEndsAt, now) : "Awaiting decision"}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <StatusBadge status={p.status} ended={ended} />
+                          <CategoryBadge category={p.category} />
+                          {p.settingsPatch ? <span className="whitespace-nowrap text-footnote text-muted" title="Includes a settings change">· Settings change</span> : null}
+                          {p.effectiveSeason ? <span className="whitespace-nowrap text-footnote text-muted">· From {p.effectiveSeason}</span> : null}
                         </div>
-                      )}
-                      <p className="mt-0.5 line-clamp-2 max-w-[70ch] text-post text-muted sm:text-sm">{plainText(p.body, 260)}</p>
-                      <VoteBar tally={p.tally} thresholdPercent={threshold} className="mt-2 max-w-md" />
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-footnote text-muted">
-                        <Link href={`/managers/${p.authorId}`} className="inline-flex min-h-8 min-w-0 items-center gap-1.5 hover:text-ink">
-                          <Avatar name={name} src={a?.avatarUrl} size={20} />
-                          <span className="truncate font-semibold text-ink">{name}</span>
-                          {teamBy.get(p.authorId) && <span className="hidden sm:inline">· {teamBy.get(p.authorId)}</span>}
+                        <Link href={`/rules/suggestions/${p.id}`} className="mt-1 block text-headline-lg text-ink [text-wrap:pretty] [@media(hover:hover)]:hover:underline">
+                          {p.title}
                         </Link>
-                        <span title={fmtDateTime(p.createdAt, tz)}>{timeAgo(p.createdAt)}</span>
-                        <Link href={`/rules/suggestions/${p.id}#comments`} className="inline-flex min-h-8 items-center gap-1 hover:text-ink">
-                          <MessageSquare size={13} aria-hidden /> {p._count.comments}
-                          <span className="sr-only"> comment{p._count.comments === 1 ? "" : "s"}</span>
-                        </Link>
-                        {isOpenAndPassing(p) && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-win">
-                            <CheckCircle2 size={13} aria-hidden /> Has the votes
-                          </span>
+                        {p.status === "VOTING" && p.votingEndsAt && (
+                          <div className={cn("mt-0.5 inline-flex items-center gap-1 text-footnote font-bold", open ? "text-brand-600 dark:text-brand-400" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
+                            <Icon name="clock" size={13} /> {open ? countdown(p.votingEndsAt, now) : "Awaiting decision"}
+                          </div>
                         )}
-                        {p.resolvedAt && !["OPEN", "VOTING"].includes(p.status) && (
-                          <span>
-                            {STATUS_META[p.status as ProposalStatus]?.label ?? p.status} {timeAgo(p.resolvedAt)}
-                          </span>
-                        )}
+                        <p className="mt-0.5 line-clamp-2 max-w-[70ch] text-callout text-muted">{plainText(p.body, 260)}</p>
+                        <VoteBar tally={p.tally} thresholdPercent={threshold} className="mt-2 max-w-md" />
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-footnote text-muted">
+                          <Link href={`/managers/${p.authorId}`} className="inline-flex min-h-8 min-w-0 items-center gap-1.5 [@media(hover:hover)]:hover:text-ink">
+                            <Avatar name={name} src={a?.avatarUrl} size={20} />
+                            <span className="truncate font-bold text-ink">{name}</span>
+                            {teamBy.get(p.authorId) && <span className="hidden sm:inline">· {teamBy.get(p.authorId)}</span>}
+                          </Link>
+                          <span title={fmtDateTime(p.createdAt, tz)}>{timeAgo(p.createdAt)}</span>
+                          <Link href={`/rules/suggestions/${p.id}#comments`} className="inline-flex min-h-8 items-center gap-1 [@media(hover:hover)]:hover:text-ink">
+                            <Icon name="chatBubble" size={13} /> {p._count.comments}
+                            <span className="sr-only"> comment{p._count.comments === 1 ? "" : "s"}</span>
+                          </Link>
+                          {isOpenAndPassing(p) && (
+                            <span className="inline-flex items-center gap-1 font-bold text-win">
+                              <Icon name="check" size={13} /> Has the votes
+                            </span>
+                          )}
+                          {p.resolvedAt && !["OPEN", "VOTING"].includes(p.status) && (
+                            <span>
+                              {STATUS_META[p.status as ProposalStatus]?.label ?? p.status} {timeAgo(p.resolvedAt)}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </SectionBar>
+          {shown.length === 0 && (
+            <div className="mt-3 flex justify-center">
+              <ProposalEditorButton isCommish={ctx.isCommish} season={ctx.season} />
+            </div>
           )}
         </div>
 
-        <aside className="min-w-0 space-y-4 lg:sticky lg:top-4">
-          <Panel title="Recently adopted" noPad>
+        <aside className="min-w-0 space-y-6 lg:sticky lg:top-4">
+          <SectionBar title="Recently Adopted" value={<BarTotal label="All Time" value={list.filter((p) => p.status === "ADOPTED").length} />} sticky={false}>
             {recentAdopted.length ? (
-              <ul className="divide-y divide-line/70 border-t border-line/70">
+              <ul className="[&>li+li]:border-t [&>li+li]:border-line">
                 {recentAdopted.map((p) => (
-                  <ListRow
-                    key={p.id}
-                    href={`/rules/suggestions/${p.id}`}
-                    title={p.title}
-                    subtitle={`${p.support}–${p.oppose}${p.resolvedAt ? ` · ${fmtDateTime(p.resolvedAt, tz, { dateOnly: true, withYear: true })}` : ""}${p.effectiveSeason ? ` · from ${p.effectiveSeason}` : ""}`}
-                    chevron
-                  />
+                  <li key={p.id}>
+                    <DiscRow
+                      href={`/rules/suggestions/${p.id}`}
+                      lead={
+                        <GlyphDisc>
+                          <Icon name="check" className="text-win" />
+                        </GlyphDisc>
+                      }
+                      title={p.title}
+                      sub={`${p.support}–${p.oppose}${p.resolvedAt ? ` · ${fmtDateTime(p.resolvedAt, tz, { dateOnly: true, withYear: true })}` : ""}${p.effectiveSeason ? ` · from ${p.effectiveSeason}` : ""}`}
+                      chevron
+                    />
+                  </li>
                 ))}
               </ul>
             ) : (
-              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No adopted proposals yet.</p>
+              <p className="py-3 text-callout text-muted">No adopted proposals yet.</p>
             )}
-          </Panel>
-          <section className="card px-4">
-            <Collapsible summary="How it works" meta="4 steps">
-              <ol className="space-y-2.5 text-callout sm:text-sm">
+          </SectionBar>
+          <section>
+            <Collapsible summary="How It Works" meta="4 steps" className="border-y border-line">
+              <ol className="space-y-2.5 text-callout">
                 {[
                   ["Propose", "Anyone can post an idea. You automatically support your own proposal."],
                   ["Discuss", "Comment and show early support or opposition with the thumbs."],
@@ -272,7 +275,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                   ["Decide", "Adopted rules go into the rulebook; settings changes can be applied in one click."],
                 ].map(([t, d], i) => (
                   <li key={t} className="flex gap-2.5">
-                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600/[0.08] text-footnote font-bold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">{i + 1}</span>
+                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-footnote font-bold text-ink">{i + 1}</span>
                     <span>
                       <b>{t}.</b> <span className="text-muted">{d}</span>
                     </span>

@@ -1,6 +1,31 @@
 // "Why is A above B?" — plain-language tiebreaker notes for teams with the same win percentage (pure).
-import type { H2HRecord, StandingRow, TieSplit } from "@/lib/standings";
+import { overallTiebreakChain, type H2HRecord, type StandingRow, type TieSplit } from "@/lib/standings";
 import { fmtPts, record } from "@/lib/utils";
+
+/** Each tiebreaker step in words (Standings' Playoff Spots ⓘ, the About rows). */
+export const TIEBREAK_STEP_LABELS: Record<string, string> = {
+  H2H: "Head-to-head record",
+  POINTS_FOR: "Total points for",
+  DIVISION_RECORD: "Division win percentage",
+  POINTS_AGAINST: "Points against (more is better)",
+  ALL_PLAY: "All-play wins",
+  COIN_FLIP: "Coin flip",
+};
+
+/**
+ * The tiebreak chain in words: the configured steps (after win percentage), and the steps the ranking adds when they
+ * are still tied (nothing after a coin flip can matter, so no tail then). Pure; the chain comes from
+ * settings.standings.tiebreakers (or the division chain).
+ */
+export function tiebreakChainWords(tiebreakers: readonly string[]): { steps: string[]; tail: string[] } {
+  const steps = tiebreakers.map((t) => TIEBREAK_STEP_LABELS[t] ?? t);
+  const tail = tiebreakers.includes("COIN_FLIP")
+    ? []
+    : overallTiebreakChain(tiebreakers)
+        .slice(tiebreakers.length)
+        .map((t) => (t === "COIN_FLIP" ? "a coin flip drawn once per season" : (TIEBREAK_STEP_LABELS[t] ?? t).toLowerCase()));
+  return { steps, tail };
+}
 
 type H2H = Record<string, H2HRecord>;
 

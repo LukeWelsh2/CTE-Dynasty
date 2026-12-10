@@ -10,7 +10,7 @@ Everything is built from the kit (`@/components/ui/core` server-safe, `@/compone
 `@/components/ui/fantasy` server-safe fantasy rows, `@/components/ui/matchup-header` client) and the tokens in
 `tailwind.config.ts` (names) + `src/app/globals.css` (values per theme). **If a pattern below exists, use it verbatim
 instead of hand-rolling classes.** Reference implementations (their page layouts are rebuilt in Stages 2–5; until then
-they wear the v4 look on their older structure): League Home (`src/app/(league)/page.tsx`, `src/components/home/**`),
+they wear the v4 look on their older structure): League hub (`src/app/(league)/league/page.tsx`, `src/components/league/**`),
 Matchup (`src/components/scoring/matchup-view.tsx`), My Team / Roster (`src/app/(league)/team/page.tsx`,
 `src/components/team/roster-header.tsx`, `lineup-editor.tsx`), Standings (`src/app/(league)/standings/page.tsx`,
 `src/components/standings/**`).

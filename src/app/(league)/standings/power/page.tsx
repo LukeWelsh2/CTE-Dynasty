@@ -1,8 +1,12 @@
-// Power rankings: composite score (record, points, all-play, recent form — weights from league settings),
-// week-over-week movement, rest-of-season projection and an auto-generated blurb per team.
+// Power Rankings (v4 sub-page): a composite score (record, points, all-play, recent form; weights from league settings),
+// week-over-week movement, the rest-of-season projection and an auto-written blurb per team.
+// Large title + "Through Week N · vs. Week M" → the Standings pages chip row → KPI trio (Power Rank · Score · Playoffs)
+// → "Rankings" SectionBar (ⓘ: how the score works) over flat rows (./power-list). Hidden when the league turns power
+// rankings off (settings.standings.showPowerRankings).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Collapsible, EmptyState, PageHeader, Panel, SummaryStrip, type SummaryItem } from "@/components/ui/core";
+import { EmptyState, PageHeader, SummaryStrip, type SummaryItem } from "@/components/ui/core";
+import { SectionBar } from "@/components/ui/fantasy";
 import { fmtPts, ordinal } from "@/lib/utils";
 import { getLeagueContext } from "@/lib/league";
 import { loadPowerView } from "@/lib/playoffs/view";
@@ -18,9 +22,9 @@ export default async function PowerRankingsPage() {
   if (!settings.standings.showPowerRankings) {
     return (
       <div>
-        <StandingsTabs active="power" showPower={false} />
-        <PageHeader title="Power rankings" />
-        <EmptyState title="Power rankings are turned off">
+        <PageHeader title="Power Rankings" />
+        <StandingsTabs active="power" showPower={false} className="mb-4" />
+        <EmptyState title="Power Rankings Are Turned Off">
           The commissioner has hidden power rankings for this league.{" "}
           {ctx.isCommish ? (
             <Link href="/commissioner/settings" className="link">
@@ -49,70 +53,66 @@ export default async function PowerRankingsPage() {
   const rosLabel = view.rosWeeks ? (view.rosWeeks[0] === view.rosWeeks[1] ? `Week ${view.rosWeeks[0]}` : `Weeks ${view.rosWeeks[0]}–${view.rosWeeks[1]}`) : null;
   const noGames = view.throughWeek === 0;
   const myTeamId = ctx.myTeam?.id ?? null;
-  // summary: where I rank, my score against the top, my rest-of-season strength, my playoff odds
   const mine = view.rows.find((r) => r.row.team.id === myTeamId);
   const top = view.rows[0];
   const move = mine && mine.prevRank !== null ? mine.prevRank - mine.row.powerRank : null;
   const summary: SummaryItem[] = mine
     ? [
         {
-          label: "Rank",
+          label: "Power Rank",
           value: ordinal(mine.row.powerRank),
-          sub: move ? <span className={move > 0 ? "text-win" : "text-loss"}>{`${move > 0 ? "▲" : "▼"} ${Math.abs(move)} wk`}</span> : move === 0 ? "no change" : `of ${view.rows.length}`,
+          sub: move ? <span className={move > 0 ? "text-win" : "text-loss"}>{`${move > 0 ? "Up" : "Down"} ${Math.abs(move)}`}</span> : move === 0 ? "No change" : `of ${view.rows.length}`,
+          title: move ? `${move > 0 ? "Up" : "Down"} ${Math.abs(move)} since last week` : undefined,
         },
-        { label: "Score", value: mine.row.powerScore.toFixed(1), sub: top && top !== mine ? `top ${top.row.powerScore.toFixed(1)}` : "top score" },
-        { label: "ROS/wk", value: mine.rosPerWeek !== null ? fmtPts(mine.rosPerWeek, 1) : "—", sub: mine.rosRank ? ordinal(mine.rosRank) : undefined, title: "Rest-of-season projection per week" },
-        { label: "Odds", value: mine.playoffPct !== null ? fmtProb(mine.playoffPct, mine.playoffLock) : "—", tone: mine.playoffLock === "clinched" ? "good" : undefined, sub: "playoffs", title: "Playoff odds" },
+        { label: "Score", value: mine.row.powerScore.toFixed(1), sub: top && top !== mine ? `Top ${top.row.powerScore.toFixed(1)}` : "Top score" },
+        {
+          label: "Playoffs",
+          value: mine.playoffPct !== null ? fmtProb(mine.playoffPct, mine.playoffLock) : "–",
+          tone: mine.playoffLock === "clinched" ? "good" : undefined,
+          sub: mine.rosPerWeek !== null ? `ROS ${fmtPts(mine.rosPerWeek, 1)}/wk` : undefined,
+          title: "Playoff odds",
+        },
       ]
     : [];
+  const subtitle = noGames ? "Rankings start after the first week of results" : `Through Week ${view.throughWeek}${view.comparedTo ? ` · vs. Week ${view.comparedTo}` : ""}`;
 
   return (
     <div>
       <LiveRefresh leagueId={ctx.league.id} />
-      <StandingsTabs active="power" />
-      <PageHeader
-        kicker={`${ctx.season} season`}
-        title="Power rankings"
-        subtitle={
-          noGames
-            ? "Rankings start after the first week of results"
-            : `Through Week ${view.throughWeek}${view.comparedTo ? ` · vs. Week ${view.comparedTo}` : ""}`
-        }
-      />
+      <PageHeader title="Power Rankings" shortTitle="Power" subtitle={subtitle} />
+      <StandingsTabs active="power" className="mb-4" />
       {view.rows.length === 0 ? (
-        <EmptyState title="No teams yet">Power rankings appear once the league has teams and results.</EmptyState>
+        <EmptyState title="No Teams Yet">Power rankings appear once the league has teams and results.</EmptyState>
       ) : noGames ? (
-        <EmptyState title="No results yet">Power rankings blend record, scoring, all-play and recent form, so they start once Week {settings.general.firstWeek} is final.</EmptyState>
+        <EmptyState title="No Results Yet">Power rankings blend record, scoring, all-play and recent form, so they start once Week {settings.general.firstWeek} is final.</EmptyState>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-6">
-          <div className="min-w-0 space-y-4">
-            {summary.length > 0 && <SummaryStrip items={summary} />}
-            <PowerList rows={view.rows} myTeamId={myTeamId} />
-          </div>
-          <aside className="min-w-0 space-y-4">
-            {/* the method lives behind taps, not in the flow */}
-            <Panel title="About power rankings" noPad>
-              <div className="divide-y divide-line/70 border-t border-line/70 px-4">
-                <Collapsible summary="Power score" meta="0–100">
-                  <p className="text-footnote leading-5 text-muted">
-                    {formula.join(" + ")}. Points are scaled to the league&apos;s top scorer. Arrows compare with last week&apos;s ranking.
-                  </p>
-                </Collapsible>
-                <Collapsible summary="All-play">
-                  <p className="text-footnote leading-5 text-muted">The record a team would have playing every opponent every week — it strips out schedule luck.</p>
-                </Collapsible>
+        <>
+          {summary.length > 0 && <SummaryStrip items={summary} className="mb-4" />}
+          <SectionBar
+            id="rankings"
+            title="Rankings"
+            value={view.comparedTo ? `vs. Week ${view.comparedTo}` : `Through Week ${view.throughWeek}`}
+            infoTitle="About Power Rankings"
+            info={
+              <>
+                <p>
+                  <b>Score</b> (0–100): {formula.join(" + ")}. Points are scaled to the league&apos;s top scorer. The number under the rank is the move since last week&apos;s ranking.
+                </p>
+                <p>
+                  <b>All-play</b>: the record a team would have playing every opponent every week. It strips out schedule luck.
+                </p>
                 {rosLabel && (
-                  <Collapsible summary="ROS/wk" meta={rosLabel}>
-                    <p className="text-footnote leading-5 text-muted">The average optimal-lineup projection for {rosLabel} from current rosters, with injured players removed.</p>
-                  </Collapsible>
+                  <p>
+                    <b>ROS/Wk</b>: the average optimal-lineup projection for {rosLabel} from current rosters, with injured players removed.
+                  </p>
                 )}
-                <Collapsible summary="Legend">
-                  <MarkerLegend />
-                </Collapsible>
-              </div>
-            </Panel>
-          </aside>
-        </div>
+                <MarkerLegend />
+              </>
+            }
+          >
+            <PowerList rows={view.rows} myTeamId={myTeamId} />
+          </SectionBar>
+        </>
       )}
     </div>
   );

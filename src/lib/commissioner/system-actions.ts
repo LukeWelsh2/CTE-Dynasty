@@ -108,11 +108,11 @@ export async function createAnnouncement(raw: z.input<typeof annSchema>): Promis
     }
     if (input.notify) {
       const ids = (await leagueUserIds(ctx.league.id)).filter((id) => id !== ctx.user.id);
-      await notify({ userIds: ids, leagueId: ctx.league.id, type: "COMMISSIONER", title: input.title, body: input.body.slice(0, 500), url: "/", data: { announcementId: ann.id } }).catch(() => {});
+      await notify({ userIds: ids, leagueId: ctx.league.id, type: "COMMISSIONER", title: input.title, body: input.body.slice(0, 500), url: "/league#notes", data: { announcementId: ann.id } }).catch(() => {});
       notes.push(`${ids.length} manager${ids.length === 1 ? "" : "s"} notified`);
     }
     revalidateSystem();
-    revalidatePath("/");
+    revalidatePath("/league");
     return { ok: true, message: `Announcement posted${notes.length ? ` (${notes.join(", ")})` : ""}.` };
   } catch (e) {
     return fail(e);
@@ -130,7 +130,7 @@ export async function toggleAnnouncementPin(raw: { id: string }): Promise<Action
       await audit(tx, ctx, "announcement.pin", { targetType: "announcement", targetId: id, details: { summary: `${a.title}: ${a.pinned ? "unpinned" : "pinned"}` } });
     });
     revalidateSystem();
-    revalidatePath("/");
+    revalidatePath("/league");
     return { ok: true, message: a.pinned ? "Unpinned." : "Pinned to the top of the league home page." };
   } catch (e) {
     return fail(e);
@@ -148,7 +148,7 @@ export async function deleteAnnouncement(raw: { id: string }): Promise<ActionRes
       await audit(tx, ctx, "announcement.delete", { targetType: "announcement", targetId: id, details: { summary: a.title } });
     });
     revalidateSystem();
-    revalidatePath("/");
+    revalidatePath("/league");
     return { ok: true, message: "Announcement deleted." };
   } catch (e) {
     return fail(e);

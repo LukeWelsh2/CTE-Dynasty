@@ -1,43 +1,127 @@
-// Small server-safe building blocks shared by the standings, power rankings and playoff pages.
+// Small server-safe building blocks shared by the standings, power rankings and playoff pages (v4).
+//
+// Exports used outside this package (props frozen): fmtProb, fmtWhen, MarkerLegend (the Playoff Bracket page), and for
+// the League hub: RankRow + NumCol + ClinchTag (the Standings / Playoff Race row grammar), rec (an en-dash record).
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import { SegmentedLinks, TabLinks, TeamLogo } from "@/components/ui/core";
+import { Chip, SegmentedLinks, TeamLogo } from "@/components/ui/core";
+import { YouTag } from "@/components/ui/fantasy";
+import { ScrollRow } from "@/components/ui/scroll-row";
 import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
 import { cn } from "@/lib/utils";
 
 export type StandingsTab = "standings" | "breakdown" | "power" | "playoffs";
 
-export function StandingsTabs({ active, showPower = true }: { active: StandingsTab; showPower?: boolean }) {
-  const tabs = [
-    { key: "standings", label: "Standings", href: "/standings" },
-    { key: "breakdown", label: "Breakdown", href: "/standings/breakdown" },
-    ...(showPower
-      ? [
-          {
-            key: "power",
-            // one inline wrapper: the tab is a flex row, which would trim the space before " Rankings"
-            label: (
-              <span>
-                Power<span className="hidden sm:inline"> rankings</span>
-              </span>
-            ),
-            href: "/standings/power",
-          },
-        ]
-      : []),
-    {
-      key: "playoffs",
-      label: (
-        <>
-          <span className="sm:hidden">Playoffs</span>
-          <span className="hidden sm:inline">Playoff bracket &amp; odds</span>
-        </>
-      ),
-      href: "/playoffs",
-    },
+/**
+ * The Standings pages' sibling links as the kit chip row (Standings · Breakdown · Power · Bracket), the current page
+ * blue. Power only when the league shows power rankings (`settings.standings.showPowerRankings`).
+ */
+export function StandingsTabs({ active, showPower = true, className }: { active: StandingsTab; showPower?: boolean; className?: string }) {
+  // short words so the four chips fit a 375px phone without scrolling (the full name is the chip's title)
+  const tabs: { key: StandingsTab; label: string; title: string; href: string }[] = [
+    { key: "standings", label: "Standings", title: "Standings", href: "/standings" },
+    { key: "breakdown", label: "Breakdown", title: "Standings Breakdown", href: "/standings/breakdown" },
+    ...(showPower ? [{ key: "power" as const, label: "Power", title: "Power Rankings", href: "/standings/power" }] : []),
+    { key: "playoffs", label: "Bracket", title: "Playoff Bracket", href: "/playoffs" },
   ];
-  return <TabLinks tabs={tabs} active={active} />;
+  return (
+    <ScrollRow as="nav" aria-label="Standings pages" className={cn("-mx-4 -my-1.5 scroll-px-4 gap-2 px-4 py-1.5 sm:mx-0 sm:scroll-px-0 sm:px-0", className)}>
+      {tabs.map((t) => (
+        <Chip key={t.key} href={t.href} active={t.key === active} title={t.title}>
+          {t.label}
+        </Chip>
+      ))}
+    </ScrollRow>
+  );
 }
+
+/** A record with an en dash: "9–2", "6–5–1". */
+export const rec = (w: number, l: number, t = 0) => (t ? `${w}–${l}–${t}` : `${w}–${l}`);
+
+const TAG_WORDS: Record<Marker, string> = { z: "Bye Clinched", y: "Clinched", x: "Clinched", e: "Eliminated" };
+
+/** The row sub-line's clinch tag (label face, caps): CLINCHED / BYE CLINCHED in green, ELIMINATED in grey. */
+export function ClinchTag({ marker, className }: { marker: Marker | null | undefined; className?: string }) {
+  if (!marker) return null;
+  return (
+    <span title={MARKER_INFO[marker].description} className={cn("font-label text-label uppercase", marker === "e" ? "text-muted" : "text-win", className)}>
+      {TAG_WORDS[marker]}
+    </span>
+  );
+}
+
+/** One label-over-value column of a list row (48 wide; 44 under 375, 40 under 340), so every row keeps one column edge. */
+export function NumCol({ label, value, none, wide, title }: { label: string; value: React.ReactNode; none?: boolean; wide?: boolean; title?: string }) {
+  return (
+    <span title={title} className={cn("flex shrink-0 flex-col items-end justify-center text-right", wide ? "min-w-14 max-[374px]:min-w-12" : "w-12 max-[374px]:w-11 max-[339px]:w-10")}>
+      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
+      <span className={cn("numeral whitespace-nowrap text-headline", none ? "text-muted" : "text-ink")}>{value}</span>
+    </span>
+  );
+}
+
+export interface RankRowTeam {
+  id: string;
+  name: string;
+  abbrev: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+/**
+ * A ranked team row (the Standings and Playoff Race grammar; REF 51/52): rank · 40px disc · name (+ YOU) over one grey
+ * sub-line · label-over-value columns. 64 tall; the whole row opens the team (yours: /team). `rank` may be a seed label.
+ */
+export function RankRow({
+  rank,
+  team,
+  mine,
+  sub,
+  cols,
+  label,
+  title,
+  className,
+}: {
+  rank: React.ReactNode;
+  team: RankRowTeam;
+  mine: boolean;
+  /** the grey sub-line (tags · manager · streak) */
+  sub?: React.ReactNode;
+  /** the right columns (NumCol) */
+  cols?: React.ReactNode;
+  /** accessible name of the row link */
+  label?: string;
+  /** hover note (a tie note) */
+  title?: string;
+  /** on the <li> (a hairline above it, …) */
+  className?: string;
+}) {
+  return (
+    <li className={className}>
+      <Link
+        href={mine ? "/team" : `/teams/${team.id}`}
+        aria-label={label}
+        title={title}
+        className="flex min-h-16 items-center gap-3 py-2 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
+      >
+        <span className="numeral min-w-5 shrink-0 text-right text-headline text-muted">{rank}</span>
+        <TeamLogo team={team} size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center">
+            <span className="truncate text-headline text-ink">{team.name}</span>
+            {mine && <YouTag />}
+          </span>
+          {sub != null && sub !== "" && <span className="mt-0.5 block truncate text-footnote text-muted">{sub}</span>}
+        </span>
+        {cols && <span className="flex shrink-0">{cols}</span>}
+      </Link>
+    </li>
+  );
+}
+
+/** Flat rows with full-bleed hairlines between them (none above the first or below the last). */
+export const ROWS = "[&>li+li]:border-t [&>li+li]:border-line";
 
 /** Segmented control built from links (server friendly) — the kit's SegmentedLinks under the old name. */
 export function SegmentLinks({ items, active, label, full }: { items: { key: string; label: string; href: string }[]; active: string; label: string; full?: boolean }) {
@@ -83,17 +167,10 @@ export function LastFive({ results, className }: { results: ("W" | "L" | "T")[];
   if (!results.length) return <span className="text-muted">—</span>;
   const text = results.join(" ");
   return (
-    <span className={cn("inline-flex items-center gap-[3px]", className)} title={`Last ${results.length}: ${text}`}>
+    <span className={cn("numeral inline-flex items-center gap-[3px] font-bold", className)} title={`Last ${results.length}: ${text}`}>
       <span className="sr-only">Last {results.length}: {text}</span>
       {results.map((r, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className={cn(
-            "inline-flex h-4 w-4 items-center justify-center rounded-[4px] text-[10px] font-bold leading-none text-white",
-            r === "W" ? "bg-green-700 dark:bg-green-600" : r === "L" ? "bg-[rgb(208_31_43)]" : "bg-ink/40",
-          )}
-        >
+        <span key={i} aria-hidden className={cn("inline-block w-[1.05em] text-center", r === "W" ? "text-win" : r === "L" ? "text-loss" : "text-muted")}>
           {r}
         </span>
       ))}
@@ -220,14 +297,7 @@ export function TeamCell({
   );
 }
 
-export const TIEBREAKER_LABELS: Record<string, string> = {
-  H2H: "Head-to-head record",
-  POINTS_FOR: "Total points for",
-  DIVISION_RECORD: "Division win percentage",
-  POINTS_AGAINST: "Points against (more is better)",
-  ALL_PLAY: "All-play wins",
-  COIN_FLIP: "Coin flip",
-};
+
 
 /** "Nov 24, 6:00 AM" in the league timezone. */
 export function fmtWhen(d: Date | string, tz: string): string {

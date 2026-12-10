@@ -1,16 +1,17 @@
 // Pure helpers for the transaction log: filter vocabulary, grouping trade legs and add/drop pairs into
 // single entries, CSV encoding. No database access (safe for tests and client components).
 
+// Labels are the filter chips' words (Title Case, v4); the keys and stored types are the URL / query contract.
 export const TX_FILTERS = [
-  { key: "all", label: "All transactions", types: null },
+  { key: "all", label: "All Transactions", types: null },
   { key: "adds", label: "Adds", types: ["ADD"] },
   { key: "drops", label: "Drops", types: ["DROP"] },
   { key: "waivers", label: "Waivers", types: ["WAIVER"] },
   { key: "trades", label: "Trades", types: ["TRADE", "TRADE_HISTORY"] },
-  { key: "draft", label: "Draft & auction", types: ["AUCTION", "ROOKIE_DRAFT", "DRAFT"] },
+  { key: "draft", label: "Draft & Auction", types: ["AUCTION", "ROOKIE_DRAFT", "DRAFT"] },
   { key: "keepers", label: "Keepers", types: ["KEEPER"] },
   { key: "contract", label: "Contracts", types: ["CONTRACT"] },
-  { key: "roster", label: "IR / taxi moves", types: ["IR", "TAXI", "ACTIVATE"] },
+  { key: "roster", label: "IR / Taxi Moves", types: ["IR", "TAXI", "ACTIVATE"] },
   { key: "commissioner", label: "Commissioner", types: ["COMMISSIONER", "FAAB"] },
 ] as const;
 
@@ -44,8 +45,123 @@ const TYPE_LABELS: Record<string, string> = {
   COMMISSIONER: "Commissioner",
 };
 
+/** The stored type's words. The CSV export uses these as they are; screens use `txTypeLabel`. */
 export function describeTransactionType(type: string): string {
   return TYPE_LABELS[type] ?? type.charAt(0) + type.slice(1).toLowerCase();
+}
+
+/**
+ * Display-time words for stored text (D-words: "Waiver Budget", never "FAB"). Transaction descriptions written by
+ * older code say "for $17 FAB", "FAB adjustment" and the like; the stored rows and the CSV keep that text, and screens
+ * show it through this map: "$17 FAB" → "$17 waiver budget", a sentence-leading "FAB" → "Waiver budget", any other
+ * "FAB" / "FAAB" → "waiver budget". Words that merely contain the letters (FABRIC, FABULOUS) are left alone.
+ */
+export function budgetWords(text: string): string {
+  if (!text) return text;
+  return text.replace(/\bFA{1,2}B\b/g, (_m, offset: number, whole: string) => {
+    const before = whole.slice(0, offset);
+    const sentenceStart = /^\s*$/.test(before) || /[.!?:]\s*$/.test(before) || /\n\s*$/.test(before);
+    return sentenceStart ? "Waiver budget" : "waiver budget";
+  });
+}
+
+/** A transaction type as the log shows it ("Waiver claim", "Waiver budget adjustment"). */
+export function txTypeLabel(type: string): string {
+  return budgetWords(describeTransactionType(type));
+}
+
+// ───────── League trades (TradeRow, the Transactions KPI) ─────────
+
+export type TradeAssetKind = "PLAYER" | "PICK" | "BUDGET";
+
+export interface TradeLineAsset {
+  kind: TradeAssetKind;
+  /** short words kept whole on a line: "D. Example", "2027 2nd", "$10 budget" */
+  label: string;
+  salary?: number | null;
+}
+
+export interface TradeLineSide<A extends TradeLineAsset = TradeLineAsset> {
+  team: { id: string; abbrev: string };
+  receives: A[];
+}
+
+/** The viewer's side first (a two-team trade reads "Mine · Theirs"); otherwise the stored order. */
+export function orderTradeSides<S extends TradeLineSide>(sides: readonly S[], myTeamId: string | null | undefined): S[] {
+  if (!myTeamId) return [...sides];
+  const i = sides.findIndex((s) => s.team.id === myTeamId);
+  if (i <= 0) return [...sides];
+  return [sides[i]!, ...sides.slice(0, i), ...sides.slice(i + 1)];
+}
+
+/** "AAA gets D. Example + 2027 2nd" (players, then picks, then budget; "nothing" for an empty side). */
+export function tradeGetsText(side: TradeLineSide): string {
+  const order: TradeAssetKind[] = ["PLAYER", "PICK", "BUDGET"];
+  const items = [...side.receives].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((a) => a.label);
+  return `${side.team.abbrev} gets ${items.length ? items.join(" + ") : "nothing"}`;
+}
+
+/** The player whose photo leads a compact trade row: the highest salary moved (the first listed on a tie). */
+export function tradeLeadAsset<A extends TradeLineAsset>(sides: readonly TradeLineSide<A>[]): A | null {
+  let best: A | null = null;
+  for (const s of sides) for (const a of s.receives) if (a.kind === "PLAYER" && (!best || (a.salary ?? 0) > (best.salary ?? 0))) best = a;
+  return best;
+}
+
+/** A team as a compact trade row draws it (the logo disc and its words). */
+export interface TradeRowTeam {
+  id: string;
+  name: string;
+  abbrev: string;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  secondaryColor?: string | null;
+}
+
+/** One asset on a compact trade row. `player` is set for PLAYER assets (the lead photo uses it). */
+export interface TradeRowAsset extends TradeLineAsset {
+  player?: { id: string; fullName: string; position: string; team: string | null; espnId?: string | null } | null;
+}
+
+/**
+ * Everything a compact trade row shows (TradeRow, `@/components/trades/trade-row`). Plain data, safe to pass from a
+ * server component: `date` is already formatted in the league time zone ("Oct 8"), `at` is the ISO time it sorts by.
+ */
+export interface TradeRowData {
+  id: string;
+  /** TradeStatus: COMPLETED · REVERSED · ACCEPTED (in league review) · … */
+  status: string;
+  date: string;
+  at: string;
+  season: number;
+  week: number | null;
+  sides: { team: TradeRowTeam; receives: TradeRowAsset[] }[];
+}
+
+/** "$10 budget" — a traded waiver-budget amount, as a trade line says it. */
+export function budgetAssetLabel(amount: number | null | undefined): string {
+  return `$${amount ?? 0} budget`;
+}
+
+export interface TradeKpis {
+  completed: number;
+  reversed: number;
+  /** players that moved in completed trades */
+  players: number;
+  /** picks that moved in completed trades */
+  picks: number;
+}
+
+/** The Transactions page's four numbers. Players and picks count completed trades only (a reversal sent them back). */
+export function tradeKpis(trades: readonly { status: string; sides: readonly TradeLineSide[] }[]): TradeKpis {
+  const done = trades.filter((t) => t.status === "COMPLETED");
+  const assets = done.flatMap((t) => t.sides.flatMap((s) => s.receives));
+  return {
+    completed: done.length,
+    reversed: trades.filter((t) => t.status === "REVERSED").length,
+    players: assets.filter((a) => a.kind === "PLAYER").length,
+    picks: assets.filter((a) => a.kind === "PICK").length,
+  };
 }
 
 /** Badge tone per transaction type */

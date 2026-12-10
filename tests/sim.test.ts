@@ -879,7 +879,7 @@ test("simDataFrom rewinds to a week and regressedPpg shrinks toward the league m
 // ───────── power ranking blurbs ─────────
 
 const facts = (p: Partial<PowerFacts> = {}): PowerFacts => ({
-  teamId: "t1", teamName: "Bell Ringers", week: 11, rank: 3, prevRank: 3, teamCount: 12, wins: 7, losses: 3, ties: 0,
+  teamId: "t1", teamName: "Harbor Lanterns", week: 11, rank: 3, prevRank: 3, teamCount: 12, wins: 7, losses: 3, ties: 0,
   streak: "W1", pfRank: 5, pointsFor: 1200, allPlayPct: 0.6, recordPct: 0.7, rosRank: 6, rosPerWeek: 120,
   injuredStars: [], playoffPct: 0.6, ...p,
 });
@@ -897,4 +897,55 @@ test("powerBlurb reflects the facts and varies its phrasing", () => {
     assert.match(v, /^[A-Z]/);
     assert.match(v, /[.!]$/);
   }
+});
+
+// ───────── bracket outcome odds (the Toilet Bowl's Last Place Odds) ─────────
+import { beatsFromWeekly, bracketOutcomeOdds, type OutcomeGame } from "@/lib/sim/bracket-outcome";
+
+const oSide = (teamId: string | null, extra: Partial<{ winProb: number | null; won: boolean; lost: boolean }> = {}) => ({ teamId, winProb: null, won: false, lost: false, ...extra });
+const oGame = (slot: number, home: string | null, away: string | null, extra: Partial<OutcomeGame> = {}): OutcomeGame => ({ slot, bye: false, status: "UPCOMING", home: oSide(home), away: oSide(away), ...extra });
+
+test("bracketOutcomeOdds: a 3-team loser-advances bracket (bye for the worst team)", () => {
+  const coin = () => 0.5;
+  // round 1: T1 waits (bye), T2 vs T3; final: T1 vs the round-1 loser
+  const rounds = [
+    { weeks: 1, games: [{ ...oGame(1, "T1", null), bye: true }, oGame(2, "T2", "T3")] },
+    { weeks: 1, games: [oGame(1, null, null)] },
+  ];
+  const odds = bracketOutcomeOdds(rounds, coin, { loserAdvances: true });
+  assert.ok(Math.abs(odds.get("T1")! - 0.5) < 1e-9);
+  assert.ok(Math.abs(odds.get("T2")! - 0.25) < 1e-9);
+  assert.ok(Math.abs(odds.get("T3")! - 0.25) < 1e-9);
+  const sum = [...odds.values()].reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-9);
+});
+
+test("bracketOutcomeOdds: final games are certain, live games use their stored chance", () => {
+  const coin = () => 0.5;
+  const r1 = [
+    oGame(1, "A", "B", { status: "FINAL", home: oSide("A", { won: true }), away: oSide("B", { lost: true }) }),
+    oGame(2, "C", "D", { status: "LIVE", home: oSide("C", { winProb: 0.8 }), away: oSide("D", { winProb: 0.2 }) }),
+  ];
+  // winners advance: A is through; C 80% / D 20% to meet A
+  const win = bracketOutcomeOdds([{ weeks: 1, games: r1 }, { weeks: 1, games: [oGame(1, "A", null)] }], coin, { loserAdvances: false });
+  assert.ok(Math.abs(win.get("A")! - 0.5) < 1e-9);
+  assert.ok(Math.abs(win.get("C")! - 0.4) < 1e-9);
+  assert.ok(Math.abs(win.get("D")! - 0.1) < 1e-9);
+  // losers advance: B is through to the final; D (80% to lose) more likely to join him
+  const lose = bracketOutcomeOdds([{ weeks: 1, games: r1 }, { weeks: 1, games: [oGame(1, "B", null)] }], coin, { loserAdvances: true });
+  assert.ok(Math.abs(lose.get("B")! - 0.5) < 1e-9);
+  assert.ok(Math.abs(lose.get("D")! - 0.4) < 1e-9);
+  assert.ok(Math.abs(lose.get("C")! - 0.1) < 1e-9);
+});
+
+test("beatsFromWeekly: a stronger team is favoured, more so over two weeks; unknown teams are a coin flip", () => {
+  const beats = beatsFromWeekly(new Map([["S", 120], ["W", 100]]), 20);
+  const one = beats("S", "W", 1);
+  const two = beats("S", "W", 2);
+  assert.ok(one > 0.5 && one < 1);
+  assert.ok(two > one);
+  assert.ok(Math.abs(beats("S", "W", 1) + beats("W", "S", 1) - 1) < 1e-6);
+  assert.equal(beats("S", "X", 1), 0.5);
+  // 120 vs 100, sd 20 each: z = 20 / (20·√2) ≈ 0.707 → ≈ 76%
+  assert.ok(Math.abs(one - 0.7602) < 0.002);
 });
