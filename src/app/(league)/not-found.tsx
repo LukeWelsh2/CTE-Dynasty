@@ -9,10 +9,10 @@ export const metadata: Metadata = { title: "Page not found" };
 
 const DESTINATIONS = [
   { href: "/team", label: "Roster", hint: "Lineup, contracts & cap", icon: ClipboardList },
-  { href: "/players", label: "Players", hint: "Search every NFL player", icon: Search },
+  { href: "/research/stats", label: "Players", hint: "Search every NFL player", icon: Search },
   { href: "/scoring", label: "Scoreboard", hint: "This week's matchups", icon: Swords },
   { href: "/standings", label: "Standings", hint: "Records & playoff race", icon: ListOrdered },
-  { href: "/trades", label: "Trade Center", hint: "Offers & trade history", icon: ArrowLeftRight },
+  { href: "/moves?seg=trades", label: "Trade Center", hint: "Offers & trade history", icon: ArrowLeftRight },
   { href: "/chat", label: "League Chat", hint: "Talk trash with the league", icon: MessagesSquare },
 ];
 

@@ -14,6 +14,13 @@ export function fmtWeekday(d: Date | string, tz: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(new Date(d));
 }
 
+/** "Tue 11:33 PM" in the league time zone (Research's "Updated" lines). */
+export function fmtWeekdayTime(d: Date | string, tz: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }).formatToParts(new Date(d));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("weekday")} ${get("hour")}:${get("minute")} ${get("dayPeriod")}`.trim();
+}
+
 export function fmtDateTime(d: Date | string, tz: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(d));
 }
@@ -27,13 +34,14 @@ export function fmtCalendarDate(d: Date | string, opts: { year?: boolean } = {})
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(opts.year ? { year: "numeric" } : {}) }).format(new Date(d));
 }
 
+/** What a story is, by the feed that stored it (neutral words: the app never names a news outlet). */
 export const SOURCE_LABELS: Record<string, string> = {
-  ESPN: "ESPN",
-  ROTOWIRE: "RotoWire via ESPN",
-  SLEEPER: "Sleeper",
+  ESPN: "News",
+  ROTOWIRE: "Player Update",
+  SLEEPER: "Injury Report",
   LEAGUE: "League",
 };
 
 export function sourceLabel(source: string): string {
-  return SOURCE_LABELS[source] ?? source;
+  return SOURCE_LABELS[source] ?? "News";
 }

@@ -54,3 +54,71 @@ export function relative(d: Date | string, now = Date.now()): string {
   else s = `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
   return ms >= 0 ? `in ${s}` : `${s} ago`;
 }
+
+function safeFormat(d: Date, tz: string, opts: Intl.DateTimeFormatOptions): string {
+  try {
+    return d.toLocaleString("en-US", { timeZone: tz, ...opts });
+  } catch {
+    return d.toLocaleString("en-US", { timeZone: "UTC", ...opts });
+  }
+}
+
+/** A waiver run as the Moves header says it: "Wed 3 AM", "Wed 3:30 AM" (league time zone); null = no run. */
+export function runShort(at: Date | string | null | undefined, tz: string): string | null {
+  if (!at) return null;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  const day = safeFormat(d, tz, { weekday: "short" });
+  const time = safeFormat(d, tz, { hour: "numeric", minute: "2-digit" }).replace(":00 ", " ");
+  return `${day} ${time}`;
+}
+
+const nth = (n: number) => {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+export interface WaiverHeaderLine {
+  /** the bold head ("3rd"), null when the waiver order doesn't matter in this league */
+  lead: string | null;
+  /** 390px and up: "3rd waiver priority · claims run Wed 3 AM" */
+  full: string;
+  /** 360–389px: "3rd priority · claims run Wed 3 AM" */
+  short: string;
+  /** under 340px: "3rd priority · claims Wed 3 AM" */
+  short2: string;
+}
+
+/**
+ * The Moves header's second line on the Waivers segment. The team's waiver priority shows only when the order decides
+ * claims (waiverOrderRelevant); the next run is in the league time zone.
+ */
+export function waiverHeaderLine(o: { priority: number | null | undefined; relevant: boolean; nextRun: Date | string | null | undefined; tz: string }): WaiverHeaderLine {
+  const run = runShort(o.nextRun, o.tz);
+  const lead = o.relevant && o.priority && o.priority > 0 ? nth(o.priority) : null;
+  if (!lead) {
+    const s = run ? `Claims run ${run}` : "No waiver runs scheduled";
+    return { lead: null, full: s, short: s, short2: run ? `Claims ${run}` : "No runs scheduled" };
+  }
+  if (!run) return { lead, full: `${lead} waiver priority · no runs scheduled`, short: `${lead} priority · no runs scheduled`, short2: `${lead} priority · no runs` };
+  return { lead, full: `${lead} waiver priority · claims run ${run}`, short: `${lead} priority · claims run ${run}`, short2: `${lead} priority · claims ${run}` };
+}
+
+const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
+
+/**
+ * One team's budget sub-line on the Waiver Order list: "$17 spent of $90 · −$10 by trade". "of" is what the team had
+ * to spend this season (the season budget, money moved by trades, allowances and commissioner changes); trade and other
+ * changes (allowances, commissioner) follow when they aren't zero.
+ */
+export function budgetSpentLine(r: { budget: number; spent: number; tradeIn: number; tradeOut: number; adjustments: number; unknown?: boolean }): string {
+  if (r.unknown) return "Budget not known yet";
+  const trade = r.tradeIn - r.tradeOut;
+  const total = r.budget + trade + r.adjustments;
+  const parts = [`${money(r.spent)} spent of ${money(total)}`];
+  if (trade) parts.push(`${signed(trade)} by trade`);
+  if (r.adjustments) parts.push(`${signed(r.adjustments)} adjusted`);
+  return parts.join(" · ");
+}

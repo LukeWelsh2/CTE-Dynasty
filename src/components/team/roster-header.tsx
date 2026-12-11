@@ -118,8 +118,8 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
 
   const defaultTiles: QuickTile[] = mine
     ? [
-        { label: "Add", icon: "plusCircle", href: "/players?status=available" },
-        { label: "Trades", icon: "movesCircle", href: "/trades" },
+        { label: "Add", icon: "plusCircle", href: "/moves?seg=waivers" },
+        { label: "Trades", icon: "movesCircle", href: "/moves?seg=trades" },
         { label: "Waivers", icon: "clock", onClick: () => setOpen("waivers"), disabled: !sheets, disabledReason: "Waivers aren't available here." },
         { label: "News", icon: "newsDoc", onClick: () => setOpen("news"), disabled: !sheets, disabledReason: "News isn't available here." },
         { label: "More", icon: "moreCircle", onClick: () => setOpen("more"), disabled: !sheets, disabledReason: "Nothing more here." },

@@ -272,3 +272,185 @@ export function positionRanks<T>(sorted: T[], posOf: (r: T) => string): Map<T, n
   }
   return out;
 }
+
+/** Rankings and ADP add "Rookies" (first-year players) to the Players options. */
+export const RANK_AVAIL_OPTIONS = ["all", "mine", "fa", "rostered", "rookie"] as const;
+export type RankAvail = (typeof RANK_AVAIL_OPTIONS)[number];
+
+export function parseRankAvailability(raw: string | null | undefined, hasTeam: boolean): RankAvail {
+  const v = (raw ?? "").toLowerCase();
+  const a = (RANK_AVAIL_OPTIONS as readonly string[]).includes(v) ? (v as RankAvail) : "all";
+  return a === "mine" && !hasTeam ? "all" : a;
+}
+
+/** Does a player pass the Rankings / ADP Players filter? (`rookie`: first-year player, `yearsExp` 0) */
+export function matchesRankAvailability(a: RankAvail, ownerTeamId: string | null | undefined, myTeamId: string | null | undefined, yearsExp: number | null | undefined): boolean {
+  if (a === "rookie") return yearsExp === 0;
+  return matchesAvailability(a, ownerTeamId, myTeamId);
+}
+
+/** The Players picker's options (title — sub), in the spec's order; "My Roster" only with a team. */
+export function availabilityOptions(opts: { hasTeam: boolean; teamName?: string | null; rookies?: boolean; myTeams?: boolean }): { value: string; label: string; sub: string }[] {
+  const out: { value: string; label: string; sub: string }[] = [{ value: "all", label: "All Players", sub: "Rostered or not" }];
+  if (opts.hasTeam) out.push({ value: "mine", label: "My Roster", sub: opts.teamName || "Your players" });
+  if (opts.hasTeam && opts.myTeams) out.push({ value: "myteams", label: "My NFL Teams", sub: "Stories about your players' NFL teams" });
+  out.push({ value: "fa", label: "Free Agents", sub: "Not on a league roster" });
+  out.push({ value: "rostered", label: "Rostered", sub: "On any league roster" });
+  if (opts.rookies) out.push({ value: "rookie", label: "Rookies", sub: "First-year players" });
+  return out;
+}
+
+// ───────────────────────────── Boards (Rankings, ADP) ─────────────────────────────
+
+/**
+ * The Talent Only board's contract override for valuePlayer (src/lib/value/context.ts): no salary and no years, so the
+ * contract-surplus component drops out and free agents compare fairly with rostered players. The value model itself
+ * is untouched; this only changes the input it is given.
+ */
+export const TALENT_ONLY_CONTRACT: { salary: null; contractYears: null } = { salary: null, contractYears: null };
+
+/**
+ * Rank a board best-first: sort by `valueOf` (high first; nulls and non-finite values dropped), ties share the better
+ * rank (1, 2, 2, 4) and break by name. Returns the rows in order with their rank.
+ */
+export function rankBoard<T>(rows: T[], valueOf: (r: T) => number | null | undefined, nameOf: (r: T) => string, dir: "desc" | "asc" = "desc"): { row: T; rank: number; value: number }[] {
+  const sign = dir === "desc" ? -1 : 1;
+  const list = rows
+    .map((row) => ({ row, value: valueOf(row) }))
+    .filter((x): x is { row: T; value: number } => typeof x.value === "number" && Number.isFinite(x.value))
+    .sort((a, b) => sign * (a.value - b.value) || nameOf(a.row).localeCompare(nameOf(b.row)));
+  let rank = 0;
+  return list.map((x, i) => {
+    if (i === 0 || x.value !== list[i - 1].value) rank = i + 1;
+    return { ...x, rank };
+  });
+}
+
+/** ADP's positions: Sleeper has no dynasty ADP for kickers or defenses. */
+export const ADP_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
+
+export interface AdpEntry {
+  id: string;
+  name: string;
+  position: string;
+  /** the median weekly ADP */
+  adp: number;
+  /** talent-only dynasty value (null: no value) */
+  value: number | null;
+}
+
+/**
+ * The ADP board at a position ("ALL" or one of ADP_POSITIONS): the players in ADP order with their ADP RK (ties share)
+ * and VAL RK (their rank among the same players by talent-only value; null without a value). Pure.
+ */
+export function adpBoard<T extends AdpEntry>(entries: T[], pos: string): { entry: T; adpRank: number; valueRank: number | null }[] {
+  const list = entries.filter((e) => (ADP_POSITIONS as readonly string[]).includes(e.position) && (pos === "ALL" || e.position === pos));
+  const byAdp = rankBoard(list, (e) => e.adp, (e) => e.name, "asc");
+  const byValue = new Map(rankBoard(list, (e) => e.value, (e) => e.name).map((x) => [x.row.id, x.rank]));
+  return byAdp.map((x) => ({ entry: x.row, adpRank: x.rank, valueRank: byValue.get(x.row.id) ?? null }));
+}
+
+/** Trend counts that never get cut: 343K (100,000+), 16.6K (1,000–99,999), 950; 99,950–99,999 → 100K. */
+export function compactCount(n: number): string {
+  const v = Math.max(0, Math.round(n));
+  if (v >= 99_950) return `${Math.round(v / 1000)}K`;
+  if (v >= 1000) return `${(v / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(v);
+}
+
+// ───────────────────────────── News (Research › News) ─────────────────────────────
+
+/**
+ * Who a story is about (`scope`): every story, ones about my roster, ones about my players' NFL teams, ones about a
+ * player on no league roster (free agents and the waiver wire), ones about a player on any league roster.
+ */
+export const NEWS_SCOPES = ["all", "mine", "myteams", "fa", "rostered"] as const;
+export type NewsScope = (typeof NEWS_SCOPES)[number];
+
+export function parseNewsScope(v: string | undefined | null): NewsScope {
+  const s = (v ?? "").toLowerCase();
+  return (NEWS_SCOPES as readonly string[]).includes(s) ? (s as NewsScope) : "all";
+}
+
+/** A video story (an outlet's /video/ page): the feed's meta line says "• Video". */
+export function isVideoUrl(url: string | null | undefined): boolean {
+  return !!url && /\/video\//i.test(url);
+}
+
+/**
+ * The head's player for a story. With a position or NFL team filter, a tagged player who matches both (one of mine
+ * first); with no filter, or when no tagged player matches, one of mine, then the first tagged.
+ */
+export function storyHeadPlayer<T extends { id: string; position: string; team?: string | null }>(
+  players: T[],
+  mine: ReadonlySet<string>,
+  positions: readonly string[] | null,
+  nfl: string | null = null,
+): T | null {
+  if (positions || nfl) {
+    const matching = players.filter((p) => (!positions || positions.includes(p.position)) && (!nfl || p.team === nfl));
+    const head = matching.find((p) => mine.has(p.id)) ?? matching[0];
+    if (head) return head;
+  }
+  return players.find((p) => mine.has(p.id)) ?? players[0] ?? null;
+}
+
+// ───────────────────────────── Old addresses ─────────────────────────────
+
+/**
+ * The Research address for an old page's query string: every parameter kept (repeated ones too), `extra` first
+ * (e.g. `{ view: "inactives" }` for /players/inactives → /research/injuries?view=inactives&by=team).
+ */
+export function researchRedirect(path: string, sp: Record<string, string | string[] | undefined>, extra: Record<string, string> = {}): string {
+  const p = new URLSearchParams(extra);
+  for (const [k, v] of Object.entries(sp)) {
+    if (k in extra || v == null) continue;
+    for (const x of Array.isArray(v) ? v : [v]) p.append(k, x);
+  }
+  const s = p.toString();
+  return `${path}${s ? `?${s}` : ""}`;
+}
+
+// ───────────────────────────── Empty lists ─────────────────────────────
+
+const POS_PLURAL: Record<string, string> = {
+  ALL: "players",
+  FLEX: "flex players",
+  QB: "quarterbacks",
+  RB: "running backs",
+  WR: "wide receivers",
+  TE: "tight ends",
+  K: "kickers",
+  DEF: "defenses",
+  DL: "defensive linemen",
+  LB: "linebackers",
+  DB: "defensive backs",
+};
+
+/**
+ * "None of the 600 players on this board are free agent tight ends." — a filtered list that came back empty, from the
+ * list's universe, the Players filter and the position.
+ */
+export function noneSentence(universe: string, who: string, pos: string): string {
+  const all = pos === "ALL";
+  const word = POS_PLURAL[pos] ?? "players";
+  const phrase =
+    who === "fa"
+      ? all
+        ? "free agents"
+        : `free agent ${word}`
+      : who === "rookie"
+        ? all
+          ? "rookies"
+          : `rookie ${word}`
+        : who === "rostered"
+          ? all
+            ? "on a league roster"
+            : `rostered ${word}`
+          : who === "mine"
+            ? all
+              ? "on your roster"
+              : `${word} on your roster`
+            : word;
+  return `None of ${universe} are ${phrase}.`;
+}

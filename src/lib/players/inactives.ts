@@ -1,6 +1,6 @@
-// "Ruled out & questionable" (/players/inactives): this week's injury designations (Out, IR / PUP, Doubtful,
-// Suspended, Questionable…) grouped by NFL game or team, with each player's fantasy owner and whether he sits in a
-// starting lineup this week. Built from the app's injury data — the ESPN injury report (sync-news, every 10 minutes)
+// "Out & Questionable" (Research › Injuries, /research/injuries?view=inactives): this week's injury designations
+// (Out, IR / PUP, Doubtful, Suspended, Questionable…) grouped by NFL game or team, with each player's fantasy owner and
+// whether he sits in a starting lineup this week. Built from the app's injury data — the ESPN injury report (sync-news, every 10 minutes)
 // and Sleeper's player feed. Official game-day inactive lists are not in any feed the app syncs.
 import "server-only";
 import type { NflGame } from "@prisma/client";
@@ -10,6 +10,7 @@ import { canStart, weekGamesByTeam } from "@/lib/lineup";
 import { expandSlots } from "@/lib/settings/schema";
 import { latestInjuryReports } from "@/lib/players/injury-data";
 import { effectiveInjury, injuryGroup, injurySeverity, parsePositionFilter, rawPositionsFor, type EffectiveInjury, type InjuryGroup, type PositionFilter } from "@/lib/players/logic";
+import { stripOutletCredit } from "@/lib/players/news-text";
 import { getLeagueIndexes } from "@/lib/players/stats-index";
 import { lineupRisk, type LineupRisk } from "@/lib/players/research";
 import { NFL_TEAM_BY_ABBR } from "@/lib/nfl/teams";
@@ -47,7 +48,7 @@ export function inactivesHref(f: InactiveFilters, patch: Partial<InactiveFilters
   if (n.level !== "all") p.set("level", n.level);
   if (n.pos !== "ALL" && n.pos !== "DEF") p.set("pos", n.pos);
   const s = p.toString();
-  return `/players/inactives${s ? `?${s}` : ""}`;
+  return `/research/injuries?view=inactives${s ? `&${s}` : ""}`;
 }
 
 export interface InactiveRow {
@@ -145,7 +146,8 @@ export async function loadInactives(ctx: LeagueContext, f: InactiveFilters): Pro
     const starter = starters.get(p.id) ?? null;
     all.push({
       player: { id: p.id, fullName: p.fullName, position: p.position, team: p.team! },
-      injury,
+      // the report's note and detail are shown without their outlet credits
+      injury: { ...injury, note: stripOutletCredit(injury.note) || null, detail: stripOutletCredit(injury.detail) || null },
       group: injuryGroup(injury.status),
       severity: injurySeverity(injury.status),
       owner: spot

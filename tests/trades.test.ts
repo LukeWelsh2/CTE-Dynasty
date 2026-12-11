@@ -30,7 +30,7 @@ import {
   type SpotLite,
   type TradeSnapshot,
 } from "@/lib/trades/rules";
-import { contractText, signed, timeLeft } from "@/lib/trades/format";
+import { budgetWords, contractEndLine, contractText, deadlineLabel, pickOrigin, pickTitle, possessive, signed, timeLeft, tradingReopens } from "@/lib/trades/format";
 
 const S = DEFAULT_SETTINGS;
 
@@ -96,8 +96,8 @@ test("settings helpers", () => {
 });
 
 test("labels and summaries", () => {
-  const name = (id: string) => ({ A: "Alpha", C: "Bell Ringers" })[id] ?? "?";
-  assert.equal(pickAssetLabel({ season: 2027, round: 1, pickInRound: null, originalTeamId: "C" }, "A", name), "2027 1st (via Bell Ringers)");
+  const name = (id: string) => ({ A: "Alpha", C: "Harbor Owls" })[id] ?? "?";
+  assert.equal(pickAssetLabel({ season: 2027, round: 1, pickInRound: null, originalTeamId: "C" }, "A", name), "2027 1st (via Harbor Owls)");
   assert.equal(pickAssetLabel({ season: 2027, round: 2, pickInRound: 4, originalTeamId: "A" }, "A", name), "2027 2.04 (Alpha)");
   assert.equal(listJoin(["a", "b", "c"]), "a, b and c");
   assert.equal(listJoin([]), "nothing");
@@ -626,4 +626,94 @@ test("accept-dialog drop candidates free exactly what checkTrade counts (cap hit
   const pre = deepMerge(settings, { salaryCap: { deadMoney: { preseasonCutPercent: 0 } } });
   assert.equal(acceptDropCandidate(a("a4"), pre, 1, "PRESEASON", 0).deadMoney, dropDeadMoney(a("a4"), pre, 1, "PRESEASON").current);
   assert.equal(acceptDropCandidate(a("a4"), pre, 1, "PRESEASON", 0).deadMoney, 0);
+});
+
+test("trading closed: the reopen label follows the league's trade settings", () => {
+  // the demo shape: deadline Week 11, playoffs Week 15 for 3 rounds, offseason trading on
+  const last = 15 + 3 - 1;
+  const r = tradingReopens(S, "REGULAR", 12, 2026)!;
+  assert.equal(r.week, last);
+  assert.equal(r.short, `reopens after Week ${last}`);
+  assert.equal(r.label, `After the championship, Week ${last}`);
+  assert.equal(r.tile, `Week ${last}`);
+  assert.match(r.sentence, /championship/);
+  // open windows have no reopen label, and the label is null exactly when tradeWindow is open
+  const cases: [LeagueSettings, string, number][] = [];
+  const variants = [
+    S,
+    deepMerge(S, { trades: { allowDuringPlayoffs: true } }),
+    deepMerge(S, { trades: { allowDuringPlayoffs: true }, playoffs: { lockRostersInPlayoffs: true } }),
+    deepMerge(S, { trades: { allowOffseasonTrades: false } }),
+    deepMerge(S, { trades: { enabled: false } }),
+    deepMerge(S, { trades: { deadlineWeek: null } }),
+  ];
+  for (const v of variants) for (const [phase, wk] of [["PRESEASON", 1], ["REGULAR", 5], ["REGULAR", 11], ["REGULAR", 12], ["PLAYOFFS", 15], ["OFFSEASON", 17], ["KEEPER", 17]] as const) cases.push([v, phase, wk]);
+  for (const [v, phase, wk] of cases) assert.equal(tradingReopens(v, phase, wk, 2026) === null, tradeWindow(v, phase, wk).open, `${phase} ${wk}`);
+  // playoff trading allowed: closed after the deadline, open again when the playoffs start
+  const po = tradingReopens(deepMerge(S, { trades: { allowDuringPlayoffs: true } }), "REGULAR", 12, 2026)!;
+  assert.equal(po.week, 15);
+  assert.equal(po.tile, "Week 15");
+  // no offseason trading: next season
+  const ns = tradingReopens(deepMerge(S, { trades: { allowOffseasonTrades: false } }), "REGULAR", 13, 2026)!;
+  assert.equal(ns.week, null);
+  assert.equal(ns.tile, "2027");
+  assert.equal(tradingReopens(deepMerge(S, { trades: { allowOffseasonTrades: false } }), "OFFSEASON", 17, 2026)!.tile, "Preseason");
+  assert.equal(tradingReopens(deepMerge(S, { trades: { enabled: false } }), "REGULAR", 3, 2026)!.tile, "Off");
+  // the deadline week itself is still open
+  assert.equal(tradingReopens(S, "REGULAR", 11, 2026), null);
+  assert.equal(deadlineLabel(S), "End of Week 11");
+  assert.equal(deadlineLabel(deepMerge(S, { trades: { deadlineWeek: null } })), null);
+});
+
+test("trade card words: Waiver Budget, pick titles and origins, contract end", () => {
+  assert.equal(budgetWords("$10 FAB"), "$10 Waiver Budget");
+  assert.equal(budgetWords("$7 FAAB"), "$7 Waiver Budget");
+  assert.equal(budgetWords("FAB: Tradable"), "Waiver Budget: Tradable");
+  assert.equal(budgetWords("Fabulous Five"), "Fabulous Five");
+  assert.equal(pickTitle({ season: 2027, round: 2 }), "2027 2nd Round Pick");
+  assert.equal(pickTitle({ season: 2028, round: 1, pickInRound: 4 }), "2028 1st Round Pick");
+  assert.equal(possessive("Harbor Owls"), "Harbor Owls\u2019");
+  assert.equal(possessive("Alpha"), "Alpha\u2019s");
+  assert.equal(pickOrigin({ originalTeamId: "A", originalTeamName: "Alpha" }, "A"), "Originally Alpha\u2019s pick");
+  assert.equal(pickOrigin({ originalTeamId: "C", originalTeamName: "Harbor Owls" }, "A"), "Originally Harbor Owls\u2019 pick");
+  assert.equal(contractEndLine({ contractYears: 1 }, 2026), "Ends after this season");
+  assert.equal(contractEndLine({ contractYears: 2 }, 2026), "Through 2027");
+  assert.equal(contractEndLine({ contractYears: 3, isRookieContract: true }, 2026), "Rookie deal \u00b7 to 2028");
+  assert.equal(contractEndLine({ contractYears: 0 }, 2026), "Ends after this season");
+});
+
+test("how it's going: points since the trade per side, with each side's share", async () => {
+  const { howItsGoing } = await import("@/lib/trades/results");
+  const trade = {
+    id: "t1",
+    teams: [{ teamId: "A" }, { teamId: "B" }],
+    assets: [
+      { type: "PLAYER", playerId: "b1", toTeamId: "A" },
+      { type: "PLAYER", playerId: "b2", toTeamId: "A" },
+      { type: "PICK", playerId: null, toTeamId: "A" },
+      { type: "PLAYER", playerId: "a1", toTeamId: "B" },
+      { type: "FAAB", playerId: null, toTeamId: "B" },
+    ],
+  };
+  const r = (playerId: string, toTeamId: string, total: number, started: number, weeks: number, startedWeeks: number) =>
+    [`t1:${playerId}`, { playerId, toTeamId, total, started, weeks, startedWeeks, currentTeamId: toTeamId }] as const;
+  const players = new Map([r("b1", "A", 40.5, 30.25, 4, 3), r("b2", "A", 9.5, 0, 2, 0), r("a1", "B", 50, 50, 5, 5)]);
+  const sides = howItsGoing(trade, { players });
+  assert.deepEqual(
+    sides.map((s) => [s.teamId, s.players, s.total, s.started, s.weeks, s.startedWeeks]),
+    [
+      ["A", 2, 50, 30.25, 6, 3],
+      ["B", 1, 50, 50, 5, 5],
+    ],
+  );
+  assert.equal(sides[0].share, 0.5);
+  // a side whose players have not played yet (or that got only picks/budget) still gets a row
+  const lopsided = howItsGoing(trade, { players: new Map([r("b1", "A", 30, 30, 2, 2)]) });
+  assert.deepEqual(lopsided.map((s) => [s.total, s.share]), [[30, 1], [0, 0]]);
+  // nobody has scored yet: an even split
+  assert.deepEqual(howItsGoing(trade, { players: new Map() }).map((s) => s.share), [0.5, 0.5]);
+  // three-team trade
+  const three = howItsGoing({ ...trade, teams: [...trade.teams, { teamId: "C" }] }, { players });
+  assert.equal(three.length, 3);
+  assert.deepEqual(three[2], { teamId: "C", players: 0, total: 0, started: 0, weeks: 0, startedWeeks: 0, share: 0 });
 });

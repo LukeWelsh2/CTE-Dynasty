@@ -649,3 +649,26 @@ export function isRunDue(lastScheduled: Date | null, lastProcessed: Date | null)
   if (!lastProcessed) return true;
   return lastScheduled.getTime() > lastProcessed.getTime();
 }
+
+/**
+ * The "On Waivers Now" order: the player who clears waivers soonest first (no clear time last), then by name.
+ * Returns a new array.
+ */
+export function sortSoonestToClear<T>(rows: readonly T[], clearsAt: (r: T) => Date | string | null | undefined, name: (r: T) => string): T[] {
+  const t = (r: T) => {
+    const v = clearsAt(r);
+    const ms = v ? new Date(v).getTime() : NaN;
+    return Number.isNaN(ms) ? Infinity : ms;
+  };
+  return [...rows].sort((a, b) => {
+    const ta = t(a);
+    const tb = t(b);
+    if (ta !== tb) return ta === Infinity ? 1 : tb === Infinity ? -1 : ta - tb;
+    return name(a).localeCompare(name(b));
+  });
+}
+
+/** Does the waiver order decide claims? Priority / free-for-all leagues, or budget leagues whose tied bids go by it. */
+export function waiverOrderRelevant(settings: LeagueSettings): boolean {
+  return settings.waivers.type !== "FAB" || settings.waivers.tiebreaker === "PRIORITY";
+}

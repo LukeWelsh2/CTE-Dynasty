@@ -60,12 +60,17 @@ function stateOf(ctx: LeagueContext): LeagueState {
 }
 
 function revalidateTrades(tradeId?: string) {
+  // Moves › Trades (Stage 4) is the Trade Center now; /trades only redirects there
+  revalidatePath("/moves");
   revalidatePath("/trades");
   revalidatePath("/trades/history");
   revalidatePath("/commissioner/trades");
   if (tradeId) revalidatePath(`/trades/${tradeId}`);
   revalidatePath("/team");
   revalidatePath("/transactions");
+  // a completed trade moves players between teams: Research lists (owner words, Players filters) and cards read rosters
+  revalidatePath("/research", "layout");
+  revalidatePath("/players", "layout");
 }
 
 async function audit(ctx: LeagueContext, action: string, tradeId: string, details: Record<string, unknown>) {
@@ -456,6 +461,7 @@ export async function addBlockEntryAction(raw: z.input<typeof blockSchema>): Pro
       else await db.tradeBlockEntry.create({ data: { leagueId, teamId, kind: "SEEKING", position: pos, note: input.note || null } });
     }
     revalidatePath("/trades/block");
+    revalidatePath("/moves");
     return { ok: true, message: input.kind === "OFFERING" ? "Added to your trade block." : "Need added." };
   } catch (e) {
     return fail(e);
@@ -471,6 +477,7 @@ export async function removeBlockEntryAction(entryId: string): Promise<ActionRes
     await db.tradeBlockEntry.delete({ where: { id: entry.id } });
     if (entry.teamId !== ctx.myTeam?.id) await audit(ctx, "trade.block_remove", entry.id, { teamId: entry.teamId });
     revalidatePath("/trades/block");
+    revalidatePath("/moves");
     return { ok: true, message: "Removed from the trade block." };
   } catch (e) {
     return fail(e);

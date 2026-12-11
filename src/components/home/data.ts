@@ -6,6 +6,7 @@ import "server-only";
 import type { Matchup, NflGame, Player, Team } from "@prisma/client";
 import { db } from "@/lib/db";
 import { applyResolvedInjuries } from "@/lib/players/injury-data";
+import { bettingStoryIds } from "@/lib/players/news";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { getLineup, isLocked, weekGamesByTeam } from "@/lib/lineup";
@@ -277,10 +278,12 @@ export async function loadNews(sh: HomeShared): Promise<NewsModule> {
   });
   await applyResolvedInjuries(roster.map((r) => r.player));
   const ids = roster.map((r) => r.playerId);
+  // sportsbook and betting stories never show (D6)
+  const betting = ids.length ? await bettingStoryIds() : [];
   const [news, lineup] = await Promise.all([
     ids.length
       ? db.newsItem.findMany({
-          where: { players: { some: { playerId: { in: ids } } } },
+          where: { players: { some: { playerId: { in: ids } } }, ...(betting.length ? { id: { notIn: betting } } : {}) },
           orderBy: { publishedAt: "desc" },
           take: 6,
           include: { players: { where: { playerId: { in: ids } }, include: { player: { select: PLAYER_SELECT } } } },

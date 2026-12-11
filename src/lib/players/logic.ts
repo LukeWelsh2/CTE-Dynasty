@@ -342,12 +342,19 @@ export function bidStep(settings: LeagueSettings): number {
 
 /** Validate a FAB bid; returns an error message or null */
 export function validateBid(settings: LeagueSettings, bid: number, balance: number): string | null {
+  return bidProblem(bid, { min: minimumBid(settings), step: bidStep(settings), balance });
+}
+
+/**
+ * Why a waiver bid can't be placed (null = it can), from the quote's numbers: the claim sheet shows it under the bid
+ * and the server action returns the same words (validateBid). UI text says "waiver budget", never "FAB".
+ */
+export function bidProblem(bid: number, rule: { min: number; step: number; balance: number }): string | null {
   if (!Number.isInteger(bid) || bid < 0) return "Bid must be a whole number of dollars.";
-  const min = minimumBid(settings);
-  if (bid < min) return `The minimum bid is $${min}.`;
-  const step = bidStep(settings);
+  if (bid < rule.min) return `The minimum bid is $${rule.min}.`;
+  const step = Math.max(1, Math.floor(rule.step));
   if (bid % step !== 0) return `Bids go up in $${step} increments.`;
-  if (bid > balance) return `You only have $${balance} of FAB remaining.`;
+  if (bid > rule.balance) return `You only have $${rule.balance} of waiver budget left.`;
   return null;
 }
 
@@ -682,3 +689,263 @@ export function defaultSortDir(key: string): SortDir {
 export function pageCount(total: number, perPage: number) {
   return Math.max(1, Math.ceil(total / perPage));
 }
+
+// ───────────────────────────── Player rows: owner words, waiver labels, search order ─────────────────────────────
+// One grammar for every player list (Research, Moves, the search sheet, the card's owner line): the same player reads
+// the same everywhere (UX spec-moves §2.13.5 / spec-research §2.2). Pure: the server builds the rows, client sheets
+// render them, tests pin them (tests/player-pieces.test.ts).
+
+/** Why an unrostered player's add is a waiver claim: dropped recently (on waivers), his game has kicked off, or the
+ * league runs every add through waivers. */
+export type ClaimWhy = "waivers" | "locked" | "league";
+
+export type OwnerWordKind = "mine" | "team" | "waivers" | "locked" | "fa";
+
+/** A player's owner word: line 2 of a list row ("· Team A", "· Waivers · Clears Sat", "· Free agent") + YOU. */
+export interface OwnerWord {
+  kind: OwnerWordKind;
+  /** the full word: the fantasy team's name, "Waivers · Clears Sat", "Locked", "Free agent" */
+  text: string;
+  /** where the line is cut: the team code, "Clears Sat" ("Waivers" with no day known), "Locked", "FA" */
+  short: string;
+  /** your own team: the row adds the YOU tag */
+  you: boolean;
+  /** the owning fantasy team (rostered players only) */
+  teamId: string | null;
+}
+
+export interface OwnerWordInput {
+  owner: { teamId: string; name: string; abbrev: string; isMine: boolean } | null;
+  /**
+   * an unrostered player whose add is a waiver claim: why, when claims on him run, and (on waivers) when he clears them
+   * (LeaguePlayerState.waiverClearsAt; "Clears Sat" falls back to the run when it is missing)
+   */
+  claim?: { why: ClaimWhy; processAt: Date | string | null; clearsAt?: Date | string | null } | null;
+  /** league time zone (settings.general.timezone) for "Clears Wed" */
+  tz: string;
+  now?: Date;
+}
+
+/**
+ * The owner word for a row: your team (+ YOU), another team, "Waivers · Clears Sat" (dropped recently: the day he
+ * leaves waivers; claims placed now run at the first waiver run after that, the date under the row's ⊕), "Locked" (his
+ * game has kicked off: a claim until waivers run) or "Free agent" (also a free agent in a league whose adds all go
+ * through waivers: the row's ⊕ shows the claim date).
+ */
+export function ownerWord(i: OwnerWordInput): OwnerWord {
+  if (i.owner) return { kind: i.owner.isMine ? "mine" : "team", text: i.owner.name, short: i.owner.abbrev, you: i.owner.isMine, teamId: i.owner.teamId };
+  if (i.claim?.why === "waivers") {
+    const clears = waiverClearsLabel(i.claim.clearsAt ?? i.claim.processAt, i.tz, i.now);
+    // the short form keeps the day he clears (the reason the row names waivers at all)
+    return { kind: "waivers", text: clears ? `Waivers · ${clears}` : "On waivers", short: clears ?? "Waivers", you: false, teamId: null };
+  }
+  if (i.claim?.why === "locked") return { kind: "locked", text: "Locked", short: "Locked", you: false, teamId: null };
+  return { kind: "fa", text: "Free agent", short: "FA", you: false, teamId: null };
+}
+
+/** The player card's owner line for an unrostered player ("Free agent · Waivers · Clears Sat"). */
+export function ownerLine(w: OwnerWord): string {
+  if (w.kind === "waivers") return `Free agent · ${w.text}`;
+  if (w.kind === "locked") return "Free agent · Locked until waivers run";
+  return w.text;
+}
+
+/** "2026-12-16": the calendar day of `d` in `tz` (falls back to UTC for an unknown zone). */
+function tzDay(d: Date, tz: string): string {
+  const fmt = (zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  try {
+    return fmt(tz);
+  } catch {
+    return fmt("UTC");
+  }
+}
+
+function tzFormat(d: Date, tz: string, opts: Intl.DateTimeFormatOptions): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { ...opts, timeZone: tz }).format(d);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", { ...opts, timeZone: "UTC" }).format(d);
+  }
+}
+
+/**
+ * When a player on waivers clears them (LeaguePlayerState.waiverClearsAt), by the league's calendar day: "Clears
+ * Today", "Clears Wed" (within the next six days), "Clears Dec 23" (a week or more away), "Clears Soon" (the time has
+ * passed but the page hasn't caught up yet). Null without a date.
+ */
+export function waiverClearsLabel(at: Date | string | null | undefined, tz: string, now: Date = new Date()): string | null {
+  if (!at) return null;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  if (d.getTime() <= now.getTime()) return "Clears Soon";
+  const days = Math.round((Date.parse(tzDay(d, tz)) - Date.parse(tzDay(now, tz))) / 86_400_000);
+  if (days <= 0) return "Clears Today";
+  if (days < 7) return `Clears ${tzFormat(d, tz, { weekday: "short" })}`;
+  return `Clears ${tzFormat(d, tz, { month: "short", day: "numeric" })}`;
+}
+
+/** The claim date under a row's ⊕ ("12/16"), in the league time zone. */
+export function claimDateShort(at: Date | string | null | undefined, tz: string): string | null {
+  if (!at) return null;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  return tzFormat(d, tz, { month: "numeric", day: "numeric" });
+}
+
+/** "Wed, Dec 16, 3:00 AM": a claim run in the league time zone (accessible names, sheet sub-lines). */
+export function claimRunLabel(at: Date | string | null | undefined, tz: string): string | null {
+  if (!at) return null;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  return tzFormat(d, tz, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** One player as every list row shows him (PlayerRow, the search sheet, Research and Moves lists). */
+export interface PlayerRowData {
+  id: string;
+  /** full name */
+  name: string;
+  /** "J. Player" (a defense keeps its name) */
+  short: string;
+  /** fantasy position (DEF for a team defense) */
+  position: string;
+  nflTeam: string | null;
+  /** effective injury designation (null = healthy) */
+  injury: string | null;
+  espnId: string | null;
+  /** a story in the last 48 hours */
+  news: boolean;
+  owner: OwnerWord;
+  /** this week's game from his NFL team's side (@/lib/team/format gameLine): "vs DAL Sun 1:00 PM", live, final, bye */
+  game: { opp: string; status: string; score: string | null; state: "pre" | "in" | "post" | "bye" };
+  /** the opponent's rank against his position this week (1 = toughest) */
+  oprk: { rank: number; of: number; tone: "easy" | "hard" | null } | null;
+  /** this week's projection under the league's scoring */
+  proj: number | null;
+  /** this week's points once his game has kicked off */
+  pts: number | null;
+  /** the viewer's action on him (players/context rowAction) */
+  action: "add" | "claim" | "blocked" | "drop" | "trade" | null;
+  blockedReason: string | null;
+  /** the viewer's pending claim on him */
+  pendingClaim: { id: string; bid: number } | null;
+  /**
+   * an unrostered player whose add is a claim: why, the run (ISO), "12/16" and "Wed, Dec 16, 3:00 AM"; on waivers, when
+   * he clears them (ISO) and "Sat, Dec 12, 12:11 PM"
+   */
+  claim: { why: ClaimWhy; processAt: string | null; short: string | null; label: string | null; clearsAt?: string | null; clearsLabel?: string | null } | null;
+  watched: boolean;
+}
+
+/** Search order modes: every player, or free agents only (this week's projection first). */
+export type PlayerSearchMode = "all" | "fa";
+
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * How well a player matches typed search text (lower is better): 0 the whole name, 1 a whole word of it ("allen") or
+ * his NFL team's code ("DAL": a team code reads as the team, before names that merely start with it), 2 the start of a
+ * word or of the name ("al", "josh al"), 3 anywhere in the name; null = no match. Empty text matches everyone at 0.
+ * Case, accents and punctuation are ignored.
+ */
+export function nameMatchTier(q: string, p: { fullName: string; team: string | null }): number | null {
+  const qn = fold(q);
+  if (!qn) return 0;
+  const name = fold(p.fullName);
+  const compactQ = qn.replace(/ /g, "");
+  const compactName = name.replace(/ /g, "");
+  const words = name.split(" ");
+  if (compactName === compactQ) return 0;
+  if (!qn.includes(" ") && words.includes(qn)) return 1;
+  if (p.team && p.team.toLowerCase() === qn) return 1;
+  if (name.startsWith(qn) || words.some((w) => w.startsWith(qn))) return 2;
+  if (compactName.includes(compactQ)) return 3;
+  return null;
+}
+
+export interface SearchRankable {
+  fullName: string;
+  team: string | null;
+  /** Player.searchRank (the feed's prominence order: lower = better known; null = unranked) */
+  searchRank: number | null;
+  /** this week's projection (free-agent mode) */
+  proj?: number | null;
+}
+
+/**
+ * The search sheet's order (a comparator): with text, the better name match first (nameMatchTier); then, in free-agent
+ * mode, this week's projection (highest first, none last); then the tiebreak, Player.searchRank (best known first,
+ * unranked last); then the name.
+ */
+export function searchRank(a: SearchRankable, b: SearchRankable, opts: { q?: string; mode?: PlayerSearchMode } = {}): number {
+  const q = opts.q ?? "";
+  if (fold(q)) {
+    const ta = nameMatchTier(q, a) ?? 9;
+    const tb = nameMatchTier(q, b) ?? 9;
+    if (ta !== tb) return ta - tb;
+  }
+  if (opts.mode === "fa") {
+    const c = compareValues(a.proj ?? null, b.proj ?? null, "desc");
+    if (c) return c;
+  }
+  return compareValues(a.searchRank, b.searchRank, "asc") || a.fullName.localeCompare(b.fullName);
+}
+
+/**
+ * The search sheet's position control: All, then every position the league's starting slots can hold (settings.roster
+ * slots; IDP groups only when settings.roster.idpEnabled), in the usual order. A team defense reads "DST".
+ */
+export function searchPositionOptions(settings: Pick<LeagueSettings, "roster">): { value: PositionFilter; label: string }[] {
+  const eligible = new Set(settings.roster.slots.flatMap((s) => s.eligible.map((p) => normalizePosition(p))));
+  const order: PositionFilter[] = ["QB", "RB", "WR", "TE", "K", "DEF", ...(settings.roster.idpEnabled ? IDP_FILTERS : [])];
+  let list = order.filter((p) => eligible.has(p) || (IDP_FILTERS as readonly string[]).includes(p));
+  if (!list.some((p) => p !== "DL" && p !== "LB" && p !== "DB")) list = order;
+  return [{ value: "ALL", label: "All" }, ...list.map((p) => ({ value: p, label: p === "DEF" ? "DST" : p }))];
+}
+
+/** "kicker", "running back": a position in a sentence ("No kicker in free agency matches …"). */
+export function positionWord(pos: string): string {
+  const w: Record<string, string> = { QB: "quarterback", RB: "running back", WR: "receiver", TE: "tight end", K: "kicker", DEF: "defense", DL: "lineman", LB: "linebacker", DB: "defensive back" };
+  return w[pos] ?? "player";
+}
+
+/**
+ * "Just now", "12m ago", "3h ago", "2d ago", then "Dec 3" in the league time zone: a story's age, written on the server
+ * (so the client's first render matches the HTML whatever the viewer's own time zone is).
+ */
+export function newsAgo(date: Date | string, now: number, timeZone: string): string {
+  const d = new Date(date);
+  const min = Math.max(0, Math.round((now - d.getTime()) / 60_000));
+  if (min < 1) return "Just now";
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.round(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone }).format(d);
+}
+
+// ───────────────────────────── Betting stories ─────────────────────────────
+// Sportsbook and betting stories never show anywhere (no sportsbook names, no bet wording: D6 / D-words). One rule, two
+// forms: isBettingStory in code, BETTING_SQL for Postgres (~*) so lists drop them in the query (totals and paging stay right).
+
+// Regex literals (match rules, never UI text); their `.source` is also valid Postgres ARE syntax (`\/` is a plain "/").
+const BETTING_URL_RE = /\/(betting|odds|sportsbook)\//i;
+const BETTING_WORDS_RE = /bet(s|ting)?|wager|parlay|sportsbook|odds to win|prop bets?|player props?/i;
+const BETTING_HEADLINE_RE = new RegExp(`\\b(${BETTING_WORDS_RE.source})\\b`, "i");
+
+/** A sportsbook or betting story: a betting/odds/sportsbook address, or bet wording in the headline. */
+export function isBettingStory(n: { url?: string | null; headline: string }): boolean {
+  if (n.url && BETTING_URL_RE.test(n.url)) return true;
+  return BETTING_HEADLINE_RE.test(n.headline);
+}
+
+/** isBettingStory as Postgres case-insensitive regular expressions (`\m` / `\M` are its word boundaries). */
+export const BETTING_SQL = { url: BETTING_URL_RE.source, headline: `\\m(${BETTING_WORDS_RE.source})\\M` } as const;

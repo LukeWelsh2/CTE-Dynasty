@@ -1,9 +1,11 @@
 "use client";
-// Trade action buttons (accept with drops, reject, cancel, vote, commissioner tools) + live refresh.
+// Trade action pills (v4): Accept / Counter / Decline with the drop chooser and a confirm sheet, Withdraw Offer,
+// Approve / Veto votes and the commissioner tools (each opens a bottom sheet with a note; the server action writes the
+// AuditLog row) + the live refresh. `size` "sm" is the 32px pill row of a trade card, "md" the trade page.
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Gavel, Loader2, RotateCcw, ThumbsDown, ThumbsUp, X, Zap } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/core";
 import { Modal, Toggle } from "@/components/ui/client";
@@ -70,6 +72,12 @@ export interface DropCandidate {
   value: number;
 }
 
+type PillSize = "sm" | "md";
+
+function Spin() {
+  return <Loader2 size={14} className="animate-spin" aria-hidden />;
+}
+
 export function RespondButtons({
   tradeId,
   dropsNeeded,
@@ -80,6 +88,7 @@ export function RespondButtons({
   capAfter = 0,
   candidates,
   canCounter = true,
+  size = "md",
 }: {
   tradeId: string;
   dropsNeeded: number;
@@ -93,9 +102,12 @@ export function RespondButtons({
   capAfter?: number;
   candidates: DropCandidate[];
   canCounter?: boolean;
+  /** "sm": the 32px pills of a trade card; "md": the trade page */
+  size?: PillSize;
 }) {
   const { pending, run } = useRun();
   const [acceptOpen, setAcceptOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [drops, setDrops] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -105,87 +117,99 @@ export function RespondButtons({
   const ready = activeDrops >= dropsNeeded && freed >= capOverBy;
   return (
     <>
-      <button
-        type="button"
-        disabled={pending}
-        className={buttonClass("success", "md")}
-        onClick={() => {
-          if (needsModal) setAcceptOpen(true);
-          else if (window.confirm("Accept this trade?")) run(() => acceptTradeAction(tradeId, []));
-        }}
-      >
-        {pending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Accept
-      </button>
-      <button type="button" disabled={pending} className={buttonClass("secondary", "md")} onClick={() => setRejectOpen(true)}>
-        <X size={14} /> Reject
+      <button type="button" disabled={pending} className={buttonClass("primary", size)} onClick={() => (needsModal ? setAcceptOpen(true) : setConfirmOpen(true))}>
+        {pending && <Spin />} Accept
       </button>
       {canCounter && (
-        <Link href={`/trades/new?counter=${tradeId}`} className={buttonClass("secondary", "md")}>
-          <RotateCcw size={14} /> Counter
+        <Link href={`/trades/new?counter=${tradeId}`} className={buttonClass("tinted", size)}>
+          Counter
         </Link>
       )}
+      <button type="button" disabled={pending} className={buttonClass("danger", size)} onClick={() => setRejectOpen(true)}>
+        Decline
+      </button>
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Accept This Trade?"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setConfirmOpen(false)}>
+              Back
+            </button>
+            <button type="button" disabled={pending} className={buttonClass("primary", "lg")} onClick={() => run(() => acceptTradeAction(tradeId, []), (r) => r.ok && setConfirmOpen(false))}>
+              {pending && <Spin />} Accept
+            </button>
+          </>
+        }
+      >
+        <p className="text-callout text-muted">Once every team accepts, the trade goes through the league&apos;s review (if there is one) and then players, picks and waiver budget move.</p>
+      </Modal>
       <Modal
         open={acceptOpen}
         onClose={() => setAcceptOpen(false)}
-        title="Make room to accept"
+        title="Make Room to Accept"
+        subtitle={[dropsNeeded > 0 && `Drop ${dropsNeeded} player${dropsNeeded === 1 ? "" : "s"}`, capOverBy > 0 && `Free ${fmtMoney(capOverBy)} of cap room`].filter(Boolean).join(" · ")}
         footer={
           <>
             <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setAcceptOpen(false)}>
               Back
             </button>
-            <button type="button" disabled={!ready || pending} className={buttonClass("success", "lg")} onClick={() => run(() => acceptTradeAction(tradeId, drops), (r) => r.ok && setAcceptOpen(false))}>
-              {pending && <Loader2 size={14} className="animate-spin" />} Accept & drop {drops.length || ""}
+            <button type="button" disabled={!ready || pending} className={buttonClass("primary", "lg")} onClick={() => run(() => acceptTradeAction(tradeId, drops), (r) => r.ok && setAcceptOpen(false))}>
+              {pending && <Spin />} {drops.length ? `Accept & Drop ${drops.length}` : "Accept & Drop"}
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-sm">
-          <p className="text-muted">
+        <div className="space-y-3">
+          <p className="text-callout text-muted">
             {dropsNeeded > 0 && (
               <>
-                Your active roster would be over the limit — choose <b className="text-ink">{dropsNeeded}</b> player{dropsNeeded === 1 ? "" : "s"} to drop.{" "}
+                Your active roster would be over the limit, so choose <b className="text-ink">{dropsNeeded}</b> player{dropsNeeded === 1 ? "" : "s"} to drop.{" "}
               </>
             )}
             {capOverBy > 0 &&
               (capLimit === null ? (
                 <>
-                  Drops must free at least <b className="text-loss">{fmtMoney(capOverBy)}</b> of cap space (dead money counts).
+                  Drops must free at least <b className="text-loss">{fmtMoney(capOverBy)}</b> of cap room (dead money counts).
                 </>
               ) : capBefore > capLimit ? (
                 <>
-                  You&apos;re already over the {fmtMoney(capLimit)} {capLimitLabel}, so the trade can&apos;t add to your payroll — drops must free at least{" "}
+                  You&apos;re already over the {fmtMoney(capLimit)} {capLimitLabel}, so the trade can&apos;t add to your payroll: drops must free at least{" "}
                   <b className="text-loss">{fmtMoney(capOverBy)}</b> (dead money counts).
                 </>
               ) : (
                 <>
-                  You&apos;d be <b className="text-loss">{fmtMoney(capAfter - capLimit)}</b> over the {fmtMoney(capLimit)} {capLimitLabel} — drops must free at least{" "}
+                  You&apos;d be <b className="text-loss">{fmtMoney(capAfter - capLimit)}</b> over the {fmtMoney(capLimit)} {capLimitLabel}, so drops must free at least{" "}
                   <b className="text-ink">{fmtMoney(capOverBy)}</b> (dead money counts).
                 </>
               ))}
           </p>
-          <ul className="max-h-[50vh] divide-y divide-line/70 overflow-y-auto rounded-card shadow-[inset_0_0_0_1px_rgb(var(--c-line))]">
+          <ul className="max-h-[50vh] overflow-y-auto [&>li+li]:border-t [&>li+li]:border-line">
             {candidates.map((c) => {
               const on = drops.includes(c.id);
               return (
                 <li key={c.id}>
-                  <label className={cn("flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2", on && "bg-red-500/[0.06] dark:bg-red-400/10")}>
+                  <label className={cn("-mx-4 flex min-h-16 cursor-pointer items-center gap-3 px-4 py-2 sm:-mx-5 sm:px-5", on && "bg-sunken")}>
                     <input
                       type="checkbox"
                       aria-label={`Drop ${c.fullName}`}
                       checked={on}
                       onChange={() => setDrops((d) => (d.includes(c.id) ? d.filter((x) => x !== c.id) : [...d, c.id]))}
-                      className="h-5 w-5 shrink-0 accent-red-600"
+                      className="h-5 w-5 shrink-0 accent-brand-600"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-headline leading-5 text-ink">{c.fullName}</span>
-                      <span className="block truncate text-footnote leading-[18px] text-muted">
+                      <span className="block truncate text-headline text-ink">{c.fullName}</span>
+                      <span className="block truncate text-footnote text-muted">
                         {c.position}
                         {c.status !== "ACTIVE" ? ` · ${c.status}` : ""} · value {c.value.toFixed(1)}
-                        {c.deadMoney ? <span className="text-loss"> · {fmtMoney(c.deadMoney)} dead</span> : null}
+                        {c.deadMoney ? <span className="text-loss"> · {fmtMoney(c.deadMoney)} dead money</span> : null}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="numeral block text-headline leading-5 text-ink">{fmtMoney(c.salary)}</span>
+                      <span className="block font-label text-label uppercase text-muted">Salary</span>
+                      <span className="numeral block text-headline text-ink">{fmtMoney(c.salary)}</span>
                       {c.capHit !== c.salary && <span className="numeral block text-footnote text-muted">{fmtMoney(c.capHit)} on cap</span>}
                     </span>
                   </label>
@@ -203,7 +227,7 @@ export function RespondButtons({
       <Modal
         open={rejectOpen}
         onClose={() => setRejectOpen(false)}
-        title="Reject trade"
+        title="Decline Trade"
         size="sm"
         footer={
           <>
@@ -211,51 +235,88 @@ export function RespondButtons({
               Back
             </button>
             <button type="button" disabled={pending} className={buttonClass("danger", "lg")} onClick={() => run(() => rejectTradeAction(tradeId, note), (r) => r.ok && setRejectOpen(false))}>
-              {pending && <Loader2 size={14} className="animate-spin" />} Reject
+              {pending && <Spin />} Decline
             </button>
           </>
         }
       >
         <label className="block">
           <span className="label">Note to the other manager (optional)</span>
-          <textarea className="input min-h-[80px]" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Not enough for me — add a 2nd and we're close." />
+          <textarea className="input min-h-[80px]" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Not enough for me. Add a 2nd and we're close." />
         </label>
       </Modal>
     </>
   );
 }
 
-export function CancelOfferButton({ tradeId }: { tradeId: string }) {
+export function CancelOfferButton({ tradeId, size = "md" }: { tradeId: string; size?: PillSize }) {
   const { pending, run } = useRun();
+  const [open, setOpen] = useState(false);
   return (
-    <button type="button" disabled={pending} className={buttonClass("secondary", "md")} onClick={() => window.confirm("Withdraw this trade offer?") && run(() => cancelTradeAction(tradeId))}>
-      {pending ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />} Withdraw offer
-    </button>
+    <>
+      <button type="button" disabled={pending} className={buttonClass("danger", size)} onClick={() => setOpen(true)}>
+        {pending && <Spin />} Withdraw Offer
+      </button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Withdraw This Offer?"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setOpen(false)}>
+              Back
+            </button>
+            <button type="button" disabled={pending} className={buttonClass("danger", "lg")} onClick={() => run(() => cancelTradeAction(tradeId), (r) => r.ok && setOpen(false))}>
+              {pending && <Spin />} Withdraw
+            </button>
+          </>
+        }
+      >
+        <p className="text-callout text-muted">The other managers are told the offer is off. You can always send a new one.</p>
+      </Modal>
+    </>
   );
 }
 
-export function VoteButtons({ tradeId, mine, approve, veto, required, showCounts }: { tradeId: string; mine: string | null; approve: number; veto: number; required: number; showCounts: boolean }) {
+export function VoteButtons({
+  tradeId,
+  mine,
+  approve,
+  veto,
+  required,
+  showCounts,
+  size = "md",
+}: {
+  tradeId: string;
+  mine: string | null;
+  approve: number;
+  veto: number;
+  required: number;
+  showCounts: boolean;
+  size?: PillSize;
+}) {
   const { pending, run } = useRun();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={pending} aria-pressed={mine === "APPROVE"} className={buttonClass(mine === "APPROVE" ? "success" : "secondary", "md")} onClick={() => run(() => voteTradeAction(tradeId, "APPROVE"))}>
-        <ThumbsUp size={14} /> Approve{showCounts ? ` (${approve})` : ""}
+      <button type="button" disabled={pending} aria-pressed={mine === "APPROVE"} className={buttonClass(mine === "APPROVE" ? "primary" : "tinted", size)} onClick={() => run(() => voteTradeAction(tradeId, "APPROVE"))}>
+        Approve{showCounts ? ` (${approve})` : ""}
       </button>
-      <button type="button" disabled={pending} aria-pressed={mine === "VETO"} className={buttonClass(mine === "VETO" ? "danger" : "secondary", "md")} onClick={() => run(() => voteTradeAction(tradeId, "VETO"))}>
-        <ThumbsDown size={14} /> Veto ({veto}/{required})
+      <button type="button" disabled={pending} aria-pressed={mine === "VETO"} className={buttonClass("danger", size, mine === "VETO" ? "bg-sunken" : undefined)} onClick={() => run(() => voteTradeAction(tradeId, "VETO"))}>
+        Veto ({veto}/{required})
       </button>
-      {mine && <span className="text-footnote text-muted">You voted {mine === "VETO" ? "to veto" : "to approve"} — you can change it until review ends.</span>}
+      {mine && <span className="text-footnote text-muted">You voted {mine === "VETO" ? "to veto" : "to approve"}. You can change it until review ends.</span>}
     </div>
   );
 }
 
 type CommishKind = "approve" | "veto" | "force" | "reverse" | "cancel";
-const COMMISH_META: Record<CommishKind, { label: string; title: string; variant: Parameters<typeof buttonClass>[0]; icon: React.ReactNode; help: string; placeholder: string }> = {
-  approve: { label: "Approve", title: "Approve trade", variant: "success", icon: <Check size={14} />, help: "The trade is processed immediately: players, picks and FAB move and the league is notified.", placeholder: "Looks fair to me." },
-  veto: { label: "Veto", title: "Veto trade", variant: "danger", icon: <Gavel size={14} />, help: "The trade is blocked. Both managers are notified with your note.", placeholder: "Reason for the veto (shared with both managers)" },
-  force: { label: "Force complete", title: "Force-complete trade", variant: "gold", icon: <Zap size={14} />, help: "Processes the trade now even if not every team accepted or the review is still open. Asset ownership is still verified.", placeholder: "Why this trade is being forced through" },
-  reverse: { label: "Reverse", title: "Reverse completed trade", variant: "danger", icon: <RotateCcw size={14} />, help: "Every player and pick goes back to its original team, FAB is refunded and players dropped for the trade are restored if still unsigned.", placeholder: "Reason for the reversal" },
-  cancel: { label: "Cancel", title: "Cancel trade", variant: "secondary", icon: <X size={14} />, help: "Closes the offer without processing it.", placeholder: "Reason (optional)" },
+const COMMISH_META: Record<CommishKind, { label: string; title: string; variant: Parameters<typeof buttonClass>[0]; help: string; placeholder: string }> = {
+  approve: { label: "Approve", title: "Approve Trade", variant: "primary", help: "The trade is processed immediately: players, picks and waiver budget move and the league is notified.", placeholder: "Looks fair to me." },
+  veto: { label: "Veto", title: "Veto Trade", variant: "danger", help: "The trade is blocked. Both managers are notified with your note.", placeholder: "Reason for the veto (shared with both managers)" },
+  force: { label: "Force Complete", title: "Force-Complete Trade", variant: "tinted", help: "Processes the trade now even if not every team accepted or the review is still open. Asset ownership is still verified.", placeholder: "Why this trade is being forced through" },
+  reverse: { label: "Reverse", title: "Reverse Completed Trade", variant: "danger", help: "Every player and pick goes back to its original team, waiver budget is refunded and players dropped for the trade are restored if still unsigned. Your reason is shown on the trade.", placeholder: "Reason for the reversal" },
+  cancel: { label: "Cancel", title: "Cancel Trade", variant: "secondary", help: "Closes the offer without processing it.", placeholder: "Reason (optional)" },
 };
 
 export function CommishTradeButton({ tradeId, kind, size = "md" }: { tradeId: string; kind: CommishKind; size?: "xs" | "sm" | "md" }) {
@@ -281,7 +342,7 @@ export function CommishTradeButton({ tradeId, kind, size = "md" }: { tradeId: st
   return (
     <>
       <button type="button" disabled={pending} className={buttonClass(m.variant, size)} onClick={() => setOpen(true)}>
-        {pending ? <Loader2 size={14} className="animate-spin" /> : m.icon} {m.label}
+        {pending && <Spin />} {m.label}
       </button>
       <Modal
         open={open}
@@ -293,14 +354,14 @@ export function CommishTradeButton({ tradeId, kind, size = "md" }: { tradeId: st
             <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setOpen(false)}>
               Back
             </button>
-            <button type="button" disabled={pending} className={buttonClass(m.variant, "lg")} onClick={go}>
-              {pending && <Loader2 size={14} className="animate-spin" />} {m.label}
+            <button type="button" disabled={pending} className={buttonClass(m.variant === "tinted" ? "primary" : m.variant, "lg")} onClick={go}>
+              {pending && <Spin />} {m.label}
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-sm">
-          <p className="text-muted">{m.help}</p>
+        <div className="space-y-3">
+          <p className="text-callout text-muted">{m.help}</p>
           <label className="block">
             <span className="label">Commissioner note</span>
             <textarea className="input min-h-[72px]" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={m.placeholder} />

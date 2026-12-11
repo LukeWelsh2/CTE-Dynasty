@@ -345,7 +345,7 @@ function WaiverSection({ data }: { data: InsightsData }) {
               <h3 className="truncate font-label text-label uppercase text-muted">
                 {t.pos} · You Rank {ordinal(t.rank)} of {t.of}
               </h3>
-              <MoreLink href={`/players?status=available&pos=${t.pos}`}>More {t.pos}</MoreLink>
+              <MoreLink href={`/moves?seg=waivers&pos=${t.pos}`}>More {t.pos}</MoreLink>
             </div>
             <ul>
               {t.players.slice(0, 3).map((p) => (
@@ -365,7 +365,7 @@ function WaiverSection({ data }: { data: InsightsData }) {
           </div>
         ))
       )}
-      <SeeAll href="/players?status=available" className="border-t-0">
+      <SeeAll href="/moves?seg=waivers" className="border-t-0">
         All Free Agents
       </SeeAll>
     </SectionBar>

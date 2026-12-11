@@ -1,25 +1,11 @@
-// Shared pieces of the player research pages (rankings, depth charts, roster trends, inactives): the sibling-page
-// tabs and the player identity cell (headshot → quick card, name → profile, position pill, NFL team, injury letter).
-// Server-safe (PlayerCardButton is a client island).
+// Shared pieces of the player research pages (Research's md+ tables, the roster grid, NFL scores): shortName and the
+// player identity cell (headshot → quick card, name → profile, position pill, NFL team, injury letter). Research's
+// sub-tab strip is src/components/research/research-tabs.tsx. Server-safe (PlayerCardButton is a client island).
 import Link from "next/link";
-import { PlayerHeadshot, TabLinks } from "@/components/ui/core";
+import { PlayerHeadshot } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { PlayerCardButton } from "@/components/players/player-card";
 import { cn } from "@/lib/utils";
-
-const TABS = [
-  { key: "players", label: "All players", href: "/players" },
-  { key: "rankings", label: "Rankings", href: "/players/rankings" },
-  { key: "trends", label: "Trends", href: "/players/trends" },
-  { key: "depth", label: "Depth charts", href: "/players/depth-charts" },
-  { key: "inactives", label: "Inactives", href: "/players/inactives" },
-  { key: "injuries", label: "Injuries", href: "/injuries" },
-  { key: "news", label: "News", href: "/news" },
-];
-
-export function ResearchTabs({ active }: { active: string }) {
-  return <TabLinks tabs={TABS} active={active} />;
-}
 
 /** "J. Allen" (team defenses keep their name) */
 export function shortName(name: string, position?: string) {

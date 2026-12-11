@@ -156,7 +156,7 @@ export function TradeBuilder({
         return;
       }
       toast.success(res.message ?? "Trade offer sent");
-      router.push(res.tradeId ? `/trades/${res.tradeId}` : "/trades?tab=sent");
+      router.push(res.tradeId ? `/trades/${res.tradeId}` : "/moves?seg=trades&tab=sent");
     });
 
   const destinations = teamIds.map((id) => ({ id, name: teamById.get(id)?.name ?? id }));

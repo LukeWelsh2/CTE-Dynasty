@@ -1,26 +1,29 @@
-// FAB ledger — "How much FAB does this team have, and where did it go?"
-// Summary strip (balance · spent on waivers · net from trades · waiver priority) + a FAB-left meter, then every credit
-// and debit by season as list rows (what · when on the left, amount + running balance on the right).
+// Waiver Budget ledger (v4) — "How much waiver budget does this team have, and where did it go?"
+// Back to Waivers & Budget → the team as the large title → Transactions | Waivers & Budget → KPI strip (balance ·
+// spent on waivers · net from trades · waiver priority) + a budget-left meter, then every credit and debit by season
+// as flat rows under a grey season bar (what · when on the left, amount + running balance on the right).
+// The address keeps its old /waivers/fab/[teamId] path; stored "FAB" words are shown as "waiver budget".
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, EmptyState, Meter, PageHeader, Panel, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { PlayerCardButton } from "@/components/players/player-card";
+import { Badge, BarTotal, EmptyState, Meter, PageHeader, SectionBar, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
 import { TxNav } from "@/components/waivers/bits";
 import { loadFabLedger } from "@/lib/waivers/data";
 import { fmtDateTime } from "@/lib/waivers/format";
-import { cn, fmtMoney } from "@/lib/utils";
+import { cn, fmtMoney, ordinal } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "FAB Ledger" };
+export const metadata: Metadata = { title: "Waiver Budget Ledger" };
 
 const REASON: Record<string, { label: string; tone: "green" | "red" | "brand" | "amber" | "neutral" }> = {
-  SEASON_START: { label: "Season budget", tone: "green" },
-  WAIVER: { label: "Waiver claim", tone: "red" },
+  SEASON_START: { label: "Season Budget", tone: "green" },
+  WAIVER: { label: "Waiver Claim", tone: "red" },
   TRADE: { label: "Trade", tone: "brand" },
   COMMISSIONER: { label: "Commissioner", tone: "amber" },
-  ALLOWANCE: { label: "Weekly allowance", tone: "green" },
+  ALLOWANCE: { label: "Weekly Allowance", tone: "green" },
 };
 
 const signedMoney = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}$${Math.abs(n)}`;
@@ -45,66 +48,72 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
     <div>
       <PageHeader
         kicker={
-          <Link href="/waivers" className="-my-2 inline-flex min-h-8 items-center gap-1 hover:underline">
-            <ArrowLeft size={13} /> Waivers & FAB
+          <Link href="/waivers#budget" className="-my-2 inline-flex min-h-11 items-center gap-1 text-brand-600 hover:underline dark:text-brand-400">
+            <Icon name="chevronLeft" size={13} /> Waivers &amp; Budget
           </Link>
         }
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <TeamLogo team={team} size={36} />
-            <span className={cn("min-w-0 break-words", mine && "text-brand-600 dark:text-brand-400")}>{team.name}</span>
+            <TeamLogo team={team} size={40} />
+            <span className="min-w-0 break-words">{team.name}</span>
+            {mine && <YouTag />}
           </span>
         }
-        subtitle={privateBids ? "FAB ledger · individual bids are private in this league" : "FAB ledger"}
+        shortTitle={team.name}
+        subtitle={privateBids ? "Waiver budget ledger · individual bids are private in this league" : "Waiver budget ledger"}
       />
       <TxNav active="waivers" />
       <SummaryStrip
-        className="mb-3"
         items={[
-          { label: "Balance", value: fmtMoney(balance), sub: current?.balance !== team.faabBalance ? `cached ${fmtMoney(team.faabBalance)}` : `${ctx.season}`, tone: balance <= 0 ? "bad" : undefined },
+          { label: "Balance", value: fmtMoney(balance), sub: current?.balance !== team.faabBalance ? `stored ${fmtMoney(team.faabBalance)}` : `${ctx.season}`, tone: balance <= 0 ? "bad" : undefined },
           { label: "Spent", value: `$${spent}`, sub: "on waivers" },
           { label: "Trades", value: signedMoney(traded), sub: "net", tone: traded > 0 ? "good" : traded < 0 ? "bad" : undefined },
-          { label: "Priority", value: `#${team.waiverPriority}`, sub: "waivers" },
+          { label: "Priority", value: ordinal(team.waiverPriority), sub: "waivers", href: "/waivers#order" },
         ]}
       />
       {credited > 0 && (
-        <div className="card mb-4 px-4 py-3">
-          <Meter value={Math.max(0, balance)} max={Math.max(credited, balance)} tone={balance <= 0 ? "bad" : "good"} caption={`${ctx.season} FAB left`} valueText={`${fmtMoney(balance)} / ${fmtMoney(Math.max(credited, balance))}`} />
+        <div className="mt-4 sm:max-w-[560px]">
+          <Meter
+            value={Math.max(0, balance)}
+            max={Math.max(credited, balance)}
+            tone={balance <= 0 ? "bad" : "good"}
+            caption={`${ctx.season} budget left`}
+            valueText={`${fmtMoney(balance)} / ${fmtMoney(Math.max(credited, balance))}`}
+            label="Waiver budget left"
+          />
         </div>
       )}
       {seasons.length ? (
-        <div className="space-y-4">
+        <div className="mt-6 space-y-6 lg:max-w-[760px]">
           {seasons.map((s) => (
-            <Panel key={s.season} title={`${s.season} season`} subtitle={`Ending balance ${fmtMoney(s.balance)} · ${s.entries.length} entr${s.entries.length === 1 ? "y" : "ies"}`} noPad>
-              <ul className="divide-y divide-line/70 border-t border-line/70">
+            <SectionBar key={s.season} id={`season-${s.season}`} title={`${s.season} Season`} value={<BarTotal label="Ending" value={fmtMoney(s.balance)} />}>
+              <ul aria-label={`${s.season} budget entries`}>
                 {s.entries.map((e) => {
                   const r = REASON[e.reason] ?? { label: e.reason, tone: "neutral" as const };
                   const hideAmount = privateBids && e.reason === "WAIVER";
                   return (
-                    <li key={e.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
+                    <li key={e.id} className="flex min-h-16 items-center gap-3 border-b border-line py-2.5 last:border-b-0">
                       <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Badge tone={r.tone}>{e.carryover ? "Carryover" : r.label}</Badge>
-                        </div>
-                        <div className="mt-1 truncate text-callout leading-5 sm:text-sm">
+                        <Badge tone={r.tone}>{e.carryover ? "Carryover" : r.label}</Badge>
+                        <div className="mt-1 truncate text-callout">
                           {e.player ? (
-                            <Link href={`/players/${e.player.id}`} className="font-semibold text-ink hover:underline">
-                              {e.player.fullName}
-                            </Link>
+                            <PlayerCardButton playerId={e.player.id} playerName={e.player.fullName} className="min-h-6 max-w-full shrink rounded-md text-left">
+                              <span className="block truncate font-bold text-ink">{e.player.fullName}</span>
+                            </PlayerCardButton>
                           ) : e.trade ? (
-                            <Link href={`/trades/${e.trade.id}`} className="font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                            <Link href={`/trades/${e.trade.id}`} className="font-bold text-brand-600 hover:underline dark:text-brand-400">
                               {e.trade.reversal ? "Reversed trade with " : "Trade with "}
                               {e.trade.partners.join(", ") || "another team"}
                             </Link>
                           ) : e.reason === "SEASON_START" ? (
-                            <span className="text-ink">{e.carryover ? "Unused FAB carried over" : `${s.season} budget credited`}</span>
+                            <span className="text-ink">{e.carryover ? "Unused budget carried over" : `${s.season} budget credited`}</span>
                           ) : e.reason === "ALLOWANCE" && e.refType === "week" ? (
-                            <span className="text-ink">Weekly FAB allowance</span>
+                            <span className="text-ink">Weekly budget allowance</span>
                           ) : (
                             <span className="text-muted">—</span>
                           )}
                         </div>
-                        <div className="numeral mt-0.5 text-footnote leading-4 text-muted">{fmtDateTime(e.at, tz, { year: true })}</div>
+                        <div className="numeral mt-0.5 text-footnote text-muted">{fmtDateTime(e.at, tz, { year: true })}</div>
                       </div>
                       <div className="shrink-0 text-right">
                         {hideAmount ? (
@@ -112,19 +121,21 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
                             Private
                           </span>
                         ) : (
-                          <span className={cn("numeral block text-title-2 font-semibold leading-6", e.amount > 0 ? "text-win" : e.amount < 0 ? "text-loss" : "text-ink")}>{signedMoney(e.amount)}</span>
+                          <span className={cn("numeral block text-title-2", e.amount > 0 ? "text-win" : e.amount < 0 ? "text-loss" : "text-ink")}>{signedMoney(e.amount)}</span>
                         )}
-                        {!privateBids && <span className={cn("numeral block text-footnote leading-4", e.balance < 0 ? "text-loss" : "text-muted")}>bal {e.balance < 0 ? `−$${Math.abs(e.balance)}` : `$${e.balance}`}</span>}
+                        {!privateBids && <span className={cn("numeral block text-footnote", e.balance < 0 ? "text-loss" : "text-muted")}>bal {e.balance < 0 ? `−$${Math.abs(e.balance)}` : `$${e.balance}`}</span>}
                       </div>
                     </li>
                   );
                 })}
               </ul>
-            </Panel>
+            </SectionBar>
           ))}
         </div>
       ) : (
-        <EmptyState title="No FAB activity yet">Budgets are credited at the start of each season.</EmptyState>
+        <EmptyState title="No Budget Activity Yet" className="mt-6">
+          Budgets are credited at the start of each season.
+        </EmptyState>
       )}
     </div>
   );

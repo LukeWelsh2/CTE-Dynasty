@@ -67,6 +67,40 @@ export async function getAdpMap(season: number): Promise<Map<string, number>> {
   return map;
 }
 
+const gr = globalThis as unknown as { __cteAdpRange?: Map<number, { at: number; map: Map<string, { adp: number; lo: number; hi: number; weeks: number }> }> };
+
+/**
+ * getAdpMap's median plus each player's weekly low and high (Research › ADP's "ADP 112.5 (98–140)") and the number
+ * of weeks behind it. Same rows and rules (adp_dd_ppr, 999+ ignored, the latest season ≤ `season`). Cached 10 min.
+ */
+export async function getAdpRanges(season: number): Promise<Map<string, { adp: number; lo: number; hi: number; weeks: number }>> {
+  gr.__cteAdpRange ??= new Map();
+  const hit = gr.__cteAdpRange.get(season);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.map;
+  const latest = await db.playerWeekProjection.findFirst({ where: { season: { lte: season } }, orderBy: { season: "desc" }, select: { season: true } });
+  const map = new Map<string, { adp: number; lo: number; hi: number; weeks: number }>();
+  if (latest) {
+    const rows = await db.playerWeekProjection.findMany({
+      where: { season: latest.season, stats: { path: ["adp_dd_ppr"], lt: 999 } },
+      select: { playerId: true, stats: true },
+    });
+    const by = new Map<string, number[]>();
+    for (const r of rows) {
+      const v = (r.stats as Record<string, number>).adp_dd_ppr;
+      if (typeof v !== "number" || v <= 0) continue;
+      const list = by.get(r.playerId) ?? [];
+      list.push(v);
+      by.set(r.playerId, list);
+    }
+    for (const [id, vals] of by) {
+      const m = median(vals);
+      if (m !== null) map.set(id, { adp: Math.round(m * 10) / 10, lo: Math.min(...vals), hi: Math.max(...vals), weeks: vals.length });
+    }
+  }
+  gr.__cteAdpRange.set(season, { at: Date.now(), map });
+  return map;
+}
+
 // ───────────────────────────── Eligibility ─────────────────────────────
 
 /** Rookie-draft eligible players (not rostered in the league). */

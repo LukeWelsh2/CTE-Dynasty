@@ -757,7 +757,7 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
           No projected starters carry an injury designation right now.
         </EmptyState>
       )}
-      <SeeAll href="/injuries">Injury Report</SeeAll>
+      <SeeAll href="/research/injuries">Injury Report</SeeAll>
     </SectionBar>
   );
 }

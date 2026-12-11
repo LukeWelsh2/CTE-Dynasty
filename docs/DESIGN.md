@@ -449,6 +449,7 @@ bar (16px above the screen bottom while a sheet is open); an Undo is sonner's `a
 | 0% or 100% before it is decided | <1% · >99% |
 | "TBD vs TBD" in a bracket | where each side comes from: "4/5 winner", "Semifinal 1 winner" |
 | "week 15" in lower case | Week 15 ("Wk 15" only as a narrow-screen short form) |
+| "DEF" on a position control, or "DST" on a player | **DST** on controls that pick a position (segmented, Position picker, the pills); **DEF** on the player himself (badge, slot, card band, line 2): the split is deliberate, as in the prototype |
 | a spaced hyphen in data prose ("a - b") | an en dash (–) at display time |
 | "1 players" (screen-reader text too) | 1 player |
 | news-outlet credits ("via …", "Read on …", "Watch on …") | no source names: "Read the Full Story", "Watch the Video" |
@@ -595,7 +596,8 @@ Week 12 ▾                       ( Overview ▾ ) ( Optimize )
 [ Reserves: IR 0/3 · Taxi 0/4 ]   [ Dead Money  $12 ]
 ```
 
-- `RosterRow slot player href opp stats news nameExtra trailing highlight dim after` with `SlotPill` (36×32, 2px ring
+- `RosterRow slot player href onOpen opp stats news nameExtra trailing highlight dim after` (`onOpen`, client hosts:
+  a plain tap on the name or photo opens the player card sheet in place, the name keeps its `href`) with `SlotPill` (36×32, 2px ring
   and code in the position ink; `active` solid blue; `locked` flat grey with a lock glyph), `HeadshotBadge`
   (`variant="cutout"` uses the player's cut-out photo when `player.espnId` exists, else the round photo with the NFL
   badge, else initials), `PosPill`, `InjuryLetter`, `OppLine` and `RosterStat label value tone` columns (48 wide, 56
@@ -691,7 +693,7 @@ nothing here names code that does not exist.
 | `MatchupHeader` (client) | `left`, `right` (`MatchupHeaderSide`), `leftWinProb`, `status`, `decided?`, `winLabel?`, `size?` lg · md, `showNames?`, `showProjected?`, **`decimals?`** (2; scores always show them) |
 | `WeekBanner` | children, **`prevHref?`** / **`nextHref?`**, `prevLabel?`, `nextLabel?` |
 | `VsBadge` · `PointsStack` · `H2HPlayerBlock` | `size?` · `points`, `projected`, `align`, `dim?` · `p: H2HPlayer`, `align`, `empty?` |
-| `RosterRow` | `slot`, `player` (with `espnId?`), `href?`, `opp?`, `stats?`, **`news?`**, `nameExtra?`, `trailing?`, `highlight?`, `dim?`, `after?` |
+| `RosterRow` | `slot`, `player` (with `espnId?`), `href?`, **`onOpen?`** (open the player card sheet in place), `opp?`, `stats?`, **`news?`**, `nameExtra?`, `trailing?`, `highlight?`, `dim?`, `after?` |
 | `SlotPill` | `slot`, `label?`, `active?`, **`locked?`** |
 | `PosPill` · `InjuryLetter` · `OppLine` · `RosterStat` | `pos` · `status` · `opp`, `when`, `difficulty` · `label`, `value`, `tone?`, `title?` |
 | `HeadshotBadge` | `player`, `nflTeam?`, `size?`, **`variant?`** round · cutout |

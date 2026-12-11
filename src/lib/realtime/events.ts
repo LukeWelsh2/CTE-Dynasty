@@ -46,11 +46,24 @@ export interface ScoresRefreshEvent {
 }
 
 /**
- * Live events (topic league:<id>) after which the Roster tab's red dot re-asks GET /api/team/lineup-status: games
- * moving (a game kicking off locks spots; injuries arrive with the refresh) and roster changes (trades, waiver runs,
- * adds/drops). Not player.points: a player's points can't change whether a lineup must be fixed.
+ * topic league:<id>, type "news.new" — the news sync stored new stories (published once per league after a sync-news
+ * run that stored at least one; `src/lib/players/news-live.ts`). Research › News shows "↑ n New Stories" and loads
+ * them on a tap. Only browsers connected to the server process that ran the job receive it (a CLI job run never does).
  */
-export const LINEUP_STATUS_EVENTS = ["nfl.games", "scores.refresh", "trade.update", "waivers.processed", "transaction"] as const;
+export interface NewsNewEvent {
+  /** stories the run stored */
+  count: number;
+  /** the newest stored story (NewsItem.id), so a page that already shows it can ignore the event */
+  newestId: string | null;
+}
+
+/**
+ * Live events (topic league:<id>) after which the Roster tab's red dot re-asks GET /api/team/lineup-status: games
+ * moving (a game kicking off locks spots; injuries arrive with the refresh), roster changes (trades, waiver runs,
+ * adds/drops) and a news sync that stored stories (injury designations arrive with it). Not player.points: a player's
+ * points can't change whether a lineup must be fixed.
+ */
+export const LINEUP_STATUS_EVENTS = ["nfl.games", "scores.refresh", "trade.update", "waivers.processed", "transaction", "news.new"] as const;
 export type LineupStatusEvent = (typeof LINEUP_STATUS_EVENTS)[number];
 
 /** GET /api/team/lineup-status: does my lineup for the current week need fixing (the Roster tab's red dot)? */

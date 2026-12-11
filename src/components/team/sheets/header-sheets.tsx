@@ -95,7 +95,7 @@ export function WaiversSheet({ open, onClose, teamName, data, timezone }: { open
         <StatTile label="Claims Run" value={run ?? "On Demand"} sub={run ? "League time" : "When the commissioner runs them"} />
       </div>
       <ButtonStack className="mt-4">
-        <ButtonCard href="/players?status=available" title="Find Players" icon={<Icon name="magnifier" size={18} />} />
+        <ButtonCard href="/moves?seg=waivers" title="Find Players" icon={<Icon name="magnifier" size={18} />} />
       </ButtonStack>
       <section className="mt-4">
         <SectionBar title="Your Claims" sticky={false} value={data.claims.length ? <BarTotal label="Pending" value={data.claims.length} /> : undefined} />
@@ -148,7 +148,7 @@ export function NewsSheet({ open, onClose, items, total, timezone }: { open: boo
         <ul className="divide-y divide-line">
           {items.map((n) => (
             <li key={n.id}>
-              <Link href={n.player ? `/players/${n.player.id}?tab=news` : "/news"} onClick={onClose} className="flex min-h-16 items-center gap-3 py-2 active:bg-pressed-fill">
+              <Link href={n.player ? `/players/${n.player.id}?tab=news` : "/research"} onClick={onClose} className="flex min-h-16 items-center gap-3 py-2 active:bg-pressed-fill">
                 {n.player ? <PlayerLinkHeadshot player={n.player} /> : <span className="h-12 w-12 shrink-0 rounded-full bg-sunken" />}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-headline text-ink">{n.headline}</span>
@@ -165,7 +165,7 @@ export function NewsSheet({ open, onClose, items, total, timezone }: { open: boo
         <EmptyRow icon={<Icon name="newsDoc" size={20} />} title="No Stories Yet" sub="News about your players shows here." />
       )}
       <div className="mt-3 flex justify-end">
-        <Link href="/news" className="text-callout text-brand-600 dark:text-brand-400">
+        <Link href="/research" className="text-callout text-brand-600 dark:text-brand-400">
           All News ›
         </Link>
       </div>

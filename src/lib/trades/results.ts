@@ -75,3 +75,48 @@ export async function tradeResults(
   }
   return out;
 }
+
+// ───────────────────────────── How It's Going (pure) ─────────────────────────────
+
+export interface SideGoing {
+  teamId: string;
+  /** players this team received in the trade */
+  players: number;
+  /** fantasy points the received players have scored since the trade (started or not) */
+  total: number;
+  /** of those, points scored while in this team's lineup */
+  started: number;
+  /** weeks played / weeks started for this team, summed over the received players */
+  weeks: number;
+  startedWeeks: number;
+  /** this side's share of both sides' total points (0–1; 0.5 each before anyone scores) */
+  share: number;
+}
+
+/**
+ * "How It's Going" per side: points since the trade from the players each team received
+ * (from tradeResults). Teams that received no players still get a row with zeros.
+ */
+export function howItsGoing(
+  trade: { id: string; teams: { teamId: string }[]; assets: { type: string; playerId: string | null; toTeamId: string }[] },
+  results: Pick<TradeResults, "players">,
+): SideGoing[] {
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const sides = trade.teams.map((t) => {
+    const got = trade.assets.filter((a) => a.type === "PLAYER" && a.playerId && a.toTeamId === t.teamId);
+    let total = 0, started = 0, weeks = 0, startedWeeks = 0, players = 0;
+    for (const a of got) {
+      players++;
+      const r = results.players.get(`${trade.id}:${a.playerId}`);
+      if (!r) continue;
+      total += r.total;
+      started += r.started;
+      weeks += r.weeks;
+      startedWeeks += r.startedWeeks;
+    }
+    return { teamId: t.teamId, players, total: round(total), started: round(started), weeks, startedWeeks, share: 0 };
+  });
+  const sum = sides.reduce((s, x) => s + Math.max(0, x.total), 0);
+  for (const s of sides) s.share = sum > 0 ? Math.max(0, s.total) / sum : 1 / Math.max(1, sides.length);
+  return sides;
+}

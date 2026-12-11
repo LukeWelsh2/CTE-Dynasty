@@ -36,6 +36,7 @@ type SpotWithPlayer = RosterSpot & { player: Player };
 export interface DropCandidate {
   id: string;
   fullName: string;
+  espnId: string | null;
   position: string;
   team: string | null;
   injuryStatus: string | null;
@@ -52,7 +53,7 @@ export interface DropCandidate {
 
 export interface PlayerQuote {
   season: number;
-  player: { id: string; fullName: string; position: string; team: string | null; injuryStatus: string | null };
+  player: { id: string; fullName: string; position: string; team: string | null; injuryStatus: string | null; espnId: string | null };
   hasTeam: boolean;
   owner: { teamId: string; name: string; abbrev: string; isMine: boolean; salary: number; contractYears: number; status: string } | null;
   mode: "add" | "claim" | "blocked" | "mine" | "owned";
@@ -245,7 +246,7 @@ export async function buildQuote(ctx: LeagueContext, playerId: string): Promise<
 
   return {
     season: ctx.season,
-    player: { id: st.player.id, fullName: st.player.fullName, position: st.player.position, team: st.player.team, injuryStatus: injury.status },
+    player: { id: st.player.id, fullName: st.player.fullName, position: st.player.position, team: st.player.team, injuryStatus: injury.status, espnId: st.player.espnId ?? null },
     hasTeam: !!team,
     owner: st.spot
       ? { teamId: st.spot.teamId, name: st.spot.team.name, abbrev: st.spot.team.abbrev, isMine: st.spot.teamId === team?.id, salary: st.spot.salary, contractYears: st.spot.contractYears, status: st.spot.status }
@@ -283,6 +284,7 @@ export async function buildQuote(ctx: LeagueContext, playerId: string): Promise<
         return {
           id: r.playerId,
           fullName: r.player.fullName,
+          espnId: r.player.espnId ?? null,
           position: r.player.position,
           team: r.player.team,
           injuryStatus: r.player.injuryStatus,

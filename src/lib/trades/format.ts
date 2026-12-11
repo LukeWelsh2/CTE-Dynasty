@@ -1,4 +1,7 @@
 // Display helpers shared by trade pages and components (pure, client-safe).
+import type { LeagueSettings } from "@/lib/settings/schema";
+import { lastFantasyWeek } from "@/lib/league-week";
+import { ordinal } from "@/lib/utils";
 
 export type TradeStatusKey = "PROPOSED" | "COUNTERED" | "ACCEPTED" | "COMPLETED" | "REJECTED" | "CANCELLED" | "VETOED" | "EXPIRED" | "REVERSED";
 export type BadgeTone = "neutral" | "brand" | "gold" | "green" | "red" | "amber" | "purple" | "live";
@@ -6,7 +9,7 @@ export type BadgeTone = "neutral" | "brand" | "gold" | "green" | "red" | "amber"
 export const STATUS_META: Record<TradeStatusKey, { label: string; tone: BadgeTone; description: string }> = {
   PROPOSED: { label: "Pending", tone: "amber", description: "Waiting for a response" },
   COUNTERED: { label: "Countered", tone: "purple", description: "Replaced by a counter offer" },
-  ACCEPTED: { label: "In review", tone: "brand", description: "Accepted — in the review period" },
+  ACCEPTED: { label: "In Review", tone: "brand", description: "Accepted — in the review period" },
   COMPLETED: { label: "Completed", tone: "green", description: "Processed" },
   REJECTED: { label: "Rejected", tone: "red", description: "Turned down" },
   CANCELLED: { label: "Cancelled", tone: "neutral", description: "Withdrawn or cancelled" },
@@ -53,15 +56,108 @@ export function contractText(salary: number | null | undefined, years: number | 
   return `$${salary}${years ? ` · ${years} yr${years === 1 ? "" : "s"}` : ""}`;
 }
 
+// Theme tokens only (the one blue in three steps, win / warn / loss, the meter grey).
 export const COMPONENT_COLORS: Record<string, string> = {
   production: "bg-brand-600",
-  age: "bg-sky-500",
-  rookie: "bg-emerald-500",
-  superflex: "bg-fuchsia-600",
-  contract: "bg-gold-500",
-  injury: "bg-red-500",
+  age: "bg-brand-300",
+  rookie: "bg-win",
+  superflex: "bg-brand-800",
+  contract: "bg-warn",
+  injury: "bg-loss",
   slot: "bg-brand-600",
-  year: "bg-slate-400",
-  outlook: "bg-sky-500",
-  faab: "bg-emerald-600",
+  year: "bg-track",
+  outlook: "bg-brand-300",
+  faab: "bg-win",
 };
+
+// ───────────────────────────── v4 trade-card words ─────────────────────────────
+
+/** Stored asset labels say "FAB"/"FAAB"; the UI says Waiver Budget (display-time only, stored text is untouched). */
+export function budgetWords(label: string): string {
+  return label.replace(/\$(\d+)\s*FA{1,2}B\b/g, "$$$1 Waiver Budget").replace(/\bFA{1,2}B\b/g, "Waiver Budget");
+}
+
+/** "Blindside's" → names ending in s take a bare apostrophe ("Owls' pick"). */
+export function possessive(name: string): string {
+  return /s$/i.test(name.trim()) ? `${name.trim()}\u2019` : `${name.trim()}\u2019s`;
+}
+
+/** "2027 2nd Round Pick" (+ " · 2.04" once the slot is known). */
+export function pickTitle(pick: { season: number; round: number; pickInRound?: number | null }): string {
+  return `${pick.season} ${ordinal(pick.round)} Round Pick`;
+}
+
+/** Sub-line under a traded pick: "Originally Owls\u2019 pick" / "Their own pick". */
+export function pickOrigin(pick: { originalTeamId: string; originalTeamName: string | null }, fromTeamId: string, fromTeamName?: string | null): string {
+  if (pick.originalTeamId === fromTeamId) return `Originally ${possessive(fromTeamName ?? pick.originalTeamName ?? "their")} pick`;
+  return `Originally ${possessive(pick.originalTeamName ?? "another team")} pick`;
+}
+
+/** Contract sub-line for a rostered player: "Ends after this season" / "Rookie deal · to 2028" / "Through 2028". */
+export function contractEndLine(spot: { contractYears: number | null | undefined; isRookieContract?: boolean | null }, season: number): string {
+  const years = Math.max(1, spot.contractYears ?? 1);
+  if (years <= 1) return "Ends after this season";
+  const last = season + years - 1;
+  return spot.isRookieContract ? `Rookie deal \u00b7 to ${last}` : `Through ${last}`;
+}
+
+// ───────────────────────────── Trading closed / reopens ─────────────────────────────
+
+const OFFSEASON = ["OFFSEASON", "KEEPER"];
+
+export interface TradeReopen {
+  /** fantasy week trading opens again (null = a later season, or never) */
+  week: number | null;
+  /** header line: "Trading closed · reopens after Week 17" */
+  short: string;
+  /** rules sheet row: "After the championship, Week 17" */
+  label: string;
+  /** closed-sheet tile value: "Week 17" */
+  tile: string;
+  /** closed-sheet sentence after the deadline sentence */
+  sentence: string;
+}
+
+/**
+ * When a closed trade window opens again, read from settings (mirrors trades/rules.ts tradeWindow;
+ * tests assert it is null exactly when that window is open).
+ */
+export function tradingReopens(settings: LeagueSettings, phase: string, week: number, season: number): TradeReopen | null {
+  const t = settings.trades;
+  const next = season + 1;
+  const nextSeason: TradeReopen = { week: null, short: `reopens in ${next}`, label: `Next season (${next})`, tile: String(next), sentence: `Trades reopen when the ${next} season starts.` };
+  const afterChampionship = (): TradeReopen => {
+    const w = lastFantasyWeek(settings);
+    return {
+      week: w,
+      short: `reopens after Week ${w}`,
+      label: `After the championship, Week ${w}`,
+      tile: `Week ${w}`,
+      sentence: "Trades reopen once the championship is final, so you can start planning offers for the offseason.",
+    };
+  };
+  if (!t.enabled) return { week: null, short: "trading is off", label: "Trading is turned off in this league", tile: "Off", sentence: "The commissioner has turned trading off for this league." };
+  const playoffsOpen = t.allowDuringPlayoffs && !settings.playoffs.lockRostersInPlayoffs;
+  if (phase === "PLAYOFFS") {
+    if (playoffsOpen) return null;
+    return t.allowOffseasonTrades ? afterChampionship() : nextSeason;
+  }
+  if (OFFSEASON.includes(phase)) {
+    if (t.allowOffseasonTrades) return null;
+    return { week: null, short: "reopens in the preseason", label: "When the new season starts", tile: "Preseason", sentence: "Offseason trading is off here, so trades reopen when the new season starts." };
+  }
+  if (phase === "REGULAR" && t.deadlineWeek !== null && t.deadlineWeek !== undefined && week > t.deadlineWeek) {
+    if (playoffsOpen && week < settings.playoffs.startWeek) {
+      const w = settings.playoffs.startWeek;
+      return { week: w, short: `reopens in Week ${w}`, label: `Week ${w}, when the playoffs start`, tile: `Week ${w}`, sentence: "Trades reopen when the playoffs start." };
+    }
+    return t.allowOffseasonTrades ? afterChampionship() : nextSeason;
+  }
+  return null;
+}
+
+/** "End of Week 11" (null when the league has no deadline). */
+export function deadlineLabel(settings: LeagueSettings): string | null {
+  const w = settings.trades.deadlineWeek;
+  return w === null || w === undefined ? null : `End of Week ${w}`;
+}

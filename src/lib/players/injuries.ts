@@ -1,10 +1,12 @@
-// League injury report: every fantasy-relevant injured player with owner, status, practice, latest note.
+// League injury report (Research › Injuries, /research/injuries): every fantasy-relevant injured player with owner,
+// status, practice, latest note.
 import "server-only";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { latestInjuryReports } from "@/lib/players/injury-data";
 import { effectiveInjury, injuryGroup, injurySeverity, practiceFromText, rawPositionsFor, type EffectiveInjury, type InjuryGroup, type PositionFilter } from "@/lib/players/logic";
 import { getLeagueIndexes } from "@/lib/players/stats-index";
+import { stripOutletCredit } from "@/lib/players/news-text";
 
 /** Team defenses have no injury report */
 const RAW_DEF = ["DEF"];
@@ -20,6 +22,15 @@ export function parseInjuryFilters(sp: Record<string, string | string[] | undefi
   const scope = s === "mine" || s === "rostered" || s === "all" ? s : hasTeam ? "rostered" : "all";
   const pos = (["QB", "RB", "WR", "TE", "K", "DL", "LB", "DB"].includes(p) ? p : "ALL") as PositionFilter;
   return { scope: scope === "mine" && !hasTeam ? "rostered" : scope, pos };
+}
+
+/** /research/injuries with the report's filters (scope always written: its default depends on having a team). */
+export function injuriesHref(f: InjuryFilters, patch: Partial<InjuryFilters> = {}): string {
+  const n = { ...f, ...patch };
+  const p = new URLSearchParams();
+  p.set("scope", n.scope);
+  if (n.pos !== "ALL") p.set("pos", n.pos);
+  return `/research/injuries?${p.toString()}`;
 }
 
 function practiceFor(official: string | null, injury: EffectiveInjury): InjuryRow["practice"] {
@@ -93,7 +104,8 @@ export async function loadInjuryReport(ctx: LeagueContext, f: InjuryFilters) {
     const starterTeam = starters.get(p.id) ?? null;
     all.push({
       player: { id: p.id, fullName: p.fullName, position: p.position, team: p.team, practiceParticipation: p.practiceParticipation, practiceDescription: p.practiceDescription },
-      injury,
+      // the report's note and detail are shown without their outlet credits (practice is read from the raw text below)
+      injury: { ...injury, note: stripOutletCredit(injury.note) || null, detail: stripOutletCredit(injury.detail) || null },
       group: injuryGroup(injury.status),
       owner: spot
         ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: spot.teamId === ctx.myTeam?.id }

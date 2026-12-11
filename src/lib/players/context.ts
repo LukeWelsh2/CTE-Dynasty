@@ -10,7 +10,19 @@ import { lastWaiverRun, nextWaiverRun } from "@/lib/waiver-schedule";
 import { fmtDateTime } from "@/lib/players/format";
 import { auctionPoolPlayerIds } from "@/lib/draft/trading";
 import { championshipStatus, eliminationBlock, eliminationRuleActive, type ChampionshipStatus } from "@/lib/playoffs/elimination";
-import { AUCTION_POOL_REASON, acquisitionMode, freeAgentGameLocked, readdCooldownUntil, type AcquisitionMode } from "@/lib/players/logic";
+import {
+  AUCTION_POOL_REASON,
+  acquisitionMode,
+  claimDateShort,
+  claimRunLabel,
+  freeAgentGameLocked,
+  ownerWord,
+  readdCooldownUntil,
+  type AcquisitionMode,
+  type ClaimWhy,
+  type OwnerWord,
+  type PlayerRowData,
+} from "@/lib/players/logic";
 
 export type SpotWithTeam = RosterSpot & { team: Team };
 
@@ -175,11 +187,13 @@ export interface Availability {
   mode: AcquisitionMode | null;
   /** when waiver claims on this player will process */
   processAt: Date | null;
+  /** LeaguePlayerState.waiverClearsAt while he is on waivers (dropped recently), else null */
+  clearsAt: Date | null;
 }
 
 export function availabilityFor(ctx: LeagueContext, fc: FantasyContext, player: { id: string; team: string | null }): Availability {
   const spot = fc.spots.get(player.id) ?? null;
-  if (spot) return { spot, isMine: spot.teamId === ctx.myTeam?.id, onWaivers: false, gameLocked: false, mode: null, processAt: null };
+  if (spot) return { spot, isMine: spot.teamId === ctx.myTeam?.id, onWaivers: false, gameLocked: false, mode: null, processAt: null, clearsAt: null };
   const clears = fc.waiverUntil.get(player.id) ?? null;
   const gameLocked = freeAgentGameLocked(player.team, ctx.settings, fc.games, fc.prevGames, fc.now, fc.lastRun);
   const readd = fc.readdUntil.get(player.id);
@@ -194,7 +208,7 @@ export function availabilityFor(ctx: LeagueContext, fc: FantasyContext, player: 
   });
   // "W" badge: recently dropped players always; game-locked free agents while adding them means a claim
   const onWaivers = (!!clears && clears > fc.now) || (gameLocked && mode.kind === "claim");
-  return { spot: null, isMine: false, onWaivers, gameLocked, mode, processAt: mode.kind === "claim" ? mode.processAt : null };
+  return { spot: null, isMine: false, onWaivers, gameLocked, mode, processAt: mode.kind === "claim" ? mode.processAt : null, clearsAt: clears && clears > fc.now ? clears : null };
 }
 
 /** Row action for the current manager */
@@ -202,4 +216,41 @@ export function rowAction(ctx: LeagueContext, fc: FantasyContext, a: Availabilit
   if (!ctx.myTeam) return null;
   if (a.spot) return a.isMine ? "drop" : tradeBlockFor(fc, a.spot.teamId) === null ? "trade" : null;
   return a.mode?.kind ?? null;
+}
+
+/**
+ * Why an unrostered player's add is a claim (null when it isn't one): on waivers (dropped recently), locked (his game
+ * has kicked off) or a league whose adds all go through waivers.
+ */
+export function claimWhy(a: Availability, now: Date = new Date()): ClaimWhy | null {
+  if (a.spot || a.mode?.kind !== "claim") return null;
+  if (a.clearsAt && a.clearsAt > now) return "waivers";
+  if (a.gameLocked) return "locked";
+  return "league";
+}
+
+/** The row's owner word for this viewer (logic.ts ownerWord): team / YOU, "Waivers · Clears Sat", "Locked", "Free agent". */
+export function ownerWordFor(ctx: LeagueContext, a: Availability, now: Date = new Date()): OwnerWord {
+  const why = claimWhy(a, now);
+  return ownerWord({
+    owner: a.spot ? { teamId: a.spot.teamId, name: a.spot.team.name, abbrev: a.spot.team.abbrev, isMine: a.isMine } : null,
+    claim: why ? { why, processAt: a.processAt, clearsAt: a.clearsAt } : null,
+    tz: ctx.settings.general.timezone,
+    now,
+  });
+}
+
+/** PlayerRowData.claim for an unrostered player whose add is a claim (null otherwise). */
+export function rowClaimFor(ctx: LeagueContext, a: Availability, now: Date = new Date()): PlayerRowData["claim"] {
+  const why = claimWhy(a, now);
+  if (!why) return null;
+  const tz = ctx.settings.general.timezone;
+  return {
+    why,
+    processAt: a.processAt?.toISOString() ?? null,
+    short: claimDateShort(a.processAt, tz),
+    label: claimRunLabel(a.processAt, tz),
+    clearsAt: why === "waivers" ? (a.clearsAt?.toISOString() ?? null) : null,
+    clearsLabel: why === "waivers" ? claimRunLabel(a.clearsAt, tz) : null,
+  };
 }

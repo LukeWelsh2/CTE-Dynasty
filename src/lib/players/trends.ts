@@ -1,4 +1,4 @@
-// Roster trends (/players/trends): Sleeper-wide most added / dropped players (captured hourly by the sync-trending
+// Roster trends (Research › Trends, /research/trends): Sleeper-wide most added / dropped players (captured hourly by the sync-trending
 // job) and a hot / cold list in this league's scoring (recent games vs the season average).
 import "server-only";
 import { db } from "@/lib/db";
@@ -42,7 +42,7 @@ export function trendsHref(f: TrendFilters, patch: Partial<TrendFilters> = {}): 
   if (n.pos !== "ALL") p.set("pos", n.pos);
   if (n.avail !== "all") p.set("avail", n.avail);
   const s = p.toString();
-  return `/players/trends${s ? `?${s}` : ""}`;
+  return `/research/trends${s ? `?${s}` : ""}`;
 }
 
 export interface TrendRow {

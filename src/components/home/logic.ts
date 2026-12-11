@@ -351,7 +351,7 @@ export function buildKeyDates(input: KeyDateInput): KeyDate[] {
       at: iso(weekWindows.get(dl)?.last),
       week: dl,
       status: passed ? "past" : "upcoming",
-      href: passed ? "/trades/history" : "/trades",
+      href: passed ? "/trades/history" : "/moves?seg=trades",
     });
   }
 

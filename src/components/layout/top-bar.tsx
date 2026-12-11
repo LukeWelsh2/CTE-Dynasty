@@ -8,10 +8,13 @@
 //     (ScrollTitle).
 //   - Right, a glass pill: the bell (the notifications sheet, grouped by day) and ⋯ (the overflow sheet: search, my
 //     team, every section, league switch, theme, alerts, feedback, profile, the design preview, sign out).
+//   - On Research (its root and every sub-tab) the pill adds a player search between the bell and ⋯: it opens the shared
+//     Search Players sheet (PlayerSearchSheet, every player, rostered or not), loaded on first use.
 // Desktop (md+): today's layout restyled with v4 tokens: mark, league name and season, league switcher, search pill,
 // my-team chip, theme menu, bell dropdown and the account menu. ⌘K and "/" open search everywhere.
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -53,7 +56,7 @@ import { budgetWords } from "@/lib/waivers/tx-logic";
 import { logoutAction, switchLeagueAction } from "@/lib/auth/actions";
 import { notificationHref } from "@/lib/notifications/href";
 import { NOTIFICATIONS_READ_EVENT } from "@/components/community/notification-list";
-import { activeChildHref, activeTabKey, isTabRoot, LEAGUE_HUB, navItemActive, visibleNav, type NavItem } from "./nav-config";
+import { activeChildHref, activeSectionKey, activeTabKey, isResearchRoot, isTabRoot, LEAGUE_HUB, visibleNav, type NavItem } from "./nav-config";
 import { announceNotificationsRead, useChatUnread, useUnreadNotifications, type NotificationsReadDetail } from "./live-counts";
 import { ScrollTitle, ShellHistory, useShellBack } from "./scroll-title";
 import { openFeedback } from "@/components/feedback/feedback-dialog";
@@ -634,29 +637,29 @@ const CIRCLE = "glass-circle relative flex h-[45px] w-[45px] shrink-0 items-cent
 
 // ───────── The ⋯ sheet ─────────
 
-/** Section glyphs (keyed by the section's href; "Home" by its key: it shares the League hub's href). */
-const sectionIcon = (item: NavItem) => (item.key === "home" ? House : (SECTION_ICON[item.href] ?? FileText));
+/** Section glyphs, keyed by the section's stable key (hrefs move: Players opens Research, Trades opens Moves). */
+const sectionIcon = (item: NavItem) => SECTION_ICON[item.key] ?? FileText;
 const SECTION_ICON: Record<string, typeof House> = {
-  "/team": ClipboardList,
-  "/players": UserSearch,
-  "/scoring": Swords,
-  "/standings": ListOrdered,
-  "/trades": ArrowLeftRight,
-  "/transactions": Receipt,
-  "/draft": Gavel,
-  "/league": Trophy,
-  "/commissioner": ShieldCheck,
+  home: House,
+  roster: ClipboardList,
+  players: UserSearch,
+  scoring: Swords,
+  standings: ListOrdered,
+  trades: ArrowLeftRight,
+  transactions: Receipt,
+  draft: Gavel,
+  league: Trophy,
+  commish: ShieldCheck,
 };
 
 const CARD = "rounded-bcard bg-raised shadow-bcard";
 const PRESS = "transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken";
 
 /** One MAIN_NAV section with children: a button card that opens its links in place (the current section starts open). */
-function SectionAccordion({ item, path, open, onToggle }: { item: NavItem; path: string; open: boolean; onToggle: () => void }) {
+function SectionAccordion({ item, path, search, active, open, onToggle }: { item: NavItem; path: string; search: string; active: boolean; open: boolean; onToggle: () => void }) {
   const children = item.children ?? [];
   const links = children.some((c) => c.href === item.href) ? children : [{ key: `${item.key}.overview`, label: item.overviewLabel ?? `${item.label} Home`, href: item.href }, ...children];
-  const active = navItemActive(item, path);
-  const here = active ? activeChildHref(links, path) : null;
+  const here = active ? activeChildHref(links, path, search) : null;
   const SectionIcon = sectionIcon(item);
   const panelId = `more-${item.key.replace(/\W+/g, "-")}`;
   return (
@@ -693,6 +696,7 @@ function MoreSheet({
   open,
   onClose,
   path,
+  search,
   items,
   league,
   leagues,
@@ -702,13 +706,15 @@ function MoreSheet({
   open: boolean;
   onClose: () => void;
   path: string;
+  /** the page's query (Moves › Trades lights Trades, Moves › Waivers lights Players) */
+  search: string;
   items: NavItem[];
   league: TopBarProps["league"];
   leagues: TopBarProps["leagues"];
   myTeam: TopBarTeam | null;
   user: TopBarProps["user"];
 }) {
-  const current = items.find((i) => navItemActive(i, path))?.key ?? null;
+  const current = activeSectionKey(path, search, items);
   const [expanded, setExpanded] = useState<string | null>(current);
   useEffect(() => {
     if (open) setExpanded(current);
@@ -748,7 +754,15 @@ function MoreSheet({
         <section aria-label="All sections" className="space-y-2">
           {items.map((item) =>
             item.children?.length ? (
-              <SectionAccordion key={item.key} item={item} path={path} open={expanded === item.key} onToggle={() => setExpanded((k) => (k === item.key ? null : item.key))} />
+              <SectionAccordion
+                key={item.key}
+                item={item}
+                path={path}
+                search={search}
+                active={item.key === current}
+                open={expanded === item.key}
+                onToggle={() => setExpanded((k) => (k === item.key ? null : item.key))}
+              />
             ) : (
               <ButtonCard
                 key={item.key}
@@ -815,6 +829,48 @@ function MoreSheet({
   );
 }
 
+/** The ⋯ sheet with the page's query (useSearchParams needs its own Suspense boundary; the fallback reads the path only). */
+function MoreSheetWithSearch(props: Omit<Parameters<typeof MoreSheet>[0], "search">) {
+  const search = useSearchParams()?.toString() ?? "";
+  return <MoreSheet {...props} search={search} />;
+}
+
+// ───────── Research's player search ─────────
+
+/** Research's Search Players sheet (S4-A), loaded the first time it is needed (it brings the player rows and actions). */
+const loadSearchSheet = () => import("@/components/players/player-search-sheet");
+const PlayerSearchSheet = dynamic(() => loadSearchSheet().then((m) => m.PlayerSearchSheet), { ssr: false });
+
+/** The pill's search button on Research (its root and every sub-tab): every player, rostered or not. */
+function ResearchSearchButton() {
+  const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState(false);
+  // fetch the sheet's code while the page settles, so the first tap opens it at once
+  useEffect(() => {
+    const t = setTimeout(() => void loadSearchSheet().catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setUsed(true);
+          setOpen(true);
+        }}
+        data-tb-search=""
+        className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+        aria-label="Search players"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
+        <Magnifier size={22} />
+      </button>
+      {used && <PlayerSearchSheet open={open} onClose={() => setOpen(false)} mode="all" />}
+    </>
+  );
+}
+
 // ───────── The bar ─────────
 
 export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hiddenHrefs, timezone, chatUnread = 0, chatChannelIds = [], myMatchupId }: TopBarProps) {
@@ -833,6 +889,7 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
   }, [path]);
   const items = visibleNav(isCommish, hiddenHrefs);
   const root = isTabRoot(path, { myMatchupId });
+  const research = isResearchRoot(path);
   const back = useShellBack(path);
 
   return (
@@ -865,7 +922,8 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
             page (Standings, Bracket, …) rests with an empty centre, its title appearing once its large title scrolls
             away (the prototype's pushed-page bar) */}
         <ScrollTitle home={path === LEAGUE_HUB || (!root && activeTabKey(path) === "league") ? null : league.name} barRef={barRef} />
-        <div data-tb-right className="glass-circle flex h-[45px] w-[99px] shrink-0 items-center px-0.5 text-ink">
+        {/* bell · ⋯ (99 wide); on Research bell · search · ⋯ (the ⋯ keeps its place at the far right) */}
+        <div data-tb-right className={cn("glass-circle flex h-[45px] shrink-0 items-center px-0.5 text-ink", research ? "w-[146.5px]" : "w-[99px]")}>
           <button
             type="button"
             onClick={() => setBellOpen(true)}
@@ -877,6 +935,7 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
             <Bell size={22} />
             <CountBadge n={feed.unread} />
           </button>
+          {research && <ResearchSearchButton />}
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
@@ -968,7 +1027,9 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
       {/* one search for both layouts (phones open it from the ⋯ sheet; ⌘K and "/" everywhere) */}
       <GlobalSearch />
       <NotificationsSheet open={bellOpen} onClose={closeBell} feed={feed} tz={timezone} />
-      <MoreSheet open={moreOpen} onClose={closeMore} path={path} items={items} league={league} leagues={leagues} myTeam={myTeam} user={user} />
+      <Suspense fallback={<MoreSheet open={moreOpen} onClose={closeMore} path={path} search="" items={items} league={league} leagues={leagues} myTeam={myTeam} user={user} />}>
+        <MoreSheetWithSearch open={moreOpen} onClose={closeMore} path={path} items={items} league={league} leagues={leagues} myTeam={myTeam} user={user} />
+      </Suspense>
     </header>
   );
 }

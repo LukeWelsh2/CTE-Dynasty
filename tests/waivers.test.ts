@@ -12,6 +12,8 @@ import {
   recordResetOrder,
   resolveWaiverClaims,
   reverseStandingsOrder,
+  sortSoonestToClear,
+  waiverOrderRelevant,
   rulesFromSettings,
   waiverContractYears,
   waiverMinBid,
@@ -23,6 +25,8 @@ import {
   type WaiverRunInput,
 } from "@/lib/waivers/logic";
 import { describeTransactionType, groupTransactions, toCsv, txTypesFor } from "@/lib/waivers/tx-logic";
+import { budgetSpentLine, runShort, waiverHeaderLine } from "@/lib/waivers/format";
+import { nextWaiverRun } from "@/lib/waiver-schedule";
 
 function settings(patch: (s: LeagueSettings) => void = () => {}): LeagueSettings {
   const s = structuredClone(DEFAULT_SETTINGS);
@@ -660,4 +664,66 @@ test("weekly waiver reset: once per league week; an import keeps the file's orde
   assert.equal(weeklyResetDue({ season: 2026, week: 13 }, 2026, 13), false, "second run of the week keeps the rolling order");
   assert.equal(weeklyResetDue({ season: 2026, week: 13 }, 2026, 12), false, "an earlier week never resets past an import mark");
   assert.equal(weeklyResetDue({ season: 2025, week: 17 }, 2026, 1), true, "a new season resets");
+});
+
+// ───────────────────────────── Moves header line · soonest to clear ─────────────────────────────
+
+test("waiver line: priority ordinal and the next run in a non-Eastern league time zone", () => {
+  const s = settings((x) => {
+    x.general.timezone = "America/Los_Angeles";
+    x.waivers.type = "FAB";
+    x.waivers.tiebreaker = "PRIORITY";
+    x.waivers.processDays = ["WED"];
+    x.waivers.processHour = 3;
+  });
+  // Monday 2026-12-07 12:00 UTC → the next run is Wednesday 3 AM Pacific (11:00 UTC)
+  const run = nextWaiverRun(s, new Date("2026-12-07T12:00:00Z"));
+  assert.equal(run?.toISOString(), "2026-12-09T11:00:00.000Z");
+  const line = waiverHeaderLine({ priority: 3, relevant: waiverOrderRelevant(s), nextRun: run, tz: s.general.timezone });
+  assert.equal(line.lead, "3rd");
+  assert.equal(line.full, "3rd waiver priority · claims run Wed 3 AM");
+  assert.equal(line.short, "3rd priority · claims run Wed 3 AM");
+  assert.equal(line.short2, "3rd priority · claims Wed 3 AM");
+  // the same instant read in Eastern time would be 6 AM: the label follows the league zone
+  assert.equal(runShort(run, "America/New_York"), "Wed 6 AM");
+  for (const [n, o] of [[1, "1st"], [2, "2nd"], [11, "11th"], [12, "12th"], [22, "22nd"]] as const) {
+    assert.equal(waiverHeaderLine({ priority: n, relevant: true, nextRun: run, tz: "UTC" }).lead, o);
+  }
+});
+
+test("waiver line: no priority when the order doesn't decide claims; half-hour zones keep the minutes", () => {
+  const s = settings((x) => {
+    x.waivers.type = "FAB";
+    x.waivers.tiebreaker = "EARLIEST_CLAIM";
+  });
+  assert.equal(waiverOrderRelevant(s), false);
+  const at = new Date("2026-12-09T03:00:00Z");
+  const line = waiverHeaderLine({ priority: 3, relevant: waiverOrderRelevant(s), nextRun: at, tz: "Asia/Kolkata" });
+  assert.equal(line.lead, null);
+  assert.equal(line.full, "Claims run Wed 8:30 AM");
+  assert.equal(waiverHeaderLine({ priority: 2, relevant: true, nextRun: null, tz: "UTC" }).full, "2nd waiver priority · no runs scheduled");
+  assert.equal(waiverHeaderLine({ priority: null, relevant: false, nextRun: null, tz: "UTC" }).full, "No waiver runs scheduled");
+  // an unknown zone falls back to UTC instead of throwing
+  assert.equal(runShort(at, "Not/AZone"), "Wed 3 AM");
+});
+
+test("budget line: spent of the season's total, trades and other changes signed", () => {
+  assert.equal(budgetSpentLine({ budget: 100, spent: 17, tradeIn: 0, tradeOut: 10, adjustments: 0 }), "$17 spent of $90 · −$10 by trade");
+  assert.equal(budgetSpentLine({ budget: 100, spent: 0, tradeIn: 5, tradeOut: 0, adjustments: 3 }), "$0 spent of $108 · +$5 by trade · +$3 adjusted");
+  assert.equal(budgetSpentLine({ budget: 100, spent: 0, tradeIn: 0, tradeOut: 0, adjustments: 0, unknown: true }), "Budget not known yet");
+});
+
+test("on waivers now: soonest to clear first, no clear time last, then by name", () => {
+  const rows = [
+    { name: "Zed Example", at: "2026-12-12T08:00:00Z" },
+    { name: "Abe Sample", at: null },
+    { name: "Cal Testcase", at: "2026-12-10T08:00:00Z" },
+    { name: "Bo Fixture", at: "2026-12-12T08:00:00Z" },
+  ];
+  const sorted = sortSoonestToClear(rows, (r) => r.at, (r) => r.name);
+  assert.deepEqual(
+    sorted.map((r) => r.name),
+    ["Cal Testcase", "Bo Fixture", "Zed Example", "Abe Sample"],
+  );
+  assert.equal(rows[0].name, "Zed Example", "input is not mutated");
 });

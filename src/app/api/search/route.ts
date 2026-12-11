@@ -1,9 +1,28 @@
 import { db } from "@/lib/db";
 import { getLeagueContextOrNull } from "@/lib/league";
-import { MAIN_NAV } from "@/components/layout/nav-config";
+import { visibleNav } from "@/components/layout/nav-config";
 import { searchName } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Page results besides the desktop sections: the Research tab and each of its sub-tabs, and the Moves tab with its
+ * two segments (Stage 4). MAIN_NAV's own entries (All Players → /research/stats, Free Agents → /moves?seg=waivers,
+ * Trade Center → /moves?seg=trades, …) come first.
+ */
+const TAB_PAGES: { label: string; href: string }[] = [
+  { label: "Research", href: "/research" },
+  { label: "Research › News", href: "/research" },
+  { label: "Research › Stats", href: "/research/stats" },
+  { label: "Research › Rankings", href: "/research/rankings" },
+  { label: "Research › Depth Charts", href: "/research/depth-charts" },
+  { label: "Research › Trends", href: "/research/trends" },
+  { label: "Research › ADP", href: "/research/adp" },
+  { label: "Research › Injuries", href: "/research/injuries" },
+  { label: "Moves", href: "/moves" },
+  { label: "Moves › Waivers", href: "/moves?seg=waivers" },
+  { label: "Moves › Trades", href: "/moves?seg=trades" },
+];
 
 export async function GET(req: Request) {
   const ctx = await getLeagueContextOrNull();
@@ -21,8 +40,11 @@ export async function GET(req: Request) {
     db.team.findMany({ where: { leagueId: ctx.league.id, name: { contains: q, mode: "insensitive" } }, take: 5 }),
     db.leagueMember.findMany({ where: { leagueId: ctx.league.id, user: { name: { contains: q, mode: "insensitive" } } }, include: { user: true, team: true }, take: 5 }),
   ]);
-  const pages = MAIN_NAV.flatMap((n) => [{ label: n.label, href: n.href }, ...(n.children ?? [])])
+  // one result per address (a section and its first child often share it), commissioner pages only for the commissioner
+  const seen = new Set<string>();
+  const pages = [...visibleNav(ctx.isCommish).flatMap((n) => [{ label: n.label, href: n.href }, ...(n.children ?? [])]), ...TAB_PAGES]
     .filter((p) => p.label.toLowerCase().includes(q.toLowerCase()))
+    .filter((p) => (seen.has(p.href) ? false : (seen.add(p.href), true)))
     .slice(0, 5);
   const results = [
     ...players.map((p) => ({

@@ -48,7 +48,9 @@ async function lockTeam(tx: Prisma.TransactionClient, teamId: string) {
 }
 
 function revalidate(playerIds: (string | null | undefined)[]) {
-  for (const p of ["/players", "/news", "/injuries", "/team", "/transactions", "/waivers", "/"]) revalidatePath(p);
+  // Stage 4: Moves (free agents, claims, the waiver wire) and every Research sub-tab (owner words, add leads)
+  for (const p of ["/players", "/news", "/injuries", "/moves", "/team", "/transactions", "/waivers", "/"]) revalidatePath(p);
+  revalidatePath("/research", "layout");
   for (const pid of playerIds) if (pid) revalidatePath(`/players/${pid}`);
 }
 
@@ -111,7 +113,7 @@ export async function acquirePlayerAction(input: z.input<typeof acquireSchema>):
         }
         if (usesFab) {
           const t = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { faabBalance: true, faabUnknown: true } });
-          if (t.faabUnknown && bidAmount > 0) throw new Error("Your remaining FAB hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it.");
+          if (t.faabUnknown && bidAmount > 0) throw new Error("Your remaining waiver budget hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it.");
           const err = validateBid(s, bidAmount, t.faabBalance);
           if (err) throw new Error(err);
         }
@@ -285,6 +287,8 @@ export async function toggleWatchAction(input: { playerId: string }): Promise<Ac
     const removed = await db.watchlistEntry.deleteMany({ where });
     if (!removed.count) await db.watchlistEntry.createMany({ data: [where], skipDuplicates: true });
     revalidatePath("/players");
+    revalidatePath("/moves");
+    revalidatePath("/research", "layout");
     revalidatePath(`/players/${player.id}`);
     const watched = removed.count === 0;
     return { ok: true, watched, message: watched ? `${player.fullName} added to your watch list.` : `${player.fullName} removed from your watch list.` };

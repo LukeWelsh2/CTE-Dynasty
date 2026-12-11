@@ -1,12 +1,12 @@
 // Trade value visuals: per-asset value bars with component tooltips, the fairness meter, cap impact.
 // Presentational only (no hooks) so both server pages and client builders can use them. v3 (docs/DESIGN.md): one
-// blue for the first side, grey for the other, verdict in win / amber / loss, numbers tabular.
+// blue for the first side, grey for the other, verdict in win / warn / loss, numbers tabular.
 import { cn } from "@/lib/utils";
 import { COMPONENT_COLORS as BASE_COLORS, money, signed } from "@/lib/trades/format";
 import { OUTLOOK_LABEL, fmtValue, type TeamOutlook, type ValueComponent } from "@/lib/value/model";
 
-// value-component colour keys (gold is for trophies only in v3: the contract share reads amber)
-const COMPONENT_COLORS: Record<string, string> = { ...BASE_COLORS, contract: "bg-amber-500" };
+// value-component colour keys (gold is for trophies only: the contract share reads in the warn colour)
+const COMPONENT_COLORS: Record<string, string> = { ...BASE_COLORS, contract: "bg-warn" };
 
 /** Value number with a thin bar under it, scaled to the biggest asset in view (component breakdown on hover / focus). */
 export function ValueBar({ value, max, components, className, label }: { value: number; max: number; components?: ValueComponent[]; className?: string; label?: string }) {
@@ -20,7 +20,7 @@ export function ValueBar({ value, max, components, className, label }: { value: 
       aria-label={label ? `${label} value ${fmtValue(value)}` : undefined}
     >
       <span className={cn("numeral text-headline leading-5", value < 0 ? "text-loss" : "text-ink")}>{fmtValue(value)}</span>
-      <span className="flex h-1 w-full justify-start overflow-hidden rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" aria-hidden>
+      <span className="flex h-1 w-full justify-start overflow-hidden rounded-full bg-meter" aria-hidden>
         <span className="flex h-full overflow-hidden rounded-full" style={{ width: `${width}%` }}>
           {pos.length ? (
             pos.map((c) => <span key={c.key} className={cn("h-full", COMPONENT_COLORS[c.key] ?? "bg-brand-600")} style={{ width: `${(c.value / posTotal) * 100}%` }} />)
@@ -75,7 +75,7 @@ export interface MeterTeam {
 
 const VERDICT_TONE = {
   fair: "text-win",
-  slight: "text-amber-700 dark:text-amber-300",
+  slight: "text-warn",
   lopsided: "text-loss",
 } as const;
 
@@ -121,7 +121,7 @@ export function FairnessMeter({
             />
           ))
         ) : (
-          <span className="h-full w-full rounded-full bg-ink/[0.07] dark:bg-white/[0.08]" />
+          <span className="h-full w-full rounded-full bg-meter" />
         )}
       </div>
       {!compact && (

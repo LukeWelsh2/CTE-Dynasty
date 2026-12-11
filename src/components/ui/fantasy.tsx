@@ -380,10 +380,16 @@ export function RosterRow({
   after,
   nameExtra,
   trailing,
+  onOpen,
 }: {
   slot: React.ReactNode;
   player: { id: string; name: string; short?: string; position: string; nflTeam: string | null; injury: string | null; espnId?: string | null } | null;
   href?: string;
+  /**
+   * Client hosts only: a plain tap on the name (or the photo) calls this instead of following `href` (the host opens the
+   * player card sheet in place); a modified click (new tab / window) still follows `href`.
+   */
+  onOpen?: () => void;
   opp?: React.ReactNode;
   stats?: React.ReactNode;
   /** show the news mark (recent news) */
@@ -405,25 +411,51 @@ export function RosterRow({
       <span className="hidden sm:inline">{player.name}</span>
     </>
   );
+  const open = onOpen
+    ? (e: React.MouseEvent) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        onOpen();
+      }
+    : undefined;
+  const photo = player && (
+    <HeadshotBadge
+      variant="cutout"
+      player={{ id: player.id, fullName: player.name, position: player.position, espnId: player.espnId }}
+      nflTeam={player.nflTeam}
+      size={48}
+      className={cx("mt-[3px]", dim && "opacity-60")}
+    />
+  );
   return (
     <div className={cx("border-b border-line last:border-b-0", highlight && "bg-brand-600/[0.05] dark:bg-brand-400/10", className)}>
       <div className="flex min-h-16 items-center gap-2 py-1.5">
         <div className="shrink-0">{slot}</div>
         {player ? (
           <>
-            <HeadshotBadge
-              variant="cutout"
-              player={{ id: player.id, fullName: player.name, position: player.position, espnId: player.espnId }}
-              nflTeam={player.nflTeam}
-              size={48}
-              className={cx("mt-[3px]", dim && "opacity-60")}
-            />
+            {onOpen ? (
+              <button type="button" tabIndex={-1} aria-hidden onClick={onOpen} className="shrink-0 rounded-full">
+                {photo}
+              </button>
+            ) : (
+              photo
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex h-[18px] min-w-0 items-center gap-1">
                 {href ? (
-                  <Link href={href} title={player.name} className="truncate text-headline text-ink hover:underline">
+                  <Link
+                    href={href}
+                    title={player.name}
+                    onClick={open}
+                    {...(onOpen ? { "data-player-card": "", "aria-haspopup": "dialog" as const } : {})}
+                    className="truncate text-headline text-ink hover:underline"
+                  >
                     {name}
                   </Link>
+                ) : onOpen ? (
+                  <button type="button" data-player-card="" aria-haspopup="dialog" title={player.name} onClick={onOpen} className="min-w-0 truncate text-left text-headline text-ink hover:underline">
+                    {name}
+                  </button>
                 ) : (
                   <span title={player.name} className="truncate text-headline text-ink">
                     {name}

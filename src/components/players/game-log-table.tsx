@@ -1,113 +1,123 @@
 "use client";
-// Weekly game log with an expandable league-scoring breakdown per game. Fantasy points lead (visible on phones
-// without scrolling); position stat columns follow.
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import type { GameLogRow } from "@/lib/players/profile";
-import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
-import { fmtStat, statLabel } from "@/lib/players/logic";
-import { cn, fmtPts } from "@/lib/utils";
+// Player card Game Log rows (S4-F): one flat row per game — the opponent's logo, "Week 11 @ WAS · L 20–22" over the
+// stat line (or the kickoff and the opponent's rank against the position for a game to come), PTS / PROJ (or PROJ /
+// OPRK) at the right. A played row expands in place to the full box score and how the points were scored.
+import { useState } from "react";
+import { ChevronDown } from "@/components/ui/icons";
+import { cn } from "@/lib/utils";
+import type { LogRow } from "./card/types";
 
-export function GameLogTable({ rows, columns, totals, games }: { rows: GameLogRow[]; columns: string[]; totals: Record<string, number>; games: number }) {
-  const [open, setOpen] = useState<Set<number>>(new Set());
-  const toggle = (w: number) =>
-    setOpen((s) => {
-      const n = new Set(s);
-      if (n.has(w)) n.delete(w);
-      else n.add(w);
-      return n;
-    });
-  const totalPts = rows.reduce((a, r) => a + (r.pts ?? 0), 0);
+const one = (n: number | null | undefined) => {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "–";
+  const s = (Math.round(n * 10) / 10).toFixed(1);
+  return s.startsWith("-") ? `−${s.slice(1)}` : s;
+};
+
+const TONE = { tough: "text-loss", easy: "text-win", avg: "text-ink" } as const;
+
+function Logo({ abbr }: { abbr: string | null }) {
+  if (!abbr) return <span aria-hidden className="h-8 w-8 shrink-0 rounded-full bg-sunken" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`https://a.espncdn.com/i/teamlogos/nfl/500/${abbr === "WAS" ? "wsh" : abbr.toLowerCase()}.png`} alt="" aria-hidden width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 object-contain" />;
+}
+
+function Cols({ a, b }: { a: [string, string, string?]; b: [string, string, string?] }) {
   return (
-    <div className="scroll-thin overflow-x-auto">
-      <table className="tbl text-footnote">
-        <thead>
-          <tr>
-            <th className="tbl-sticky">Wk</th>
-            <th>Opp</th>
-            <th>Result</th>
-            <th className="num">FPTS</th>
-            <th className="num">Proj</th>
-            {columns.map((c) => (
-              <th key={c} className="num" title={STAT_BY_KEY[c]?.label}>
-                {statLabel(c, STAT_BY_KEY[c])}
-              </th>
+    <span className="grid shrink-0 grid-cols-[48px_48px] text-right">
+      {[a, b].map(([label, value, tone]) => (
+        <span key={label} className="flex flex-col items-end">
+          <span className="font-label text-label uppercase text-muted">{label}</span>
+          <span className={cn("numeral text-headline-lg", tone ?? "text-ink")}>{value}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A game to come (this week, Coming Up, Fantasy Playoffs): PROJ · OPRK. */
+export function UpcomingRow({ r, round }: { r: LogRow; round?: string }) {
+  const sub = r.bye ? "Bye week" : [round, r.kickoffLabel, r.oprk?.words].filter(Boolean).join(" · ");
+  return (
+    <li className="flex min-h-16 items-center gap-3 border-b border-line py-2 last:border-b-0">
+      <Logo abbr={r.bye ? null : r.oppTeam} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-headline text-ink">
+          Week {r.week}{" "}
+          {r.bye ? (
+            "Bye"
+          ) : (
+            <span className={cn(r.oprk && r.oprk.tone !== "avg" && TONE[r.oprk.tone])}>{r.opp ?? "–"}</span>
+          )}
+          {r.state === "in" && <span className="ml-1.5 font-label text-label uppercase text-live">Live</span>}
+        </span>
+        <span className={cn("block truncate text-footnote", r.oprk && r.oprk.tone !== "avg" ? TONE[r.oprk.tone] : "text-muted")}>{sub || " "}</span>
+      </span>
+      {r.state === "in" || r.state === "post" ? (
+        <Cols a={["Pts", one(r.pts ?? 0)]} b={["Proj", one(r.proj)]} />
+      ) : (
+        <Cols a={["Proj", one(r.proj)]} b={["Oprk", r.oprk ? String(r.oprk.rank) : "–", r.oprk ? TONE[r.oprk.tone] : undefined]} />
+      )}
+    </li>
+  );
+}
+
+/** A week already played (or missed): tap to see the box score. */
+export function PlayedRow({ r }: { r: LogRow }) {
+  const [open, setOpen] = useState(false);
+  const can = r.played && (r.box.length > 0 || r.breakdown.length > 0);
+  const head = r.bye ? `Week ${r.week} · Bye` : `Week ${r.week} ${r.opp ?? ""}${r.result ? ` · ${r.result}` : ""}`;
+  const line = r.bye ? "No game" : r.played ? r.line || "No stats recorded" : r.state === "post" ? "Did not play" : "No result yet";
+  const body = (
+    <>
+      <Logo abbr={r.bye ? null : r.oppTeam} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1 text-headline text-ink">
+          <span className="truncate">{head}</span>
+          {can && <ChevronDown size={12} className={cn("shrink-0 text-muted transition-transform", open && "rotate-180")} />}
+        </span>
+        <span className="block truncate text-footnote text-muted">
+          {line}
+          {r.started !== null && r.played && <span>{r.started ? " · Started" : " · Bench"}</span>}
+        </span>
+      </span>
+      <Cols a={["Pts", r.played ? one(r.pts) : "–"]} b={["Proj", one(r.proj)]} />
+    </>
+  );
+  return (
+    <li className="border-b border-line last:border-b-0">
+      {can ? (
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-16 w-full items-center gap-3 py-2 text-left active:bg-pressed-fill">
+          {body}
+        </button>
+      ) : (
+        <div className="flex min-h-16 items-center gap-3 py-2">{body}</div>
+      )}
+      {open && can && (
+        <div className="mb-3 grid gap-3 rounded-box bg-sunken p-3 sm:grid-cols-2">
+          <dl>
+            <dt className="mb-1 font-label text-label uppercase text-muted">Box Score</dt>
+            {r.box.map((x) => (
+              <dd key={x.key} className="flex justify-between gap-3 py-0.5 text-subhead">
+                <span className="text-muted">{x.label}</span>
+                <span className="numeral text-ink">{x.value}</span>
+              </dd>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const isOpen = open.has(r.week);
-            const canExpand = r.breakdown.length > 0;
-            const status = r.result ?? (r.bye ? "" : r.state === "in" ? "Live" : r.state === "pre" ? "Upcoming" : r.stats && !r.played ? "Inactive" : r.played ? "" : "—");
-            return (
-              <Fragment key={r.week}>
-                <tr className={cn(!r.played && "text-muted")}>
-                  <td className="tbl-sticky font-semibold">{r.week}</td>
-                  <td className="whitespace-nowrap">{r.bye ? <span className="font-semibold">BYE</span> : (r.opp ?? "—")}</td>
-                  <td className={cn("whitespace-nowrap", r.result?.startsWith("W") && "text-win", r.result?.startsWith("L") && "text-loss", r.state === "in" && "font-bold text-live")}>{status}</td>
-                  <td className="num">
-                    {canExpand ? (
-                      <button
-                        type="button"
-                        onClick={() => toggle(r.week)}
-                        aria-expanded={isOpen}
-                        aria-label={`Scoring breakdown for week ${r.week}`}
-                        className="-my-2 inline-flex min-h-10 items-center gap-0.5 font-bold text-brand-600 hover:underline dark:text-brand-400"
-                      >
-                        {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                        {fmtPts(r.pts, 2)}
-                      </button>
-                    ) : (
-                      <b>{r.pts === null ? "—" : fmtPts(r.pts, 2)}</b>
-                    )}
-                  </td>
-                  <td className="num text-muted">{fmtPts(r.proj, 1)}</td>
-                  {columns.map((c) => (
-                    <td key={c} className="num">
-                      {r.stats && r.played ? fmtStat(Number(r.stats[c] ?? 0)) : "—"}
-                    </td>
-                  ))}
-                </tr>
-                {isOpen && (
-                  <tr>
-                    <td colSpan={columns.length + 5} className="!bg-sunken">
-                      <ul className="sticky left-3 grid max-w-[calc(100vw-3.5rem)] gap-x-6 gap-y-1 py-1.5 text-footnote sm:max-w-none sm:grid-cols-2 lg:grid-cols-3">
-                        {r.breakdown.map((b) => (
-                          <li key={b.key} className="flex justify-between gap-3">
-                            <span className="text-muted">
-                              {b.label} <span className="tabular-nums">({fmtStat(b.value)})</span>
-                            </span>
-                            <span className={cn("font-semibold tabular-nums", b.points < 0 && "text-loss")}>
-                              {b.points > 0 ? "+" : ""}
-                              {b.points.toFixed(2)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr className="border-t-2 border-line font-semibold">
-            <td className="tbl-sticky bg-panel px-2 py-2 pl-3 sm:pl-4">Tot</td>
-            <td className="px-2 py-2 text-footnote font-semibold text-muted" colSpan={2}>
-              {games} game{games === 1 ? "" : "s"}
-            </td>
-            <td className="px-2 py-1.5 text-right tabular-nums">{fmtPts(totalPts, 2)}</td>
-            <td />
-            {columns.map((c) => (
-              <td key={c} className="num px-2 py-1.5 text-right tabular-nums">
-                {fmtStat(totals[c] ?? 0)}
-              </td>
+          </dl>
+          <dl>
+            <dt className="mb-1 font-label text-label uppercase text-muted">Fantasy Points</dt>
+            {r.breakdown.map((x) => (
+              <dd key={x.label} className="flex justify-between gap-3 py-0.5 text-subhead">
+                <span className="text-muted">{x.label}</span>
+                <span className="numeral text-ink">{x.pts > 0 ? `+${x.pts}` : `−${Math.abs(x.pts)}`}</span>
+              </dd>
             ))}
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+            <dd className="mt-1 flex justify-between gap-3 border-t border-line pt-1 text-headline">
+              <span>Total</span>
+              <span className="numeral">{one(r.pts)}</span>
+            </dd>
+          </dl>
+        </div>
+      )}
+    </li>
   );
 }

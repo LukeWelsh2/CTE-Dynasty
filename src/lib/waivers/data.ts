@@ -1,7 +1,10 @@
-// Read models for /waivers and /waivers/fab/[teamId]. Batched queries (no per-team / per-claim lookups).
+// Read models for /waivers, /waivers/fab/[teamId] and Moves › Waivers. Batched queries (no per-team / per-claim lookups).
 import { db } from "@/lib/db";
-import type { LeagueSettings } from "@/lib/settings/schema";
-import { groupByPlayer, groupRuns } from "@/lib/waivers/logic";
+import type { LeagueContext } from "@/lib/league";
+import type { ClaimItem, DropOption, SalaryRule } from "@/components/waivers/claim-list";
+import { auctionPoolFor, teamAddBlock } from "@/lib/players/context";
+import { fmtDateTime } from "@/lib/waivers/format";
+import { groupByPlayer, groupRuns, waiverContractYears, waiverMinBid } from "@/lib/waivers/logic";
 
 const playerSelect = { id: true, fullName: true, position: true, team: true, injuryStatus: true } as const;
 const teamSelect = { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true } as const;
@@ -133,6 +136,68 @@ export async function loadFabLedger(leagueId: string, teamId: string) {
     });
 }
 
-export function waiverOrderRelevant(settings: LeagueSettings): boolean {
-  return settings.waivers.type !== "FAB" || settings.waivers.tiebreaker === "PRIORITY";
+/** Does the waiver order decide claims in this league? (moved to the pure logic module; re-exported here) */
+export { waiverOrderRelevant } from "@/lib/waivers/logic";
+
+/** Everything "Your Claims" needs (Moves › Waivers and /waivers): my pending claims in order and the editing rules. */
+export interface ClaimsPanelData {
+  fab: boolean;
+  claims: ClaimItem[];
+  /** my team can't add or claim right now (teamAddBlock): every pending claim will be ruled invalid */
+  addBlock: string | null;
+  /** players I claimed who are held for the auction pool (their claims will be ruled invalid) */
+  heldNames: string[];
+  balance: number;
+  /** imported league: the remaining budget isn't known yet */
+  budgetUnknown: boolean;
+  waiverPriority: number | null;
+  dropOptions: DropOption[];
+  salaryRule: SalaryRule;
+  contractYears: number;
+  minBid: number;
+  bidStep: number;
+}
+
+export async function loadClaimsPanel(ctx: LeagueContext): Promise<ClaimsPanelData | null> {
+  const { myTeam, settings } = ctx;
+  if (!myTeam) return null;
+  const w = settings.waivers;
+  const tz = settings.general.timezone;
+  const fab = w.type === "FAB";
+  const [claims, roster, team, addBlock] = await Promise.all([
+    loadMyClaims(myTeam.id),
+    db.rosterSpot.findMany({ where: { teamId: myTeam.id }, include: { player: { select: { fullName: true, position: true, team: true } } }, orderBy: [{ salary: "desc" }] }),
+    db.team.findUnique({ where: { id: myTeam.id }, select: { faabBalance: true, waiverPriority: true, faabUnknown: true } }),
+    teamAddBlock(ctx),
+  ]);
+  // keepers.releasedPlayersReturnTo: a claimed player held for the auction pool can't be signed on waivers
+  const held = claims.length ? await auctionPoolFor(ctx, claims.map((c) => c.addPlayerId)) : new Set<string>();
+  const undroppable = new Set(w.undroppablePlayerIds ?? []);
+  return {
+    fab,
+    claims: claims.map((c) => ({
+      id: c.id,
+      priority: c.priority,
+      player: c.addPlayer,
+      dropPlayerId: c.dropPlayerId,
+      bid: c.bidAmount,
+      processAtLabel: c.processAt ? fmtDateTime(c.processAt, tz) : null,
+    })),
+    addBlock,
+    heldNames: claims.filter((c) => held.has(c.addPlayerId)).map((c) => c.addPlayer.fullName),
+    balance: team?.faabBalance ?? 0,
+    budgetUnknown: !!team?.faabUnknown,
+    waiverPriority: team?.waiverPriority ?? null,
+    dropOptions: roster
+      .filter((r) => !undroppable.has(r.playerId))
+      .map((r) => ({
+        id: r.playerId,
+        status: r.status,
+        label: `${r.player.fullName} · ${r.player.position}${r.player.team ? " " + r.player.team : ""} · $${r.salary}${r.status !== "ACTIVE" ? ` · ${r.status}` : ""}`,
+      })),
+    salaryRule: { equalsBid: w.salaryEqualsBid && fab, multiplier: w.salaryMultiplier, min: settings.salaryCap.minSalary, max: settings.salaryCap.maxSalary },
+    contractYears: waiverContractYears(settings),
+    minBid: waiverMinBid(settings),
+    bidStep: Math.max(1, w.bidIncrement ?? 1),
+  };
 }

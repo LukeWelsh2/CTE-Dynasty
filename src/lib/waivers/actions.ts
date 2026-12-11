@@ -14,7 +14,9 @@ export type ActionResult = { ok: true; message?: string } | { ok: false; error: 
 const id = z.string().trim().min(1).max(64);
 
 function revalidate() {
-  for (const p of ["/waivers", "/transactions", "/players", "/team", "/"]) revalidatePath(p);
+  // Moves › Waivers (Stage 4) shows Your Claims and the waiver wire; Research lists who is on waivers
+  for (const p of ["/waivers", "/moves", "/transactions", "/players", "/team", "/"]) revalidatePath(p);
+  revalidatePath("/research", "layout");
 }
 
 async function ownPendingClaim(claimId: string) {
@@ -59,12 +61,12 @@ export async function updateClaimAction(input: z.input<typeof updateSchema>): Pr
     const data: { bidAmount?: number; salary?: number; dropPlayerId?: string | null } = {};
     const notes: string[] = [];
     if (parsed.data.bid !== undefined) {
-      if (s.waivers.type !== "FAB") return { ok: false, error: "This league doesn't use FAB bids." };
+      if (s.waivers.type !== "FAB") return { ok: false, error: "This league doesn't use waiver bids." };
       const team = await db.team.findUniqueOrThrow({ where: { id: claim.teamId }, select: { faabBalance: true, faabUnknown: true } });
-      if (team.faabUnknown && parsed.data.bid > 0) return { ok: false, error: "Your remaining FAB hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it." };
+      if (team.faabUnknown && parsed.data.bid > 0) return { ok: false, error: "Your remaining waiver budget hasn't been set since the league moved here, so only $0 bids work for now. Ask a commissioner to set it." };
       const min = waiverMinBid(s);
       if (parsed.data.bid < min) return { ok: false, error: `The minimum bid is $${min}.` };
-      if (parsed.data.bid > team.faabBalance) return { ok: false, error: `You only have $${team.faabBalance} of FAB.` };
+      if (parsed.data.bid > team.faabBalance) return { ok: false, error: `You only have $${team.faabBalance} of waiver budget left.` };
       const step = Math.max(1, s.waivers.bidIncrement ?? 1);
       if (parsed.data.bid % step !== 0) return { ok: false, error: `Bids go up in $${step} increments.` };
       data.bidAmount = parsed.data.bid;

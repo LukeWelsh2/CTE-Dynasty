@@ -1,20 +1,21 @@
-// Players search results (server component). md+: sortable table with a sticky header + sticky player column.
-// Phones: the Roster pattern's rows (docs/DESIGN.md §6.2) — headshot with NFL badge (opens the quick card) · name +
-// news icon + red injury letter / position pill + NFL team + fantasy owner / opponent line · two right-aligned stat
-// columns (FPTS + projection, or the sorted stat) · the add / claim / drop button — with a sort picker in place of the
-// column headers.
+// Players search results (server component; Research › Stats). md+: sortable table with a sticky header + sticky
+// player column. Phones, with `rowData` (playerRowsFor): the S4-A player rows (add / owner lead · photo · name, badge,
+// team, injury, owner word · game line · FPTS and the sorted stat) with a row expander holding every table column
+// (src/components/research/stats-list.tsx), under a sort picker in place of the column headers.
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { InjuryTag, PlayerHeadshot } from "@/components/ui/core";
-import { HeadshotBadge, InjuryLetter, OppLine, PosPill, RosterStat } from "@/components/ui/fantasy";
+import { PosPill } from "@/components/ui/fantasy";
 import { PlayerActionButton, WatchStar } from "@/components/players/player-actions";
 import { PlayerCardButton } from "@/components/players/player-card";
 import { NewsFilterSelect } from "@/components/players/news-filters";
-import { GameCell, NewsDot, OwnerTag, shortKickoff } from "@/components/players/tags";
+import { GameCell, NewsDot, OwnerTag } from "@/components/players/tags";
 import { playersHref, sortHref, type PlayerFilters } from "@/lib/players/filters";
 import { fmtKickoff } from "@/lib/players/format";
 import { defaultSortDir, fmtStat, isProjectionTimeframe } from "@/lib/players/logic";
 import type { PlayerRow } from "@/lib/players/search";
+import { StatsList, type StatsListItem } from "@/components/research/stats-list";
+import type { PlayerRowData } from "@/lib/players/logic";
 import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 import { cn, fmtPts } from "@/lib/utils";
 
@@ -30,12 +31,21 @@ function SortTh({ f, k, children, title, className, num = true }: { f: PlayerFil
   );
 }
 
-type TableProps = { rows: PlayerRow[]; columns: string[]; f: PlayerFilters; fptsLabel: string; tz: string; hasTeam: boolean };
+type TableProps = {
+  rows: PlayerRow[];
+  columns: string[];
+  f: PlayerFilters;
+  fptsLabel: string;
+  tz: string;
+  hasTeam: boolean;
+  /** S4-A row data by player id (playerRowsFor): phones get the player rows with the row expander */
+  rowData: Record<string, PlayerRowData>;
+};
 
 export function PlayersTable(props: TableProps) {
   return (
     <>
-      <PlayersList {...props} />
+      <StatsPhoneList {...props} />
       <div className="hidden md:block">
         <PlayersGrid {...props} />
       </div>
@@ -156,14 +166,8 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
   );
 }
 
-function shortName(name: string) {
-  const parts = name.split(" ");
-  return parts.length > 1 ? `${parts[0]![0]}. ${parts.slice(1).join(" ")}` : name;
-}
-
-/** Phone layout: Roster-pattern rows + a sort picker (the table's column headers aren't there to tap) */
-function PlayersList({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
-  const proj = isProjectionTimeframe(f.tf);
+/** The phone sort picker's options (every column the md+ table sorts by) and their hrefs. */
+function sortOptions({ columns, f, fptsLabel }: Pick<TableProps, "columns" | "f" | "fptsLabel">) {
   const sorts: { value: string; label: string }[] = [
     { value: "pts", label: `FPTS (${fptsLabel})` },
     { value: "avg", label: "Avg per game" },
@@ -178,96 +182,82 @@ function PlayersList({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
   ];
   if (!sorts.some((o) => o.value === f.sort)) sorts.push({ value: f.sort, label: f.sort.startsWith("stat:") ? (STAT_BY_KEY[f.sort.slice(5)]?.label ?? f.sort) : f.sort === "rank" ? "Rank" : f.sort });
   const hrefs = Object.fromEntries(sorts.map((o) => [o.value, playersHref(f, { sort: o.value, dir: o.value === f.sort ? f.dir : defaultSortDir(o.value) })]));
-  // the second number on each row: the sorted stat when sorting by one, else this week's projection
-  const extra = (r: PlayerRow): { label: string; value: string } => {
-    if (f.sort.startsWith("stat:")) {
-      const k = f.sort.slice(5);
-      const v = r.stats[k];
-      return { label: statHeader(k), value: v === null || v === undefined ? "—" : proj || f.tf === "avg" ? fmtProj(v) : fmtStat(v) };
-    }
-    if (f.sort === "avg") return { label: "Avg", value: fmtPts(r.avg, 1) };
-    if (f.sort === "age") return { label: "Age", value: r.player.age === null ? "—" : String(r.player.age) };
-    if (f.sort === "bye") return { label: "Bye", value: r.bye === null ? "—" : String(r.bye) };
-    if (f.sort === "salary") return { label: "Sal", value: r.contract ? `$${r.contract.salary}` : "—" };
-    return { label: "Proj", value: fmtPts(r.proj, 1) };
-  };
+  return { sorts, hrefs };
+}
+
+/** The second number on a phone row: the sorted stat when sorting by one, else this week's projection. */
+function secondStat(r: PlayerRow, f: PlayerFilters): { label: string; value: string } {
+  const proj = isProjectionTimeframe(f.tf);
+  if (f.sort.startsWith("stat:")) {
+    const k = f.sort.slice(5);
+    const v = r.stats[k];
+    return { label: statHeader(k), value: v === null || v === undefined ? "—" : proj || f.tf === "avg" ? fmtProj(v) : fmtStat(v) };
+  }
+  if (f.sort === "avg") return { label: "Avg", value: fmtPts(r.avg, 1) };
+  if (f.sort === "age") return { label: "Age", value: r.player.age === null ? "—" : String(r.player.age) };
+  if (f.sort === "bye") return { label: "Bye", value: r.bye === null ? "—" : String(r.bye) };
+  if (f.sort === "salary") return { label: "Sal", value: r.contract ? `$${r.contract.salary}` : "—" };
+  return { label: "Proj", value: fmtPts(r.proj, 1) };
+}
+
+function SortPicker({ columns, f, fptsLabel }: Pick<TableProps, "columns" | "f" | "fptsLabel">) {
+  const { sorts, hrefs } = sortOptions({ columns, f, fptsLabel });
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      <span className="eyebrow shrink-0">Sort</span>
+      <NewsFilterSelect label="Sort players by" value={f.sort} options={sorts} hrefs={hrefs} />
+      <Link
+        href={playersHref(f, { dir: f.dir === "asc" ? "desc" : "asc" })}
+        scroll={false}
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken"
+        aria-label={f.dir === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"}
+        title={f.dir === "asc" ? "Ascending" : "Descending"}
+      >
+        {f.dir === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+      </Link>
+    </div>
+  );
+}
+
+/** Phones (Research › Stats): the sort picker over the S4-A rows with a row expander that holds every column. */
+function StatsPhoneList({ rows, columns, f, fptsLabel, hasTeam, rowData }: TableProps) {
+  const proj = isProjectionTimeframe(f.tf);
+  const items: StatsListItem[] = [];
+  for (const r of rows) {
+    const row = rowData[r.player.id];
+    if (!row) continue;
+    const x = secondStat(r, f);
+    const fpts = r.pts === null ? "—" : fmtPts(r.pts, 1);
+    items.push({
+      row,
+      watched: r.watched,
+      cols: [
+        { label: "FPTS", value: fpts, title: `Fantasy points: ${fptsLabel}` },
+        { label: x.label, value: x.value },
+      ],
+      detail: [
+        { label: "FPTS", value: fpts, title: `Fantasy points: ${fptsLabel}` },
+        { label: "Avg", value: fmtPts(r.avg, 1), title: "Average fantasy points per game played" },
+        { label: "Proj", value: fmtPts(r.proj, 1), title: "This week's projected fantasy points" },
+        { label: "Age", value: r.player.age == null ? "—" : String(r.player.age) },
+        { label: "Bye", value: r.bye == null ? "—" : String(r.bye) },
+        {
+          label: "Contract",
+          value: r.contract ? `$${r.contract.salary} · ${r.contract.years}y${r.contract.status !== "ACTIVE" ? ` ${r.contract.status}` : ""}` : "—",
+          title: r.contract ? `$${r.contract.salary} for ${r.contract.years} more season(s)` : "No contract",
+        },
+        ...columns.map((c) => ({
+          label: statHeader(c),
+          title: STAT_BY_KEY[c]?.label ?? c,
+          value: r.stats[c] === null || r.stats[c] === undefined ? "—" : proj || f.tf === "avg" ? fmtProj(r.stats[c]) : fmtStat(r.stats[c]),
+        })),
+      ],
+    });
+  }
   return (
     <div className="md:hidden">
-      <div className="mb-2 flex items-center gap-2">
-        <span className="eyebrow shrink-0">Sort</span>
-        <NewsFilterSelect label="Sort players by" value={f.sort} options={sorts} hrefs={hrefs} />
-        <Link
-          href={playersHref(f, { dir: f.dir === "asc" ? "desc" : "asc" })}
-          scroll={false}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken"
-          aria-label={f.dir === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"}
-          title={f.dir === "asc" ? "Ascending" : "Descending"}
-        >
-          {f.dir === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
-        </Link>
-      </div>
-      {/* one white sheet, edge to edge, hairline rows (the Roster pattern) */}
-      <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card">
-        {rows.map((r) => {
-          const mine = r.owner?.isMine;
-          const x = extra(r);
-          const g = r.game;
-          const when = g ? (g.state === "post" ? (g.result ?? "Final") : g.state === "in" ? (g.statusDetail ?? "Live") : shortKickoff(fmtKickoff(g.startTime, tz))) : null;
-          return (
-            <li key={r.player.id} className={cn("flex min-h-[76px] items-center gap-2 border-b border-line/70 py-2.5 last:border-b-0", mine && "-mx-4 bg-brand-600/[0.04] px-4 shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
-              <PlayerCardButton playerId={r.player.id} playerName={r.player.fullName}>
-                <HeadshotBadge player={r.player} nflTeam={r.player.team} size={44} />
-              </PlayerCardButton>
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
-                    {r.player.position === "DEF" ? r.player.fullName : shortName(r.player.fullName)}
-                  </Link>
-                  <NewsDot playerId={r.player.id} news={r.news} />
-                </div>
-                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-ink">
-                  <PosPill pos={r.player.position} />
-                  {r.player.position !== "DEF" && <span className="shrink-0 font-medium">{r.player.team ?? "FA"}</span>}
-                  <InjuryLetter status={r.injury.status} />
-                  {r.player.yearsExp === 0 && <span className="shrink-0 font-semibold text-brand-600 dark:text-brand-400" title="Rookie">R</span>}
-                  <span className="min-w-0 truncate text-muted">
-                    <OwnerTag owner={r.owner} waiver={r.waiver} className="align-middle" compact />
-                  </span>
-                </div>
-                <div className="mt-1 flex min-w-0 text-footnote leading-4">
-                  {g ? (
-                    <OppLine opp={g.label} when={<span className={cn(g.state === "in" && "font-semibold text-live")}>{when}</span>} className="min-w-0" />
-                  ) : r.player.team ? (
-                    <OppLine opp="BYE" />
-                  ) : (
-                    <span className="text-muted">No NFL team</span>
-                  )}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1" title={`FPTS: ${fptsLabel}`}>
-                <RosterStat label="FPTS" value={r.pts === null ? "—" : fmtPts(r.pts, 1)} className="w-12" />
-                <RosterStat label={x.label} value={x.value} className={f.sort.startsWith("stat:") ? "w-12" : "w-10"} />
-              </div>
-              {hasTeam && (
-                <span className="flex w-10 shrink-0 justify-end">
-                  {r.action && (
-                    <PlayerActionButton
-                      playerId={r.player.id}
-                      playerName={r.player.fullName}
-                      action={r.action}
-                      blockedReason={r.blockedReason}
-                      pendingClaim={r.pendingClaim}
-                      ownerTeamId={r.owner?.teamId}
-                      size="sm"
-                      compact
-                    />
-                  )}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <SortPicker columns={columns} f={f} fptsLabel={fptsLabel} />
+      <StatsList items={items} hasTeam={hasTeam} />
     </div>
   );
 }

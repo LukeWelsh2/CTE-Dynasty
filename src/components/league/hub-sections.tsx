@@ -266,7 +266,7 @@ function NewsRow({ n }: { n: NewsLite }) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
-          <Link href={p ? `/players/${p.id}` : "/news?scope=mine"} className="group block">
+          <Link href={p ? `/players/${p.id}` : "/research?scope=mine"} className="group block">
             {headline}
           </Link>
         )}
@@ -309,11 +309,11 @@ export function HubMyNews({ data, className }: { data: NewsModule; className?: s
       )}
       <div className="flex border-t border-line">
         {data.injuries.length > 0 && (
-          <Link href="/injuries?scope=mine" className={link}>
+          <Link href="/research/injuries?scope=mine" className={link}>
             Injury Report
           </Link>
         )}
-        <Link href="/news?scope=mine" className={link}>
+        <Link href="/research?scope=mine" className={link}>
           See All
         </Link>
       </div>

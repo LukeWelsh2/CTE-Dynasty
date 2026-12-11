@@ -310,7 +310,7 @@ export function FillSheet({
     .filter((p) => !starters.has(p.id) && canStart(p) && !p.locked && slotAccepts(def, p.pos))
     .sort((a, b) => Number(cantPlay(a.injuryStatus) || a.onBye) - Number(cantPlay(b.injuryStatus) || b.onBye) || b.projected - a.projected);
   const pos = def.eligible.length === 1 ? def.eligible[0] : def.eligible.every((e) => ["RB", "WR", "TE"].includes(e)) ? "FLEX" : null;
-  const find = `/players?status=available${pos ? `&pos=${pos}` : ""}`;
+  const find = `/moves?seg=waivers${pos ? `&pos=${pos}` : ""}`;
   return (
     <Modal open onClose={onClose} title={`Fill ${def.label}`} subtitle={`Week ${data.week} · your ${def.label} spot is empty`}>
       <div ref={fitLines}>

@@ -50,19 +50,20 @@ export const MAIN_NAV: NavItem[] = [
     ],
   },
   {
+    // Stage 4: the Players section opens Research (/research/stats = every player); Free Agents opens Moves › Waivers
     key: "players",
     label: "Players",
-    href: "/players",
-    match: ["/players", "/news", "/injuries", "/rookies"],
+    href: "/research/stats",
+    match: ["/research", "/players", "/news", "/injuries", "/rookies"],
     children: [
-      { key: "players.all", label: "All Players", href: "/players", description: "Search every NFL player" },
-      { key: "players.free-agents", label: "Free Agents", href: "/players?status=available", description: "Add players & place FAB bids" },
-      { key: "players.rankings", label: "Player Rankings", href: "/players/rankings", description: "Dynasty, rest-of-season and weekly ranks" },
-      { key: "players.trends", label: "Roster Trends", href: "/players/trends", description: "Most added / dropped, hot & cold" },
-      { key: "players.depth-charts", label: "Depth Charts", href: "/players/depth-charts", description: "Every NFL team's depth chart" },
-      { key: "players.news", label: "Player News", href: "/news", description: "Latest headlines and analysis" },
-      { key: "players.injuries", label: "Injury Report", href: "/injuries", description: "League-wide injury tracker" },
-      { key: "players.inactives", label: "Ruled Out & Questionable", href: "/players/inactives", description: "This week's injury designations and lineup risk" },
+      { key: "players.all", label: "All Players", href: "/research/stats", description: "Search every NFL player" },
+      { key: "players.free-agents", label: "Free Agents", href: "/moves?seg=waivers", description: "Add players & place waiver bids" },
+      { key: "players.rankings", label: "Player Rankings", href: "/research/rankings", description: "Dynasty, rest-of-season and weekly ranks" },
+      { key: "players.trends", label: "Roster Trends", href: "/research/trends", description: "Most added / dropped, hot & cold" },
+      { key: "players.depth-charts", label: "Depth Charts", href: "/research/depth-charts", description: "Every NFL team's depth chart" },
+      { key: "players.news", label: "Player News", href: "/research", description: "Latest headlines and analysis" },
+      { key: "players.injuries", label: "Injury Report", href: "/research/injuries", description: "League-wide injury tracker" },
+      { key: "players.inactives", label: "Out & Questionable", href: "/research/injuries?view=inactives", description: "This week's injury designations and lineup risk" },
       { key: "players.rookies", label: "Rookie Rankings", href: "/rookies", description: "Updated through the offseason" },
     ],
   },
@@ -91,12 +92,13 @@ export const MAIN_NAV: NavItem[] = [
     ],
   },
   {
+    // Stage 4: the Trade Center is Moves › Trades. /moves lights this section only on its Trades segment (activeSectionKey)
     key: "trades",
     label: "Trades",
-    href: "/trades",
-    match: ["/trades"],
+    href: "/moves?seg=trades",
+    match: ["/trades", "/moves"],
     children: [
-      { key: "trades.center", label: "Trade Center", href: "/trades", description: "Offers sent & received" },
+      { key: "trades.center", label: "Trade Center", href: "/moves?seg=trades", description: "Offers sent & received" },
       { key: "trades.propose", label: "Propose a Trade", href: "/trades/new" },
       { key: "trades.calculator", label: "Trade Calculator", href: "/trades/calculator", description: "Value with salary, picks & injuries" },
       { key: "trades.block", label: "Trade Block", href: "/trades/block" },
@@ -110,7 +112,7 @@ export const MAIN_NAV: NavItem[] = [
     match: ["/transactions", "/waivers"],
     children: [
       { key: "transactions.log", label: "Transaction Log", href: "/transactions" },
-      { key: "transactions.waivers", label: "Waivers & FAB", href: "/waivers", description: "Pending claims and FAB budgets" },
+      { key: "transactions.waivers", label: "Waivers & Budget", href: "/waivers", description: "Pending claims and waiver budgets" },
     ],
   },
   {
@@ -175,17 +177,57 @@ export function navItemActive(item: NavItem, path: string): boolean {
 }
 
 /**
- * The child link that matches the current path best (exact path, else the longest prefix), for highlighting
- * in the phone menu. Hrefs with a query string never win over their plain path (no search params here).
+ * The child link that matches the current page best, for highlighting in the desktop menus and the phone ⋯ sheet:
+ * the exact path, else the longest path prefix. A child whose href carries a query (`/moves?seg=trades`,
+ * `/research/injuries?view=inactives`) matches only with `search` given, on its exact path with every one of its
+ * params present in the page's query, and then beats its plain path. Without `search`, query hrefs never win (older
+ * callers). `path` may carry its own query; `search` adds to it. The Moves page's default segment counts as given
+ * (`/moves` = `/moves?seg=waivers`).
  */
-export function activeChildHref(links: { href: string }[], path: string): string | null {
+export function activeChildHref(links: { href: string }[], path: string, search?: string): string | null {
+  const p = normalizePath(path);
+  const q = search === undefined ? null : pageQuery(path, search);
   let best: string | null = null;
+  let bestScore = -1;
   for (const l of links) {
-    if (l.href.includes("?")) continue;
-    const hit = l.href === "/" ? path === "/" : path === l.href || path.startsWith(l.href + "/");
-    if (hit && (!best || l.href.length > best.length)) best = l.href;
+    const [hp, hq] = l.href.split("?");
+    let score = -1;
+    if (hq !== undefined) {
+      if (q && hp === p && [...new URLSearchParams(hq)].every(([k, v]) => q.get(k) === v)) score = 100_000 + l.href.length;
+    } else if (hp === "/" ? p === "/" : p === hp || p.startsWith(hp + "/")) score = hp.length;
+    if (score > bestScore) {
+      best = l.href;
+      bestScore = score;
+    }
   }
   return best;
+}
+
+/** The page's query: the one inside `path` (if any) plus `search`, with the Moves default segment filled in. */
+function pageQuery(path: string, search = ""): URLSearchParams {
+  const inPath = (path.split("#")[0].split("?")[1] ?? "");
+  const q = new URLSearchParams(inPath);
+  for (const [k, v] of new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)) q.set(k, v);
+  if (normalizePath(path) === MOVES && q.get("seg") !== "trades") q.set("seg", "waivers");
+  return q;
+}
+
+/** The Moves tab (Stage 4): one page, two segments (`?seg=waivers` = the default, `?seg=trades`). */
+export const MOVES = "/moves";
+
+/**
+ * The desktop section that is current (its tab underlined; the ⋯ sheet opens it), reading the query too:
+ * `/moves?seg=trades` → Trades; `/moves` on Waivers (`seg=waivers` or no `seg`, the default segment) → Players (Free
+ * Agents lives there); every other page by the sections' `match` lists (`navItemActive`), so `/research/**` → Players and
+ * `/waivers` → Transactions. `items` defaults to every section; null when none matches (e.g. /settings/profile).
+ */
+export function activeSectionKey(path: string, search = "", items: NavItem[] = MAIN_NAV): string | null {
+  const p = normalizePath(path);
+  if (p === MOVES) {
+    const want = pageQuery(path, search).get("seg") === "trades" ? "trades" : "players";
+    if (items.some((i) => i.key === want)) return want;
+  }
+  return items.find((i) => navItemActive(i, p))?.key ?? null;
 }
 
 /** Nav items visible to this user: commissioner-only items filtered, plus any child links the league disabled. */
@@ -196,11 +238,13 @@ export function visibleNav(isCommish: boolean, hiddenHrefs: string[] = []): NavI
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Phone tab bar (below md): Roster · Matchup · Players · Trades · League. The League tab opens the League hub (/league,
-// Stage 3) and lights on it and every League sub-page. "/" is a redirect (LANDING), so it lights no tab; /settings/**
+// Phone tab bar (below md), Stage 4: Roster · Matchup · Research · Moves · League. Research (/research: News, Stats,
+// Rankings, Depth Charts, Trends, ADP, Injuries) also owns the player pages and the old list addresses that redirect
+// there; Moves (/moves: Waivers · Trades) owns the trade and waiver pages. The League tab opens the League hub
+// (/league) and lights on it and every League sub-page. "/" is a redirect (LANDING), so it lights no tab; /settings/**
 // lights no tab either.
 
-export type TabKey = "roster" | "matchup" | "players" | "trades" | "league";
+export type TabKey = "roster" | "matchup" | "research" | "moves" | "league";
 
 export interface PhoneTab {
   key: TabKey;
@@ -213,11 +257,14 @@ export interface PhoneTab {
   exact?: string[];
 }
 
+/** Research's root page (News); its sub-tabs (/research/<sub>) are roots of the same tab. */
+export const RESEARCH = "/research";
+
 export const PHONE_TABS: PhoneTab[] = [
   { key: "roster", label: "Roster", href: "/team", match: ["/team", "/teams"] },
   { key: "matchup", label: "Matchup", href: "/scoring/my", match: ["/scoring"] },
-  { key: "players", label: "Players", href: "/players", match: ["/players", "/news", "/injuries"] },
-  { key: "trades", label: "Trades", href: "/trades", match: ["/trades", "/waivers"] },
+  { key: "research", label: "Research", href: RESEARCH, match: [RESEARCH, "/players", "/news", "/injuries"] },
+  { key: "moves", label: "Moves", href: MOVES, match: [MOVES, "/trades", "/waivers"] },
   {
     key: "league",
     label: "League",
@@ -288,14 +335,21 @@ export const BACK_ROOTS: Record<TabKey, string> = Object.fromEntries(PHONE_TABS.
 /** Pages that are tab roots besides the tab hrefs themselves ("/" only redirects, see LANDING). */
 const EXTRA_ROOTS = ["/"];
 
+/** Research's sub-tabs (/research/stats, /research/rankings, …): one segment under /research, siblings of News. */
+export function isResearchRoot(path: string): boolean {
+  const p = normalizePath(path);
+  return p === RESEARCH || /^\/research\/[^/]+$/.test(p);
+}
+
 /**
  * Whether the path is a tab root (the top bar shows the Message Board circle there instead of a back circle).
- * `/league`, `/team`, `/scoring/my`, `/players` and `/trades` always are (and "/", which redirects); pass
- * `myMatchupId` so the viewer's own matchup (`/scoring/<id>`, where /scoring/my lands) counts as the Matchup root too.
+ * `/league`, `/team`, `/scoring/my`, `/research` (and each Research sub-tab) and `/moves` always are (and "/", which
+ * redirects); pass `myMatchupId` so the viewer's own matchup (`/scoring/<id>`, where /scoring/my lands) counts as the
+ * Matchup root too.
  */
 export function isTabRoot(path: string, opts: { myMatchupId?: string | null } = {}): boolean {
   const p = normalizePath(path);
-  if (PHONE_TABS.some((t) => t.href === p) || EXTRA_ROOTS.includes(p)) return true;
+  if (PHONE_TABS.some((t) => t.href === p) || EXTRA_ROOTS.includes(p) || isResearchRoot(p)) return true;
   return !!opts.myMatchupId && p === `/scoring/${opts.myMatchupId}`;
 }
 

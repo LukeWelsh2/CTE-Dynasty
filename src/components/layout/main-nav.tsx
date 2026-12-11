@@ -4,21 +4,39 @@
 // use the top bar's ⋯ sheet + the bottom tab bar instead. v4 tokens and type roles only; the layout is unchanged.
 // A menu that would run past the window's right edge (the sections at the right end, below ~1200px) slides left to
 // stay 8px inside it; Escape closes a menu and returns focus to its section link.
+// The current section reads the query too (activeSectionKey): Moves › Waivers (/moves, /moves?seg=waivers) lights
+// Players, where Free Agents lives; Moves › Trades (/moves?seg=trades) lights Trades.
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { activeChildHref, navItemActive as isActive, visibleNav } from "./nav-config";
+import { activeChildHref, activeSectionKey, visibleNav } from "./nav-config";
 
-export function MainNav({ isCommish, hiddenHrefs = [] }: { isCommish: boolean; hiddenHrefs?: string[] }) {
+type MainNavProps = { isCommish: boolean; hiddenHrefs?: string[] };
+
+/** useSearchParams needs a Suspense boundary on a statically rendered route: until it resolves, the bar reads the path only. */
+export function MainNav(props: MainNavProps) {
+  return (
+    <Suspense fallback={<MainNavBar {...props} search="" />}>
+      <MainNavWithSearch {...props} />
+    </Suspense>
+  );
+}
+
+function MainNavWithSearch(props: MainNavProps) {
+  const search = useSearchParams()?.toString() ?? "";
+  return <MainNavBar {...props} search={search} />;
+}
+
+function MainNavBar({ isCommish, hiddenHrefs = [], search }: MainNavProps & { search: string }) {
   const path = usePathname() ?? "/";
   const [open, setOpen] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   // a focus that Escape put back on the section link must not reopen its menu
   const quietFocus = useRef(false);
-  useEffect(() => setOpen(null), [path]);
+  useEffect(() => setOpen(null), [path, search]);
   // keep the open menu inside the window: shift it left by however far its right edge runs past innerWidth − 8
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -32,6 +50,7 @@ export function MainNav({ isCommish, hiddenHrefs = [] }: { isCommish: boolean; h
     if (over > 0) menu.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
   }, [open]);
   const items = visibleNav(isCommish, hiddenHrefs);
+  const current = activeSectionKey(path, search, items);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>, key: string, hasMenu: boolean) => {
     if (e.key === "Escape" && open === key) {
       e.preventDefault();
@@ -53,8 +72,8 @@ export function MainNav({ isCommish, hiddenHrefs = [] }: { isCommish: boolean; h
     <nav aria-label="Sections" className="hidden bg-chrome shadow-bar-top md:block">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-stretch gap-0.5 px-2 lg:px-3">
         {items.map((item) => {
-          const active = isActive(item, path);
-          const here = active && item.children ? activeChildHref(item.children, path) : null;
+          const active = item.key === current;
+          const here = active && item.children ? activeChildHref(item.children, path, search) : null;
           return (
             <div
               key={item.key}

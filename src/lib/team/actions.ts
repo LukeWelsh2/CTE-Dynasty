@@ -246,6 +246,8 @@ export async function dropPlayerAction(input: { teamId: string; playerId: string
     if (isInSeasonPhase(league.phase)) await refreshTeamMatchup(league.id, season, ctx.week, teamId, settings).catch(() => null);
     revalidateTeam(teamId);
     revalidatePath("/players");
+    revalidatePath("/moves");
+    revalidatePath("/research", "layout");
     revalidatePath("/transactions");
     return { ok: true, message: `${res.transaction.description}${hours !== null ? ` · on waivers for ${hours}h` : ""}.` };
   } catch (e) {

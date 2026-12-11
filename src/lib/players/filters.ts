@@ -1,4 +1,4 @@
-// URL <-> filter state for the players search page. Every piece of table state lives in the query string
+// URL <-> filter state for Research › Stats (/research/stats; /players is the old address). Every piece of table state lives in the query string
 // so views are shareable. Pure: used by the server page and the client filter bar.
 import { z } from "zod";
 import type { LeagueSettings } from "@/lib/settings/schema";
@@ -115,10 +115,13 @@ export function filtersToQuery(f: PlayerFilters): string {
   return s ? `?${s}` : "";
 }
 
-/** href for the players page with some filters changed (page resets unless explicitly set) */
+/** Research › Stats: every players filter, sort and page lives on this page */
+export const STATS_PATH = "/research/stats";
+
+/** href for Research › Stats with some filters changed (page resets unless explicitly set) */
 export function playersHref(f: PlayerFilters, patch: Partial<PlayerFilters>): string {
   const next = { ...f, page: 1, ...patch };
-  return `/players${filtersToQuery(next)}`;
+  return `${STATS_PATH}${filtersToQuery(next)}`;
 }
 
 /** Toggle sort on a column: same column flips direction, new column starts at its default direction */

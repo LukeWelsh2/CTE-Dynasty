@@ -37,7 +37,7 @@ type InjuryFields = { id: string; injuryStatus: string | null; injuryBodyPart?: 
 /**
  * Give these players the resolved injury status (effectiveInjury: the newer of the injury feed and the player record)
  * in place, for pages that read player.injuryStatus directly, so /team, rosters and lineup warnings agree with
- * /players/inactives, /injuries and the roster grid. The same object may appear more than once.
+ * Research › Injuries (both views) and the roster grid. The same object may appear more than once.
  */
 export async function applyResolvedInjuries<T extends InjuryFields>(players: readonly (T | null | undefined)[], now: Date = new Date()): Promise<void> {
   const list = players.filter((p): p is T => !!p);

@@ -302,7 +302,7 @@ test("buildKeyDates honors waiver, trade and trophy settings", () => {
   const early = buildKeyDates(keyInput({ week: 9 }));
   const dl = early.find((k) => k.key === "trade-deadline")!;
   assert.equal(dl.status, "upcoming");
-  assert.equal(dl.href, "/trades");
+  assert.equal(dl.href, "/moves?seg=trades");
   const trophy = buildKeyDates(keyInput({ phase: "PLAYOFFS", week: 17, patch: (s) => (s.general.championTrophyName = "Golden Helmet") }));
   const champ = trophy.find((k) => k.key === "championship")!;
   assert.equal(champ.label, "Golden Helmet Game");

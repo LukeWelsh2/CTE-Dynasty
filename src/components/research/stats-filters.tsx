@@ -1,0 +1,171 @@
+"use client";
+// Research › Stats: the "Filters" pill at the end of the pill row (Time Frame · Position · Players · Filters) and its
+// sheet with the filters that have no pill of their own: a name search, NFL team, fantasy team, health and rookies.
+// "Show Players" applies them together (one navigation, page 1); every value keeps its query parameter (q, nfl,
+// status=team:<id>, health, rookies), so old links and shared views still open the same list.
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { Modal, SearchField, SegmentedControl, Toggle } from "@/components/ui/client";
+import { Button, buttonClass } from "@/components/ui/core";
+import { STATS_PATH, filtersToQuery, type PlayerFilters } from "@/lib/players/filters";
+import { settleResearchScroll } from "./research-tabs";
+
+type Health = PlayerFilters["health"];
+
+interface Draft {
+  q: string;
+  nfl: string;
+  owner: string;
+  health: Health;
+  rookies: boolean;
+}
+
+/** How many of the sheet's filters are set (the pill's count). */
+export function statsSheetFilterCount(f: PlayerFilters): number {
+  return (f.q ? 1 : 0) + (f.nfl ? 1 : 0) + (f.status === "team" && f.owner ? 1 : 0) + (f.health !== "all" ? 1 : 0) + (f.rookies ? 1 : 0);
+}
+
+export function StatsFiltersPill({
+  filters,
+  nflTeams,
+  teams,
+}: {
+  filters: PlayerFilters;
+  nflTeams: { abbr: string; name: string }[];
+  teams: { id: string; name: string; abbrev: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const count = statsSheetFilterCount(filters);
+  return (
+    <>
+      <button
+        type="button"
+        data-k="more"
+        data-row="rs-pill-more"
+        aria-haspopup="dialog"
+        aria-label={count ? `Filters: ${count} set` : "Filters"}
+        onClick={() => setOpen(true)}
+        className={buttonClass(count ? "tinted" : "secondary", "sm", "flex-none gap-1.5 whitespace-nowrap")}
+      >
+        <SlidersHorizontal size={14} aria-hidden />
+        {count ? `Filters · ${count}` : "Filters"}
+      </button>
+      {open && <StatsFiltersSheet filters={filters} nflTeams={nflTeams} teams={teams} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function StatsFiltersSheet({
+  filters,
+  nflTeams,
+  teams,
+  onClose,
+}: {
+  filters: PlayerFilters;
+  nflTeams: { abbr: string; name: string }[];
+  teams: { id: string; name: string; abbrev: string }[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const formId = useId();
+  const [d, setD] = useState<Draft>({
+    q: filters.q,
+    nfl: filters.nfl ?? "",
+    owner: filters.status === "team" && filters.owner ? filters.owner : "",
+    health: filters.health,
+    rookies: filters.rookies,
+  });
+  // the search field is uncontrolled (kit SearchField); a new key remounts it empty on Clear
+  const [qKey, setQKey] = useState(0);
+  const set = (patch: Partial<Draft>) => setD((p) => ({ ...p, ...patch }));
+
+  function apply() {
+    const team = d.owner ? { status: "team" as const, owner: d.owner } : filters.status === "team" ? { status: "all" as const, owner: null } : {};
+    const next: PlayerFilters = { ...filters, page: 1, q: d.q.trim().slice(0, 60), nfl: d.nfl || null, health: d.health, rookies: d.rookies, ...team };
+    onClose();
+    router.push(`${STATS_PATH}${filtersToQuery(next)}`, { scroll: false });
+    settleResearchScroll();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Filters"
+      subtitle="Research · Stats"
+      footer={
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="flex-1"
+            onClick={() => {
+              setD({ q: "", nfl: "", owner: "", health: "all", rookies: false });
+              setQKey((k) => k + 1);
+            }}
+          >
+            Clear
+          </Button>
+          <Button type="submit" form={formId} className="flex-1">
+            Show Players
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply();
+        }}
+        className="space-y-4 pb-1"
+      >
+        <div>
+          <span className="label">Name</span>
+          <SearchField key={qKey} name="q" placeholder="Search players" defaultValue={d.q} onChange={(v) => set({ q: v })} />
+        </div>
+        <label className="block">
+          <span className="label">NFL Team</span>
+          <select value={d.nfl} onChange={(e) => set({ nfl: e.target.value })} className="input h-11 w-full py-1 pr-8 sm:h-10">
+            <option value="">All NFL Teams</option>
+            {nflTeams.map((t) => (
+              <option key={t.abbr} value={t.abbr}>
+                {t.abbr} · {t.name}
+              </option>
+            ))}
+            <option value="FA">No NFL Team</option>
+          </select>
+        </label>
+        {teams.length > 0 && (
+          <label className="block">
+            <span className="label">Fantasy Team</span>
+            <select value={d.owner} onChange={(e) => set({ owner: e.target.value })} className="input h-11 w-full py-1 pr-8 sm:h-10">
+              <option value="">Any Team</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.abbrev})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div>
+          <span className="label">Health</span>
+          <SegmentedControl
+            full
+            ariaLabel="Health"
+            value={d.health}
+            onChange={(v) => set({ health: v })}
+            options={[
+              { value: "all", label: "Any" },
+              { value: "healthy", label: "Healthy" },
+              { value: "injured", label: "Injured" },
+            ]}
+          />
+        </div>
+        <Toggle label="Rookies Only" checked={d.rookies} onChange={(v) => set({ rookies: v })} />
+      </form>
+    </Modal>
+  );
+}

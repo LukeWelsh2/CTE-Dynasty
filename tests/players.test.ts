@@ -325,9 +325,9 @@ test("player filters parse from and serialize to the URL", async () => {
   assert.equal(bad.status, "all");
   assert.equal(bad.nfl, null);
   // sorting: same column flips, new column takes its default direction; page resets
-  assert.equal(sortHref({ ...DEFAULT_FILTERS, page: 3 }, "pts"), "/players?dir=asc");
-  assert.equal(sortHref(DEFAULT_FILTERS, "name"), "/players?sort=name");
-  assert.equal(playersHref(DEFAULT_FILTERS, { status: "available" }), "/players?status=available");
+  assert.equal(sortHref({ ...DEFAULT_FILTERS, page: 3 }, "pts"), "/research/stats?dir=asc");
+  assert.equal(sortHref(DEFAULT_FILTERS, "name"), "/research/stats?sort=name");
+  assert.equal(playersHref(DEFAULT_FILTERS, { status: "available" }), "/research/stats?status=available");
 });
 
 test("practice participation from report notes and stat labels", async () => {

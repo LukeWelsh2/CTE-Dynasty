@@ -16,12 +16,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "@/components/ui/icons";
-import { PHONE_TABS, activeTabKey, isTabRoot, normalizePath, tabActive, type PhoneTab, type TabKey } from "./nav-config";
+import { PHONE_TABS, activeTabKey, isResearchRoot, isTabRoot, normalizePath, tabActive, type PhoneTab, type TabKey } from "./nav-config";
 
 // Older imports read `tabActive` from here.
 export { tabActive };
 
-const GLYPH: Record<TabKey, IconName> = { roster: "jersey", matchup: "vsBox", players: "magnifier", trades: "moves", league: "trophy" };
+// Research is three rising bars (no lens: Research's top bar carries the player search), Moves the ⇄ arrows
+const GLYPH: Record<TabKey, IconName> = { roster: "jersey", matchup: "vsBox", research: "researchBars", moves: "moves", league: "trophy" };
 
 const SCROLL_KEY = (k: TabKey) => `cte-tab-scroll:${k}`;
 /** where the last tab tap landed (e.g. Matchup's /scoring/my redirects to /scoring/<id>), so that page counts as the root */
@@ -219,8 +220,8 @@ export function MobileTabBar({ badges = {} }: { badges?: Partial<Record<TabKey, 
   const onTabClick = (e: MouseEvent<HTMLAnchorElement>, tab: PhoneTab) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     restoreRun.current++; // cancel any restore still waiting
-    if (path === tab.href || (tabActive(path, tab) && readStore(LANDED_KEY(tab.key)) === path)) {
-      // already on this tab's root: back to the top
+    if (path === tab.href || (tabActive(path, tab) && (readStore(LANDED_KEY(tab.key)) === path || (tab.key === "research" && isResearchRoot(path))))) {
+      // already on this tab's root (for Research, any of its sub-tabs: the strip switches them): back to the top
       e.preventDefault();
       pending.current = null;
       window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });

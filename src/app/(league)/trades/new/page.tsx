@@ -11,13 +11,17 @@ import { tradeTerms } from "@/lib/trades/execute";
 
 export const metadata = { title: "Propose a trade" };
 
-type SP = { team?: string; player?: string; pick?: string; counter?: string; faabSend?: string; faabGet?: string };
+type Param = string | string[] | undefined;
+type SP = { team?: Param; player?: Param; pick?: Param; counter?: Param; faabSend?: Param; faabGet?: Param };
 
-const list = (v?: string) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
+// a repeated key (?player=a&player=b) arrives as an array: lists join every value, single values take the first
+const list = (v: Param) => (Array.isArray(v) ? v.join(",") : (v ?? "")).split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
+const one = (v: Param) => (Array.isArray(v) ? v[0] : v);
 
 export default async function NewTradePage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await getLeagueContext();
-  const sp = await searchParams;
+  const raw = await searchParams;
+  const sp = { team: one(raw.team), player: raw.player, pick: raw.pick, counter: one(raw.counter), faabSend: one(raw.faabSend), faabGet: one(raw.faabGet) };
   const { league, settings, myTeam } = ctx;
   const baseRules = rulesSummary(settings, league.phase, ctx.week, ctx.season);
 
@@ -123,7 +127,7 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
       {counterError && (
         <Alert tone="error" className="mb-3">
           {counterError}{" "}
-          <ButtonLink href="/trades" size="sm" variant="secondary">
+          <ButtonLink href="/moves?seg=trades" size="sm" variant="secondary">
             Back to trades
           </ButtonLink>
         </Alert>

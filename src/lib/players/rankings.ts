@@ -1,10 +1,12 @@
-// Player rankings (/players/rankings): three views scored with the league's own settings.
+// Player rankings (Research › Rankings, /research/rankings): four boards scored with the league's own settings.
 //   dynasty — the trade calculator's value engine (@/lib/value, "balanced" outlook, 100 = the most valuable rostered player)
+//   talent  — the same value without the contract (valuePlayer(…, TALENT_ONLY_CONTRACT)), so free
+//             agents and rostered players compare fairly
 //   ros     — rest-of-season projected points (restOfSeasonProjection from restOfSeasonFrom through lastFantasyWeek, the
 //             fantasy championship week, so fantasy playoff weeks are included)
 //   week    — this week's projection (weekPoints) with the opponent's rank against the position (getDefenseVsPosition)
-// Ranks are computed over every player at the chosen position; the availability filter only hides rows, so a free
-// agent keeps his true rank.
+// Ranks are computed over every player at the chosen position (ties share the better rank); the Players filter only
+// hides rows, so a free agent keeps his true rank. Paging is cumulative: page n shows the first 50 × n.
 import "server-only";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
@@ -14,20 +16,20 @@ import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { getDefenseVsPosition } from "@/lib/insights/data";
 import { difficultyFor, type Difficulty } from "@/lib/insights/engine";
 import { getLeagueValues, valuePlayer } from "@/lib/value/context";
-import { availabilityFor, loadFantasyContext, rowAction } from "@/lib/players/context";
+import { availabilityFor, loadFantasyContext, rowAction, type FantasyContext } from "@/lib/players/context";
 import { latestInjuryReports } from "@/lib/players/injury-data";
 import { byeWeeksByTeam, effectiveInjury, fantasyPositionsFor, gameResult, opponentLabel, parsePositionFilter, rawPositionsFor, restOfSeasonFrom, type PositionFilter } from "@/lib/players/logic";
-import { matchesAvailability, parseAvailability, positionRanks, type Avail } from "@/lib/players/research";
+import { ADP_POSITIONS, TALENT_ONLY_CONTRACT, adpBoard, matchesRankAvailability, parseRankAvailability, positionRanks, type AdpEntry, type RankAvail } from "@/lib/players/research";
 import type { OwnerTagTeam } from "@/components/players/tags";
 
 export const RANK_PER_PAGE = 50;
-export const RANK_VIEWS = ["dynasty", "ros", "week"] as const;
+export const RANK_VIEWS = ["dynasty", "talent", "ros", "week"] as const;
 export type RankView = (typeof RANK_VIEWS)[number];
 
 export interface RankFilters {
   view: RankView;
   pos: PositionFilter;
-  avail: Avail;
+  avail: RankAvail;
   page: number;
 }
 
@@ -40,7 +42,7 @@ export function parseRankFilters(sp: Raw, settings: LeagueContext["settings"], h
   return {
     view: (RANK_VIEWS as readonly string[]).includes(v ?? "") ? (v as RankView) : "dynasty",
     pos: parsePositionFilter(first(sp.pos), settings),
-    avail: parseAvailability(first(sp.avail), hasTeam),
+    avail: parseRankAvailability(first(sp.avail), hasTeam),
     page,
   };
 }
@@ -53,7 +55,7 @@ export function rankingsHref(f: RankFilters, patch: Partial<RankFilters> = {}): 
   if (n.avail !== "all") p.set("avail", n.avail);
   if (n.page > 1) p.set("page", String(n.page));
   const s = p.toString();
-  return `/players/rankings${s ? `?${s}` : ""}`;
+  return `/research/rankings${s ? `?${s}` : ""}`;
 }
 
 export interface RankRow {
@@ -120,7 +122,7 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
   const dvpThrough = Math.max(0, ctx.week - 1);
 
   let scored: Scored[] = [];
-  if (f.view === "dynasty") {
+  if (f.view === "dynasty" || f.view === "talent") {
     const data = await getLeagueValues(leagueId);
     const ranks = await db.player.findMany({ where: { id: { in: [...data.players.keys()] } }, select: { id: true, searchRank: true, active: true, position: true } });
     const info = new Map(ranks.map((r) => [r.id, r]));
@@ -136,7 +138,7 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
     for (const vp of data.players.values()) {
       if (!positions.has(normalizePosition(vp.player.position))) continue;
       if (!inPool(vp.player.id)) continue;
-      const v = valuePlayer(data, vp, "balanced");
+      const v = f.view === "talent" ? valuePlayer(data, vp, "balanced", TALENT_ONLY_CONTRACT) : valuePlayer(data, vp, "balanced");
       scored.push({ id: vp.player.id, position: vp.player.position, team: vp.player.team, searchRank: info.get(vp.player.id)?.searchRank ?? null, score: v.value, value: v.value, ppg: v.ppg });
     }
   } else {
@@ -168,13 +170,19 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
 
   scored.sort((a, b) => b.score - a.score || (a.searchRank ?? 1e9) - (b.searchRank ?? 1e9) || a.id.localeCompare(b.id));
   const posRanks = positionRanks(scored, (s) => normalizePosition(s.position));
-  const rankOf = new Map(scored.map((s, i) => [s.id, i + 1]));
+  // ties share the better rank (1, 2, 2, 4)
+  const rankOf = new Map<string, number>();
+  scored.forEach((s, i) => rankOf.set(s.id, i > 0 && s.score === scored[i - 1].score ? rankOf.get(scored[i - 1].id)! : i + 1));
   const ranked = scored.length;
-  const filtered = scored.filter((s) => matchesAvailability(f.avail, fc.spots.get(s.id)?.teamId, ctx.myTeam?.id));
+  const exp =
+    f.avail === "rookie"
+      ? new Map((await db.player.findMany({ where: { id: { in: scored.map((s) => s.id) } }, select: { id: true, yearsExp: true } })).map((p) => [p.id, p.yearsExp]))
+      : null;
+  const filtered = scored.filter((s) => matchesRankAvailability(f.avail, fc.spots.get(s.id)?.teamId, ctx.myTeam?.id, exp?.get(s.id)));
   const total = filtered.length;
   const pages = Math.max(1, Math.ceil(total / RANK_PER_PAGE));
   const page = Math.min(f.page, pages);
-  const slice = filtered.slice((page - 1) * RANK_PER_PAGE, page * RANK_PER_PAGE);
+  const slice = filtered.slice(0, page * RANK_PER_PAGE);
   const ids = slice.map((s) => s.id);
 
   const [players, latest, schedule, dvp] = await Promise.all([
@@ -234,4 +242,81 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
     });
   }
   return { rows, total, page, pages, rosFrom, rosTo: lastWeek, dvpThrough, ranked };
+}
+
+// ───────────────────────────── ADP (Research › ADP) ─────────────────────────────
+
+export interface AdpFilters {
+  pos: PositionFilter;
+  avail: RankAvail;
+  page: number;
+}
+
+export function parseAdpFilters(sp: Raw, settings: LeagueContext["settings"], hasTeam: boolean): AdpFilters {
+  const pos = parsePositionFilter(first(sp.pos), settings);
+  return {
+    pos: (ADP_POSITIONS as readonly string[]).includes(pos) ? pos : "ALL",
+    avail: parseRankAvailability(first(sp.avail), hasTeam),
+    page: Math.max(1, Math.min(100, Number.parseInt(first(sp.page) ?? "1", 10) || 1)),
+  };
+}
+
+export function adpHref(f: AdpFilters, patch: Partial<AdpFilters> = {}): string {
+  const n = { ...f, page: 1, ...patch };
+  const p = new URLSearchParams();
+  if (n.pos !== "ALL") p.set("pos", n.pos);
+  if (n.avail !== "all") p.set("avail", n.avail);
+  if (n.page > 1) p.set("page", String(n.page));
+  const s = p.toString();
+  return `/research/adp${s ? `?${s}` : ""}`;
+}
+
+export interface AdpRow {
+  id: string;
+  adpRank: number;
+  valueRank: number | null;
+  adp: number;
+  lo: number;
+  hi: number;
+  age: number | null;
+}
+
+/**
+ * Dynasty ADP (getAdpRanges: Sleeper's adp_dd_ppr median over the season's projection weeks) at QB–TE, with ADP RK
+ * (ties share) and VAL RK (the same players ranked by talent-only dynasty value). The Players filter hides rows only;
+ * 50 × page rows.
+ */
+export async function loadAdpBoard(ctx: LeagueContext, f: AdpFilters, fc?: FantasyContext): Promise<{ rows: AdpRow[]; total: number; board: number; page: number }> {
+  const { getAdpRanges } = await import("@/lib/draft/data");
+  const [ranges, data, ctxFc] = await Promise.all([getAdpRanges(ctx.season), getLeagueValues(ctx.league.id), fc ? Promise.resolve(fc) : loadFantasyContext(ctx)]);
+  const players = await db.player.findMany({
+    where: { id: { in: [...ranges.keys()] }, position: { in: [...ADP_POSITIONS] } },
+    select: { id: true, fullName: true, position: true, age: true, yearsExp: true },
+  });
+  const entries: (AdpEntry & { age: number | null; yearsExp: number | null })[] = players.map((p) => {
+    const vp = data.players.get(p.id);
+    return {
+      id: p.id,
+      name: p.fullName,
+      position: normalizePosition(p.position),
+      adp: ranges.get(p.id)!.adp,
+      value: vp ? valuePlayer(data, vp, "balanced", TALENT_ONLY_CONTRACT).value : null,
+      age: p.age,
+      yearsExp: p.yearsExp,
+    };
+  });
+  const board = adpBoard(entries, f.pos);
+  const filtered = board.filter((b) => matchesRankAvailability(f.avail, ctxFc.spots.get(b.entry.id)?.teamId, ctx.myTeam?.id, b.entry.yearsExp));
+  const total = filtered.length;
+  const pages = Math.max(1, Math.ceil(total / RANK_PER_PAGE));
+  const page = Math.min(f.page, pages);
+  return {
+    rows: filtered.slice(0, page * RANK_PER_PAGE).map((b) => {
+      const r = ranges.get(b.entry.id)!;
+      return { id: b.entry.id, adpRank: b.adpRank, valueRank: b.valueRank, adp: r.adp, lo: r.lo, hi: r.hi, age: b.entry.age };
+    }),
+    total,
+    board: board.length,
+    page,
+  };
 }

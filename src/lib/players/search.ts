@@ -1,11 +1,17 @@
 // Players search: filters every NFL player, scores them with league settings and sorts server-side.
+// Also the search sheet's query (searchPlayerSheet, GET /api/players/search) and the shared row builder
+// (playerRowsFor → PlayerRowData for components/players/player-row).
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { searchName } from "@/lib/utils";
-import { availabilityFor, loadFantasyContext, rowAction, type FantasyContext } from "@/lib/players/context";
+import { getDefenseVsPosition } from "@/lib/insights/data";
+import { difficultyFor, type DvpTable } from "@/lib/insights/engine";
+import { normalizePosition } from "@/lib/settings/stat-catalog";
+import { gameLine, shortName } from "@/lib/team/format";
+import { availabilityFor, loadFantasyContext, ownerWordFor, rowAction, rowClaimFor, type FantasyContext } from "@/lib/players/context";
 import type { PlayerFilters } from "@/lib/players/filters";
 import { fmtDateTime, fmtWeekday } from "@/lib/players/format";
 import { latestInjuryReports } from "@/lib/players/injury-data";
@@ -17,8 +23,12 @@ import {
   opponentLabel,
   rawPositionsFor,
   restOfSeasonFrom,
+  searchRank,
   statColumnsFor,
   type EffectiveInjury,
+  type PlayerRowData,
+  type PlayerSearchMode,
+  type PositionFilter,
 } from "@/lib/players/logic";
 import { getLeagueIndexes, seasonAverage, timeframePoints, timeframeStats, type PlayerIndexes, type TimeframeWindow } from "@/lib/players/stats-index";
 
@@ -63,6 +73,8 @@ export interface PlayerSearchResult {
   window: TimeframeWindow;
   teams: { id: string; name: string; abbrev: string }[];
   maxWeek: number;
+  /** the last week with stats in: the current week once none of its games is still to kick off, else the one before */
+  statsThrough: number;
 }
 
 /** Every-request timeframe window for the league */
@@ -229,6 +241,7 @@ export async function searchPlayers(ctx: LeagueContext, f: PlayerFilters): Promi
     window: w,
     teams: fc.teams.map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev })),
     maxWeek: ctx.week,
+    statsThrough: Math.max(0, [...fc.games.values()].some((g) => g.state === "pre") ? ctx.week - 1 : ctx.week),
   };
 }
 
@@ -275,4 +288,171 @@ function sortValueFn(
       };
     }
   }
+}
+
+// ───────────────────────────── Row data (PlayerRow) ─────────────────────────────
+
+/** What a row needs besides the player: the league state (fc), scored points / projections and the opponent ranks. */
+export interface RowDeps {
+  fc: FantasyContext;
+  idx: PlayerIndexes;
+  /** defense vs position through last week (OPRK); null in week 1 */
+  dvp: DvpTable | null;
+}
+
+export async function loadRowDeps(ctx: LeagueContext, fc?: FantasyContext): Promise<RowDeps> {
+  const [f, idx, dvp] = await Promise.all([
+    fc ? Promise.resolve(fc) : loadFantasyContext(ctx),
+    getLeagueIndexes(ctx.league.id, ctx.season, ctx.settings, ctx.week),
+    getDefenseVsPosition(ctx.season, Math.max(0, ctx.week - 1), ctx.settings),
+  ]);
+  return { fc: f, idx, dvp };
+}
+
+type RowPlayer = {
+  id: string;
+  fullName: string;
+  position: string;
+  team: string | null;
+  espnId: string | null;
+  injuryStatus: string | null;
+  injuryBodyPart?: string | null;
+  injuryNotes?: string | null;
+};
+
+const ROW_PLAYER_SELECT = { id: true, fullName: true, position: true, team: true, espnId: true, injuryStatus: true, injuryBodyPart: true, injuryNotes: true } as const;
+
+/** Players with a story in the last 48 hours (the row's news mark). */
+async function recentNewsIds(playerIds: string[], now: Date): Promise<Set<string>> {
+  if (!playerIds.length) return new Set();
+  const rows = await db.newsPlayer.findMany({
+    where: { playerId: { in: playerIds }, news: { publishedAt: { gte: new Date(now.getTime() - 48 * 3600_000) } } },
+    select: { playerId: true },
+    distinct: ["playerId"],
+  });
+  return new Set(rows.map((r) => r.playerId));
+}
+
+function buildRow(ctx: LeagueContext, deps: RowDeps, p: RowPlayer, injury: EffectiveInjury, news: boolean): PlayerRowData {
+  const { fc, idx, dvp } = deps;
+  const a = availabilityFor(ctx, fc, p);
+  const pos = normalizePosition(p.position);
+  const tz = ctx.settings.general.timezone;
+  const game = p.team ? fc.games.get(p.team) : undefined;
+  const gl = gameLine(game, p.team, tz);
+  const opp = game && p.team ? opponentLabel(p.team, game) : null;
+  const e = dvp && opp ? dvp.get(pos, opp.opp) : undefined;
+  const of = e && dvp ? (dvp.teamCount[pos] ?? 0) : 0;
+  const tone = e ? difficultyFor(e.rank, of) : null;
+  const claim = fc.myClaims.get(p.id);
+  const started = gl.state === "in" || gl.state === "post";
+  return {
+    id: p.id,
+    name: p.fullName,
+    short: shortName(p.fullName, pos),
+    position: pos,
+    nflTeam: p.team,
+    injury: injury.status,
+    espnId: p.espnId,
+    news,
+    owner: ownerWordFor(ctx, a, fc.now),
+    game: { opp: gl.opp, status: gl.status, score: gl.score, state: gl.state },
+    oprk: e ? { rank: e.rank, of, tone: tone === "easy" ? "easy" : tone === "tough" ? "hard" : null } : null,
+    proj: idx.points.proj.get(p.id)?.get(ctx.week) ?? null,
+    pts: started ? (idx.points.actual.get(p.id)?.byWeek.get(ctx.week) ?? 0) : null,
+    action: rowAction(ctx, fc, a),
+    blockedReason: a.mode?.kind === "blocked" ? a.mode.reason : null,
+    pendingClaim: claim ? { id: claim.id, bid: claim.bidAmount } : null,
+    claim: rowClaimFor(ctx, a, fc.now),
+    watched: fc.watch.has(p.id),
+  };
+}
+
+/**
+ * PlayerRowData for these players, in the order given (unknown ids are skipped). Pass `deps` when rendering several
+ * lists on one page, so the league state loads once.
+ */
+export async function playerRowsFor(ctx: LeagueContext, playerIds: string[], deps?: RowDeps): Promise<PlayerRowData[]> {
+  const ids = [...new Set(playerIds)];
+  if (!ids.length) return [];
+  const d = deps ?? (await loadRowDeps(ctx));
+  const [players, latest, news] = await Promise.all([
+    db.player.findMany({ where: { id: { in: ids } }, select: ROW_PLAYER_SELECT }),
+    latestInjuryReports(ids),
+    recentNewsIds(ids, d.fc.now),
+  ]);
+  const byId = new Map(players.map((p) => [p.id, p]));
+  return ids.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [buildRow(ctx, d, p, effectiveInjury(p, latest.get(id), d.fc.now), news.has(id))] : [];
+  });
+}
+
+// ───────────────────────────── Search sheet (GET /api/players/search) ─────────────────────────────
+
+export interface SheetSearchInput {
+  q: string;
+  pos: PositionFilter;
+  mode: PlayerSearchMode;
+  limit: number;
+  offset: number;
+}
+
+export interface SheetSearchResult {
+  rows: PlayerRowData[];
+  /** every match (the bar's "25 of n") */
+  total: number;
+  offset: number;
+  limit: number;
+  mode: PlayerSearchMode;
+  pos: PositionFilter;
+  week: number;
+}
+
+/**
+ * The search sheet's results: every player at the position (mode "all"), or every player on no league roster (mode
+ * "fa": free agents and the waiver wire), matched by name or NFL team code, in searchRank order (better name match;
+ * in free-agent mode this week's projection; then Player.searchRank). The same candidate rules as the Players table
+ * (positions the league rosters; teamless players only when searched by name, rostered or with games this season).
+ */
+export async function searchPlayerSheet(ctx: LeagueContext, input: SheetSearchInput): Promise<SheetSearchResult> {
+  const leagueId = ctx.league.id;
+  const q = input.q.trim().slice(0, 60);
+  const and: Prisma.PlayerWhereInput[] = [
+    { position: { in: rawPositionsFor(input.pos, ctx.settings) } },
+    { OR: [{ active: true }, { rosterSpots: { some: { leagueId } } }] },
+  ];
+  if (!q) and.push({ OR: [{ team: { not: null } }, { rosterSpots: { some: { leagueId } } }, { weekStats: { some: { season: ctx.season, seasonType: "REG" } } }] });
+  else {
+    const sn = searchName(q);
+    const code = q.toUpperCase();
+    and.push({
+      OR: [
+        ...(sn ? [{ searchName: { contains: sn } }] : []),
+        { fullName: { contains: q, mode: "insensitive" } },
+        ...(/^[A-Z]{2,3}$/.test(code) ? [{ team: code }] : []),
+      ],
+    });
+  }
+  if (input.mode === "fa") and.push({ rosterSpots: { none: { leagueId } } });
+  // limit 0: the count only (the empty sheet's "Search 603 players by name")
+  if (input.limit <= 0) {
+    const total = await db.player.count({ where: { AND: and } });
+    return { rows: [], total, offset: 0, limit: 0, mode: input.mode, pos: input.pos, week: ctx.week };
+  }
+
+  const deps = await loadRowDeps(ctx);
+  const { fc, idx } = deps;
+  const candidates = await db.player.findMany({ where: { AND: and }, select: { ...ROW_PLAYER_SELECT, searchRank: true } });
+  const proj = (id: string) => idx.points.proj.get(id)?.get(ctx.week) ?? null;
+  const ranked = candidates.map((c) => ({ ...c, proj: proj(c.id) }));
+  ranked.sort((a, b) => searchRank(a, b, { q, mode: input.mode }));
+
+  const total = ranked.length;
+  const offset = Math.max(0, Math.min(input.offset, total));
+  const slice = ranked.slice(offset, offset + input.limit);
+  const ids = slice.map((s) => s.id);
+  const [latest, news] = await Promise.all([latestInjuryReports(ids), recentNewsIds(ids, fc.now)]);
+  const rows = slice.map((p) => buildRow(ctx, deps, p, effectiveInjury(p, latest.get(p.id), fc.now), news.has(p.id)));
+  return { rows, total, offset, limit: input.limit, mode: input.mode, pos: input.pos, week: ctx.week };
 }

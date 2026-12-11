@@ -1,48 +1,73 @@
-// Trade card (both sides with what each receives, the fairness verdict, message and actions) + the asset row used
-// across trade pages. v3: flat white card, hairline rows, headshot rows like the Roster pattern (docs/DESIGN.md §6.2),
-// value number + bar on the right; the full step-by-step timeline lives on the trade page.
+// Trade card (v4): one bordered card per trade. Header = status pill · "Nov 12 · Week 9" · Details (the link to
+// /trades/[id]); each side = a team head (disc, name, YOU, "SALARY IN: $27") over what that team received: player rows
+// (the shared PlayerRow, tap = player card; line 3 says where he is now), pick rows ("2027 2nd Round Pick" /
+// "Originally X's pick"), waiver budget rows ("Waiver Budget" / AMOUNT). A reversed trade ends with the
+// commissioner's reason in a grey inset. Open offers add the fairness meter, cap lines, drops, the message, the
+// timer and the action pills in a footer.
+//
+// Also exported for other trade pages: StatusBadge (the v4 status pill), PickIcon / FabIcon (round asset glyphs),
+// AssetLine (the builder preview's asset row) and TradeTimeline (the trade page's step line).
 import Link from "next/link";
-import { Clock, DollarSign, MessageSquare, Ticket } from "lucide-react";
-import { Badge, MoreLink, TeamLogo } from "@/components/ui/core";
-import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
+import { Badge, TeamLogo, YouTag, statusTone } from "@/components/ui/core";
+import { BarTotal } from "@/components/ui/viz";
+import { HeadshotBadge, InjuryLetter, PosPill, RosterStat } from "@/components/ui/fantasy";
+import { Icon } from "@/components/ui/icons";
+import { PlayerRow } from "@/components/players/player-row";
+import { tradeStatusWord } from "@/components/trades/trade-row";
 import { cn, fmtPts } from "@/lib/utils";
+import { shortName } from "@/lib/team/format";
 import type { TradeView, TradeAssetView } from "@/lib/trades/views";
-import { STATUS_META, contractText, fmtWhen, timeLeft, type TradeStatusKey } from "@/lib/trades/format";
+import { contractText, fmtWhen, money, pickOrigin, pickTitle, timeLeft } from "@/lib/trades/format";
 import { CapLine, FairnessMeter, ValueBar } from "@/components/trades/value-display";
-import { fmtValue } from "@/lib/value/model";
 
 /** "Nov 12" in the league timezone (the full time is on the trade page). */
-function shortDay(d: Date, tz: string) {
+export function shortDay(d: Date, tz: string) {
   return new Date(d).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" });
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const m = STATUS_META[status as TradeStatusKey] ?? { label: status, tone: "neutral" as const };
-  return <Badge tone={m.tone}>{m.label}</Badge>;
+/** The date a trade card shows: when it went through (a reversed trade keeps its trade date), was vetoed, or was proposed. */
+export function tradeCardDate(t: Pick<TradeView, "status" | "createdAt" | "updatedAt" | "completedAt">): Date {
+  if (t.status === "COMPLETED" || t.status === "REVERSED") return t.completedAt ?? t.updatedAt;
+  if (t.status === "PROPOSED" || t.status === "ACCEPTED") return t.createdAt;
+  return t.updatedAt;
 }
 
-/** Round icon for a draft pick ("R2") — same footprint as a headshot so rows line up. */
+/** The v4 status pill (grey capsule, tone dot, caps word): Completed / Pending / In Review / Reversed … */
+export function StatusBadge({ status }: { status: string }) {
+  return (
+    <Badge variant="status" tone={statusTone(status)}>
+      {tradeStatusWord(status)}
+    </Badge>
+  );
+}
+
+/** Round glyph for a draft pick ("R2"): a grey disc the size of a headshot so rows line up. */
 export function PickIcon({ round, size = 40 }: { round: number | string | null | undefined; size?: number }) {
   return (
     <span
-      className="inline-flex shrink-0 flex-col items-center justify-center rounded-full bg-sunken font-semibold leading-none text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))]"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-label font-bold leading-none text-muted"
+      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.28)) }}
+      aria-hidden
+    >
+      R{round ?? "?"}
+    </span>
+  );
+}
+
+/** Round glyph for waiver budget dollars ("$"). */
+export function FabIcon({ size = 40 }: { size?: number }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-label font-bold leading-none text-muted"
       style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.3)) }}
       aria-hidden
     >
-      <Ticket size={Math.round(size * 0.3)} className="mb-0.5 text-muted" />R{round ?? "?"}
+      $
     </span>
   );
 }
 
-/** Round icon for FAB dollars. */
-export function FabIcon({ size = 40 }: { size?: number }) {
-  return (
-    <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-green-500/10 text-win dark:bg-green-400/15" style={{ width: size, height: size }} aria-hidden>
-      <DollarSign size={Math.round(size * 0.45)} />
-    </span>
-  );
-}
-
+/** The builder preview's compact asset row (value bar at the right). */
 export function AssetLine({
   asset,
   maxValue,
@@ -68,7 +93,7 @@ export function AssetLine({
     icon = <HeadshotBadge player={{ id: p.id, fullName: p.fullName, position: p.position }} nflTeam={p.team} size={size} />;
     title = (
       <span className="flex min-w-0 items-center gap-1.5">
-        <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-headline leading-5 text-ink hover:underline">
+        <Link href={`/players/${p.id}`} title={p.fullName} className="truncate text-headline text-ink hover:underline">
           {p.fullName}
         </Link>
         <InjuryLetter status={p.injuryStatus} className="text-footnote" />
@@ -92,15 +117,15 @@ export function AssetLine({
     ].filter(Boolean);
     if (bits.length)
       note = (
-        <span className="mt-0.5 block truncate text-footnote leading-4 text-muted" title={asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined}>
+        <span className="mt-0.5 block truncate text-footnote text-muted" title={asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined}>
           {bits.join(" · ")}
         </span>
       );
   } else if (asset.type === "PICK") {
     icon = <PickIcon round={asset.pick?.round} size={size} />;
     title = (
-      <span className="line-clamp-2 text-headline leading-5 text-ink" title={asset.label}>
-        {asset.label}
+      <span className="line-clamp-2 text-headline text-ink" title={asset.label}>
+        {asset.pick ? pickTitle(asset.pick) : asset.label}
       </span>
     );
     meta = asset.pick?.usedBy ? (
@@ -114,19 +139,19 @@ export function AssetLine({
     ) : (
       <span className="min-w-0 truncate">{asset.pick ? (asset.pick.pickInRound ? `Pick ${asset.pick.slotLabel}` : `Projected ${asset.pick.slotLabel}`) : "Rookie draft pick"}</span>
     );
-    if (fromName) note = <span className="mt-0.5 block truncate text-footnote leading-4 text-muted">from {fromName}</span>;
+    if (fromName) note = <span className="mt-0.5 block truncate text-footnote text-muted">from {fromName}</span>;
   } else {
     icon = <FabIcon size={size} />;
-    title = <span className="numeral text-headline leading-5 text-ink">${asset.faabAmount ?? 0} FAB</span>;
-    meta = <span>Free agent budget</span>;
-    if (fromName) note = <span className="mt-0.5 block truncate text-footnote leading-4 text-muted">from {fromName}</span>;
+    title = <span className="numeral text-headline text-ink">${asset.faabAmount ?? 0}</span>;
+    meta = <span>Waiver Budget</span>;
+    if (fromName) note = <span className="mt-0.5 block truncate text-footnote text-muted">from {fromName}</span>;
   }
   return (
     <div className={cn("flex gap-3", extra ? "items-start" : "items-center", dense ? "min-h-[52px] py-2" : "min-h-[60px] py-2.5")}>
       {icon}
       <div className="min-w-0 flex-1">
         {title}
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">{meta}</div>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote text-muted">{meta}</div>
         {note}
         {extra}
       </div>
@@ -141,15 +166,15 @@ export function TradeTimeline({ trade, tz }: { trade: TradeView; tz: string }) {
   const s = trade.status;
   const bad = s === "REJECTED" || s === "CANCELLED" || s === "VETOED" || s === "EXPIRED" || s === "COUNTERED";
   if (s === "PROPOSED") steps.push({ label: allAccepted ? "Accepted" : `Waiting on ${trade.teams.filter((t) => !t.accepted).map((t) => t.abbrev).join(", ")}`, at: null, state: "current" });
-  else if (bad && !trade.acceptedAt) steps.push({ label: STATUS_META[s as TradeStatusKey].label, at: trade.updatedAt, state: "bad" });
+  else if (bad && !trade.acceptedAt) steps.push({ label: tradeStatusWord(s), at: trade.updatedAt, state: "bad" });
   else steps.push({ label: "Accepted", at: trade.acceptedAt ?? trade.completedAt, state: "done" });
   if (s === "ACCEPTED") steps.push({ label: trade.reviewEndsAt ? `League vote · ${timeLeft(trade.reviewEndsAt) ?? ""}` : "Commissioner review", at: null, state: "current" });
-  else if (trade.acceptedAt && (s === "VETOED" || s === "CANCELLED")) steps.push({ label: STATUS_META[s as TradeStatusKey].label, at: trade.updatedAt, state: "bad" });
+  else if (trade.acceptedAt && (s === "VETOED" || s === "CANCELLED")) steps.push({ label: tradeStatusWord(s), at: trade.updatedAt, state: "bad" });
   if (s === "COMPLETED" || s === "REVERSED") steps.push({ label: "Completed", at: trade.completedAt, state: "done" });
   if (s === "REVERSED") steps.push({ label: "Reversed", at: trade.updatedAt, state: "bad" });
   if (!bad && s !== "COMPLETED" && s !== "REVERSED") steps.push({ label: "Processed", at: null, state: "todo" });
   return (
-    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote leading-4">
+    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote">
       {steps.map((st, i) => (
         <li key={i} className="flex items-center gap-1.5">
           {i > 0 && <span className="h-px w-3 bg-line" aria-hidden />}
@@ -158,8 +183,8 @@ export function TradeTimeline({ trade, tz }: { trade: TradeView; tz: string }) {
             className={cn(
               "inline-block h-2 w-2 rounded-full",
               st.state === "done" && "bg-win",
-              st.state === "current" && "animate-pulseDot bg-amber-500",
-              st.state === "todo" && "bg-ink/15 dark:bg-white/20",
+              st.state === "current" && "animate-pulseDot bg-warn",
+              st.state === "todo" && "bg-track",
               st.state === "bad" && "bg-loss",
             )}
           />
@@ -168,6 +193,108 @@ export function TradeTimeline({ trade, tz }: { trade: TradeView; tz: string }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+// ───────────────────────────── v4 asset rows ─────────────────────────────
+
+/** Salary the team takes on in this trade (the players it receives, at their trade-time salary). */
+export function salaryIn(trade: Pick<TradeView, "assets">, teamId: string): number {
+  return trade.assets.filter((a) => a.type === "PLAYER" && a.toTeamId === teamId).reduce((s, a) => s + (a.salary ?? 0), 0);
+}
+
+/** Line 3 of a traded player's row: where he is today, from the receiving team's point of view. */
+export function whereNow(trade: Pick<TradeView, "status">, a: Pick<TradeAssetView, "holder" | "fromTeamId" | "toTeamId">, viewerTeamId?: string | null): string | null {
+  if (a.holder === undefined || trade.status === "PROPOSED" || trade.status === "ACCEPTED") return null;
+  if (a.holder === null) return "Not on a roster now";
+  const who = a.holder.teamId === viewerTeamId ? "your team" : a.holder.name;
+  if (trade.status === "REVERSED") return a.holder.teamId === a.fromTeamId ? `Back with ${who}` : `Now with ${who}`;
+  if (trade.status !== "COMPLETED") return null;
+  return a.holder.teamId === a.toTeamId ? null : `Now with ${who}`;
+}
+
+/** A shell with the player row's geometry (64px, inset hairline, none under the last row). */
+export function TradeAssetShell({ lead, title, sub, col, className }: { lead: React.ReactNode; title: React.ReactNode; sub?: React.ReactNode; col?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("group/prow relative", className)}>
+      <div className="flex min-h-16 items-center gap-2 border-b border-line py-1.5 group-last/prow:border-b-0">
+        <span className="flex w-[56px] shrink-0 justify-center">{lead}</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-headline text-ink">{title}</div>
+          {sub != null && sub !== false && <div className="mt-0.5 truncate text-footnote text-muted">{sub}</div>}
+        </div>
+        {col}
+      </div>
+    </div>
+  );
+}
+
+/** One received asset in the v4 card / trade page: player row, pick row or waiver budget row. */
+export function TradeAssetRow({
+  trade,
+  asset: a,
+  viewerTeamId,
+  teamName,
+  multi,
+  extra,
+}: {
+  trade: Pick<TradeView, "status">;
+  asset: TradeAssetView;
+  viewerTeamId?: string | null;
+  teamName: (id: string) => string;
+  /** 3+ teams: say who sent it */
+  multi?: boolean;
+  /** replaces the default line 3 (the trade page's "points since") */
+  extra?: React.ReactNode;
+}) {
+  const from = multi ? `From ${teamName(a.fromTeamId)}` : null;
+  if (a.type === "PLAYER" && a.player) {
+    const p = a.player;
+    const open = trade.status === "PROPOSED" || trade.status === "ACCEPTED";
+    const now = whereNow(trade, a, viewerTeamId);
+    const offerLine = open
+      ? [a.retainPercent ? `${a.retainPercent}% salary retained` : null, a.seasonPoints !== undefined ? `${fmtPts(a.seasonPoints, 1)} pts this season` : null].filter(Boolean).join(" · ")
+      : null;
+    const line = extra ?? ([from, now ?? offerLine].filter(Boolean).join(" · ") || null);
+    return (
+      <PlayerRow
+        player={{ id: p.id, name: p.fullName, short: shortName(p.fullName, p.position), position: p.position, nflTeam: p.team, injury: p.injuryStatus, espnId: a.espnId ?? null }}
+        line3={line ? typeof line === "string" ? <span className="truncate text-muted">{line}</span> : line : undefined}
+        cols={[
+          { label: "Salary", value: money(a.salary) },
+          { label: "Yrs", value: a.contractYears ?? "–" },
+        ]}
+      />
+    );
+  }
+  if (a.type === "PICK") {
+    const pk = a.pick;
+    const used = pk?.usedBy ? `Used at ${pk.slotLabel}: ${shortName(pk.usedBy.fullName, pk.usedBy.position)}` : null;
+    return (
+      <TradeAssetShell
+        lead={<PickIcon round={pk?.round} size={48} />}
+        title={pk ? pickTitle(pk) : a.label}
+        sub={extra ?? ([from, pk ? pickOrigin(pk, a.fromTeamId, teamName(a.fromTeamId)) : null, used].filter(Boolean).join(" · ") || null)}
+      />
+    );
+  }
+  return (
+    <TradeAssetShell
+      lead={<FabIcon size={48} />}
+      title="Waiver Budget"
+      sub={extra ?? `From ${teamName(a.fromTeamId)}`}
+      col={<RosterStat label="Amount" value={money(a.faabAmount ?? 0)} />}
+    />
+  );
+}
+
+/** "Reversed by the commissioner: “reason.”" — the grey inset at the end of a reversed trade. */
+export function ReversalInset({ note, className }: { note: string | null; className?: string }) {
+  return (
+    <p className={cn("rounded-tile bg-sunken px-3 py-2.5 text-callout text-ink [text-wrap:pretty]", className)}>
+      <b className="font-semibold">Reversed by the commissioner{note ? ":" : "."}</b>
+      {note ? ` “${note}”` : ""}
+    </p>
   );
 }
 
@@ -186,78 +313,85 @@ export function TradeCard({
   actions?: React.ReactNode;
   /** extra content under each team's assets (history "results so far"), keyed by team id */
   results?: Record<string, React.ReactNode>;
+  /** the fairness meter (and cap lines) of an offer; a settled league trade keeps its values on the trade page */
   showValues?: boolean;
   className?: string;
 }) {
   const ev = trade.evaluation;
-  const maxValue = Math.max(10, ...trade.assets.map((a) => a.value));
-  const teamName = new Map(trade.teams.map((t) => [t.teamId, t.name]));
+  const teamName = (id: string) => trade.teams.find((t) => t.teamId === id)?.name ?? "another team";
   const proposer = trade.teams.find((t) => t.teamId === trade.proposerTeamId);
   const multi = trade.teams.length > 2;
+  const open = trade.status === "PROPOSED" || trade.status === "ACCEPTED";
   const left = trade.status === "PROPOSED" ? timeLeft(trade.expiresAt) : trade.status === "ACCEPTED" ? timeLeft(trade.reviewEndsAt) : null;
+  const when = `${shortDay(tradeCardDate(trade), tz)} · Week ${trade.week}`;
+  const note = trade.resolutionNote && !open && trade.status !== "REVERSED" ? trade.resolutionNote : null;
+  const hasFooter = (showValues && ev && open) || trade.message || note || actions;
   return (
     <article className={cn("card overflow-hidden", className)}>
-      <header className="flex min-h-12 items-center gap-2 px-4 pt-2">
+      <Link
+        href={`/trades/${trade.id}`}
+        data-trade-card=""
+        aria-label={`Trade details: ${tradeStatusWord(trade.status)}, ${when}`}
+        className="flex min-h-12 items-center gap-2 border-b border-line px-4 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
+      >
         <StatusBadge status={trade.status} />
         {trade.parentTradeId && <Badge tone="purple">Counter</Badge>}
-        <span className="min-w-0 flex-1 truncate text-footnote text-muted">
-          {proposer && (
-            <>
-              <span className="font-semibold text-ink">{proposer.teamId === viewerTeamId ? "You" : proposer.abbrev || proposer.name}</span> proposed ·{" "}
-            </>
+        <span className="min-w-0 flex-1 truncate text-callout text-ink">{when}</span>
+        <span className="shrink-0 text-callout text-brand-600 dark:text-brand-400">Details</span>
+      </Link>
+      {open && (proposer || (left && left !== "ended")) && (
+        <p className="flex flex-wrap items-center gap-x-1 px-4 pt-2 text-footnote">
+          {left && left !== "ended" && (
+            <span className="flex items-center gap-1 font-semibold text-warn">
+              <Icon name="clock" size={13} /> {trade.status === "ACCEPTED" ? "Review ends" : "Expires"}: {left}
+            </span>
           )}
-          <span className="hidden min-[400px]:inline">Wk {trade.week} · </span>
-          {shortDay(trade.completedAt ?? trade.createdAt, tz)}
-        </span>
-        <MoreLink href={`/trades/${trade.id}`}>Details</MoreLink>
-      </header>
-      {left && left !== "ended" && (
-        <p className="flex items-center gap-1 px-4 text-footnote font-semibold text-amber-700 dark:text-amber-300">
-          <Clock size={13} aria-hidden /> {trade.status === "ACCEPTED" ? "Review" : "Expires"}: {left}
+          {proposer && (
+            <span className="text-muted">
+              {left && left !== "ended" ? "· " : ""}
+              {proposer.teamId === viewerTeamId ? "You" : proposer.abbrev || proposer.name} proposed
+            </span>
+          )}
         </p>
       )}
-      <div className={cn("grid md:divide-x md:divide-line/70", multi ? "md:grid-cols-3" : "md:grid-cols-2")}>
+      <div className={cn("grid md:divide-x md:divide-line", multi ? "md:grid-cols-3" : "md:grid-cols-2")}>
         {trade.teams.map((t, i) => {
           const incoming = trade.assets.filter((a) => a.toTeamId === t.teamId);
           const evT = ev?.teams.find((x) => x.teamId === t.teamId);
           const mine = t.teamId === viewerTeamId;
           return (
-            <section key={t.teamId} className={cn("min-w-0 px-4 pb-1 pt-3", i > 0 && "border-t border-line/70 md:border-t-0")}>
-              <div className="flex items-center gap-3">
-                <TeamLogo team={t} size={32} />
-                <div className="min-w-0 flex-1">
-                  <Link href={`/teams/${t.teamId}`} title={t.name} className={cn("block truncate text-headline leading-5 hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+            <section key={t.teamId} aria-label={`${t.name} receives`} className={cn("min-w-0 px-4", i > 0 && "border-t border-line md:border-t-0")}>
+              <div className="flex min-h-14 items-center gap-3 py-2">
+                <span className="flex w-[56px] shrink-0 justify-center">
+                  <TeamLogo team={t} size={32} />
+                </span>
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span title={t.name} className="truncate text-headline text-ink">
                     {t.name}
-                  </Link>
-                  <div className="truncate text-footnote leading-[18px] text-muted">
-                    {t.record ? `${t.record} · ` : ""}
-                    {mine ? "you receive" : "receives"}
-                    {trade.status === "PROPOSED" && (t.accepted ? <span className="font-semibold text-win"> · accepted</span> : <span className="font-semibold text-amber-700 dark:text-amber-300"> · pending</span>)}
-                  </div>
-                </div>
-                {showValues && evT && (
-                  <div className="shrink-0 text-right">
-                    <div className="numeral text-[20px] font-semibold leading-6 text-ink">{fmtValue(evT.received)}</div>
-                    <div className="text-badge font-semibold uppercase leading-4 tracking-[0.04em] text-muted">Value</div>
-                  </div>
-                )}
+                  </span>
+                  {mine && <YouTag />}
+                  {trade.status === "PROPOSED" && (
+                    <span className={cn("shrink-0 font-label text-label uppercase", t.accepted ? "text-win" : "text-muted")}>{t.accepted ? "Accepted" : "Waiting"}</span>
+                  )}
+                </span>
+                <BarTotal label="Salary In" value={money(salaryIn(trade, t.teamId))} />
               </div>
               {incoming.length ? (
-                <div className="mt-1 divide-y divide-line/70">
+                <div>
                   {incoming.map((a) => (
-                    <AssetLine key={a.id} asset={a} maxValue={maxValue} showValue={showValues} fromName={multi ? teamName.get(a.fromTeamId) : undefined} />
+                    <TradeAssetRow key={a.id} trade={trade} asset={a} viewerTeamId={viewerTeamId} teamName={teamName} multi={multi} />
                   ))}
                 </div>
               ) : (
-                <p className="py-3 text-footnote text-muted">Nothing — roster relief only.</p>
+                <p className="pb-3 text-footnote text-muted">Nothing: roster relief only.</p>
               )}
               {t.drops.length > 0 && (
-                <p className="mb-2 text-footnote text-muted">
+                <p className="border-t border-line py-2 text-footnote text-muted">
                   Drops <span className="font-semibold text-ink">{t.drops.map((d) => `${d.fullName} (${d.position})`).join(", ")}</span>
                 </p>
               )}
-              {evT?.cap && trade.status !== "COMPLETED" && trade.status !== "REVERSED" && (
-                <div className="mb-2">
+              {showValues && evT?.cap && open && (
+                <div className="pb-2">
                   <CapLine before={evT.cap.before} after={evT.cap.after} cap={evT.cap.cap} />
                 </div>
               )}
@@ -266,18 +400,19 @@ export function TradeCard({
           );
         })}
       </div>
-      {((showValues && ev) || trade.message || (trade.resolutionNote && !["PROPOSED", "ACCEPTED"].includes(trade.status)) || actions) && (
-        <footer className="space-y-3 border-t border-line/70 px-4 py-3">
-          {showValues && ev && (
+      {trade.status === "REVERSED" && <ReversalInset note={trade.resolutionNote} className="mx-4 mb-4 mt-1" />}
+      {hasFooter && (
+        <footer className="space-y-3 border-t border-line px-4 py-3">
+          {showValues && ev && open && (
             <FairnessMeter compact teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, received: t.received, net: t.net }))} fairness={ev.fairness} verdict={ev.verdict} tone={ev.verdictTone} />
           )}
           {trade.message && (
-            <p className="flex items-start gap-2 text-footnote leading-5 text-ink">
-              <MessageSquare size={14} className="mt-[3px] shrink-0 text-muted" aria-hidden />
+            <p className="flex items-start gap-2 text-footnote text-ink">
+              <Icon name="chatBubble" size={14} className="mt-[2px] shrink-0 text-muted" />
               <span className="min-w-0 break-words italic">“{trade.message}”</span>
             </p>
           )}
-          {trade.resolutionNote && !["PROPOSED", "ACCEPTED"].includes(trade.status) && <p className="text-footnote text-muted">{trade.resolutionNote}</p>}
+          {note && <p className="text-footnote text-muted">{note}</p>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </footer>
       )}

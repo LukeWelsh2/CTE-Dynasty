@@ -28,7 +28,7 @@ export const JOBS: JobDef[] = [
   {
     name: "sync-games",
     schedule: "7 * * * *",
-    description: "Refresh this week's and next week's NFL games, kickoff times and betting odds",
+    description: "Refresh this week's and next week's NFL games, kickoff times and game lines",
     run: async () => {
       const { syncWeekGames } = await import("@/lib/sync/espn-schedule");
       const s = await getNflState(true);
@@ -66,10 +66,16 @@ export const JOBS: JobDef[] = [
   {
     name: "sync-news",
     schedule: "*/10 * * * *",
-    description: "Player news + injury reports (ESPN / Sleeper)",
+    description: "Player news + injury reports",
     run: async () => {
       const { syncNewsAndInjuries } = await import("@/lib/sync/news");
-      return JSON.stringify(await syncNewsAndInjuries());
+      const result = await syncNewsAndInjuries();
+      // "news.new" on every league's topic (Research › News: "↑ n New Stories"). The event bus is in-process, so only
+      // browsers connected to this server see it: a run from the dev server's schedule or Commissioner › Emails & Jobs
+      // shows the pill, a CLI run (npm run job -- sync-news) never does.
+      const { publishNewsArrivals } = await import("@/lib/players/news-live");
+      await publishNewsArrivals(result).catch((e) => console.error("[sync-news] news.new", e));
+      return JSON.stringify(result);
     },
   },
   {
@@ -112,7 +118,7 @@ export const JOBS: JobDef[] = [
   {
     name: "process-waivers",
     schedule: "1 * * * *",
-    description: "Process FAB / waiver claims when a league's waiver run is due",
+    description: "Process waiver claims when a league's waiver run is due",
     run: async () => {
       const { processDueWaivers } = await import("@/lib/waivers/process");
       return processDueWaivers();

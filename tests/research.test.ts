@@ -218,3 +218,298 @@ test("lineupRisk buckets injury designations", () => {
   assert.equal(lineupRisk("Doubtful"), "doubtful");
   for (const s of ["Out", "IR", "PUP", "Sus", "Injured Reserve"]) assert.equal(lineupRisk(s), "out", s);
 });
+
+// ───────────────────────────── Research tab (Stage 4) ─────────────────────────────
+
+import {
+  ADP_POSITIONS,
+  TALENT_ONLY_CONTRACT,
+  adpBoard,
+  availabilityOptions,
+  compactCount,
+  isVideoUrl,
+  matchesRankAvailability,
+  noneSentence,
+  parseNewsScope,
+  parseRankAvailability,
+  rankBoard,
+  researchRedirect,
+  storyHeadPlayer,
+} from "@/lib/players/research";
+import { newsNewMessages, publishNewsArrivals } from "@/lib/players/news-live";
+import { LINEUP_STATUS_EVENTS, type NewsNewEvent } from "@/lib/realtime/events";
+import { playerValue, type PlayerValueInput, type ValueEnv } from "@/lib/value/model";
+import { DEFAULT_SETTINGS } from "@/lib/settings/schema";
+import { STATS_PATH } from "@/lib/players/filters";
+
+test("newsNewMessages: one news.new per league (deduplicated), none when the run stored nothing", () => {
+  assert.deepEqual(newsNewMessages(3, "n9", ["lg-a", "lg-b", "lg-a"]), [
+    { topic: "league:lg-a", type: "news.new", data: { count: 3, newestId: "n9" } },
+    { topic: "league:lg-b", type: "news.new", data: { count: 3, newestId: "n9" } },
+  ]);
+  assert.deepEqual(newsNewMessages(0, "n9", ["lg-a"]), []);
+  assert.deepEqual(newsNewMessages(-2, null, ["lg-a"]), []);
+  assert.deepEqual(newsNewMessages(2.7, null, []), []);
+});
+
+test("publishNewsArrivals: publishes once per league with the newest id; nothing (and no lookups) for an empty run", async () => {
+  const sent: { topic: string; type: string; data: NewsNewEvent }[] = [];
+  let lookups = 0;
+  const deps = {
+    publish: (topic: string, type: string, data: NewsNewEvent) => void sent.push({ topic, type, data }),
+    newestId: async () => (lookups++, "story-2"),
+    leagueIds: async () => (lookups++, ["one", "two"]),
+  };
+  assert.equal(await publishNewsArrivals({ news: 4 }, deps), 2);
+  assert.deepEqual(sent, [
+    { topic: "league:one", type: "news.new", data: { count: 4, newestId: "story-2" } },
+    { topic: "league:two", type: "news.new", data: { count: 4, newestId: "story-2" } },
+  ]);
+  sent.length = 0;
+  lookups = 0;
+  assert.equal(await publishNewsArrivals({ news: 0 }, deps), 0);
+  assert.equal(sent.length, 0);
+  assert.equal(lookups, 0);
+});
+
+test("LINEUP_STATUS_EVENTS includes news.new so the Roster dot rechecks injuries", () => {
+  assert.ok((LINEUP_STATUS_EVENTS as readonly string[]).includes("news.new"));
+});
+
+test("rankBoard: best first, ties share the better rank and break by name, missing values dropped", () => {
+  const rows = [
+    { n: "Delta", v: 50 },
+    { n: "Alpha", v: 80 },
+    { n: "Charlie", v: 50 },
+    { n: "Bravo", v: null },
+    { n: "Echo", v: Number.NaN },
+    { n: "Foxtrot", v: 20 },
+  ];
+  const desc = rankBoard(rows, (r) => r.v, (r) => r.n);
+  assert.deepEqual(
+    desc.map((x) => [x.row.n, x.rank]),
+    [
+      ["Alpha", 1],
+      ["Charlie", 2],
+      ["Delta", 2],
+      ["Foxtrot", 4],
+    ],
+  );
+  const asc = rankBoard(rows, (r) => r.v, (r) => r.n, "asc");
+  assert.deepEqual(
+    asc.map((x) => [x.row.n, x.rank]),
+    [
+      ["Foxtrot", 1],
+      ["Charlie", 2],
+      ["Delta", 2],
+      ["Alpha", 4],
+    ],
+  );
+});
+
+function valueEnv(): ValueEnv {
+  return {
+    settings: DEFAULT_SETTINGS,
+    teams: 12,
+    remainingWeeks: 7,
+    seasonWeeks: 17,
+    remainingRegularWeeks: 4,
+    replacement: { QB: 13, RB: 10, WR: 10, TE: 10, K: 8, DEF: 6 },
+    dollarsPerPoint: 0.35,
+    scale: 0.125,
+    nextDraftSeason: 2027,
+    projectedSlots: { worst: 1, best: 12 },
+    slotConfidence: 1,
+  };
+}
+
+function valueInput(over: Partial<PlayerValueInput>): PlayerValueInput {
+  return {
+    id: "x",
+    position: "WR",
+    age: 25,
+    yearsExp: 3,
+    injuryStatus: null,
+    rosPoints: 7 * 15,
+    rosGames: 7,
+    scheduledGames: 7,
+    seasonPpg: 15,
+    gamesPlayed: 10,
+    salary: 10,
+    contractYears: 2,
+    isRookieContract: false,
+    ...over,
+  };
+}
+
+test("Talent Only: the contract drops out, so production orders the board where Dynasty lets a big salary drag a player down", () => {
+  const e = valueEnv();
+  // invented players: a productive receiver on a huge deal and a lesser one on a minimum deal
+  const pricey = valueInput({ id: "pricey", seasonPpg: 17, rosPoints: 7 * 17, salary: 90, contractYears: 4 });
+  const bargain = valueInput({ id: "bargain", seasonPpg: 15, rosPoints: 7 * 15, salary: 1, contractYears: 4 });
+  const fa = valueInput({ id: "fa", seasonPpg: 16, rosPoints: 7 * 16, salary: null, contractYears: null });
+  const dynasty = (p: PlayerValueInput) => playerValue(p, e).value;
+  const talent = (p: PlayerValueInput) => playerValue({ ...p, ...TALENT_ONLY_CONTRACT }, e).value;
+  if (DEFAULT_SETTINGS.salaryCap.enabled && DEFAULT_SETTINGS.contracts.enabled) {
+    assert.ok(dynasty(pricey) < talent(pricey), "a big salary lowers the dynasty value");
+    assert.ok(dynasty(bargain) > talent(bargain), "a bargain contract adds surplus");
+  }
+  // a free agent has no contract either way
+  assert.equal(talent(fa), dynasty(fa));
+  const board = rankBoard([pricey, bargain, fa], talent, (p) => p.id);
+  assert.deepEqual(
+    board.map((b) => b.row.id),
+    ["pricey", "fa", "bargain"],
+  );
+  assert.deepEqual(TALENT_ONLY_CONTRACT, { salary: null, contractYears: null });
+});
+
+test("adpBoard: QB–TE only, ADP RK ascending with shared ties, VAL RK among the same players (or the position's)", () => {
+  const e = (id: string, position: string, adp: number, value: number | null) => ({ id, name: id, position, adp, value });
+  const entries = [e("qb1", "QB", 12, 70), e("rb1", "RB", 3, 60), e("wr1", "WR", 3, 90), e("te1", "TE", 40, null), e("k1", "K", 200, 10), e("rb2", "RB", 20, 65)];
+  assert.deepEqual([...ADP_POSITIONS], ["QB", "RB", "WR", "TE"]);
+  const all = adpBoard(entries, "ALL");
+  assert.deepEqual(
+    all.map((b) => [b.entry.id, b.adpRank, b.valueRank]),
+    [
+      ["rb1", 1, 4],
+      ["wr1", 1, 1],
+      ["qb1", 3, 2],
+      ["rb2", 4, 3],
+      ["te1", 5, null],
+    ],
+  );
+  const rbs = adpBoard(entries, "RB");
+  assert.deepEqual(
+    rbs.map((b) => [b.entry.id, b.adpRank, b.valueRank]),
+    [
+      ["rb1", 1, 2],
+      ["rb2", 2, 1],
+    ],
+  );
+  assert.deepEqual(adpBoard(entries, "K"), []);
+});
+
+test("Players filters: rookies, availability parsing and the picker's options", () => {
+  assert.equal(parseRankAvailability("ROOKIE", true), "rookie");
+  assert.equal(parseRankAvailability("mine", false), "all");
+  assert.equal(parseRankAvailability("nope", true), "all");
+  assert.equal(matchesRankAvailability("rookie", null, "t1", 0), true);
+  assert.equal(matchesRankAvailability("rookie", null, "t1", 2), false);
+  assert.equal(matchesRankAvailability("fa", null, "t1", 2), true);
+  assert.equal(matchesRankAvailability("mine", "t1", "t1", 4), true);
+  assert.equal(matchesRankAvailability("rostered", "t2", "t1", 4), true);
+  assert.deepEqual(
+    availabilityOptions({ hasTeam: true, teamName: "Team A", rookies: true }).map((o) => o.value),
+    ["all", "mine", "fa", "rostered", "rookie"],
+  );
+  assert.deepEqual(
+    availabilityOptions({ hasTeam: false, myTeams: true }).map((o) => o.value),
+    ["all", "fa", "rostered"],
+  );
+  assert.deepEqual(
+    availabilityOptions({ hasTeam: true, myTeams: true }).map((o) => o.value),
+    ["all", "mine", "myteams", "fa", "rostered"],
+  );
+});
+
+test("News: scope parsing keeps today's values, video stories, the head player", () => {
+  assert.equal(parseNewsScope("mine"), "mine");
+  assert.equal(parseNewsScope("MyTeams"), "myteams");
+  assert.equal(parseNewsScope("fa"), "fa");
+  assert.equal(parseNewsScope("rostered"), "rostered");
+  assert.equal(parseNewsScope("everything"), "all");
+  assert.equal(parseNewsScope(undefined), "all");
+  assert.equal(isVideoUrl("https://example.com/nfl/video/clip-1"), true);
+  assert.equal(isVideoUrl("https://example.com/nfl/story/1"), false);
+  assert.equal(isVideoUrl(null), false);
+  const ps = [
+    { id: "a", position: "QB" },
+    { id: "b", position: "TE" },
+    { id: "c", position: "WR" },
+  ];
+  assert.equal(storyHeadPlayer(ps, new Set(["c"]), null)?.id, "c");
+  assert.equal(storyHeadPlayer(ps, new Set(), ["TE"])?.id, "b");
+  assert.equal(storyHeadPlayer(ps, new Set(), null)?.id, "a");
+  assert.equal(storyHeadPlayer([], new Set(), null), null);
+});
+
+test("compactCount: trend counts never get cut", () => {
+  assert.equal(compactCount(343_413), "343K");
+  assert.equal(compactCount(16_640), "16.6K");
+  assert.equal(compactCount(99_700), "99.7K");
+  assert.equal(compactCount(99_960), "100K");
+  assert.equal(compactCount(1_000), "1K");
+  assert.equal(compactCount(950), "950");
+  assert.equal(compactCount(-4), "0");
+});
+
+test("researchRedirect: old addresses keep every parameter (repeated ones too), extras first", () => {
+  assert.equal(researchRedirect("/research", { scope: "mine" }), "/research?scope=mine");
+  assert.equal(researchRedirect("/research/injuries", {}), "/research/injuries");
+  assert.equal(researchRedirect("/research/injuries", { by: "team", view: "old" }, { view: "inactives" }), "/research/injuries?view=inactives&by=team");
+  assert.equal(researchRedirect("/research/rankings", { view: "week", pos: ["RB", "WR"], x: undefined }), "/research/rankings?view=week&pos=RB&pos=WR");
+});
+
+test("noneSentence: the empty list's sentence from the universe, the Players filter and the position", () => {
+  assert.equal(noneSentence("the 25 hot players", "fa", "TE"), "None of the 25 hot players are free agent tight ends.");
+  assert.equal(noneSentence("the 25 cold players", "fa", "ALL"), "None of the 25 cold players are free agents.");
+  assert.equal(noneSentence("the 600 players on this board", "rookie", "DEF"), "None of the 600 players on this board are rookie defenses.");
+  assert.equal(noneSentence("the 300 in ADP", "mine", "QB"), "None of the 300 in ADP are quarterbacks on your roster.");
+});
+
+test("Stats links stay on Research (tests/players.test.ts pins playersHref's paths)", () => {
+  assert.equal(STATS_PATH, "/research/stats");
+});
+
+// ───────────────────────────── Stage 4 fix round 1 ─────────────────────────────
+
+import { BETTING_SQL, isBettingStory, newsAgo } from "@/lib/players/logic";
+
+test("storyHeadPlayer: with position/team filters the head matches both (mine first), else mine, else the first", () => {
+  const ps = [
+    { id: "r1", position: "RB", team: "AAA" },
+    { id: "q1", position: "QB", team: "BBB" },
+    { id: "q2", position: "QB", team: "CCC" },
+    { id: "q3", position: "QB", team: "CCC" },
+  ];
+  // a roster player who does not match the filters no longer heads the story
+  assert.equal(storyHeadPlayer(ps, new Set(["r1"]), ["QB"], "CCC")?.id, "q2");
+  assert.equal(storyHeadPlayer(ps, new Set(["r1", "q3"]), ["QB"], "CCC")?.id, "q3");
+  assert.equal(storyHeadPlayer(ps, new Set(["r1"]), ["QB"])?.id, "q1");
+  assert.equal(storyHeadPlayer(ps, new Set(["r1"]), null, "BBB")?.id, "q1");
+  // nobody matches: mine, then the first tagged
+  assert.equal(storyHeadPlayer(ps, new Set(["q2"]), ["TE"], "CCC")?.id, "q2");
+  assert.equal(storyHeadPlayer(ps, new Set(), ["TE"], null)?.id, "r1");
+  // no filter: mine first
+  assert.equal(storyHeadPlayer(ps, new Set(["q3"]), null, null)?.id, "q3");
+});
+
+test("isBettingStory: betting addresses and bet wording; BETTING_SQL is the same rule for Postgres", () => {
+  assert.equal(isBettingStory({ headline: "How to bet the late game: tips and our top prop plays" }), true);
+  assert.equal(isBettingStory({ headline: "Early bets for Week 9" }), true);
+  assert.equal(isBettingStory({ headline: "Weekly lines and totals", url: "https://example.test/x/betting/story/_/id/1" }), true);
+  assert.equal(isBettingStory({ headline: "Receiver says his knee is feeling better" }), false);
+  assert.equal(isBettingStory({ headline: "His odds to play again this season depend on rehab" }), false);
+  assert.equal(isBettingStory({ headline: "Quarterback limited at practice", url: "https://example.test/nfl/player/_/id/2" }), false);
+  // Postgres: \m / \M are the word boundaries JavaScript writes as \b
+  const words = BETTING_SQL.headline.replace(/^\\m/, "").replace(/\\M$/, "");
+  const js = new RegExp(`\\b${words}\\b`, "i");
+  for (const h of ["How to bet the game", "Early bets", "Sports betting scandals", "Best player props", "Feeling better", "A tebow-style run"]) {
+    assert.equal(js.test(h), isBettingStory({ headline: h }), h);
+  }
+  assert.equal(new RegExp(BETTING_SQL.url, "i").test("https://example.test/a/odds/b"), true);
+});
+
+test("newsAgo: minutes, hours, days, then the date in the league time zone", () => {
+  const now = Date.UTC(2026, 11, 10, 12, 0);
+  assert.equal(newsAgo(new Date(now - 20_000), now, "America/New_York"), "Just now");
+  assert.equal(newsAgo(new Date(now - 12 * 60_000), now, "America/New_York"), "12m ago");
+  assert.equal(newsAgo(new Date(now - 3 * 3_600_000), now, "America/New_York"), "3h ago");
+  assert.equal(newsAgo(new Date(now - 2 * 86_400_000), now, "America/New_York"), "2d ago");
+  // 02:30 UTC on Dec 3 is still Dec 2 in New York and Los Angeles, already Dec 3 in UTC
+  const old = new Date(Date.UTC(2026, 11, 3, 2, 30)).toISOString();
+  assert.equal(newsAgo(old, now, "America/New_York"), "Dec 2");
+  assert.equal(newsAgo(old, now, "America/Los_Angeles"), "Dec 2");
+  assert.equal(newsAgo(old, now, "UTC"), "Dec 3");
+});

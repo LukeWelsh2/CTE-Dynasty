@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { Button, EmptyRow, KeyChips, Note, StickyActionBar } from "@/components/ui/core";
 import { BarTotal, RosterRow as RosterRowView, SectionBar, SlotPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
+import { PlayerCardModal } from "@/components/players/player-card";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
 import { saveLineupAction } from "@/lib/team/actions";
@@ -141,6 +142,8 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
   const router = useRouter();
   const { view, setView, views } = useRosterView();
   const [sheet, setSheet] = useState<Sheet>(null);
+  // a tap on a row's name or photo opens the player card sheet in place (Stage 4); the name keeps its /players/[id] href
+  const [card, setCard] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
@@ -390,7 +393,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
   const findHref = (() => {
     const s = alert?.slot ? slots.find((d) => slotId(d.key, d.index) === alert.slot) : undefined;
     const pos = s && s.eligible.length === 1 ? s.eligible[0] : null;
-    return `/players?status=available${pos ? `&pos=${pos}` : ""}`;
+    return `/moves?seg=waivers${pos ? `&pos=${pos}` : ""}`;
   })();
 
   const starterInfo = starterRows.map((r) => ({ playerId: r.playerId, team: r.nflTeam, short: r.short }));
@@ -467,6 +470,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
         }
         player={{ id: r.playerId, name: r.name, short: r.short, position: r.position, nflTeam: r.nflTeam, injury: r.injuryStatus, espnId: r.espnId }}
         href={`/players/${r.playerId}`}
+        onOpen={() => setCard(r.playerId)}
         news={r.hasNews}
         nameExtra={
           <>
@@ -822,6 +826,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
       )}
       <WeekSheet open={sheet?.kind === "week"} onClose={() => setSheet(null)} data={data} rows={rows} assign={shown} weekNav={weekNav} now={now} />
       <ViewSheet open={sheet?.kind === "view"} onClose={() => setSheet(null)} view={view} views={views} onPick={(v: RosterView) => setView(v)} />
+      {card && <PlayerCardModal playerId={card} onClose={() => setCard(null)} />}
     </div>
   );
 }
