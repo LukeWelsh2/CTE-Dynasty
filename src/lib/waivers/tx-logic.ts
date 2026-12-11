@@ -116,6 +116,11 @@ export interface TradeRowTeam {
   logoUrl?: string | null;
   primaryColor?: string | null;
   secondaryColor?: string | null;
+  /**
+   * the manager's first name shown before the team name ("Avery - Gridiron Gang", managerFirstName); null = none;
+   * left out = the league map the app shell provides (<TeamName>)
+   */
+  manager?: string | null;
 }
 
 /** One asset on a compact trade row. `player` is set for PLAYER assets (the lead photo uses it). */

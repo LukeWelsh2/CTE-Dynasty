@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { capHit, isIrEligible, isTaxiEligible, validateRoster } from "@/lib/roster";
 import { pickShortLabel } from "@/lib/picks";
-import { Alert, Badge, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, type SummaryItem } from "@/components/ui/core";
+import { Alert, Badge, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { FaabAdjust, ForceAdd, PickOwnerSelect, RosterEditor, type RosterRow } from "@/components/commissioner/roster-tools";
@@ -11,7 +11,7 @@ import { amnestyUsedCount } from "@/lib/commissioner/roster-data";
 import { forgiveDeadMoney } from "@/lib/commissioner/roster-actions";
 import { fmtDateTime } from "@/lib/commissioner/time";
 import { cn, fmtMoney, timeAgo } from "@/lib/utils";
-import { managerLabel } from "@/lib/manager-label";
+import { managerFirstName, managerLabel, teamLabel } from "@/lib/manager-label";
 
 export const metadata = { title: "Rosters & Contracts" };
 
@@ -118,7 +118,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
       {/* team picker: scrolls sideways on phones, the current team stays in view */}
       <ScrollRow as="nav" aria-label="Choose a team" className="-mx-4 mb-4 gap-2 px-4 pb-0.5 sm:mx-0 sm:px-0">
         {teams.map((t) => (
-          <Chip key={t.id} href={`/commissioner/rosters?team=${t.id}`} active={t.id === team.id} scroll={false} icon={<TeamLogo team={t} size={22} round />} count={countByTeam.get(t.id) ?? 0} title={t.name} className="pl-1.5">
+          <Chip key={t.id} href={`/commissioner/rosters?team=${t.id}`} active={t.id === team.id} scroll={false} icon={<TeamLogo team={t} size={22} round />} count={countByTeam.get(t.id) ?? 0} title={teamLabel(t.name, managerFirstName(t))} className="pl-1.5">
             {t.abbrev}
           </Chip>
         ))}
@@ -166,7 +166,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
             )}
           </Panel>
 
-          <Panel title="Draft picks" subtitle={`${ownedPicks.filter((p) => p.ownerTeamId === team.id).length} owned · unused`} info={<p>Unused picks {team.name} owns or originally held. Change a pick&apos;s owner to move it between teams. Picks are created for the next {settings.trades.futurePickYears} seasons × {settings.draft.rookie.rounds} rounds at season rollover.</p>} noPad>
+          <Panel title="Draft picks" subtitle={`${ownedPicks.filter((p) => p.ownerTeamId === team.id).length} owned · unused`} info={<p>Unused picks <TeamName team={team} wrap /> owns or originally held. Change a pick&apos;s owner to move it between teams. Picks are created for the next {settings.trades.futurePickYears} seasons × {settings.draft.rookie.rounds} rounds at season rollover.</p>} noPad>
             {ownedPicks.length ? (
               <ul className="divide-y divide-line/70 border-t border-line/70">
                 {ownedPicks.map((p) => {
@@ -179,7 +179,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                           {p.overall ? <span className="ml-1 text-footnote font-normal text-muted">#{p.overall}</span> : null}
                         </span>
                         <span className="block truncate text-footnote leading-[18px] text-muted">
-                          {p.originalTeam.name}
+                          <TeamName team={{ id: p.originalTeamId, name: p.originalTeam.name }} wrap className="font-medium" />
                           {p.ownerTeamId !== team.id ? " · traded away" : ""}
                         </span>
                       </span>
@@ -245,7 +245,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                         {amnesty.remaining > 0 && (
                           <ActionButton
                             action={forgiveDeadMoney.bind(null, { playerId: d.playerId, teamId: team.id, season: null, amnesty: true })}
-                            confirm={`Use one of ${team.name}'s amnesty cuts (${amnesty.remaining} left) to wipe all of ${d.name}'s remaining dead money?`}
+                            confirm={`Use one of ${teamLabel(team.name, managerFirstName(team))}'s amnesty cuts (${amnesty.remaining} left) to wipe all of ${d.name}'s remaining dead money?`}
                             size="sm"
                             variant="secondary"
                           >

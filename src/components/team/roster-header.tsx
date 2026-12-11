@@ -2,7 +2,8 @@
 // The Roster tab's team header (docs/DESIGN.md §6.2, prototype `.rhead`): a 56px team disc, the team name as a button
 // with ▾ that opens the Teams sheet, line 2 "manager · W-L · Nth place", line 3 "$X cap room · $Y waiver budget", then
 // the quick tiles: Add · Trades · Waivers · News · More (each sheet lives here). The team name is the page's title in
-// the phone top bar once the header scrolls away.
+// the phone top bar once the header scrolls away. The name has no manager first name in front (docs/DESIGN.md §4.4):
+// line 2 under it is the manager; the sheets it opens carry the "Avery - Gridiron Gang" form (TeamName).
 //
 // ┌─ FROZEN PROPS (S2-A → S2-B) ──────────────────────────────────────────────────────────────────────────────────────┐
 // │ <RosterHeader data teams myTeamId manageOthers variant? line3? tiles? commishNote? sheets? onManageAnother? />     │
@@ -20,8 +21,8 @@
 // │   onManageAnother the More sheet's "Manage Another Team" (opens the Teams sheet when omitted)                     │
 // └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { TeamLogo } from "@/components/ui/core";
+import { useMemo, useState, type ReactNode } from "react";
+import { TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { usePublishContext } from "@/components/ui/shell-context";
 import { QuickTiles, type QuickTile } from "@/components/ui/tiles";
@@ -47,7 +48,8 @@ export interface RosterHeaderProps {
   variant?: "mine" | "other";
   line3?: ReactNode;
   tiles?: QuickTile[];
-  commishNote?: string;
+  /** commissioner mode note above the header (a sentence; may name the team with <TeamName wrap />) */
+  commishNote?: ReactNode;
   sheets?: RosterHeaderSheets;
   onManageAnother?: () => void;
 }
@@ -98,7 +100,10 @@ export function CapBudgetLine({ cap, budget, budgetUnknown }: { cap: number | nu
 export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "mine", line3, tiles, commishNote, sheets, onManageAnother }: RosterHeaderProps) {
   const [open, setOpen] = useState<SheetKey>(null);
   const { team, owner } = data;
-  const titleRef = usePublishContext({ title: team.name });
+  // the phone top bar's title once the large title has scrolled away: no manager line is near it there, so it names
+  // the manager (§4.4) — memoized, so the shell is not re-published on every render
+  const barTitle = useMemo(() => <TeamName team={{ id: team.id, name: team.name }} />, [team.id, team.name]);
+  const titleRef = usePublishContext({ title: barTitle });
   const close = () => setOpen(null);
   const mine = variant === "mine";
 
@@ -176,7 +181,7 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
       <TeamsSheet open={open === "teams"} onClose={close} teams={teams} currentId={team.id} myTeamId={myTeamId} manageOthers={manageOthers} />
       {sheets && (
         <>
-          <WaiversSheet open={open === "waivers"} onClose={close} teamName={team.name} data={sheets.waivers} timezone={sheets.timezone} />
+          <WaiversSheet open={open === "waivers"} onClose={close} team={team} data={sheets.waivers} timezone={sheets.timezone} />
           <NewsSheet open={open === "news"} onClose={close} items={sheets.news.items} total={sheets.news.total} timezone={sheets.timezone} />
           <MoreSheet
             open={open === "more"}

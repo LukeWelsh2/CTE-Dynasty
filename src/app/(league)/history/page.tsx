@@ -7,16 +7,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Crown, Flame, Medal } from "lucide-react";
 import { getLeagueContext } from "@/lib/league";
-import { currentPlayoffTeams, identityFor, loadLeagueHistory, loadStandings, seasonFinishes } from "@/lib/stats/load";
+import { currentPlayoffTeams, identityFor, loadLeagueHistory, loadStandings, seasonFinishes, type ManagerIdentity } from "@/lib/stats/load";
 import { gameWeekLabel, recordsBook, seasonPointRecords, streakRecords, type GameRow } from "@/lib/stats/manager-stats";
 import { allTimeStandings, seasonScoreSpread, seasonSummaries, seasonTotals, weeklyHighs, weeklyTopScores } from "@/lib/stats/history";
 import { recapHref } from "@/lib/recap/queries";
 import { playoffEndWeek } from "@/lib/commissioner/settings-validate";
 import { playoffSchedule } from "@/lib/playoffs/structure";
-import { Avatar, Badge, BarTotal, ButtonCard, ButtonStack, EmptyState, MoreLink, PageHeader, SectionBar, SeeAll, SegmentedLinks, StatGrid, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { Avatar, Badge, BarTotal, ButtonCard, ButtonStack, EmptyState, MoreLink, PageHeader, SectionBar, SeeAll, SegmentedLinks, StatGrid, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { ShowMore } from "@/components/ui/client";
-import { DiscRow, ExpandRow, GlyphDisc, ManagerChip, NumCol, fmtRecord, pct3 } from "@/components/community/bits";
+import { DiscRow, ExpandRow, GlyphDisc, ManagerChip, ManagerName as IdentityName, NumCol, fmtRecord, pct3 } from "@/components/community/bits";
+import { teamLabel } from "@/lib/manager-label";
 import { cn, fmtPts, ordinal } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "History & Records" };
@@ -42,6 +43,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const seasonRecs = seasonPointRecords(seasonTotals(finishes), 5);
   const who = (key: string) => identityFor(history, key);
   const teamOf = (id: string) => history.teamById.get(id);
+  /** this season's manager's first name for a team (the KPI titles) */
+  const seasonFirst = (teamId: string) => who(history.ownerOf(teamId, ctx.season) ?? `team:${teamId}`).firstName;
   const finalWeek = playoffEndWeek(ctx.settings.playoffs);
 
   // trophy case: anyone with a title, runner-up, regular-season crown or weekly top score
@@ -65,22 +68,60 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const pts = (n: number) => fmtPts(n, decimals);
   const myKey = [...history.managers.entries()].find(([, m]) => m.userId === ctx.user.id)?.[0];
 
-  const gameMeta = (g: GameRow) => {
+  // "2024 · Week 5 vs Avery - Gridiron Gang · Playoffs": the opponent with that game's manager's first name (§4.4)
+  const gameMetaParts = (g: GameRow) => {
     const opp = teamOf(g.oppTeamId);
-    return `${g.season} · ${gameWeekLabel(g)}${opp ? ` vs ${opp.name}` : ""}${g.isChampionship ? " · Final" : g.isPlayoff ? (g.isConsolation ? " · Consolation" : " · Playoffs") : ""}`;
+    const suffix = g.isChampionship ? " · Final" : g.isPlayoff ? (g.isConsolation ? " · Consolation" : " · Playoffs") : "";
+    return { head: `${g.season} · ${gameWeekLabel(g)}`, opp, first: opp ? who(g.oppOwnerKey).firstName : null, suffix };
   };
+  const gameMeta = (g: GameRow) => {
+    const { head, opp, first, suffix } = gameMetaParts(g);
+    return `${head}${opp ? ` vs ${teamLabel(opp.name, first)}` : ""}${suffix}`;
+  };
+  // a team in a narrow three-up KPI cell: on phones its abbreviation (§4.4 "Not here"), from sm up the full
+  // "Avery - Gridiron Gang" form (the season's own manager)
+  const KpiTeam = ({ id, name, first }: { id: string; name: string; first: string | null }) => {
+    const abbrev = teamOf(id)?.abbrev;
+    if (!abbrev) return <TeamName team={{ name }} manager={first} className="text-headline" />;
+    return (
+      <>
+        <span className="block truncate text-headline sm:hidden" title={teamLabel(name, first)}>
+          {abbrev}
+        </span>
+        <TeamName team={{ name }} manager={first} className="text-headline max-sm:hidden" />
+      </>
+    );
+  };
+  const GameMeta = ({ g }: { g: GameRow }) => {
+    const { head, opp, first, suffix } = gameMetaParts(g);
+    return (
+      <>
+        {head}
+        {opp && (
+          <>
+            {" vs "}
+            <TeamName team={opp} manager={first} wrap className="font-medium" />
+          </>
+        )}
+        {suffix}
+      </>
+    );
+  };
+  // a team name in a row whose second line names the manager: no first name in front (§4.4); an unowned team's
+  // "manager" line is the team itself, so its row keeps the manager to invite's first name
+  const prefixBeside = (m: ManagerIdentity) => (m.userId ? null : m.firstName);
   const abbrevOf = (teamId: string) => teamOf(teamId)?.abbrev ?? "";
   const FLAT = "[&>li+li]:border-t [&>li+li]:border-line";
 
   const RankNum = ({ n }: { n: number }) => <span className={cn("numeral w-5 shrink-0 text-center text-headline", n === 1 ? "text-ink" : "text-muted")}>{n}</span>;
 
-  const ManagerName = ({ m }: { m: { userId: string | null; name: string } }) =>
+  const ManagerName = ({ m }: { m: ManagerIdentity }) =>
     m.userId ? (
       <Link href={`/managers/${m.userId}`} className="block truncate text-subhead font-bold text-ink [@media(hover:hover)]:hover:underline" title={m.name}>
         {m.name}
       </Link>
     ) : (
-      <span className="block truncate text-subhead font-bold text-ink">{m.name}</span>
+      <IdentityName m={m} className="block truncate text-subhead font-bold text-ink" />
     );
 
   const RecordList = ({ title, rows, unit = "Points", empty }: { title: string; rows: { game: GameRow; value: number }[]; unit?: string; empty?: string }) => (
@@ -98,7 +139,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 <span className="min-w-0 flex-1">
                   <ManagerName m={m} />
                   <span className="block truncate text-footnote text-muted" title={gameMeta(r.game)}>
-                    {gameMeta(r.game)}
+                    <GameMeta g={r.game} />
                   </span>
                 </span>
                 <NumCol label={unit} value={fmtPts(r.value)} wide />
@@ -144,14 +185,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               label: "High",
               value: pts(spread.high!.pf),
               sub: `${abbrevOf(spread.high!.teamId)} · Week ${spread.high!.week}`,
-              title: `${ctx.season} high score: ${teamOf(spread.high!.teamId)?.name ?? ""}, Week ${spread.high!.week}`,
+              title: `${ctx.season} high score: ${teamLabel(teamOf(spread.high!.teamId)?.name ?? "", seasonFirst(spread.high!.teamId))}, Week ${spread.high!.week}`,
             },
             { label: "Average", value: pts(spread.average!), sub: "per team", title: `${ctx.season} average team score, ${spread.games} scores` },
             {
               label: "Low",
               value: pts(spread.low!.pf),
               sub: `${abbrevOf(spread.low!.teamId)} · Week ${spread.low!.week}`,
-              title: `${ctx.season} low score: ${teamOf(spread.low!.teamId)?.name ?? ""}, Week ${spread.low!.week}`,
+              title: `${ctx.season} low score: ${teamLabel(teamOf(spread.low!.teamId)?.name ?? "", seasonFirst(spread.low!.teamId))}, Week ${spread.low!.week}`,
             },
           ]}
         />
@@ -188,7 +229,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             {champTeam ? <TeamLogo team={champTeam} size={40} round /> : <Avatar name={champ.name} src={champ.avatarUrl} size={40} />}
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-subhead font-bold text-ink">
-                                {s.season} · {s.champion.teamName || champTeam?.name}
+                                {s.season} · <TeamName team={{ name: s.champion.teamName || champTeam?.name || "" }} manager={prefixBeside(champ)} wrap />
                               </span>
                               <span className="block truncate text-footnote text-muted">
                                 {champ.name} · {trophy}
@@ -213,10 +254,21 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       <StatGrid
                         cols={3}
                         items={[
-                          { label: "Runner-Up", value: <span className="block truncate text-headline">{s.runnerUp ? s.runnerUp.teamName || teamOf(s.runnerUp.teamId)?.name : "—"}</span> },
+                          {
+                            label: "Runner-Up",
+                            value: s.runnerUp ? (
+                              <KpiTeam id={s.runnerUp.teamId} name={s.runnerUp.teamName || teamOf(s.runnerUp.teamId)?.name || ""} first={who(s.runnerUp.key).firstName} />
+                            ) : (
+                              <span className="block truncate text-headline">—</span>
+                            ),
+                          },
                           {
                             label: s.inProgress ? "1st Now" : "Top Seed",
-                            value: <span className="block truncate text-headline">{s.topSeed ? s.topSeed.teamName : "—"}</span>,
+                            value: s.topSeed ? (
+                              <KpiTeam id={s.topSeed.teamId} name={s.topSeed.teamName} first={who(s.topSeed.key).firstName} />
+                            ) : (
+                              <span className="block truncate text-headline">—</span>
+                            ),
                             sub: s.topSeed ? fmtRecord(s.topSeed.wins, s.topSeed.losses, s.topSeed.ties) : undefined,
                           },
                           {
@@ -228,7 +280,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       />
                       {s.inProgress && leader && (
                         <p className="numeral mt-2 text-footnote text-muted">
-                          Leader: {leader.team.name} · {fmtRecord(leader.wins, leader.losses, leader.ties)} · {fmtPts(leader.pointsFor, 1)} PF
+                          Leader: <TeamName team={leader.team} wrap className="font-medium" /> · {fmtRecord(leader.wins, leader.losses, leader.ties)} · {fmtPts(leader.pointsFor, 1)} PF
                         </p>
                       )}
                       {s.inProgress && (
@@ -262,7 +314,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         <DiscRow
                           href={recapHref(h.week, h.season, ctx.season)}
                           lead={t ? <TeamLogo team={t} size={40} round /> : <Avatar name={who(h.ownerKey).name} size={40} />}
-                          title={t?.name ?? who(h.ownerKey).name}
+                          title={t ? <TeamName team={t} manager={who(h.ownerKey).firstName} /> : who(h.ownerKey).name}
+                          titleText={t ? teamLabel(t.name, who(h.ownerKey).firstName) : undefined}
                           mine={mine}
                           sub={`Week ${h.week}${tied.length ? ` · tied with ${tied.join(", ")}` : ""}`}
                           right={<NumCol label="Points" value={pts(h.pf)} wide />}
@@ -293,7 +346,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <Avatar name={m.name} src={m.avatarUrl} size={32} />
                               <span className="min-w-0 flex-1">
                                 <span className="flex min-w-0 items-baseline">
-                                  <span className="truncate text-subhead font-bold text-ink">{m.name}</span>
+                                  <IdentityName m={m} className="truncate text-subhead font-bold text-ink" />
                                   {r.key === myKey && <YouTag />}
                                   {r.titles > 0 && (
                                     <span className="numeral ml-1.5 inline-flex shrink-0 items-center gap-0.5 self-center text-footnote font-bold text-ink">
@@ -522,7 +575,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           )}
           <SectionBar
             title={isLive ? `${seasonSel} Standings` : `${seasonSel} Final Standings`}
-            value={isLive ? <BarTotal label="Status" value="In Progress" /> : selSummary?.champion ? <BarTotal label="Champion" value={selSummary.champion.teamName} /> : undefined}
+            value={
+              isLive ? (
+                <BarTotal label="Status" value="In Progress" />
+              ) : selSummary?.champion ? (
+                <BarTotal
+                  label="Champion"
+                  value={<TeamName team={{ name: selSummary.champion.teamName }} manager={who(selSummary.champion.key).firstName} className="max-w-[40vw] sm:max-w-none" />}
+                />
+              ) : undefined
+            }
           >
             {/* phones */}
             <ul className={cn(FLAT, "md:hidden")}>
@@ -539,7 +601,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             <TeamLogo team={r.team} size={40} round />
                             <span className="min-w-0 flex-1">
                               <span className="flex min-w-0 items-baseline">
-                                <span className="truncate text-subhead font-bold text-ink">{r.team.name}</span>
+                                <TeamName team={r.team} manager={m.userId ? null : undefined} className="text-subhead font-bold text-ink" />
                                 {mine && <YouTag />}
                               </span>
                               <span className="block truncate text-footnote text-muted">
@@ -576,7 +638,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             <span className="numeral w-8 shrink-0 text-center text-headline text-muted">{t.finalRank ? ordinal(t.finalRank) : "—"}</span>
                             {team ? <TeamLogo team={team} size={40} round /> : <Avatar name={t.teamName} size={40} />}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-subhead font-bold text-ink">{t.teamName}</span>
+                              <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="block truncate text-subhead font-bold text-ink" />
                               <span className="block truncate text-footnote text-muted">
                                 {m.name}
                                 {t.champion ? " · Champion" : t.runnerUp ? " · Runner-up" : t.madePlayoffs ? " · Playoffs" : ""}
@@ -627,7 +689,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <Link href={`/teams/${r.team.id}`} className="flex items-center gap-2 [@media(hover:hover)]:hover:underline">
                                 <TeamLogo team={r.team} size={24} />
                                 <span className="min-w-0">
-                                  <span className="block truncate font-bold">{r.team.name}</span>
+                                  <TeamName team={r.team} manager={m.userId ? null : undefined} className="block truncate font-bold" />
                                   <span className="block truncate text-footnote text-muted">{m.name}</span>
                                 </span>
                               </Link>
@@ -658,7 +720,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <div className="flex items-center gap-2">
                                 {team ? <TeamLogo team={team} size={24} /> : <Avatar name={t.teamName} size={24} />}
                                 <span className="min-w-0">
-                                  <span className="block truncate font-bold">{t.teamName}</span>
+                                  <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="block truncate font-bold" />
                                   <span className="block truncate text-footnote text-muted">{m.name}</span>
                                 </span>
                               </div>

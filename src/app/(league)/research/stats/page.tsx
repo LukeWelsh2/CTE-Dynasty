@@ -27,8 +27,9 @@ type Ctx = Awaited<ReturnType<typeof getLeagueContext>>;
 
 /** Players: every availability the Stats list knows (status=…), a chosen fantasy team showing as its own value. */
 function statsWhoOptions(ctx: Ctx, f: PlayerFilters, teams: { id: string; name: string; abbrev: string }[]) {
-  const out: { value: string; label: string; sub: string }[] = [{ value: "all", label: "All Players", sub: "Rostered or not" }];
-  if (ctx.myTeam) out.push({ value: "mine", label: "My Roster", sub: ctx.myTeam.name });
+  // a league team's sub-line carries `team`: the picker shows it with its manager's first name ("Avery - Gridiron Gang")
+  const out: { value: string; label: string; sub: string; team?: { id: string; name: string } }[] = [{ value: "all", label: "All Players", sub: "Rostered or not" }];
+  if (ctx.myTeam) out.push({ value: "mine", label: "My Roster", sub: ctx.myTeam.name, team: { id: ctx.myTeam.id, name: ctx.myTeam.name } });
   out.push(
     { value: "available", label: "Available", sub: "Free agents and players on waivers" },
     { value: "fa", label: "Free Agents", sub: "Not on a league roster or on waivers" },
@@ -38,7 +39,7 @@ function statsWhoOptions(ctx: Ctx, f: PlayerFilters, teams: { id: string; name: 
   );
   if (f.status === "team" && f.owner) {
     const t = teams.find((x) => x.id === f.owner);
-    out.push({ value: "team", label: t?.abbrev ?? "Team", sub: t?.name ?? "A fantasy team (set in Filters)" });
+    out.push({ value: "team", label: t?.abbrev ?? "Team", sub: t?.name ?? "A fantasy team (set in Filters)", ...(t ? { team: { id: t.id, name: t.name } } : {}) });
   }
   return out;
 }

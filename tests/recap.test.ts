@@ -40,7 +40,7 @@ import {
 import { buildHeadline, buildIntro, fill, hashSeed, matchupBlurb, pickVariant, poss, rotateVariant, type NarrativeFacts } from "@/lib/recap/narrative";
 import { escapeHtml, renderRecapEmail, safeColor } from "@/lib/recap/html";
 import { wantsRecapEmail } from "@/lib/recap/jobs";
-import { RECAP_VERSION, isRecapContent, isRecapShape, type PlayerPerf, type RecapContent } from "@/lib/recap/types";
+import { RECAP_VERSION, isRecapContent, isRecapShape, recapTeamManager, type PlayerPerf, type RecapContent } from "@/lib/recap/types";
 import { recapHref, recapTeaserData, type ArchiveCard } from "@/lib/recap/queries";
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -756,7 +756,7 @@ test("email + text handle previews without projections and backfilled (historica
 });
 
 // ───────────────────────────── Multi-week playoff games ─────────────────────────────
-import { gameScores, legPhrase, optimalFlips, previewGameNote, recapGameLine, resultPhrase } from "@/lib/recap/compute";
+import { gameScores, joinLineParts, legPhrase, optimalFlips, previewGameNote, previewGameParts, recapGameLine, recapGameParts, resultPhrase } from "@/lib/recap/compute";
 import { legBlurb, motwCopy } from "@/lib/recap/narrative";
 import { recapGameOf } from "@/lib/recap/generate";
 import type { PlayoffGameContext } from "@/lib/playoffs/bracket";
@@ -892,6 +892,17 @@ test("recapGameOf snapshots the week; game lines and next-week notes", () => {
   assert.equal(previewGameNote({ decimals: 1, teams }, { ...pm, game: { leg: 2, legs: 2, homeBefore: 100, awayBefore: 140 } }), "Week 2 of 2 · Delta leads 140.0–100.0 · odds for the whole game");
   assert.equal(previewGameNote({ decimals: 1, teams }, { ...pm, game: { leg: 1, legs: 2, homeBefore: 0, awayBefore: 0 } }), "Week 1 of 2 · odds for the whole 2-week game");
   assert.equal(previewGameNote({ decimals: 1, teams }, pm), "");
+  // the web recap sets each team of these lines with its manager's first name: the parts keep the teams apart
+  const parts = recapGameParts(recapGameOf(ctx({}))!, A, D, 2);
+  assert.deepEqual(parts, [{ team: D }, " leads ", { team: A }, " 140.00–100.00 after week 1 of 2"]);
+  assert.equal(joinLineParts(parts), "Delta leads Alpha 140.00–100.00 after week 1 of 2");
+  assert.deepEqual(previewGameParts({ decimals: 1, teams }, { ...pm, game: { leg: 2, legs: 2, homeBefore: 100, awayBefore: 140 } }), [
+    "Week 2 of 2 · ",
+    { team: { id: "D", name: "Delta" } },
+    " leads 140.0–100.0",
+    " · odds for the whole game",
+  ]);
+  assert.deepEqual(previewGameParts({ decimals: 1, teams: {} as RecapContent["teams"] }, { ...pm, game: { leg: 2, legs: 2, homeBefore: 100, awayBefore: 140 } }), ["Week 2 of 2 · ", "Away", " leads 140.0–100.0", " · odds for the whole game"]);
 });
 
 test("narrative: multi-week playoff weeks — titles over two weeks, leads into next week, no 'bracket got smaller'", () => {
@@ -974,8 +985,10 @@ test("recapTeaserData: a written recap keeps its headline and intro, names the h
   assert.equal(d.status, "READY");
   assert.equal(d.headline, "Comets Run Away With It");
   assert.equal(d.intro, "A wild week.");
-  assert.deepEqual(d.high, { teamId: "t1", name: "Comet Crew", abbrev: "CMT", score: 151.25 });
-  assert.deepEqual(d.low, { teamId: "t2", name: "Gravel Pit", abbrev: "GRV", score: 77.5 });
+  assert.deepEqual(d.high, { teamId: "t1", name: "Comet Crew", abbrev: "CMT", score: 151.25, manager: null });
+  assert.deepEqual(d.low, { teamId: "t2", name: "Gravel Pit", abbrev: "GRV", score: 77.5, manager: null });
+  // a written intro is the recap's own prose: no team is marked in it
+  assert.equal(d.introTeam, null);
   assert.equal(d.average, 112.4);
   assert.equal(d.href, "/recaps/7");
 });
@@ -986,6 +999,20 @@ test("recapTeaserData: a pending week gets a fallback headline and an intro nami
   assert.equal(d.headline, "Week 7 is final");
   assert.match(d.intro, /^Every Week 7 game is final\. Comet Crew led the league with 151\.3\b/);
   assert.equal(d.href, "/recaps/7?season=2029");
+  // the generated intro names the leader, so the page can set its manager's first name in front
+  assert.deepEqual(d.introTeam, { id: "t1", name: "Comet Crew", manager: null });
+});
+
+test("recapTeaserData / recapTeamManager: the first name comes from the recap's own team snapshot", () => {
+  const base = teaserCard({ status: "PENDING", recapId: null, headline: null, intro: null });
+  const withOwner = { ...base, teams: { ...base.teams, t1: { ...base.teams.t1!, owner: "Rowan Vale" } } };
+  assert.equal(recapTeaserData(withOwner, { season: 2030, currentSeason: 2030, decimals: 2 }).introTeam?.manager, "Rowan");
+  // a stored manager (an import placeholder, or none) wins over the owner's name
+  const placeholder = { ...base, teams: { ...base.teams, t1: { ...base.teams.t1!, owner: null, manager: "Kestrel" } } };
+  assert.equal(recapTeaserData(placeholder, { season: 2030, currentSeason: 2030, decimals: 2 }).high?.manager, "Kestrel");
+  assert.equal(recapTeamManager({ owner: "Rowan Vale", manager: null }), null);
+  assert.equal(recapTeamManager({ owner: "  Rowan Vale " }), "Rowan");
+  assert.equal(recapTeamManager({ owner: null }), null);
 });
 
 test("recapTeaserData: unknown team ids and an empty week stay safe", () => {

@@ -128,7 +128,7 @@ export async function loadFabLedger(leagueId: string, teamId: string) {
           balance: running,
           refType: r.refType,
           player: claim?.addPlayer ?? (r.reason === "WAIVER" && !claim ? waiverPlayerFor(r) : null),
-          trade: trade ? { id: trade.id, partners: trade.teams.filter((t) => t.teamId !== teamId).map((t) => t.team.name), reversal: r.refType === "trade_reversal" } : null,
+          trade: trade ? { id: trade.id, partners: trade.teams.filter((t) => t.teamId !== teamId).map((t) => t.team), reversal: r.refType === "trade_reversal" } : null,
           carryover: r.refType === "carryover",
         };
       });

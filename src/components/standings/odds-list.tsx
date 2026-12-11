@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Stat, TeamLogo } from "@/components/ui/core";
+import { Stat, TeamLogo, TeamName } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
 import { YouTag } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
@@ -76,9 +76,8 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                 <TeamLogo team={r.team} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center">
-                    <span title={r.team.name} className="truncate text-headline text-ink">
-                      {r.team.name}
-                    </span>
+                    {/* the sub-line names the manager (docs/DESIGN.md §4.4): no first name before the team here */}
+                    <TeamName team={r.team} manager={r.owner ? null : undefined} title={r.team.name} className="text-headline text-ink" />
                     {r.mine && <YouTag />}
                   </span>
                   <span className="mt-0.5 block truncate text-footnote text-muted">

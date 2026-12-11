@@ -6,7 +6,8 @@
  * Layouts (one geometry, `treeLayout` in @/lib/playoffs/structure):
  * - fit: the columns fill the width (every round, the node and the 3rd place game on one 390px screen) — brackets of
  *   up to 3 rounds from 375px up;
- * - scroll: snap columns clamp(156px, 60vw, 210px) with logos and full names — 4+ rounds, or below 375px.
+ * - scroll: snap columns clamp(156px, 60vw, 210px) with logos and full names ("Avery - Gridiron Gang", the team name
+ *   truncating) — 4+ rounds, or below 375px.
  * Both are rendered and CSS picks one, so the server markup never depends on the window.
  *
  * A tap on a card opens `BracketGameSheet` (both lineups, the bye sentence, the projection, …).
@@ -24,7 +25,7 @@
  */
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/icons";
-import { TeamLogo } from "@/components/ui/core";
+import { TeamLogo, TeamName } from "@/components/ui/core";
 import type { BracketGameView, BracketSide, BracketView } from "@/lib/playoffs/view";
 import { TREE, treeLayout, treeMode, type TreeLayout } from "@/lib/playoffs/structure";
 import { cn, ordinal } from "@/lib/utils";
@@ -331,7 +332,11 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
             {node.trophy && <Icon name="trophy" size={22} filled={node.gold} className={node.gold ? "text-gold" : "text-muted"} />}
             <span className="whitespace-nowrap font-label text-label uppercase text-muted">{node.label}</span>
             {winner ? (
-              <b className={cn("max-w-full truncate text-title-2", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{scroll ? winner.name : winner.abbrev}</b>
+              scroll ? (
+                <TeamName team={winner} className={cn("max-w-full text-title-2 font-bold", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")} />
+              ) : (
+                <b className={cn("max-w-full truncate text-title-2", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{winner.abbrev}</b>
+              )
             ) : (
               <b className="text-callout text-muted">TBD</b>
             )}
@@ -501,7 +506,11 @@ function CardRow({
     <span className={cn("grid min-w-0 items-center", grid)}>
       <span className="numeral text-footnote text-muted">{side.seed ?? ""}</span>
       {scroll && <TeamLogo team={side.team} size={24} />}
-      <span className={cn("min-w-0 truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")}>{scroll ? side.team.name : side.team.abbrev}</span>
+      {scroll ? (
+        <TeamName team={side.team} className={cn("text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")} />
+      ) : (
+        <span className={cn("min-w-0 truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")}>{side.team.abbrev}</span>
+      )}
       <span className={cn("whitespace-nowrap", !scroll && "max-[389px]:ml-[3px]", score ? cn("font-score text-score-row", q ? "text-muted" : "text-ink") : "numeral text-footnote text-muted")}>{value}</span>
     </span>
   );

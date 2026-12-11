@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName, TEAM_MANAGER_INCLUDE } from "@/lib/manager-label";
 import type { NewsCardItem, NewsCardPlayer } from "@/components/players/news-card";
 import { latestInjuryReports } from "@/lib/players/injury-data";
 import { BETTING_SQL, effectiveInjury, newsAgo, parsePositionFilter, rawPositionsFor, type PositionFilter } from "@/lib/players/logic";
@@ -61,7 +62,7 @@ export async function decorateNews(
 ): Promise<FeedEntry[]> {
   const ids = [...new Set(items.flatMap((i) => i.players.map((p) => p.player.id)))];
   const [spots, latest] = await Promise.all([
-    ids.length ? db.rosterSpot.findMany({ where: { leagueId: ctx.league.id, playerId: { in: ids } }, include: { team: true } }) : Promise.resolve([]),
+    ids.length ? db.rosterSpot.findMany({ where: { leagueId: ctx.league.id, playerId: { in: ids } }, include: { team: { include: TEAM_MANAGER_INCLUDE } } }) : Promise.resolve([]),
     latestInjuryReports(ids),
   ]);
   const owner = new Map(spots.map((s) => [s.playerId, s]));
@@ -76,7 +77,16 @@ export async function decorateNews(
         team: p.team,
         injuryStatus: effectiveInjury(p, latest.get(p.id)).status,
         owner: s
-          ? { teamId: s.teamId, name: s.team.name, abbrev: s.team.abbrev, logoUrl: s.team.logoUrl, primaryColor: s.team.primaryColor, secondaryColor: s.team.secondaryColor, isMine: s.teamId === ctx.myTeam?.id }
+          ? {
+              teamId: s.teamId,
+              name: s.team.name,
+              manager: managerFirstName(s.team),
+              abbrev: s.team.abbrev,
+              logoUrl: s.team.logoUrl,
+              primaryColor: s.team.primaryColor,
+              secondaryColor: s.team.secondaryColor,
+              isMine: s.teamId === ctx.myTeam?.id,
+            }
           : null,
       };
     });

@@ -5,6 +5,8 @@ import { computeStandings } from "@/lib/standings";
 import { totalUnread } from "@/lib/chat/server";
 import { record } from "@/lib/utils";
 import { ShellProvider } from "@/components/ui/shell-context";
+import { ManagerNamesProvider } from "@/components/ui/manager-names";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { TopBar } from "./top-bar";
 import { MainNav } from "./main-nav";
 import { ScoreTicker, type TickerMatchup } from "./score-ticker";
@@ -19,18 +21,21 @@ import { isTestSite } from "@/lib/site";
  * Every signed-in page (design system v4): the top bar (phones: glass circles, sticky and frosted once scrolled;
  * desktop: today's bar), the desktop section menus, the live score strip (md+; phones see it on the League hub), the
  * test-site banner and push prompt, the page, the desktop footer and the phone tab bar. `ShellProvider` lets a page publish its title to the phone top bar.
+ * `ManagerNamesProvider` holds the league's teamId → manager first name map, so every kit <TeamName> shows
+ * "Avery - Gridiron Gang" (docs/DESIGN.md §4.4) without each page loading owner names.
  */
 export async function AppShell({ ctx, children }: { ctx: LeagueContext; children: React.ReactNode }) {
   const { league, settings, season, week, user, myTeam } = ctx;
   // links the league switched off (the ⋯ sheet and the desktop menus drop them)
   const hiddenHrefs = [...(settings.standings.showPowerRankings === false ? ["/standings/power"] : []), ...(settings.keepers.enabled ? [] : ["/team/keepers"])];
-  const [matchups, unread, standings, chatUnread, chatChannels] = await Promise.all([
+  const [matchups, unread, standings, chatUnread, chatChannels, managerNames] = await Promise.all([
     db.matchup.findMany({ where: { leagueId: league.id, season, week }, include: { homeTeam: true, awayTeam: true }, orderBy: { id: "asc" } }),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
     computeStandings(league.id, season, settings),
     totalUnread(league.id, user.id).catch(() => 0),
     // the league's public channels: their live posts refresh the Message Board count (DMs arrive on the user topic)
     db.chatChannel.findMany({ where: { leagueId: league.id, type: { not: "DM" } }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 12 }).catch(() => []),
+    loadManagerFirstNames(league.id),
   ]);
   const recordById = new Map(standings.map((s) => [s.team.id, record(s.wins, s.losses, s.ties)]));
   const ticker: TickerMatchup[] = matchups.map((m) => ({
@@ -51,44 +56,46 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
 
   return (
     <ShellProvider>
-      <div className="flex min-h-screen flex-col bg-surface">
-        <TopBar
-          user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
-          league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
-          leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
-          myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
-          unread={unread}
-          isCommish={ctx.isCommish}
-          hiddenHrefs={hiddenHrefs}
-          timezone={settings.general.timezone}
-          chatUnread={chatUnread}
-          chatChannelIds={chatChannels.map((c) => c.id)}
-          myMatchupId={myMatchupId}
-        />
-        <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
-        {/* the score strip runs on every desktop page; on phones it lives on the League hub (This Week) instead */}
-        <div className="hidden md:block">
-          <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+      <ManagerNamesProvider names={managerNames}>
+        <div className="flex min-h-screen flex-col bg-surface">
+          <TopBar
+            user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
+            league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
+            leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
+            myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
+            unread={unread}
+            isCommish={ctx.isCommish}
+            hiddenHrefs={hiddenHrefs}
+            timezone={settings.general.timezone}
+            chatUnread={chatUnread}
+            chatChannelIds={chatChannels.map((c) => c.id)}
+            myMatchupId={myMatchupId}
+          />
+          <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
+          {/* the score strip runs on every desktop page; on phones it lives on the League hub (This Week) instead */}
+          <div className="hidden md:block">
+            <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+          </div>
+          {isTestSite() && <TestSiteBanner />}
+          <PushPrompt />
+          {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}
+          <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(var(--tabbar-h)+16px)] pt-4 [--topbar-h:59px] md:pb-8 md:[--topbar-h:0px]">{children}</main>
+          <footer className="hidden py-5 text-center text-footnote text-muted shadow-bar-bottom md:block">
+            <span className="font-bold text-ink">{league.name}</span> · {season} Season ·{" "}
+            <Link href="/rules" className="text-brand-600 hover:underline dark:text-brand-400">
+              League Rules
+            </Link>{" "}
+            ·{" "}
+            <Link href="/settings/notifications" className="text-brand-600 hover:underline dark:text-brand-400">
+              Phone Alerts
+            </Link>
+          </footer>
+          {/* the Roster tab's red dot (my lineup must be fixed): a client island that asks /api/team/lineup-status; `stamp`
+              changes on every server render of the shell (router.refresh, a server action) so it asks again */}
+          <MobileTabBar badges={myTeam ? { roster: <RosterTabDot leagueId={league.id} stamp={Date.now()} /> } : {}} />
+          <FeedbackDialog />
         </div>
-        {isTestSite() && <TestSiteBanner />}
-        <PushPrompt />
-        {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(var(--tabbar-h)+16px)] pt-4 [--topbar-h:59px] md:pb-8 md:[--topbar-h:0px]">{children}</main>
-        <footer className="hidden py-5 text-center text-footnote text-muted shadow-bar-bottom md:block">
-          <span className="font-bold text-ink">{league.name}</span> · {season} Season ·{" "}
-          <Link href="/rules" className="text-brand-600 hover:underline dark:text-brand-400">
-            League Rules
-          </Link>{" "}
-          ·{" "}
-          <Link href="/settings/notifications" className="text-brand-600 hover:underline dark:text-brand-400">
-            Phone Alerts
-          </Link>
-        </footer>
-        {/* the Roster tab's red dot (my lineup must be fixed): a client island that asks /api/team/lineup-status; `stamp`
-            changes on every server render of the shell (router.refresh, a server action) so it asks again */}
-        <MobileTabBar badges={myTeam ? { roster: <RosterTabDot leagueId={league.id} stamp={Date.now()} /> } : {}} />
-        <FeedbackDialog />
-      </div>
+      </ManagerNamesProvider>
     </ShellProvider>
   );
 }

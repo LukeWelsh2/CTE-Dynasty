@@ -3,20 +3,32 @@
 // NFL logo with "City • #jersey / Position / Bye Week", the outlined position watermark and the cut-out photo — and
 // the tab strip under it (roving tabindex; ←/→/Home/End move between tabs).
 import { useRef, useState } from "react";
-import { NflLogo } from "@/components/ui/core";
+import { NflLogo, TeamName } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
 import { logoNeedsDisc } from "@/lib/nfl/team-colors";
 import { cn } from "@/lib/utils";
 import { FitText } from "./bits";
 import { CARD_TABS, type CardTab } from "./logic";
 import type { CardHead } from "./types";
 
-/** "Team A · Starting at Flex" / "Free Agent" / "Free Agent · Waivers · Clears Sat" */
+/** "Avery - Team A · Starting at Flex" / "Free Agent" / "Free Agent · Waivers · Clears Sat" (plain text) */
 export function ownerLineText(head: CardHead): string {
-  if (head.owner) return `${head.owner.name} · ${head.owner.slotWords}`;
+  if (head.owner) return `${teamLabel(head.owner.name, head.owner.manager)} · ${head.owner.slotWords}`;
   const w = head.ownerWord;
   if (w.kind === "waivers") return `Free Agent · ${w.text}`;
   if (w.kind === "locked") return "Free Agent · Locked Until Waivers Run";
   return "Free Agent";
+}
+
+/** The owner line as rendered: the team with its manager's first name set smaller (TeamName), then the slot words. */
+function OwnerLine({ head }: { head: CardHead }) {
+  if (!head.owner) return <>{ownerLineText(head)}</>;
+  return (
+    <>
+      <TeamName team={{ id: head.owner.teamId, name: head.owner.name }} manager={head.owner.manager} wrap />
+      {` · ${head.owner.slotWords}`}
+    </>
+  );
 }
 
 /** The cut-out photo (the transparent full headshot); else the round photo. A defense has none: its logo is already
@@ -85,7 +97,9 @@ export function Band({ head, fill, top, tabs, nameId, heading = "h2", className 
     <div className={cn("relative text-white", className)} style={{ backgroundColor: fill }}>
       {top}
       <div className="relative px-4 pb-3">
-        <p className="truncate text-callout text-white/[0.84]">{ownerLineText(head)}</p>
+        <p className="truncate text-callout text-white/[0.84]">
+          <OwnerLine head={head} />
+        </p>
         <FitText as={heading} id={nameId} forms={nameForms} className="pr-[100px] text-large-title text-white min-[400px]:pr-0" />
         <div className="relative z-[1] mt-2 flex h-12 items-center gap-3 pr-[150px] max-[359px]:pr-[110px]">
           <span className={cn("grid h-12 w-12 shrink-0 place-items-center", disc && "rounded-full bg-white")}>

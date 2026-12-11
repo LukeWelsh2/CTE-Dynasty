@@ -5,7 +5,7 @@
 // other results, each a link to its matchup, and All Scores / OK.
 import Link from "next/link";
 import { Modal } from "@/components/ui/client";
-import { TeamLogo, buttonClass, type TeamLike } from "@/components/ui/core";
+import { TeamLogo, TeamName, buttonClass, type TeamLike } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import { fmtScore } from "@/lib/live/format";
 import { cn } from "@/lib/utils";
@@ -86,8 +86,34 @@ export function WeekResultSheet({
         <div className="flex items-center gap-3">
           <TeamLogo team={shown.team} size={40} round />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-headline text-ink">{mine ? `vs ${shown.team.name}` : winner ? `${shown.team.name} won` : `${left.team.name} vs ${right.team.name}`}</div>
-            <div className="truncate text-footnote text-muted">{mine ? `Week ${week}` : winner ? `over ${other.team.name}` : `Week ${week}`}</div>
+            {/* one line each: the words stay whole, the team names ("Avery - Gridiron G…") give way */}
+            <div className="flex min-w-0 items-baseline text-headline text-ink">
+              {mine ? (
+                <>
+                  <span className="shrink-0 whitespace-pre">vs </span>
+                  <TeamName team={shown.team} />
+                </>
+              ) : winner ? (
+                <>
+                  <TeamName team={shown.team} />
+                  <span className="shrink-0 whitespace-pre"> won</span>
+                </>
+              ) : (
+                <>
+                  <TeamName team={left.team} />
+                  <span className="shrink-0 whitespace-pre"> vs </span>
+                  <TeamName team={right.team} />
+                </>
+              )}
+            </div>
+            {mine || !winner ? (
+              <div className="truncate text-footnote text-muted">Week {week}</div>
+            ) : (
+              <div className="flex min-w-0 items-baseline text-footnote text-muted">
+                <span className="shrink-0 whitespace-pre">over </span>
+                <TeamName team={other.team} className="font-medium" />
+              </div>
+            )}
           </div>
           <div className="shrink-0 text-right">
             <div className="font-label text-label uppercase text-muted">{final ? "Final" : "So Far"}</div>
@@ -103,7 +129,7 @@ export function WeekResultSheet({
         <p className="mt-3 text-callout text-muted">
           {winner ? (
             <>
-              <b className="font-bold text-ink">{winner.team.name}</b> won by {f(Math.abs(left.score - right.score))}.
+              <TeamName team={winner.team} wrap className="font-bold text-ink" /> won by {f(Math.abs(left.score - right.score))}.
             </>
           ) : (
             <>Tied at {f(left.score)}.</>

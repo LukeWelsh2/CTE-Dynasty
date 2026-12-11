@@ -7,6 +7,7 @@ import { addPlayerToTeam, broadcastTransaction } from "@/lib/roster-ops";
 import { activeRosterLimit, isTaxiEligible } from "@/lib/roster";
 import { ensureDraftPicks } from "@/lib/picks";
 import { postSystemMessage } from "@/lib/chat-system";
+import { managerFirstName, teamLabel, TEAM_MANAGER_INCLUDE } from "@/lib/manager-label";
 import { assignPickNumbers, autopickChain, pickFromSources, rookieSalary, roundPickLabel, skippedIndexes, undoRewindIndex } from "@/lib/draft/logic";
 import { getAdpMap, isRookieFor, rookieDeadline, rookieEligibleWhere, rookieRules, leagueRosterSnapshot } from "@/lib/draft/data";
 import { computeRookieOrder } from "@/lib/draft/order";
@@ -133,7 +134,7 @@ export async function makeRookiePick(input: PickInput) {
   }
   const makeUp = pickIndex !== idx;
   const pickId = order[pickIndex];
-  const pick = await db.draftPick.findUniqueOrThrow({ where: { id: pickId }, include: { ownerTeam: true, originalTeam: true } });
+  const pick = await db.draftPick.findUniqueOrThrow({ where: { id: pickId }, include: { ownerTeam: { include: TEAM_MANAGER_INCLUDE }, originalTeam: true } });
   if (!input.system && !input.isCommish && input.actorTeamId !== pick.ownerTeamId) throw new DraftError(makeUp ? "That skipped pick belongs to another team." : "You're not on the clock.");
 
   const player = await db.player.findFirst({ where: { id: input.playerId, ...rookieEligibleWhere(draft.leagueId, draft.season, settings, rules.eligibility) } });
@@ -191,7 +192,8 @@ export async function makeRookiePick(input: PickInput) {
   broadcastTransaction(draft.leagueId, result.transaction);
   emit(draft.id, "draft.pick", {
     overall, round: pick.round, pickInRound, teamId: pick.ownerTeamId, playerId: player.id, playerName: player.fullName, isAutopick: !!input.isAutopick,
-    message: `${label}: ${pick.ownerTeam.name} select ${player.fullName}`,
+    // the room's toast: the team with its manager's first name (the chat post below keeps the team name only)
+    message: `${label}: ${teamLabel(pick.ownerTeam.name, managerFirstName(pick.ownerTeam))} select ${player.fullName}`,
   });
   const via = pick.originalTeamId !== pick.ownerTeamId ? ` (via ${pick.originalTeam.name})` : "";
   void postSystemMessage(

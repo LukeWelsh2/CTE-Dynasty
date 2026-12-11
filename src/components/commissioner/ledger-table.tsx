@@ -3,7 +3,7 @@
 // Phones: one row per team (name, dues status, the charges that apply, what they owe); md+: the full table.
 import type { LeagueSettings } from "@/lib/settings/schema";
 import type { Ledger } from "@/lib/commissioner/ledger";
-import { Badge } from "@/components/ui/core";
+import { Badge, TeamName } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { DuesToggle } from "./members-tools";
 
@@ -26,9 +26,7 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
           return (
             <li key={r.teamId} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-headline leading-5 text-ink" title={r.team}>
-                  {r.team}
-                </div>
+                <TeamName team={{ id: r.teamId, name: r.team }} title={r.team} className="block truncate text-headline leading-5 text-ink" />
                 {(parts.length > 0 || (show.winnings && r.winnings > 0)) && (
                   <div className="mt-0.5 text-footnote leading-[18px] text-muted">
                     {parts.join(" · ")}
@@ -84,7 +82,9 @@ export function LedgerTable({ ledger, settings, editable = false, topRule = fals
           <tbody>
             {ledger.rows.map((r) => (
               <tr key={r.teamId}>
-                <td className="font-semibold">{r.team}</td>
+                <td className="font-semibold">
+                  <TeamName team={{ id: r.teamId, name: r.team }} wrap />
+                </td>
                 {show.dues && <td>{dues(r)}</td>}
                 {show.fines && (
                   <td className="num">

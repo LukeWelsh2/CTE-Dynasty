@@ -45,7 +45,7 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
       { value: "cold", label: "Cold", sub: "Last games well below his season average", href: trendsHref(f, { view: "cold" }) },
     ]),
     positionPill(ctx.settings, f.pos, (p) => trendsHref(f, { pos: p })),
-    whoPill(availabilityOptions({ hasTeam, teamName: ctx.myTeam?.name }), f.avail, (v) => trendsHref(f, { avail: v as TrendFilters["avail"] })),
+    whoPill(availabilityOptions({ hasTeam, team: ctx.myTeam && { id: ctx.myTeam.id, name: ctx.myTeam.name } }), f.avail, (v) => trendsHref(f, { avail: v as TrendFilters["avail"] })),
   ];
 
   let res: Awaited<ReturnType<typeof loadTrends>> | null = null;

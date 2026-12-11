@@ -4,12 +4,14 @@
 // selected rows tint blue; destination and salary-retention pickers appear under a selected row.
 import { useMemo, useState } from "react";
 import { Check, DollarSign, Lock, Search } from "lucide-react";
-import { Badge, TeamLogo } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { PickIcon } from "@/components/trades/trade-card";
 import { cn, fmtMoney } from "@/lib/utils";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import type { AssetTeam } from "@/lib/trades/assets";
+import { labelTeamText } from "@/lib/trades/format";
 
 export interface Destination {
   id: string;
@@ -17,12 +19,13 @@ export interface Destination {
 }
 
 export function TeamHeader({ team, isMe, compact }: { team: AssetTeam; isMe?: boolean; compact?: boolean }) {
+  const teamLabel = useTeamLabel();
   return (
     <div className="flex min-w-0 items-center gap-3">
       <TeamLogo team={team} size={compact ? 32 : 36} />
       <div className="min-w-0 flex-1">
-        <div title={team.name} className={cn("truncate text-headline leading-5", isMe ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-          {team.name}
+        <div className={cn("flex min-w-0 text-headline leading-5", isMe ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+          <TeamName team={team} title={teamLabel(team)} />
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
           <span className="numeral">{team.record}</span>
@@ -121,6 +124,7 @@ export function TeamAssetsPanel({
 }) {
   const [q, setQ] = useState("");
   const [pos, setPos] = useState("ALL");
+  const teamLabel = useTeamLabel();
   const positions = useMemo(() => ["ALL", ...new Set(team.players.map((p) => p.position))], [team.players]);
   const players = team.players.filter((p) => (pos === "ALL" || p.position === pos) && (!q || p.fullName.toLowerCase().includes(q.toLowerCase())));
   const pickLock = new Map((lockedPickSeasons ?? []).map((l) => [l.season, l.reason]));
@@ -147,7 +151,7 @@ export function TeamAssetsPanel({
         <select aria-label="Send to" className={cn(selectCls, "w-auto min-w-0")} value={destinationOf?.(key) ?? destinations[0]!.id} onChange={(e) => onDestination(key, e.target.value)}>
           {destinations.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name}
+              {teamLabel(d)}
             </option>
           ))}
         </select>
@@ -252,7 +256,7 @@ export function TeamAssetsPanel({
                       <PickIcon round={pk.round} size={36} />
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <span className={cn("truncate text-headline leading-5", disabled ? "text-muted" : "text-ink")} title={pk.label}>
+                          <span className={cn("truncate text-headline leading-5", disabled ? "text-muted" : "text-ink")} title={labelTeamText(pk.label, [{ id: pk.originalTeamId, name: pk.originalTeamName }], teamLabel)}>
                             {pk.shortLabel}
                           </span>
                           {lock && <Lock size={13} className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />}

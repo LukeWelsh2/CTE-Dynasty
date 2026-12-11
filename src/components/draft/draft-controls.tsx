@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, CalendarClock, GripVertical, ListOrdered, Pause, Play, RotateCcw, Square, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { Button, TeamLogo } from "@/components/ui/core";
+import { Button, TeamLogo, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import { draftControlAction, rescheduleDraftAction, resetDraftOrderAction, setDraftOrderAction } from "@/lib/draft/actions";
 import { moveItem } from "@/lib/draft/logic";
@@ -146,6 +147,7 @@ export function RescheduleButton({ draftId, current, timezone }: { draftId: stri
 /** Manual order editor (round-1 slot order for rookie drafts; nomination order for auctions). */
 export function OrderEditor({ draftId, teams, label = "Edit order", canReset = true }: { draftId: string; teams: RoomTeam[]; label?: string; canReset?: boolean }) {
   const router = useRouter();
+  const teamLabel = useTeamLabel();
   const [open, setOpen] = useState(false);
   const [order, setOrder] = useState(teams);
   const [drag, setDrag] = useState<number | null>(null);
@@ -217,8 +219,8 @@ export function OrderEditor({ draftId, teams, label = "Edit order", canReset = t
               <GripVertical size={14} className="hidden cursor-grab text-muted sm:block" aria-hidden />
               <span className="numeral w-6 text-right text-headline text-muted">{i + 1}</span>
               <TeamLogo team={t} size={28} />
-              <span className="min-w-0 flex-1 truncate text-headline sm:text-sm" title={t.name}>
-                {t.name}
+              <span className="flex min-w-0 flex-1 text-headline sm:text-sm">
+                <TeamName team={t} title={teamLabel(t)} />
               </span>
               <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => setOrder((o) => moveItem(o, i, i - 1))}>
                 <ArrowUp size={16} />

@@ -26,11 +26,12 @@ import type { PlayerPointsEvent, ScoreUpdateEvent, ScoresRefreshEvent } from "@/
 import type { BigPlay, GameLite, MatchupSide, NflGamesEvent, PlayerCell, WpPoint } from "@/lib/live/types";
 import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, timeLabel, weekBannerState } from "@/lib/live/format";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
-import { Alert, Skeleton } from "@/components/ui/core";
+import { Alert, Skeleton, TeamName } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
 import { BarTotal, InjuryLetter, PosPill, RosterRow, RosterStat, SectionBar, SlotPill, WeekBanner, fmtPoints, slotKey } from "@/components/ui/fantasy";
 import { MatchupHeader } from "@/components/ui/matchup-header";
 import { usePublishContext } from "@/components/ui/shell-context";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { PlayerCardModal } from "@/components/players/player-card";
 import { cn } from "@/lib/utils";
 import { ordinalShort } from "./bits";
@@ -118,6 +119,8 @@ export function MatchupView(props: MatchupViewProps) {
   const [patch, setPatch] = useState<Patch>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [view, setView] = useState<View>("matchup");
+  // "Avery - Gridiron Gang" as a plain string (titles and string-built lines); <TeamName> where text can be styled
+  const teamLabel = useTeamLabel();
   const [toggles, setToggles] = useState<Partial<Record<ToggleKey, boolean>>>({});
   const [card, setCard] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -303,10 +306,11 @@ export function MatchupView(props: MatchupViewProps) {
   const teamMap = Object.fromEntries([left, right].filter((s): s is MatchupSide => !!s).map((s) => [s.team.id, { abbrev: s.team.abbrev, primaryColor: s.team.primaryColor }]));
   const teamIds = Object.keys(teamMap);
 
+  // a team segment reads "Avery - Gridiron G…": the first name stays whole, the team name gives way
   const segOption = (s: MatchupSide) => ({
     value: s === left ? ("left" as const) : ("right" as const),
-    label: <span className="block min-w-0 truncate">{s.team.name}</span>,
-    title: `${s.team.name} lineup`,
+    label: <TeamName team={s.team} />,
+    title: `${teamLabel(s.team)} lineup`,
   });
 
   return (
@@ -355,26 +359,37 @@ export function MatchupView(props: MatchupViewProps) {
                 winLabel={m.game ? "Game Win" : "Win"}
                 showProjected={players}
                 decimals={decimals}
-                // the segmented control (which names the teams) is left out for an imported score
-                showNames={!players}
                 // a final week keeps "0 TO PLAY 0" (REF/34): the header keeps its anatomy and height
                 toPlayWhenFinal={players}
               />
             ) : (
-              <p className="py-8 text-center text-headline text-muted">{(left ?? right)?.team.name ?? "Team"} has a bye this week</p>
+              <p className="py-8 text-center text-headline text-muted">
+                {left ?? right ? <TeamName team={(left ?? right)!.team} wrap /> : "Team"} has a bye this week
+              </p>
             )}
           </div>
           {final && both && !m.game && (
             <p className="mx-auto mt-2 max-w-[560px] truncate text-center text-footnote text-muted">
               <b className="font-bold text-ink">Final</b>
-              {winner ? ` · ${winner.team.name} won by ${fmtScore(margin, decimals)}` : ` · Tied at ${fmtScore(totals.left.score, decimals)}`}
+              {winner ? (
+                <>
+                  {" · "}
+                  <TeamName team={winner.team} wrap className="font-medium" /> won by {fmtScore(margin, decimals)}
+                </>
+              ) : (
+                ` · Tied at ${fmtScore(totals.left.score, decimals)}`
+              )}
             </p>
           )}
           {m.game && both && (
             <PlayoffGameLine
               game={m.game}
               decimals={decimals}
-              sides={leftIsHome ? { homeId: left!.team.id, homeName: left!.team.name, awayName: right!.team.name } : { homeId: right!.team.id, homeName: right!.team.name, awayName: left!.team.name }}
+              sides={
+                leftIsHome
+                  ? { homeId: left!.team.id, homeName: teamLabel(left!.team), awayName: teamLabel(right!.team), homeTeam: left!.team, awayTeam: right!.team }
+                  : { homeId: right!.team.id, homeName: teamLabel(right!.team), awayName: teamLabel(left!.team), homeTeam: right!.team, awayTeam: left!.team }
+              }
               className="mx-auto mt-3 max-w-[560px] justify-center rounded-md bg-sunken px-3 py-2 text-center text-footnote"
             />
           )}
@@ -417,7 +432,7 @@ export function MatchupView(props: MatchupViewProps) {
               className="mt-1.5"
               value={view}
               onChange={setView}
-              options={[segOption(left!), { value: "matchup", label: "Matchup" }, segOption(right!)]}
+              options={[segOption(left!), { value: "matchup", label: "Matchup", fit: true }, segOption(right!)]}
             />
           )}
 

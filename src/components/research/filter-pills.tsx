@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/client";
-import { ButtonCard, ButtonStack, NflLogo, SectionBar, buttonClass } from "@/components/ui/core";
+import { ButtonCard, ButtonStack, NflLogo, SectionBar, TeamName, buttonClass } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { settleResearchScroll } from "./research-tabs";
@@ -14,6 +14,8 @@ export interface PillOption {
   value: string;
   label: string;
   sub?: string;
+  /** a league team as the sub-line, shown with its manager's first name ("Avery - Gridiron Gang"); `sub` stays the plain text */
+  team?: { id: string; name: string };
   href: string;
   /** the pill's own text when this option is picked ("Sort: Projection"); the picker shows `label` */
   pillLabel?: string;
@@ -131,7 +133,7 @@ function FilterPill({ def, subTab, short }: { def: PillDef; subTab: string; shor
           ) : (
             <ButtonStack label={def.title}>
               {def.options.map((o) => (
-                <ButtonCard key={o.value} title={o.label} subtitle={o.sub} checked={o.value === def.current} onClick={() => pick(o)} />
+                <ButtonCard key={o.value} title={o.label} subtitle={o.team ? <TeamName team={o.team} /> : o.sub} checked={o.value === def.current} onClick={() => pick(o)} />
               ))}
             </ButtonStack>
           )}

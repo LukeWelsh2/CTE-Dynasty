@@ -18,6 +18,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "member.reset_link": "Created a password reset link",
   "feedback.status": "Changed a feedback report's status",
   "league.invite_code": "Reset the league invite code",
+  "league.logo": "Changed the league logo",
   "league.owner_invite": "Made a sign-up link for the site owner",
   "league.import": "Imported a league",
   "league.import_delete": "Deleted an imported league",

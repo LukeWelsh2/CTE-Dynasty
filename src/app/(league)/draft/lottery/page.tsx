@@ -4,7 +4,9 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, EmptyState, PageHeader, Panel, SummaryStrip, TabLinks, TeamLogo } from "@/components/ui/core";
+import { Alert, EmptyState, PageHeader, Panel, SummaryStrip, TabLinks, TeamLogo, TeamName } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { firstOpenDraftSeason } from "@/lib/picks";
 import { computeRookieOrder } from "@/lib/draft/order";
 import { lotteryProbabilities, normalizeOdds } from "@/lib/draft/logic";
@@ -22,7 +24,11 @@ export default async function LotteryPage({ searchParams }: { searchParams: Prom
   const season = seasons.includes(Number(sp.season)) ? Number(sp.season) : next;
   const settings = ctx.settings;
   const isLottery = settings.draft.rookie.orderMethod === "LOTTERY";
-  const [order, draft] = await Promise.all([computeRookieOrder(ctx.league.id, season, settings), db.draft.findFirst({ where: { leagueId: ctx.league.id, type: "ROOKIE", season } })]);
+  const [order, draft, managers] = await Promise.all([
+    computeRookieOrder(ctx.league.id, season, settings),
+    db.draft.findFirst({ where: { leagueId: ctx.league.id, type: "ROOKIE", season } }),
+    loadManagerFirstNames(ctx.league.id), // the app shell's map, reused in this request
+  ]);
   const teams = new Map(order.rows.map((r) => [r.teamId, r.team]));
   const official = order.lottery?.official ? order.lottery : null;
   const poolIds = official ? [...official.pool] : order.lotteryPool;
@@ -121,12 +127,12 @@ export default async function LotteryPage({ searchParams }: { searchParams: Prom
                       return (
                         <tr key={t.id} className={cn(mine && "row-mine")}>
                           <td className="tbl-sticky">
-                            <span className="flex min-w-0 items-center gap-2" title={t.name}>
+                            <span className="flex min-w-0 items-center gap-2" title={teamLabel(t.name, managers[t.id])}>
                               <span className="numeral w-4 text-right text-footnote font-semibold text-muted">{i + 1}</span>
                               <TeamLogo team={t} size={22} />
                               <span className="min-w-0 leading-tight">
                                 <span className={cn("block font-semibold sm:hidden", mine && "text-brand-600 dark:text-brand-400")}>{t.abbrev}</span>
-                                <span className={cn("hidden max-w-[150px] truncate font-semibold sm:block", mine && "text-brand-600 dark:text-brand-400")}>{t.name}</span>
+                                <TeamName team={t} manager={managers[t.id] ?? null} className={cn("hidden max-w-[190px] font-semibold sm:flex", mine && "text-brand-600 dark:text-brand-400")} />
                                 {r && <span className="block text-footnote text-muted">{`${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`}</span>}
                               </span>
                             </span>

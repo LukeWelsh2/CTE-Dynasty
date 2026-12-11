@@ -4,11 +4,15 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
+import { TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 
 export function ScheduleSelect({ value, myTeamId, teams }: { value: string; myTeamId: string | null; teams: { id: string; name: string }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // the <option>s cannot style text: the plain "Avery - Gridiron Gang"
+  const label = useTeamLabel();
   const others = teams.filter((t) => t.id !== myTeamId);
   const picked = others.find((t) => t.id === value);
   return (
@@ -18,7 +22,7 @@ export function ScheduleSelect({ value, myTeamId, teams }: { value: string; myTe
         picked ? "bg-brand-600 text-white" : "bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] hover:bg-sunken",
       )}
     >
-      <span className="truncate">{picked ? picked.name : "Other team"}</span>
+      {picked ? <TeamName team={picked} /> : <span className="truncate">Other team</span>}
       {pending ? <Loader2 size={15} className="shrink-0 animate-spin" aria-hidden /> : <ChevronDown size={15} className="shrink-0" aria-hidden />}
       <select
         className="absolute inset-0 cursor-pointer opacity-0"
@@ -35,7 +39,7 @@ export function ScheduleSelect({ value, myTeamId, teams }: { value: string; myTe
         </option>
         {others.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.name}
+            {label(t)}
           </option>
         ))}
       </select>

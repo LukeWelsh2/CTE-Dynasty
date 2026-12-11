@@ -4,6 +4,7 @@
 // Performers, Standings Movement, Playoff Odds Movers, Trades and Transactions, the next week's preview and Injuries
 // to Watch. Section anchors (#motw, #awards, #scores, #efficiency, #performers, #standings, #odds, #transactions,
 // #next, #injuries) are kept. Explanations sit behind ⓘ; per-game detail behind a disclosure row.
+import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, HeartPulse, Repeat, UserMinus, UserPlus } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ import {
   SectionHeader,
   SeeAll,
   StatGrid,
+  TeamName as KitTeamName,
   WinProbBar,
   YouTag,
   chipClass,
@@ -31,9 +33,10 @@ import { ShowMore } from "@/components/ui/client";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { budgetWords } from "@/lib/waivers/tx-logic";
-import { previewGameNote, recapGameLine, showWinnerLow } from "@/lib/recap/compute";
-import type { RecapContent, RecapMatchup, RecapSide } from "@/lib/recap/types";
-import { AwardIcon, EffBar, fmtWhen, MoveArrow, pctText, pts, RecapLogo, safeColor, TeamName, teamOf, WinProbChart } from "./bits";
+import { previewGameParts, recapGameParts, showWinnerLow, type RecapLinePart } from "@/lib/recap/compute";
+import { teamLabel } from "@/lib/manager-label";
+import type { RecapContent, RecapMatchup, RecapSide, RecapTeam } from "@/lib/recap/types";
+import { AwardIcon, EffBar, fmtWhen, MoveArrow, pctText, pts, RecapLogo, recapManager, safeColor, TeamName, teamOf, WinProbChart } from "./bits";
 
 type C = RecapContent;
 
@@ -135,12 +138,32 @@ export function RecapWeekNav({ c, sentAt, prev, next }: { c: C; sentAt: Date | n
 function GameLine({ c, m, className }: { c: C; m: RecapMatchup; className?: string }) {
   const g = m.game;
   if (!g) return null;
-  const line = recapGameLine(g, { id: m.home.teamId, name: teamOf(c.teams, m.home.teamId).name }, { id: m.away.teamId, name: teamOf(c.teams, m.away.teamId).name }, c.decimals);
+  const parts = recapGameParts(g, { id: m.home.teamId, name: teamOf(c.teams, m.home.teamId).name }, { id: m.away.teamId, name: teamOf(c.teams, m.away.teamId).name }, c.decimals);
   return (
     <p className={cn("flex min-w-0 items-baseline gap-1.5 text-footnote", className)}>
       <span className="shrink-0 rounded-sm bg-sunken px-1.5 font-label text-label uppercase text-muted">{g.decided ? `${g.legs}-Week Total` : `Week ${g.leg} of ${g.legs}`}</span>
-      <span className={cn("min-w-0", g.decided ? "font-bold text-ink" : "text-muted")}>{line}</span>
+      <span className={cn("min-w-0", g.decided ? "font-bold text-ink" : "text-muted")}>
+        <LineParts c={c} parts={parts} nameClassName={g.decided ? undefined : "font-medium"} />
+      </span>
     </p>
+  );
+}
+
+/**
+ * A sentence in parts (lib/recap/compute): each team with its manager's first name from the recap's own snapshot.
+ * `nameClassName` goes on each team name (`font-medium` in a 12px regular line, §4.4).
+ */
+function LineParts({ c, parts, nameClassName }: { c: C; parts: readonly RecapLinePart[]; nameClassName?: string }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === "string" ? (
+          <Fragment key={i}>{p}</Fragment>
+        ) : (
+          <KitTeamName key={i} team={p.team} manager={recapManager(teamOf(c.teams, p.team.id))} wrap className={nameClassName} />
+        ),
+      )}
+    </>
   );
 }
 
@@ -152,7 +175,8 @@ function SideLine({ c, side, won, tie, top, myTeamId }: { c: C; side: RecapSide;
       <RecapLogo team={t} size={32} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline">
-          <TeamName team={t} logo={false} className="text-subhead" />
+          {/* the line below names the manager (docs/DESIGN.md §4.4): no first name before the team here */}
+          <TeamName team={{ ...t, owner: null }} logo={false} className="text-subhead" />
           {myTeamId && side.teamId === myTeamId && <YouTag />}
         </div>
         {(t.record || t.owner) && <div className="truncate text-footnote text-muted">{[t.record, t.owner].filter(Boolean).join(" · ")}</div>}
@@ -258,7 +282,7 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
                     {t && t.id && (
                       <span className="font-normal text-muted">
                         {" · "}
-                        <Link href={`/teams/${t.id}`} className="hover:underline" title={t.name}>
+                        <Link href={`/teams/${t.id}`} className="hover:underline" title={teamLabel(t.name, recapManager(t))}>
                           {t.abbrev}
                         </Link>
                       </span>
@@ -291,7 +315,7 @@ function SideNotes({ c, side }: { c: C; side: RecapSide }) {
   const t = teamOf(c.teams, side.teamId);
   return (
     <div className="min-w-0 space-y-1 text-footnote">
-      <div className="truncate font-bold text-ink" title={t.name}>
+      <div className="truncate font-bold text-ink" title={teamLabel(t.name, recapManager(t))}>
         {t.abbrev}
       </div>
       {side.top ? (
@@ -371,7 +395,8 @@ export function EfficiencyTable({ c, myTeamId }: { c: C; myTeamId: string | null
       value={<BarTotal label="Avg" value={pctText(c.stats.averageEfficiency)} />}
       info={<p>Points scored ÷ the best possible lineup in hindsight (actual points, players on the roster at lock). “Left” is the points left on the bench.</p>}
     >
-      <div className="overflow-x-auto">
+      {/* phones: full-bleed like every .tbl (its outer cells carry the 16px gutter), so the team cell gets the room */}
+      <div className="-mx-4 overflow-x-auto md:mx-0">
         <table className="tbl table-fixed">
           <thead>
             <tr>
@@ -393,7 +418,7 @@ export function EfficiencyTable({ c, myTeamId }: { c: C; myTeamId: string | null
                 <tr key={e.teamId} className={cn(myTeamId === e.teamId && "row-mine")}>
                   <td className="numeral text-muted">{i + 1}</td>
                   <td className="min-w-0">
-                    <TeamName team={t} logo={20} className="max-w-full" />
+                    <RecapTeamCell team={t} />
                   </td>
                   <td className="num">{pts(e.starterPoints, c.decimals)}</td>
                   <td className="num hidden sm:table-cell">{pts(e.optimalPoints, c.decimals)}</td>
@@ -429,7 +454,8 @@ export function TopPerformers({ c }: { c: C }) {
                   {p.nflTeam && <span className="shrink-0 text-footnote text-muted">{p.nflTeam}</span>}
                 </div>
                 {p.statLine && <div className="truncate text-footnote text-muted">{p.statLine}</div>}
-                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote">
+                {/* the Benched tag drops under the team when the line can't hold both, so the team name keeps its room */}
+                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-footnote">
                   {owner ? (
                     <>
                       <TeamName team={owner} logo={16} className="min-w-0" />
@@ -454,11 +480,27 @@ export function TopPerformers({ c }: { c: C }) {
   );
 }
 
+/**
+ * A team in a recap table: logo (from sm) + "Avery - Gridiron Gang". Phones leave the logo out so the first name and
+ * the team name share the whole cell (the numeric columns keep their widths).
+ */
+function RecapTeamCell({ team }: { team: RecapTeam }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="hidden shrink-0 sm:inline-flex">
+        <RecapLogo team={team} size={20} />
+      </span>
+      <TeamName team={team} logo={false} className="max-w-full" />
+    </span>
+  );
+}
+
 export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | null }) {
   if (!c.standings.length) return null;
   return (
     <SectionBar id="standings" className="mb-6" title="Standings Movement" value={`After Week ${c.week}`}>
-      <div className="overflow-x-auto">
+      {/* phones: full-bleed like every .tbl (its outer cells carry the 16px gutter), so the team cell gets the room */}
+      <div className="-mx-4 overflow-x-auto md:mx-0">
         <table className="tbl table-fixed">
           <thead>
             <tr>
@@ -482,9 +524,9 @@ export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | nu
                   </td>
                   <td>
                     <div className="min-w-0">
-                      <TeamName team={t} logo={20} className="max-w-full" />
+                      <RecapTeamCell team={t} />
                       {c.lastPlace?.teamId === s.teamId && (
-                        <div className="truncate pl-7 text-footnote font-bold text-warn" title="Last place trophy holder">
+                        <div className="truncate text-footnote font-bold text-warn sm:pl-7" title="Last place trophy holder">
                           {c.lastPlace.trophy}
                         </div>
                       )}
@@ -620,12 +662,12 @@ export function TransactionsBlock({ c }: { c: C }) {
           {tx.faabSpent > 0 && <>${tx.faabSpent} of waiver budget spent. </>}
           {tx.biggestFaab && (
             <>
-              Biggest splash: <b className="text-ink">{teamOf(c.teams, tx.biggestFaab.teamId).name}</b> paid ${tx.biggestFaab.amount} for {tx.biggestFaab.player?.name ?? "a player"}.{" "}
+              Biggest splash: <RecapTeamText team={teamOf(c.teams, tx.biggestFaab.teamId)} /> paid ${tx.biggestFaab.amount} for {tx.biggestFaab.player?.name ?? "a player"}.{" "}
             </>
           )}
           {tx.mostActiveTeamId && (
             <>
-              Most active: <b className="text-ink">{teamOf(c.teams, tx.mostActiveTeamId).name}</b>.
+              Most active: <RecapTeamText team={teamOf(c.teams, tx.mostActiveTeamId)} />.
             </>
           )}
           {commishMoves > 0 && <> {commishMoves} move{commishMoves === 1 ? "" : "s"} by the commissioner.</>}
@@ -634,6 +676,11 @@ export function TransactionsBlock({ c }: { c: C }) {
       <SeeAll href="/transactions">Transactions</SeeAll>
     </SectionBar>
   );
+}
+
+/** A team named inside a sentence: bold, with its manager's first name from the recap's snapshot. */
+function RecapTeamText({ team }: { team: RecapTeam }) {
+  return <KitTeamName team={team} manager={recapManager(team)} wrap className="font-bold text-ink" />;
 }
 
 function fmtLine(spread: number | null, details: string | null): string {
@@ -667,11 +714,11 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
                   myTeamId={myTeamId}
                   status="UPCOMING"
                   label={m.label}
-                  note={m.game ? previewGameNote(c, m) : undefined}
+                  note={m.game ? <LineParts c={c} parts={previewGameParts(c, m)} nameClassName="font-medium" /> : undefined}
                   homeWinProb={m.home.winProb}
                   decimals={c.decimals}
-                  away={{ team: { ...a, id: a.id || `away-${m.id}` }, score: 0, projected: m.away.projected, record: a.record }}
-                  home={{ team: { ...h, id: h.id || `home-${m.id}` }, score: 0, projected: m.home.projected, record: h.record }}
+                  away={{ team: { ...a, id: a.id || `away-${m.id}` }, score: 0, projected: m.away.projected, record: a.record, manager: recapManager(a) }}
+                  home={{ team: { ...h, id: h.id || `home-${m.id}` }, score: 0, projected: m.home.projected, record: h.record, manager: recapManager(h) }}
                   logo={(t) => <RecapLogo team={t.id === a.id ? a : h} size={24} />}
                 />
               </li>

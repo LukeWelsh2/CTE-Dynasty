@@ -5,15 +5,17 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { ButtonLink, EmptyState, ListRow, PageHeader, Panel, SummaryStrip, TeamLogo, buttonClass } from "@/components/ui/core";
+import { ButtonLink, EmptyState, ListRow, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName, buttonClass } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { TradesNav } from "@/components/trades/trade-nav";
 import { TradeCard } from "@/components/trades/trade-card";
+import { TeamText } from "@/components/trades/value-display";
 import { FilterSelect } from "@/components/trades/filter-select";
 import { loadTradeViews, tradeViewInclude } from "@/lib/trades/views";
 import { tradeResults } from "@/lib/trades/results";
 import { fmtPts } from "@/lib/utils";
 import { ImportedTradeHistory } from "@/components/trades/imported-history";
+import { managerFirstName, teamLabel, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 
 export const metadata = { title: "Trade history" };
 
@@ -25,7 +27,9 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const { league, settings, myTeam } = ctx;
   const tz = settings.general.timezone;
-  const teams = await db.team.findMany({ where: { leagueId: league.id }, select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true }, orderBy: { name: "asc" } });
+  const teams = (
+    await db.team.findMany({ where: { leagueId: league.id }, select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true, ...TEAM_MANAGER_SELECT }, orderBy: { name: "asc" } })
+  ).map(({ owner, placeholderManager, ...t }) => ({ ...t, manager: managerFirstName({ owner, placeholderManager }) }));
   const teamFilter = teams.some((t) => t.id === sp.team) ? sp.team! : "";
   const seasonRows = await db.trade.findMany({ where: { leagueId: league.id, status: { in: ["COMPLETED", "VETOED", "REVERSED"] } }, distinct: ["season"], select: { season: true }, orderBy: { season: "desc" } });
   const seasons = seasonRows.map((s) => s.season);
@@ -77,7 +81,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
       }
     }
   }
-  const teamName = new Map(teams.map((t) => [t.id, t.name]));
+  const filterTeam = teamFilter ? teams.find((t) => t.id === teamFilter) : undefined;
   const moved = { players: 0, picks: 0, faab: 0 };
   for (const tr of allCompleted)
     for (const a of tr.assets) {
@@ -116,7 +120,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
           <form method="get" className="card grid grid-cols-2 gap-x-3 gap-y-2 p-3 sm:grid-cols-4">
-            <FilterSelect name="team" label="Team" value={teamFilter} options={[{ value: "", label: "All teams" }, ...teams.map((t) => ({ value: t.id, label: t.name }))]} />
+            <FilterSelect name="team" label="Team" value={teamFilter} options={[{ value: "", label: "All teams" }, ...teams.map((t) => ({ value: t.id, label: teamLabel(t.name, t.manager) }))]} />
             <FilterSelect name="season" label="Season" value={seasonFilter ? String(seasonFilter) : ""} options={[{ value: "", label: "All seasons" }, ...seasons.map((s) => ({ value: String(s), label: String(s) }))]} />
             <FilterSelect
               name="asset"
@@ -147,10 +151,14 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
             </noscript>
           </form>
           <div className="flex min-h-8 items-center justify-between gap-3 px-1 text-footnote text-muted">
-            <span className="min-w-0 truncate">
-              {total} trade{total === 1 ? "" : "s"}
-              {teamFilter ? ` · ${teamName.get(teamFilter)}` : ""}
-              {seasonFilter ? ` · ${seasonFilter}` : ""}
+            {/* the count and season keep their width; a long team name ends in "…" (never its manager's first name) */}
+            <span className="flex min-w-0 items-baseline">
+              <span className="shrink-0 whitespace-pre">
+                {total} trade{total === 1 ? "" : "s"}
+                {filterTeam ? " · " : ""}
+              </span>
+              {filterTeam && <TeamName team={filterTeam} manager={filterTeam.manager} />}
+              {seasonFilter ? <span className="shrink-0 whitespace-pre"> · {seasonFilter}</span> : null}
             </span>
             {(teamFilter || seasonFilter || assetFilter || statusFilter) && (
               <Link href="/trades/history" className="-my-1 inline-flex min-h-8 shrink-0 items-center font-semibold text-brand-600 dark:text-brand-400">
@@ -191,9 +199,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                           const pk = a.pick ? results.picks.get(a.pick.id) : undefined;
                           return (
                             <li key={a.id} className="flex items-baseline justify-between gap-2">
-                              <span className="min-w-0 truncate text-ink" title={a.label}>
-                                {a.label}
-                              </span>
+                              <TeamText text={a.label} teams={teams} className="text-ink" nameClassName="font-medium" />
                               <span className="shrink-0 text-muted">
                                 {pk?.used && pk.player ? (
                                   <>
@@ -261,7 +267,8 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                         <TeamLogo team={r.team} size={28} />
                       </span>
                     }
-                    title={r.team.name}
+                    title={<TeamName team={r.team} manager={r.team.manager} />}
+                    titleText={teamLabel(r.team.name, r.team.manager)}
                     subtitle={`+${r.playersIn}/−${r.playersOut} plyr · +${r.picksIn}/−${r.picksOut} picks${fab}${top ? ` · most with ${teams.find((t) => t.id === top[0])?.abbrev ?? "?"}` : ""}`}
                     value={r.trades}
                     valueSub={r.trades === 1 ? "trade" : "trades"}

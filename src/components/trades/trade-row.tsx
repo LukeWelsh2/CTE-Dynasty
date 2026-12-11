@@ -5,7 +5,7 @@
 // │   TradeRowData (from "@/lib/waivers/tx-logic", re-exported here):                                                 │
 // │     { id, status: "COMPLETED" | "REVERSED" | "ACCEPTED" | …, date: "Oct 8" (league tz), at: ISO string,           │
 // │       season, week: number | null,                                                                               │
-// │       sides: [{ team: { id, name, abbrev, logoUrl?, primaryColor?, secondaryColor? },                            │
+// │       sides: [{ team: { id, name, abbrev, logoUrl?, primaryColor?, secondaryColor?, manager? },                  │
 // │                 receives: [{ kind: "PLAYER" | "PICK" | "BUDGET", label: "D. Example" | "2027 2nd" | "$10 budget",  │
 // │                              salary?, player?: { id, fullName, position, team, espnId? } }] }] }                │
 // │   Data: `loadTradeRows(leagueId, tz, { season?, teamId?, week?, q?, take? })` in "@/lib/waivers/transactions"     │
@@ -13,15 +13,19 @@
 // │ Pure props: no data fetching. A row is one 64px+ link to /trades/[id].                                             │
 // └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 // Anatomy: lead = the cut-out photo of the highest-salary player moved (two overlapping team discs when no player
-// moved) · line 1 = the team names, the viewer's side first as its abbreviation with the YOU tag ("AAA YOU · Team B";
-// the full name stays in the title and the aria-label; the other name takes the ellipsis) · line 2 = the status pill when not Completed, then "Oct 8 · Week 7 · AAA gets D. Example ·
-// BBB gets E. Sample + 2027 2nd + $10 budget" (each item kept whole) · a chevron.
+// moved) · line 1 = the team names with their managers' first names ("Avery - Team A · Blake - Team B", docs/DESIGN.md
+// §4.4), the viewer's side first as its abbreviation with the YOU tag ("AAA YOU · Blake - Team B"; the full name stays
+// in the title and the aria-label); short of room, each name gets a fair share and ends in "…" (never a first name)
+// · line 2 = the status pill when not Completed, then
+// "Oct 8 · Week 7 · AAA gets D. Example · BBB gets E. Sample + 2027 2nd + $10 budget" (each item kept whole) · a chevron.
+import { Fragment } from "react";
 import Link from "next/link";
-import { Badge, TeamLogo, YouTag, statusTone } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
 import { HeadshotBadge } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
+import { teamLabel } from "@/lib/manager-label";
 import { cn } from "@/lib/utils";
-import { orderTradeSides, tradeGetsText, tradeLeadAsset, type TradeRowData } from "@/lib/waivers/tx-logic";
+import { orderTradeSides, tradeGetsText, tradeLeadAsset, type TradeRowData, type TradeRowTeam } from "@/lib/waivers/tx-logic";
 
 export type { TradeRowAsset, TradeRowData, TradeRowTeam } from "@/lib/waivers/tx-logic";
 
@@ -43,6 +47,11 @@ export function tradeStatusWord(status: string): string {
 }
 
 const KIND_ORDER = ["PLAYER", "PICK", "BUDGET"];
+
+/** "Avery - Gridiron Gang" as plain text (title attributes) */
+const teamTitle = (t: TradeRowTeam) => teamLabel(t.name, t.manager);
+/** line 1: each team name takes an equal share of the room, up to its own width (a short name gives the rest away) */
+const SHARE = "min-w-0 max-w-max flex-1";
 
 /** Keep each item on one line: "D.&nbsp;Example", "2027&nbsp;2nd". */
 const nb = (s: string) => s.replace(/ /g, " ");
@@ -75,16 +84,21 @@ export function TradeRow({ trade, myTeamId = null, as: Tag = "li", className }: 
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline whitespace-nowrap text-headline text-ink">
-            {/* the first name keeps its room; the other side takes the ellipsis first */}
-            <span className={cn("truncate", mine ? "shrink-0" : "min-w-[4rem]")} title={a?.team.name}>
-              {mine ? a.team.abbrev : a?.team.name}
-            </span>
-            {mine && <YouTag />}
-            {rest.length > 0 && (
-              <span className="min-w-0 shrink-[100] truncate" title={rest.map((s) => s.team.name).join(" · ")}>
-                &nbsp;·&nbsp;{rest.map((s) => s.team.name).join(" · ")}
+            {/* each name: a fair share of the line (flex 1 1 0, never wider than itself); the team name takes the "…" */}
+            {mine ? (
+              <span className="shrink-0 truncate" title={teamTitle(a.team)}>
+                {a.team.abbrev}
               </span>
+            ) : (
+              a && <TeamName team={a.team} manager={a.team.manager} title={teamTitle(a.team)} className={SHARE} />
             )}
+            {mine && <YouTag />}
+            {rest.map((s) => (
+              <Fragment key={s.team.id}>
+                <span className="shrink-0">&nbsp;·&nbsp;</span>
+                <TeamName team={s.team} manager={s.team.manager} title={teamTitle(s.team)} className={SHARE} />
+              </Fragment>
+            ))}
           </span>
           <span className="mt-0.5 block text-footnote text-muted">
             {trade.status !== "COMPLETED" && (

@@ -1,19 +1,22 @@
 // Trade block — "Who is shopping what, and what does every team need?"
 // Summary strip (on the block · needs · teams), my block editor (collapsed once it has entries), position chips, then
 // one card per team: the players / picks it is shopping (Roster-style rows with value + Offer) and what it needs.
+import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Badge, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { PickIcon } from "@/components/trades/trade-card";
 import { TradesNav } from "@/components/trades/trade-nav";
+import { TeamText } from "@/components/trades/value-display";
 import { BlockEditor, RemoveBlockEntry } from "@/components/trades/block-editor";
 import { loadTradeAssets } from "@/lib/trades/assets";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import { fmtMoney, timeAgo } from "@/lib/utils";
+import { teamLabel } from "@/lib/manager-label";
 
 export const metadata = { title: "Trade block" };
 
@@ -129,8 +132,8 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                 <header className="flex items-center gap-3 px-4 pb-2 pt-3">
                   <TeamLogo team={t} size={36} />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/teams/${t.id}`} title={t.name} className={`block truncate text-headline leading-5 hover:underline ${isMe ? "text-brand-600 dark:text-brand-400" : "text-ink"}`}>
-                      {t.name}
+                    <Link href={`/teams/${t.id}`} title={teamLabel(t.name, t.manager)} className={`flex min-w-0 text-headline leading-5 hover:underline ${isMe ? "text-brand-600 dark:text-brand-400" : "text-ink"}`}>
+                      <TeamName team={t} manager={t.manager} />
                     </Link>
                     <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
@@ -176,9 +179,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                               </>
                             ) : (
                               <>
-                                <div className="truncate text-headline leading-5 text-ink" title={pk?.label}>
-                                  {pk?.label}
-                                </div>
+                                <TeamText text={pk?.label ?? ""} teams={teams} className="text-headline leading-5 text-ink" />
                                 <div className="text-footnote leading-[18px] text-muted">{pk?.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk?.slotLabel}`}</div>
                               </>
                             )}
@@ -235,7 +236,14 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
 
       {quiet.length > 0 && byTeam.length > 0 && !posFilter && (
         <p className="mt-4 px-1 text-footnote text-muted">
-          Nothing listed: {quiet.map((t) => t.name).join(", ")}.{" "}
+          Nothing listed:{" "}
+          {quiet.map((t, i) => (
+            <Fragment key={t.id}>
+              {i > 0 && ", "}
+              <TeamName team={t} manager={t.manager} wrap />
+            </Fragment>
+          ))}
+          .{" "}
           <Link href="/trades/new" className="link">
             Send an offer
           </Link>

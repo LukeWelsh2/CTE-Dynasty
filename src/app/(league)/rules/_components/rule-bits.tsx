@@ -1,8 +1,9 @@
 // Rulebook building blocks (server-safe): the label/value rows under a section bar, a rulebook chapter (a collapsed
 // row that a URL hash like /rules#scoring opens), plain-language prose and the "every setting" table.
+import { TeamMentions } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { budgetWords } from "@/lib/waivers/tx-logic";
-import { SECTION_BY_KEY, formatFieldValue, getAt, type EditableSection, type FormatLookups } from "@/lib/commissioner/settings-meta";
+import { SECTION_BY_KEY, formatFieldValue, getAt, type EditableSection, type FieldDef, type FormatLookups } from "@/lib/commissioner/settings-meta";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { cn } from "@/lib/utils";
 
@@ -74,8 +75,26 @@ const HIDDEN_FIELDS: Partial<Record<EditableSection, string[]>> = {
   niche: ["custom"],
 };
 
-/** Every setting of a section (one more tap inside a chapter): a compact table grouped like the settings editor. */
-export function AllSettings({ section, value, lk, only }: { section: EditableSection; value: unknown; lk: FormatLookups; only?: string[] }) {
+/** A setting whose value names teams (a team list, rival pairs, rows with a team): shown with TeamMentions. */
+const namesTeams = (f: FieldDef) => f.kind === "teams" || f.kind === "rivalries" || (f.kind === "list" && f.item.some((i) => i.kind === "team"));
+
+/**
+ * Every setting of a section (one more tap inside a chapter): a compact table grouped like the settings editor. `lk`
+ * names teams plainly; with `teams`, a value that names them shows each as "Avery - Gridiron Gang" (§4.4).
+ */
+export function AllSettings({
+  section,
+  value,
+  lk,
+  only,
+  teams,
+}: {
+  section: EditableSection;
+  value: unknown;
+  lk: FormatLookups;
+  only?: string[];
+  teams?: readonly { id: string; name: string; manager?: string | null }[];
+}) {
   const meta = SECTION_BY_KEY[section];
   const hidden = new Set(HIDDEN_FIELDS[section] ?? []);
   const groups = meta.groups.filter((g) => !only || only.includes(g.id));
@@ -97,7 +116,9 @@ export function AllSettings({ section, value, lk, only }: { section: EditableSec
                   {fields.map((f) => (
                     <tr key={f.path}>
                       <td className="w-1/2 text-muted">{ruleWords(f.label)}</td>
-                      <td className="font-medium">{ruleWords(formatFieldValue(f, getAt(value, f.path), lk))}</td>
+                      <td className="font-medium">
+                        {teams && namesTeams(f) ? <TeamMentions text={formatFieldValue(f, getAt(value, f.path), lk)} teams={teams} /> : ruleWords(formatFieldValue(f, getAt(value, f.path), lk))}
+                      </td>
                     </tr>
                   ))}
                 </GroupRows>

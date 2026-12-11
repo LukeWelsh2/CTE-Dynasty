@@ -11,7 +11,7 @@
 //   HubLeagueInfo     League Info (a disclosure bar): every fact the old /league page listed, dues and payouts
 import Link from "next/link";
 import { ArrowLeftRight, CalendarDays, Clock, Gavel, Hourglass, ListChecks, Newspaper, ShieldCheck, Trophy, Users, Wallet } from "lucide-react";
-import { Badge, Collapsible, EmptyRow, Meter, MoreLink, Note, PlayerHeadshot, SectionBar, SectionHeader, StatRow, TeamLogo, YouTag } from "@/components/ui/core";
+import { Badge, Collapsible, EmptyRow, Meter, MoreLink, Note, PlayerHeadshot, SectionBar, SectionHeader, StatRow, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill, fmtPoints } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -180,7 +180,7 @@ export function HubComingUp({ data, now, className }: { data: UpcomingData; now:
                       <>
                         <TeamLogo team={o.team} size={40} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-subhead font-bold text-ink">{o.team.name}</span>
+                          <TeamName team={o.team} className="block truncate text-subhead font-bold text-ink" />
                           <span className="numeral mt-0.5 block truncate text-footnote text-muted">
                             {dash(o.record) ?? "0–0"}
                             {o.rank ? ` · ${ordinal(o.rank)}` : ""}
@@ -388,7 +388,7 @@ export function HubChampions({ data, season, myTeamAbbrev, className }: { data: 
               {c.season}
             </span>
             <span className="min-w-0 text-right">
-              <span className="block truncate text-headline text-ink">{c.teamName}</span>
+              <TeamName team={{ name: c.teamName }} manager={c.first} className="block truncate text-headline text-ink" />
               {c.owner && <span className="block truncate text-footnote text-muted">{c.owner}</span>}
             </span>
           </li>
@@ -403,7 +403,7 @@ export function HubChampions({ data, season, myTeamAbbrev, className }: { data: 
           <li className={row}>
             <span className="text-callout text-ink">Points Leader</span>
             <span className="flex min-w-0 items-center justify-end gap-1 text-headline text-ink">
-              <span className="truncate">{data.leader.name}</span>
+              <TeamName team={data.leader} />
               {myTeamAbbrev === data.leader.abbrev && <YouTag />}
               <span className="numeral shrink-0">{fmtPoints(data.leader.pointsFor, 1)}</span>
             </span>
@@ -445,7 +445,7 @@ export function HubDraftResults({ data, myTeamId, timezone, className }: { data:
                   <PosPill pos={r.position} />
                   <span className="min-w-0 truncate" title={r.team.name}>
                     {r.position !== "DEF" && r.player.team ? `${r.player.team} · ` : ""}
-                    {mine ? r.team.abbrev : r.team.name}
+                    {mine ? r.team.abbrev : <TeamName team={r.team} wrap className="font-medium" />}
                   </span>
                   {mine && <YouTag className="ml-0" />}
                 </span>

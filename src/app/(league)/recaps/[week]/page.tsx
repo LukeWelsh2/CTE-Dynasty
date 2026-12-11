@@ -14,7 +14,8 @@ import { lastFantasyWeek } from "@/lib/league-week";
 import { loadRecapView } from "@/lib/recap/queries";
 import type { RecapContent } from "@/lib/recap/types";
 import { RecapAdminBar } from "../_components/admin-bar";
-import { fmtWhen, pts } from "../_components/bits";
+import { fmtWhen, pts, recapManager } from "../_components/bits";
+import { teamLabel } from "@/lib/manager-label";
 import {
   AwardsGrid,
   EfficiencyTable,
@@ -133,9 +134,10 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
     ctx.isCommish ? db.leagueMember.count({ where: { leagueId: ctx.league.id } }) : Promise.resolve(0),
     db.nflGame.findFirst({ where: { season, week, seasonType: "REG" }, orderBy: { startTime: "desc" }, select: { startTime: true } }),
   ]);
+  // the email preview's team picker: "Avery - Gridiron Gang" (<option> text), in team-name order
   const teamList = Object.values(c.teams)
-    .map((t) => ({ id: t.id, name: t.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => ({ id: t.id, name: teamLabel(t.name, recapManager(t)) }));
   // the recap goes up the day after the week's last game; without the NFL schedule, the day it was written
   const finalDay = lastGame ? dayText(new Date(lastGame.startTime.getTime() + 86_400_000), tz) : dayText(new Date(c.generatedAt), tz);
   const meta = `${c.weekLabel} · Final · ${finalDay}`;
@@ -156,10 +158,10 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
                 {high && <span className="ml-1 font-label text-callout uppercase text-muted">{high.abbrev}</span>}
               </>
             ),
-            title: high ? `High score: ${high.name}, ${pts(c.stats.highScore, c.decimals)}` : undefined,
+            title: high ? `High score: ${teamLabel(high.name, recapManager(high))}, ${pts(c.stats.highScore, c.decimals)}` : undefined,
           },
           { label: "Average", value: pts(c.stats.average, c.decimals), title: `Median ${pts(c.stats.median, c.decimals)}` },
-          { label: "Low", value: pts(c.stats.lowScore, c.decimals), title: low ? `Low score: ${low.name}, ${pts(c.stats.lowScore, c.decimals)}` : undefined },
+          { label: "Low", value: pts(c.stats.lowScore, c.decimals), title: low ? `Low score: ${teamLabel(low.name, recapManager(low))}, ${pts(c.stats.lowScore, c.decimals)}` : undefined },
         ]}
       />
       <RecapStory c={c} />

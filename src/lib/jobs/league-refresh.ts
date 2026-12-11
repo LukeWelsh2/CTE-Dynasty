@@ -1,6 +1,7 @@
 // Recompute matchups (scores / projections / win probability) for every league's current week.
 // The daily stat-correction run also re-scores last week — but only until that league's stat-correction cutoff
-// (settings.general.statCorrectionDay / statCorrectionHour) — and forgives retired players' dead money.
+// (settings.general.statCorrectionDay / statCorrectionHour), or while last week isn't decided yet (a row not FINAL) —
+// and forgives retired players' dead money.
 import { db } from "@/lib/db";
 import { resolveSettings } from "@/lib/settings/schema";
 import { getNflState } from "@/lib/nfl/state";
@@ -26,7 +27,10 @@ export async function refreshAllLeagues(opts: { includePreviousWeek?: boolean } 
         orderBy: { startTime: "desc" },
         select: { startTime: true },
       });
-      if (statCorrectionsOpen(last?.startTime ?? null, settings)) weeks.unshift(week - 1);
+      // an undecided week (a row not FINAL yet, e.g. its last game's row was left "in" by a server down through the
+      // game and only re-synced now) is no result to protect: the cutoff only keeps decided weeks as they were
+      const undecided = await db.matchup.count({ where: { leagueId: league.id, season: league.season, week: week - 1, locked: false, status: { not: "FINAL" } } });
+      if (undecided > 0 || statCorrectionsOpen(last?.startTime ?? null, settings)) weeks.unshift(week - 1);
       else skipped++;
     }
     for (const w of weeks) {

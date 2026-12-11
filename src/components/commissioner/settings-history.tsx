@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { History } from "lucide-react";
 import type { LeagueSettings } from "@/lib/settings/schema";
-import { Badge, EmptyState } from "@/components/ui/core";
+import { Badge, EmptyState, TeamMentions } from "@/components/ui/core";
 import { ActionButton } from "@/components/ui/client";
 import { SECTION_LABELS, setAt, type FormatLookups, type SettingsSection } from "@/lib/commissioner/settings-meta";
 import { changedSections, describeChange, groupChanges, settingsChanges, settingsFromSnapshot, type SettingsChange } from "@/lib/commissioner/settings-logic";
@@ -51,6 +51,8 @@ export function SettingsHistory({
         The league is still on its original settings (version {currentVersion}). Every save from this page is recorded here with a full snapshot you can revert to.
       </EmptyState>
     );
+  // the diffs name teams plainly; on screen each shows as "Avery - Gridiron Gang" (TeamMentions, §4.4)
+  const teams = lookups.teams ? [...lookups.teams].map(([id, name]) => ({ id, name })) : [];
   return (
     <div className="space-y-3">
       <ol className="space-y-3">
@@ -107,7 +109,7 @@ export function SettingsHistory({
                 <ul className="space-y-1 text-callout leading-snug sm:text-footnote">
                   {grouped.slice(0, 12).map((c, i) => (
                     <li key={i} className="break-words text-muted">
-                      {describeChange(c, lookups)}
+                      <TeamMentions text={describeChange(c, lookups)} teams={teams} nameClassName="font-medium" />
                     </li>
                   ))}
                 </ul>
@@ -117,7 +119,7 @@ export function SettingsHistory({
                     <ul className="space-y-1">
                       {grouped.slice(12).map((c, i) => (
                         <li key={i} className="break-words text-muted">
-                          {describeChange(c, lookups)}
+                          <TeamMentions text={describeChange(c, lookups)} teams={teams} nameClassName="font-medium" />
                         </li>
                       ))}
                     </ul>

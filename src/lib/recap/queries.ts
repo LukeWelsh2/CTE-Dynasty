@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { playoffGameContexts } from "@/lib/playoffs/bracket";
 import { completedWeeks, fmtNum } from "./compute";
 import { buildWeeklyRecap, recapGameOf, RecapError } from "./generate";
-import { isRecapContent, type RecapAward, type RecapContent, type RecapTeam } from "./types";
+import { isRecapContent, recapTeamManager, type RecapAward, type RecapContent, type RecapTeam } from "./types";
+import { managerFirstName, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 
 export interface ArchiveCard {
   week: number;
@@ -49,10 +50,25 @@ export async function loadRecapArchive(leagueId: string, season: number, current
     db.matchup.findMany({ where: { leagueId, season } }),
     db.weeklyRecap.findMany({ where: { leagueId }, distinct: ["season"], select: { season: true } }),
     db.matchup.findMany({ where: { leagueId, status: "FINAL" }, distinct: ["season"], select: { season: true } }),
-    db.team.findMany({ where: { leagueId }, select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true } }),
+    db.team.findMany({ where: { leagueId }, select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true, ...TEAM_MANAGER_SELECT } }),
   ]);
+  // today's teams, for weeks without a stored recap (and teams a recap doesn't list): today's manager
   const liveTeams: Record<string, RecapTeam> = Object.fromEntries(
-    teams.map((t) => [t.id, { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, owner: null, record: null, rank: null }]),
+    teams.map((t) => [
+      t.id,
+      {
+        id: t.id,
+        name: t.name,
+        abbrev: t.abbrev,
+        logoUrl: t.logoUrl,
+        primaryColor: t.primaryColor,
+        secondaryColor: t.secondaryColor,
+        owner: t.owner?.name ?? null,
+        manager: managerFirstName(t),
+        record: null,
+        rank: null,
+      },
+    ]),
   );
   const done = completedWeeks(matchups);
   const games = playoffGameContexts(matchups.filter((m) => m.isPlayoff));
@@ -184,8 +200,10 @@ export interface RecapTeaserData {
   status: "READY" | "PENDING";
   headline: string;
   intro: string;
-  high: { teamId: string; name: string; abbrev: string; score: number } | null;
-  low: { teamId: string; name: string; abbrev: string; score: number } | null;
+  high: { teamId: string; name: string; abbrev: string; score: number; manager: string | null } | null;
+  low: { teamId: string; name: string; abbrev: string; score: number; manager: string | null } | null;
+  /** the team the generated intro names (a week whose recap isn't written yet): set it as a TeamName (<TeamMentions>) */
+  introTeam: { id: string; name: string; manager: string | null } | null;
   average: number | null;
   decimals: number;
   href: string;
@@ -200,7 +218,7 @@ export function recapTeaserData(card: ArchiveCard, opts: { season: number; curre
   const who = (x: { teamId: string; score: number } | null) => {
     if (!x) return null;
     const t = card.teams[x.teamId];
-    return { teamId: x.teamId, name: t?.name ?? "Unknown team", abbrev: t?.abbrev ?? "?", score: x.score };
+    return { teamId: x.teamId, name: t?.name ?? "Unknown team", abbrev: t?.abbrev ?? "?", score: x.score, manager: t ? recapTeamManager(t) : null };
   };
   const high = who(card.high);
   const fmt = (n: number) => fmtNum(n, opts.decimals);
@@ -213,6 +231,8 @@ export function recapTeaserData(card: ArchiveCard, opts: { season: number; curre
     status: card.status,
     headline: card.headline ?? `Week ${card.week} is final`,
     intro,
+    // a stored intro is the recap's own prose (kept as written); the generated one names the high scorer
+    introTeam: card.intro == null && high ? { id: high.teamId, name: high.name, manager: high.manager } : null,
     high,
     low: who(card.low),
     average: card.average,

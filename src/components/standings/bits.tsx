@@ -4,7 +4,7 @@
 // the League hub: RankRow + NumCol + ClinchTag (the Standings / Playoff Race row grammar), rec (an en-dash record).
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import { Chip, SegmentedLinks, TeamLogo } from "@/components/ui/core";
+import { Chip, SegmentedLinks, TeamLogo, TeamName } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
@@ -76,6 +76,7 @@ export interface RankRowTeam {
 export function RankRow({
   rank,
   team,
+  manager,
   mine,
   sub,
   cols,
@@ -85,6 +86,8 @@ export function RankRow({
 }: {
   rank: React.ReactNode;
   team: RankRowTeam;
+  /** the manager's first name before the team name ("Avery - Gridiron Gang"); null = none; default: the league map */
+  manager?: string | null;
   mine: boolean;
   /** the grey sub-line (tags · manager · streak) */
   sub?: React.ReactNode;
@@ -109,7 +112,7 @@ export function RankRow({
         <TeamLogo team={team} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center">
-            <span className="truncate text-headline text-ink">{team.name}</span>
+            <TeamName team={team} manager={manager} className="text-headline text-ink" />
             {mine && <YouTag />}
           </span>
           {sub != null && sub !== "" && <span className="mt-0.5 block truncate text-footnote text-muted">{sub}</span>}
@@ -249,6 +252,7 @@ export interface TeamCellTeam {
 
 export function TeamCell({
   team,
+  manager,
   owner,
   myTeamId,
   marker,
@@ -259,6 +263,9 @@ export function TeamCell({
   compact,
 }: {
   team: TeamCellTeam;
+  /** the manager's first name before the team name; null = none; default: the league map (none when `owner` is shown) */
+  manager?: string | null;
+  /** the manager line under the name (its full name; null = "No manager"): the first name is then not repeated */
   owner?: string | null;
   myTeamId?: string | null;
   marker?: Marker | null;
@@ -279,7 +286,7 @@ export function TeamCell({
             href={mine ? "/team" : `/teams/${team.id}`}
             className={cn("truncate font-semibold hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink", compact ? "max-w-[120px] sm:max-w-[220px]" : "max-w-[150px] sm:max-w-[240px]")}
           >
-            {team.name}
+            <TeamName team={team} manager={manager !== undefined ? manager : owner !== undefined ? null : undefined} />
           </Link>
           <ClinchBadge marker={marker} />
           {seed ? (

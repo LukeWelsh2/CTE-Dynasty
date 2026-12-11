@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dices, Play, RotateCcw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, TeamLogo } from "@/components/ui/core";
+import { Badge, Button, TeamLogo, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import { drawLottery, type LotteryRules } from "@/lib/draft/logic";
 import { useLiveEvents } from "@/lib/realtime/client";
@@ -44,6 +45,7 @@ export function LotteryReveal({
   myTeamId?: string | null;
 }) {
   const router = useRouter();
+  const teamLabel = useTeamLabel();
   const [order, setOrder] = useState<string[] | null>(official);
   const [simulated, setSimulated] = useState(false);
   const [revealed, setRevealed] = useState(official ? pool.length : 0);
@@ -165,8 +167,8 @@ export function LotteryReveal({
                 <>
                   <TeamLogo team={team} size={34} className="animate-flash" round />
                   <span className="min-w-0 flex-1">
-                    <span title={team.name} className={cn("block truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                      {team.name}
+                    <span className={cn("flex min-w-0 text-headline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                      <TeamName team={team} title={teamLabel(team)} />
                     </span>
                     <span className="text-footnote text-muted">Seed #{seed}</span>
                   </span>

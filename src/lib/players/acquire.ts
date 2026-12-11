@@ -5,6 +5,7 @@ import type { NflGame, Player, Prisma, PrismaClient, RosterSpot } from "@prisma/
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { isLocked, weekGamesByTeam } from "@/lib/lineup";
+import { managerFirstName, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 import { activeRosterLimit, capCheck, capHit, capLimitLabel, rosterChangeProblems, type CapEnforcement } from "@/lib/roster";
 import { lastWaiverRun, nextWaiverRun } from "@/lib/waiver-schedule";
 import {
@@ -55,7 +56,8 @@ export interface PlayerQuote {
   season: number;
   player: { id: string; fullName: string; position: string; team: string | null; injuryStatus: string | null; espnId: string | null };
   hasTeam: boolean;
-  owner: { teamId: string; name: string; abbrev: string; isMine: boolean; salary: number; contractYears: number; status: string } | null;
+  /** `manager`: the owner's manager first name, shown before the team name ("Avery - Gridiron Gang"); null: none */
+  owner: { teamId: string; name: string; manager: string | null; abbrev: string; isMine: boolean; salary: number; contractYears: number; status: string } | null;
   mode: "add" | "claim" | "blocked" | "mine" | "owned";
   reason: string | null;
   processAt: string | null;
@@ -146,7 +148,7 @@ export function newRosterErrors(before: CheckRoster, after: CheckRoster, ctx: Le
 
 export interface AcquisitionState {
   player: Player;
-  spot: (RosterSpot & { team: { id: string; name: string; abbrev: string } }) | null;
+  spot: (RosterSpot & { team: { id: string; name: string; abbrev: string; placeholderManager: string | null; owner: { name: string } | null } }) | null;
   mode: AcquisitionMode;
   waiverClearsAt: Date | null;
   /** held for the auction pool (settings.keepers.releasedPlayersReturnTo) */
@@ -158,7 +160,7 @@ export interface AcquisitionState {
 export async function acquisitionState(tx: Tx, ctx: LeagueContext, playerId: string, now = new Date()): Promise<AcquisitionState | null> {
   const [player, spot, state, games, prevGames, statuses, pool] = await Promise.all([
     tx.player.findUnique({ where: { id: playerId } }),
-    tx.rosterSpot.findUnique({ where: { leagueId_playerId: { leagueId: ctx.league.id, playerId } }, include: { team: { select: { id: true, name: true, abbrev: true } } } }),
+    tx.rosterSpot.findUnique({ where: { leagueId_playerId: { leagueId: ctx.league.id, playerId } }, include: { team: { select: { id: true, name: true, abbrev: true, ...TEAM_MANAGER_SELECT } } } }),
     tx.leaguePlayerState.findUnique({ where: { leagueId_playerId: { leagueId: ctx.league.id, playerId } } }),
     weekGamesByTeam(ctx.season, ctx.week),
     previousWeekGames(ctx),
@@ -249,7 +251,16 @@ export async function buildQuote(ctx: LeagueContext, playerId: string): Promise<
     player: { id: st.player.id, fullName: st.player.fullName, position: st.player.position, team: st.player.team, injuryStatus: injury.status, espnId: st.player.espnId ?? null },
     hasTeam: !!team,
     owner: st.spot
-      ? { teamId: st.spot.teamId, name: st.spot.team.name, abbrev: st.spot.team.abbrev, isMine: st.spot.teamId === team?.id, salary: st.spot.salary, contractYears: st.spot.contractYears, status: st.spot.status }
+      ? {
+          teamId: st.spot.teamId,
+          name: st.spot.team.name,
+          manager: managerFirstName(st.spot.team),
+          abbrev: st.spot.team.abbrev,
+          isMine: st.spot.teamId === team?.id,
+          salary: st.spot.salary,
+          contractYears: st.spot.contractYears,
+          status: st.spot.status,
+        }
       : null,
     mode,
     reason,

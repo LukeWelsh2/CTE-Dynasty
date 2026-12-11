@@ -17,10 +17,11 @@ import { FilterPills } from "@/components/research/filter-pills";
 import { InjuryItem } from "@/components/research/injury-row";
 import { LoadFailed } from "@/components/research/load-failed";
 import { choicePill, positionPill, whoPill } from "@/components/research/pill-defs";
-import { Alert, Badge, InjuryTag, NflLogo, PlayerHeadshot, SegmentedLinks, SummaryStrip } from "@/components/ui/core";
+import { Alert, Badge, InjuryTag, NflLogo, PlayerHeadshot, SegmentedLinks, SummaryStrip, TeamName } from "@/components/ui/core";
 import { PosPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
+import { teamLabel } from "@/lib/manager-label";
 import { fmtCalendarDate, fmtDateTime, fmtKickoff, fmtWeekdayTime } from "@/lib/players/format";
 import { inactivesHref, loadInactives, parseInactiveFilters, type InactiveFilters, type InactiveRow, type InactiveSection } from "@/lib/players/inactives";
 import { injuriesHref, loadInjuryReport, parseInjuryFilters, type InjuryFilters, type InjuryRow } from "@/lib/players/injuries";
@@ -98,7 +99,7 @@ async function ReportView({ ctx, sp }: { ctx: Ctx; sp: Sp }) {
   const pills = [
     whoPill(
       [
-        ...(hasTeam ? [{ value: "mine", label: "My Roster", sub: ctx.myTeam?.name || "Your players" }] : []),
+        ...(ctx.myTeam ? [{ value: "mine", label: "My Roster", sub: ctx.myTeam.name || "Your players", team: { id: ctx.myTeam.id, name: ctx.myTeam.name } }] : []),
         { value: "rostered", label: "Rostered", sub: "On any league roster" },
         { value: "all", label: "All Players", sub: "Adds fantasy-relevant free agents" },
       ],
@@ -224,7 +225,7 @@ function reportSmall(r: InjuryRow, week: number): React.ReactNode {
       ) : r.starterFor ? (
         <>
           {" · "}
-          <b className="font-bold text-ink" title={`Starting for ${r.starterFor} in Week ${week}`}>
+          <b className="font-bold text-ink" title={`Starting for ${teamLabel(r.starterFor.name, r.starterFor.manager)} in Week ${week}`}>
             Starter
           </b>
         </>
@@ -265,7 +266,11 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
                       {r.player.fullName}
                     </Link>
                     {r.myStarter && <Badge tone="red">Your Starter · Wk {week}</Badge>}
-                    {!r.myStarter && r.starterFor && <span className="block text-footnote text-muted">Starting for {r.starterFor}</span>}
+                    {!r.myStarter && r.starterFor && (
+                      <span className="block text-footnote text-muted">
+                        Starting for <TeamName team={r.starterFor} manager={r.starterFor.manager} wrap className="font-medium" />
+                      </span>
+                    )}
                   </div>
                 </div>
               </td>
@@ -485,7 +490,7 @@ function slotCol(r: InactiveRow, week: number) {
     label: "Slot",
     value: r.starter.slot,
     tone: r.risk === "out" ? ("bad" as const) : undefined,
-    title: `${r.starter.name} starts him at ${r.starter.slot} in Week ${week}${r.starter.carried ? " (lineup carried over from an earlier week)" : ""}`,
+    title: `${teamLabel(r.starter.name, r.starter.manager)} starts him at ${r.starter.slot} in Week ${week}${r.starter.carried ? " (lineup carried over from an earlier week)" : ""}`,
   };
 }
 

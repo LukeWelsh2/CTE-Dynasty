@@ -4,12 +4,13 @@
 // as flat rows under a grey season bar (what · when on the left, amount + running balance on the right).
 // The address keeps its old /waivers/fab/[teamId] path; stored "FAB" words are shown as "waiver budget".
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { PlayerCardButton } from "@/components/players/player-card";
-import { Badge, BarTotal, EmptyState, Meter, PageHeader, SectionBar, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { Badge, BarTotal, EmptyState, Meter, PageHeader, SectionBar, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { TxNav } from "@/components/waivers/bits";
 import { loadFabLedger } from "@/lib/waivers/data";
@@ -55,11 +56,11 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
         title={
           <span className="flex min-w-0 items-center gap-3">
             <TeamLogo team={team} size={40} />
-            <span className="min-w-0 break-words">{team.name}</span>
+            <TeamName team={team} wrap className="min-w-0 break-words" />
             {mine && <YouTag />}
           </span>
         }
-        shortTitle={team.name}
+        shortTitle={<TeamName team={team} />}
         subtitle={privateBids ? "Waiver budget ledger · individual bids are private in this league" : "Waiver budget ledger"}
       />
       <TxNav active="waivers" />
@@ -103,7 +104,14 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
                           ) : e.trade ? (
                             <Link href={`/trades/${e.trade.id}`} className="font-bold text-brand-600 hover:underline dark:text-brand-400">
                               {e.trade.reversal ? "Reversed trade with " : "Trade with "}
-                              {e.trade.partners.join(", ") || "another team"}
+                              {e.trade.partners.length
+                                ? e.trade.partners.map((t, i) => (
+                                    <Fragment key={t.id}>
+                                      {i > 0 && ", "}
+                                      <TeamName team={t} wrap />
+                                    </Fragment>
+                                  ))
+                                : "another team"}
                             </Link>
                           ) : e.reason === "SEASON_START" ? (
                             <span className="text-ink">{e.carryover ? "Unused budget carried over" : `${s.season} budget credited`}</span>

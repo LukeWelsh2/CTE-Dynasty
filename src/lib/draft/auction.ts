@@ -6,6 +6,7 @@ import { resolveSettings, type LeagueSettings } from "@/lib/settings/schema";
 import { addPlayerToTeam, broadcastTransaction } from "@/lib/roster-ops";
 import { computeStandings } from "@/lib/standings";
 import { postSystemMessage } from "@/lib/chat-system";
+import { managerFirstName, teamLabel, TEAM_MANAGER_INCLUDE } from "@/lib/manager-label";
 import { clampYears, extendEndsAt, lastIndexOfTeam, maxBidFor, maxYearsUnderLimits, minNextBid, nextNominator, openRosterSpots, resolveProxyBids, shuffle } from "@/lib/draft/logic";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { activeRosterLimit, bindingCapRoom } from "@/lib/roster-rules";
@@ -341,7 +342,7 @@ export async function closeLot(lotId: string, now = new Date()): Promise<Auction
   const next = nextNominator(order, draft.currentIndex, (t) => canNominate(budgets.get(t), rules.minBid));
   const complete = !next;
   const week = await txWeekFor(draft.league, draft.season);
-  const team = lot.currentBidTeamId ? await db.team.findUnique({ where: { id: lot.currentBidTeamId } }) : null;
+  const team = lot.currentBidTeamId ? await db.team.findUnique({ where: { id: lot.currentBidTeamId }, include: TEAM_MANAGER_INCLUDE }) : null;
 
   const result = await db.$transaction(async (tx) => {
     const upd = await tx.auctionLot.updateMany({
@@ -376,7 +377,8 @@ export async function closeLot(lotId: string, now = new Date()): Promise<Auction
   if (result.transaction) broadcastTransaction(draft.leagueId, result.transaction);
   emit(draft.id, "auction.sold", {
     lotId: lot.id, playerId: lot.playerId, playerName: lot.player.fullName, status: sold ? "SOLD" : "PASSED", teamId: sold ? lot.currentBidTeamId : null, amount: lot.currentBid, contractYears: lot.contractYears,
-    message: sold ? `${lot.player.fullName} sold to ${team?.name ?? "?"} for $${lot.currentBid}` : `${lot.player.fullName} passed — no valid bid`,
+    // the room's toast: the team with its manager's first name (the chat post below keeps the team name only)
+    message: sold ? `${lot.player.fullName} sold to ${team ? teamLabel(team.name, managerFirstName(team)) : "?"} for $${lot.currentBid}` : `${lot.player.fullName} passed — no valid bid`,
   });
   if (sold) {
     void postSystemMessage(draft.leagueId, `Auction: ${team?.name ?? "?"} win ${lot.player.fullName} (${lot.player.position}${lot.player.team ? " " + lot.player.team : ""}) for $${lot.currentBid}, ${lot.contractYears} yr${lot.contractYears === 1 ? "" : "s"}`, {

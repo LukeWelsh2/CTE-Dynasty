@@ -2,7 +2,8 @@
 // No client hooks and no server-only imports: usable from server and client components.
 import Link from "next/link";
 import { Newspaper } from "lucide-react";
-import { Badge, TeamLogo } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
 import { cn, timeAgo } from "@/lib/utils";
 
 export interface OwnerTagTeam {
@@ -13,9 +14,14 @@ export interface OwnerTagTeam {
   primaryColor: string;
   secondaryColor: string;
   isMine: boolean;
+  /** the team's manager first name (managerFirstName, @/lib/manager-label; null = none) */
+  manager?: string | null;
 }
 
-/** Fantasy owner: team logo + abbreviation, "FA", or "W (Wed)" for players on waivers */
+/**
+ * Fantasy owner: team logo + abbreviation (the tooltip, or `full`, names the team with its manager's first name:
+ * "Avery - Gridiron Gang", docs/DESIGN.md §4.4), "FA", or "W (Wed)" for players on waivers
+ */
 export function OwnerTag({
   owner,
   waiver,
@@ -32,9 +38,17 @@ export function OwnerTag({
 }) {
   if (owner)
     return (
-      <Link href={owner.isMine ? "/team" : `/teams/${owner.teamId}`} title={owner.name} className={cn("inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink hover:underline", owner.isMine && "text-brand-600 dark:text-brand-400", className)}>
+      <Link
+        href={owner.isMine ? "/team" : `/teams/${owner.teamId}`}
+        title={teamLabel(owner.name, owner.manager)}
+        className={cn("inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink hover:underline", owner.isMine && "text-brand-600 dark:text-brand-400", className)}
+      >
         <TeamLogo team={{ name: owner.name, abbrev: owner.abbrev, logoUrl: owner.logoUrl, primaryColor: owner.primaryColor, secondaryColor: owner.secondaryColor }} size={18} />
-        <span className="truncate text-footnote font-semibold">{full ? owner.name : owner.abbrev}</span>
+        {full ? (
+          <TeamName team={{ id: owner.teamId, name: owner.name }} manager={owner.manager} className="text-footnote font-semibold" />
+        ) : (
+          <span className="truncate text-footnote font-semibold">{owner.abbrev}</span>
+        )}
       </Link>
     );
   if (waiver)

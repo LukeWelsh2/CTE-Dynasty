@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { teamLabelOf } from "@/lib/manager-names";
 import { sendEmail, emailLayout } from "@/lib/email";
 import { adjustFaab } from "@/lib/roster-ops";
 import { ensureDraftPicks, firstOpenDraftSeason } from "@/lib/picks";
@@ -57,9 +58,9 @@ export async function createInvite(raw: z.input<typeof inviteSchema>): Promise<A
     if (input.teamId) {
       const team = await leagueTeam(ctx, input.teamId);
       const member = await db.leagueMember.findUnique({ where: { teamId: team.id } });
-      if (member || team.ownerId) throw new Error(`${team.name} already has a manager. Use "Replace manager" to invite a successor.`);
+      if (member || team.ownerId) throw new Error(`${await teamLabelOf(ctx.league.id, team)} already has a manager. Use "Replace manager" to invite a successor.`);
       const pending = await db.invite.findFirst({ where: { leagueId: ctx.league.id, teamId: team.id, usedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } });
-      if (pending) throw new Error(`${team.name} already has an open invite (${pending.code}). Revoke it first.`);
+      if (pending) throw new Error(`${await teamLabelOf(ctx.league.id, team)} already has an open invite (${pending.code}). Revoke it first.`);
       teamName = team.name;
     }
     if (input.email) {
@@ -242,7 +243,7 @@ export async function replaceManager(raw: z.input<typeof replaceSchema>): Promis
       emailNote = r.ok ? (r.preview ? " Invite saved to the email log." : ` Invite emailed to ${input.email}.`) : ` Email failed: ${r.error}`;
     }
     revalidateMembers();
-    return { ok: true, message: `${team.name} is ready for a new manager (invite ${invite.code}).${emailNote}`, data: { code: invite.code, link: inviteLink(invite.code) } };
+    return { ok: true, message: `${await teamLabelOf(ctx.league.id, team)} is ready for a new manager (invite ${invite.code}).${emailNote}`, data: { code: invite.code, link: inviteLink(invite.code) } };
   } catch (e) {
     return fail(e);
   }
@@ -294,7 +295,7 @@ export async function updateTeam(raw: z.input<typeof teamSchema>): Promise<Actio
     const team = await leagueTeam(ctx, input.teamId);
     if (input.division && !ctx.settings.general.divisions.some((d) => d.id === input.division)) return { ok: false, error: "Unknown division." };
     const clash = await db.team.findFirst({ where: { leagueId: ctx.league.id, id: { not: team.id }, OR: [{ abbrev: input.abbrev }, { name: { equals: input.name, mode: "insensitive" } }] } });
-    if (clash) return { ok: false, error: clash.abbrev === input.abbrev ? `${clash.name} already uses ${input.abbrev}.` : "Another team already has that name." };
+    if (clash) return { ok: false, error: clash.abbrev === input.abbrev ? `${await teamLabelOf(ctx.league.id, clash)} already uses ${input.abbrev}.` : "Another team already has that name." };
     const changes: string[] = [];
     if (team.name !== input.name) changes.push(`name “${team.name}” → “${input.name}”`);
     if (team.abbrev !== input.abbrev) changes.push(`abbrev ${team.abbrev} → ${input.abbrev}`);
@@ -310,7 +311,7 @@ export async function updateTeam(raw: z.input<typeof teamSchema>): Promise<Actio
       await audit(tx, ctx, "team.update", { targetType: "team", targetId: team.id, details: { summary: `${team.name}: ${changes.join(", ")}` } });
     });
     revalidateMembers();
-    return { ok: true, message: `${input.name} updated.` };
+    return { ok: true, message: `${await teamLabelOf(ctx.league.id, { id: team.id, name: input.name })} updated.` };
   } catch (e) {
     return fail(e);
   }

@@ -134,6 +134,9 @@ const config = {
         score: ["1.8125rem", { lineHeight: "2rem", fontWeight: "800" }], // 29/32 + font-score
         "score-row": ["1.25rem", { lineHeight: "1.375rem", fontWeight: "800" }], // 20/22 + font-score
         slot: ["0.90625rem", { lineHeight: "1", fontWeight: "700" }], // 14.5/1 + font-score uppercase
+        // relative: the manager's first name before a team name (<TeamName>, docs/DESIGN.md §4.4) — 0.8 of the team
+        // name's size (never under 12px), regular weight, the line height and colour inherited from the name
+        manager: ["max(0.8em, 0.75rem)", { fontWeight: "400" }],
       },
       // v4: no semibold step. Every existing `font-semibold` renders at the v4 emphasis weight.
       fontWeight: {

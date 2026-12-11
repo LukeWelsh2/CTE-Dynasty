@@ -5,13 +5,14 @@
 // heat map and the odds trend). Commissioners get Advance Bracket, Recompute Odds and Set Seeds.
 import type { Metadata } from "next";
 import { RefreshCw, StepForward } from "lucide-react";
-import { ButtonCard, Chip, EmptyState, Note, PageHeader, SegmentedLinks, TabLinks } from "@/components/ui/core";
+import { ButtonCard, Chip, EmptyState, Note, PageHeader, SegmentedLinks, TabLinks, TeamName } from "@/components/ui/core";
 import { ActionButton } from "@/components/ui/client";
 import { SectionBar } from "@/components/ui/fantasy";
 import { SectionHeader, SummaryStrip, type SummaryItem } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
 import { db } from "@/lib/db";
+import { managerFirstNameMap, placeholderLabel, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 import { loadOdds, loadOddsHistory, loadPlayoffsView, loadStandingsView, settingsSummary, type BracketView, type PlayoffsView } from "@/lib/playoffs/view";
 import { advanceBracketAction, recomputePlayoffOddsAction } from "@/lib/playoffs/actions";
 import { bracketPlan, bracketSegments, bracketStateLine, pickSegment, reseedNote, segmentsFit, type BracketSegment } from "@/lib/playoffs/structure";
@@ -91,11 +92,14 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
     loadPlayoffsView(ctx, odds),
     loadStandingsView(ctx),
     oddsView ? loadOddsHistory(leagueId, season) : Promise.resolve([]),
-    db.team.findMany({ where: { leagueId }, select: { id: true, owner: { select: { name: true } } } }),
+    db.team.findMany({ where: { leagueId }, select: { id: true, ...TEAM_MANAGER_SELECT } }),
   ]);
   const myTeamId = ctx.myTeam?.id ?? null;
   const tz = settings.general.timezone;
-  const ownerOf = new Map(owners.map((o) => [o.id, o.owner?.name ?? null]));
+  // the manager line under a team (bracket sheet, odds rows): the owner, else the imported league's manager to invite
+  const ownerOf = new Map(owners.map((o) => [o.id, o.owner?.name ?? placeholderLabel(o)]));
+  // teamId → manager first name, for the plain-string tooltips (rendered names use <TeamName>, which reads the shell's map)
+  const managerNames = managerFirstNameMap(owners);
   const recompute = ctx.isCommish ? (
     <ActionButton action={recomputePlayoffOddsAction} variant="secondary" size="sm" title="Advance the bracket if a round is final, then re-run the simulations">
       <RefreshCw size={15} aria-hidden /> Recompute Odds
@@ -144,10 +148,18 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
     <span className="flex min-w-0 items-center gap-1.5">
       {state.kind === "live" && live && <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-live-dot" />}
       {state.kind === "champion" && <Icon name="trophy" size={16} filled className="shrink-0 text-gold" />}
-      <span className="min-w-0 truncate">
-        {state.text}
-        {state.strong && <b className="font-bold text-ink">{state.strong}</b>}
-      </span>
+      {state.kind === "champion" && view.champion ? (
+        // "Champion · Avery - Gridiron Gang": the first name never truncates, the team name does
+        <span className="flex min-w-0 items-baseline">
+          <span className="shrink-0 whitespace-pre">{state.text}</span>
+          <TeamName team={view.champion} className="font-bold text-ink" />
+        </span>
+      ) : (
+        <span className="min-w-0 truncate">
+          {state.text}
+          {state.strong && <b className="font-bold text-ink">{state.strong}</b>}
+        </span>
+      )}
     </span>
   );
   const subtitle = (
@@ -255,7 +267,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
             info={<p>The chance of finishing as each seed, from the same simulations. Blank = never in {(latest?.simulations ?? 0).toLocaleString()} simulated seasons.</p>}
           >
             <div className="pt-3">
-              <SeedHeatmap rows={rows} playoffTeams={playoffTeams} byes={view.schedule.plan.byes} myTeamId={myTeamId} simulations={latest?.simulations ?? 0} />
+              <SeedHeatmap rows={rows} playoffTeams={playoffTeams} byes={view.schedule.plan.byes} myTeamId={myTeamId} simulations={latest?.simulations ?? 0} managerNames={managerNames} />
             </div>
           </SectionBar>
         )}

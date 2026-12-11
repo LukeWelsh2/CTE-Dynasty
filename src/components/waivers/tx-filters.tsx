@@ -7,13 +7,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Download, Search, SlidersHorizontal, X } from "lucide-react";
-import { Button, buttonClass, chipClass } from "@/components/ui/core";
+import { Button, TeamName, buttonClass, chipClass } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { cn } from "@/lib/utils";
 
 export interface TxFilterOptions {
   types: { value: string; label: string }[];
+  /** value = the team id, label = the team name (shown as "Avery - Gridiron Gang": the option text and the chip) */
   teams: { value: string; label: string }[];
   seasons: { value: string; label: string }[];
   weeks: { value: string; label: string }[];
@@ -42,13 +44,18 @@ export function txHref(values: TxFilterValues, patch: Partial<TxFilterValues>, d
 
 export function TxFilters({ options, values, defaultSeason, csvHref }: { options: TxFilterOptions; values: TxFilterValues; defaultSeason?: string; csvHref: string }) {
   const router = useRouter();
+  const teamLabel = useTeamLabel();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(values);
   const seasonSet = !!values.season && values.season !== defaultSeason;
   const active = [values.team, values.week, values.q, seasonSet ? values.season : ""].filter(Boolean).length;
   const label = (list: { value: string; label: string }[], v: string) => list.find((o) => o.value === v)?.label ?? v;
-  const set: { key: keyof TxFilterValues; text: string }[] = [
-    ...(values.team ? [{ key: "team" as const, text: label(options.teams, values.team) }] : []),
+  // a team option with a team id reads "Avery - Gridiron Gang" (the "All Teams" option has none)
+  const teamText = (o: { value: string; label: string }) => (o.value ? teamLabel({ id: o.value, name: o.label }) : o.label);
+  const set: { key: keyof TxFilterValues; text: string; node?: React.ReactNode }[] = [
+    ...(values.team
+      ? [{ key: "team" as const, text: teamText({ value: values.team, label: label(options.teams, values.team) }), node: <TeamName team={{ id: values.team, name: label(options.teams, values.team) }} /> }]
+      : []),
     ...(seasonSet ? [{ key: "season" as const, text: label(options.seasons, values.season) }] : []),
     ...(values.week ? [{ key: "week" as const, text: label(options.weeks, values.week) }] : []),
     ...(values.q ? [{ key: "q" as const, text: `“${values.q}”` }] : []),
@@ -61,13 +68,13 @@ export function TxFilters({ options, values, defaultSeason, csvHref }: { options
     setOpen(false);
     router.push(txHref(draft, {}, defaultSeason));
   };
-  const select = (name: "team" | "season" | "week", text: string, opts: { value: string; label: string }[]) => (
+  const select = (name: "team" | "season" | "week", text: string, opts: { value: string; label: string }[], optText: (o: { value: string; label: string }) => string = (o) => o.label) => (
     <label className="block min-w-0">
       <span className="label">{text}</span>
       <select name={name} value={draft[name]} onChange={(e) => setDraft((d) => ({ ...d, [name]: e.target.value }))} className="input">
         {opts.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {optText(o)}
           </option>
         ))}
       </select>
@@ -92,7 +99,7 @@ export function TxFilters({ options, values, defaultSeason, csvHref }: { options
         </button>
         {set.map((f) => (
           <Link key={f.key} href={txHref(values, { [f.key]: f.key === "season" ? (defaultSeason ?? "") : "" }, defaultSeason)} scroll={false} className={cn(chipClass(false), "max-w-[60vw] sm:max-w-xs")} aria-label={`Remove filter ${f.text}`}>
-            <span className="truncate">{f.text}</span>
+            {f.node ?? <span className="truncate">{f.text}</span>}
             <X size={14} className="shrink-0 text-muted" aria-hidden />
           </Link>
         ))}
@@ -128,7 +135,7 @@ export function TxFilters({ options, values, defaultSeason, csvHref }: { options
           className="space-y-3"
         >
           {values.type !== "all" && <input type="hidden" name="type" value={values.type} />}
-          {select("team", "Team", options.teams)}
+          {select("team", "Team", options.teams, teamText)}
           <div className="grid grid-cols-2 gap-3">
             {select("season", "Season", options.seasons)}
             {select("week", "Week", options.weeks)}

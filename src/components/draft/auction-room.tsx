@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Clock, Gavel, Search, Star, X } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo } from "@/components/ui/core";
+import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { fmtCountdown, fmtDateTime } from "@/lib/draft/time";
@@ -22,6 +23,7 @@ import { FixedClockBar, PosChips, RoomHeader, RoomTabs, useScrolledPast } from "
 type Tab = "players" | "targets" | "teams" | "sales";
 
 export function AuctionRoom({ initial, timezone }: { initial: AuctionRoomState; timezone: string }) {
+  const teamLabel = useTeamLabel();
   const { state, refetch, offset, connected, markActed } = useRoomState(initial, {
     onEvent: (type, data, mine) => {
       // sales are always announced (they happen on the clock); undo/status only to the other managers
@@ -110,7 +112,7 @@ export function AuctionRoom({ initial, timezone }: { initial: AuctionRoomState; 
             <select className="input h-10 min-w-0 flex-1 py-0 sm:max-w-xs" value={actAs ?? ""} onChange={(e) => setActAs(e.target.value || null)}>
               {state.teams.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {teamLabel(t)}
                   {t.id === state.myTeamId ? " (you)" : ""}
                 </option>
               ))}
@@ -186,6 +188,7 @@ function Block({
   run: Run;
 }) {
   const now = useNow(offset, 200, state.serverNow);
+  const teamLabel = useTeamLabel();
   const { ref, past } = useScrolledPast<HTMLElement>();
   const d = state.draft;
   const minNext = lot.currentBid + Math.max(1, d.bidIncrement);
@@ -257,9 +260,13 @@ function Block({
             <div className="eyebrow">High bid</div>
             <div className="mt-0.5 flex min-w-0 items-center gap-2 text-callout">
               {leader && <TeamLogo team={leader} size={22} />}
-              <span className={cn("truncate font-semibold", iLead ? "text-win" : "text-ink")} title={leader?.name}>
-                {iLead ? "You're winning" : leader?.name ?? "No bids"}
-              </span>
+              {leader && !iLead ? (
+                <TeamName team={leader} title={teamLabel(leader)} className="font-semibold text-ink" />
+              ) : (
+                <span className={cn("truncate font-semibold", iLead ? "text-win" : "text-ink")} title={leader ? teamLabel(leader) : undefined}>
+                  {iLead ? "You're winning" : "No bids"}
+                </span>
+              )}
               {iLead && <Check size={16} className="shrink-0 text-win" aria-hidden />}
             </div>
             <div className="mt-0.5 truncate text-footnote text-muted">
@@ -275,7 +282,10 @@ function Block({
             <>
               {state.isCommish && actingTeam && acting !== state.myTeamId && (
                 <p className="text-footnote text-muted">
-                  Bidding as <strong className="text-ink">{actingTeam.name}</strong>
+                  Bidding as{" "}
+                  <strong className="text-ink">
+                    <TeamName team={actingTeam} wrap />
+                  </strong>
                 </p>
               )}
               <div className="grid max-w-xl grid-cols-3 gap-2">
@@ -344,7 +354,7 @@ function Block({
                     <li key={`${b.at}-${i}`} className="flex min-h-9 items-center gap-2 text-callout">
                       <span className={cn("numeral w-12 font-semibold", i === 0 ? "text-ink" : "text-muted")}>${b.amount}</span>
                       {t && <TeamLogo team={t} size={18} />}
-                      <span className={cn("min-w-0 truncate", i === 0 ? "font-semibold text-ink" : "text-muted")}>{t?.name ?? "?"}</span>
+                      {t ? <TeamName team={t} className={i === 0 ? "font-semibold text-ink" : "text-muted"} /> : <span className="text-muted">?</span>}
                     </li>
                   );
                 })}
@@ -398,6 +408,7 @@ function NominationBlock({
   timezone: string;
 }) {
   const now = useNow(offset, 250, state.serverNow);
+  const teamLabel = useTeamLabel();
   const d = state.draft;
   const fixedOpening = d.nominatorOpeningBid === "MIN_BID";
   const [opening, setOpening] = useState(d.minBid);
@@ -454,7 +465,7 @@ function NominationBlock({
           <div className="mt-1 text-title-2 font-bold">Waiting for the commissioner to open bidding</div>
         )}
         <p className="mt-2 text-footnote text-muted">
-          First to nominate: <strong className="text-ink">{nominator?.name ?? "—"}</strong>. {d.proxyBidding ? "Set targets and max bids below — auto-bids work while you're away." : "Star your targets — if your nomination clock runs out, your top target is nominated for you."}
+          First to nominate: <strong className="text-ink">{nominator ? <TeamName team={nominator} wrap /> : "—"}</strong>. {d.proxyBidding ? "Set targets and max bids below — auto-bids work while you're away." : "Star your targets — if your nomination clock runs out, your top target is nominated for you."}
         </p>
       </div>
     );
@@ -476,8 +487,8 @@ function NominationBlock({
         {nominator ? <TeamLogo team={nominator} size={48} round /> : <Clock size={40} className="text-faint" />}
         <div className="min-w-0 flex-1">
           <div className={cn("eyebrow", mine ? "text-brand-600 dark:text-brand-400" : undefined)}>{d.status === "PAUSED" ? "Paused" : mine ? "Your turn to nominate" : "Now nominating"}</div>
-          <div title={nominator?.name} className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em]">
-            {nominator?.name ?? "No team can nominate"}
+          <div className="flex min-w-0 text-[20px] font-bold leading-6 tracking-[-0.01em]">
+            {nominator ? <TeamName team={nominator} title={teamLabel(nominator)} /> : <span className="truncate">No team can nominate</span>}
           </div>
           {budget && (
             <div className="mt-0.5 text-footnote text-muted">
@@ -568,7 +579,11 @@ function NominationBlock({
           </div>
           {state.isCommish && nominator && nominator.id !== state.myTeamId && (
             <Alert tone="warn" className="text-footnote">
-              Commissioner nomination for <strong>{nominator.name}</strong>.
+              Commissioner nomination for{" "}
+              <strong>
+                <TeamName team={nominator} wrap />
+              </strong>
+              .
             </Alert>
           )}
         </div>
@@ -578,6 +593,7 @@ function NominationBlock({
 }
 
 function NominationStrip({ state, teamsById }: { state: AuctionRoomState; teamsById: Map<string, RoomTeam> }) {
+  const teamLabel = useTeamLabel();
   if (!state.nominatorTeamId) return null;
   const ids = [state.nominatorTeamId, ...state.upNext];
   return (
@@ -593,7 +609,7 @@ function NominationStrip({ state, teamsById }: { state: AuctionRoomState; teamsB
           return (
             <span
               key={`${id}-${i}`}
-              title={t.name}
+              title={teamLabel(t)}
               className={cn(
                 "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-footnote font-semibold",
                 i === 0 ? "bg-ink text-panel" : "bg-panel text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))]",
@@ -610,6 +626,7 @@ function NominationStrip({ state, teamsById }: { state: AuctionRoomState; teamsB
 }
 
 function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById: Map<string, RoomTeam> }) {
+  const teamLabel = useTeamLabel();
   const rows = [...state.budgets].sort((a, b) => b.maxBid - a.maxBid);
   const top = Math.max(1, ...rows.map((r) => r.maxBid));
   const d = state.draft;
@@ -634,8 +651,8 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
                 <summary className={cn("flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden", mine && "bg-brand-600/[0.05] dark:bg-brand-400/[0.08]")}>
                   {t && <TeamLogo team={t} size={28} />}
                   <span className="min-w-0 flex-1">
-                    <span title={t?.name} className={cn("block truncate text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                      {t?.name ?? "?"}
+                    <span className={cn("flex min-w-0 text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                      {t ? <TeamName team={t} title={teamLabel(t)} /> : "?"}
                     </span>
                     <span className="mt-1 flex items-center gap-2">
                       <Meter value={b.maxBid} max={top} tone={mine ? "brand" : "neutral"} className="max-w-[140px]" label={`Max bid $${b.maxBid}`} />
@@ -703,9 +720,7 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
                   <td className="max-w-[200px]">
                     <span className="flex min-w-0 items-center gap-2">
                       {t && <TeamLogo team={t} size={22} />}
-                      <span className="truncate font-semibold" title={t?.name}>
-                        {t?.name}
-                      </span>
+                      {t && <TeamName team={t} title={teamLabel(t)} className="font-semibold" />}
                     </span>
                   </td>
                   <td className="num">
@@ -746,6 +761,7 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
 
 function RecentSales({ state, teamsById }: { state: AuctionRoomState; teamsById: Map<string, RoomTeam> }) {
   const [all, setAll] = useState(false);
+  const teamLabel = useTeamLabel();
   const rows = all ? state.recent : state.recent.slice(0, 5);
   return (
     <Panel title="Recent sales" subtitle={state.soldCount ? `${state.soldCount} sold` : undefined} noPad>
@@ -769,7 +785,7 @@ function RecentSales({ state, teamsById }: { state: AuctionRoomState; teamsById:
                   {l.status === "SOLD" ? (
                     <>
                       {t && (
-                        <span className="inline-flex shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={t.name}>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={teamLabel(t)}>
                           <TeamLogo team={t} size={20} /> {t.abbrev}
                         </span>
                       )}

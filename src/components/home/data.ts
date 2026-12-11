@@ -10,6 +10,7 @@ import { bettingStoryIds } from "@/lib/players/news";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { getLineup, isLocked, weekGamesByTeam } from "@/lib/lineup";
+import { ensureCurrentWeekFresh } from "@/lib/live/queries";
 import { teamWeekScore, type StarterLine, type TeamWeekScore } from "@/lib/scoreboard";
 import { computeStandings, type StandingRow } from "@/lib/standings";
 import { nextWaiverRun } from "@/lib/waiver-schedule";
@@ -94,7 +95,11 @@ function weekIsLocked(games: Map<string, NflGame>, ctx: LeagueContext, now: Date
 export function createShared(ctx: LeagueContext): HomeShared {
   const now = new Date();
   const { league, settings, season, week, myTeam } = ctx;
-  const games = shared(weekGamesByTeam(season, week));
+  // first the current week's self-heal (stale game rows re-synced within a short timeout; stored matchup rows recomputed
+  // only when they are behind the games or predate a re-sync; never throws), so the banner and the score cards read
+  // fresh rows
+  const fresh = shared(ensureCurrentWeekFresh(ctx));
+  const games = shared(fresh.then(() => weekGamesByTeam(season, week)));
   const myWeekScore = shared(
     myTeam
       ? games
@@ -138,7 +143,9 @@ export function createShared(ctx: LeagueContext): HomeShared {
     standings: shared(computeStandings(league.id, season, settings)),
     games,
     weekMatchups: shared(
-      db.matchup.findMany({ where: { leagueId: league.id, season, week }, include: { homeTeam: true, awayTeam: true }, orderBy: [{ isPlayoff: "desc" }, { bracketSlot: "asc" }, { id: "asc" }] }),
+      fresh.then(() =>
+        db.matchup.findMany({ where: { leagueId: league.id, season, week }, include: { homeTeam: true, awayTeam: true }, orderBy: [{ isPlayoff: "desc" }, { bracketSlot: "asc" }, { id: "asc" }] }),
+      ),
     ),
     myWeekScore,
     myLineup,

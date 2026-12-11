@@ -2,13 +2,14 @@
 // Live evaluation panel: the verdict + fairness bar, rule problems, then what each team gets (asset rows with value)
 // and its cap / roster / FAB impact. Shared by the trade builder and the calculator. How values are built is behind ⓘ.
 import { AlertTriangle, Loader2, XCircle } from "lucide-react";
-import { InfoButton } from "@/components/ui/core";
+import { InfoButton, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import { fmtValue, OUTLOOK_LABEL } from "@/lib/value/model";
 import type { TradePreview } from "@/lib/trades/evaluate";
 import type { TeamImpact } from "@/lib/trades/rules";
 import { AssetLine } from "@/components/trades/trade-card";
-import { CapLine, FairnessMeter } from "@/components/trades/value-display";
+import { CapLine, FairnessMeter, TeamText } from "@/components/trades/value-display";
 
 export interface PreviewResponse {
   evaluation: TradePreview;
@@ -30,6 +31,7 @@ function Problem({ tone, children }: { tone: "error" | "warn"; children: React.R
 }
 
 export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add players, picks or FAB to see the evaluation." }: { preview: PreviewResponse | null; loading: boolean; capEnabled: boolean; emptyText?: string }) {
+  const teamLabel = useTeamLabel();
   const ev = preview?.evaluation;
   if (!ev || !ev.assets.length) {
     return (
@@ -41,7 +43,9 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
   }
   const maxValue = Math.max(10, ...ev.assets.map((a) => a.value));
   const multi = ev.teams.length > 2;
-  const nameOf = new Map(ev.teams.map((t) => [t.teamId, t.name]));
+  const teamOf = new Map(ev.teams.map((t) => [t.teamId, { id: t.teamId, name: t.name }]));
+  // rule problems and warnings name a team ("Gridiron Gang would have 27 active players"): set its manager in front
+  const problemTeams = [...teamOf.values()];
   const impacts = new Map((preview?.validation?.impacts ?? []).map((i) => [i.teamId, i]));
   const errors = preview?.validation?.errors ?? [];
   const warnings = preview?.validation ? preview.validation.warnings : ev.warnings;
@@ -57,18 +61,23 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
             </p>
           </InfoButton>
         </div>
-        <FairnessMeter teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, received: t.received, net: t.net, outlook: t.outlook }))} fairness={ev.fairness} verdict={ev.verdict} tone={ev.verdictTone} />
+        <FairnessMeter
+          teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: teamLabel({ id: t.teamId, name: t.name }), received: t.received, net: t.net, outlook: t.outlook }))}
+          fairness={ev.fairness}
+          verdict={ev.verdict}
+          tone={ev.verdictTone}
+        />
       </section>
       {(errors.length > 0 || warnings.length > 0) && (
         <div className="space-y-2">
           {errors.map((e) => (
             <Problem key={e} tone="error">
-              {e}
+              <TeamText text={e} teams={problemTeams} wrap nameClassName="font-medium" />
             </Problem>
           ))}
           {warnings.map((w) => (
             <Problem key={w} tone="warn">
-              {w}
+              <TeamText text={w} teams={problemTeams} wrap nameClassName="font-medium" />
             </Problem>
           ))}
         </div>
@@ -80,8 +89,9 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
           return (
             <section key={t.teamId} className="card overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
-                <span className="min-w-0 truncate text-headline text-ink" title={t.name}>
-                  {t.name} gets
+                <span className="flex min-w-0 items-baseline text-headline text-ink" title={`${teamLabel({ id: t.teamId, name: t.name })} gets`}>
+                  <TeamName team={{ id: t.teamId, name: t.name }} />
+                  <span className="shrink-0 whitespace-pre"> gets</span>
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="numeral text-[20px] font-semibold leading-6 text-ink">{fmtValue(t.received)}</span>
@@ -90,7 +100,7 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
               </div>
               <div className="divide-y divide-line/70 px-4">
                 {incoming.length ? (
-                  incoming.map((a) => <AssetLine key={a.key} asset={a} maxValue={maxValue} dense fromName={multi ? nameOf.get(a.fromTeamId) : undefined} />)
+                  incoming.map((a) => <AssetLine key={a.key} asset={a} maxValue={maxValue} dense from={multi ? teamOf.get(a.fromTeamId) : undefined} />)
                 ) : (
                   <p className="py-2 text-footnote text-muted">Nothing yet.</p>
                 )}

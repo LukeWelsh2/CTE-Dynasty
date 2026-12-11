@@ -15,6 +15,7 @@ import { ActionButton } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { getLeagueContext } from "@/lib/league";
 import { db } from "@/lib/db";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { IMPORT_SOURCE } from "@/lib/import/bundle";
 import { divisionTiebreakChain } from "@/lib/standings";
 import { loadOddsHistory, loadStandingsView, settingsSummary, type StandingsView } from "@/lib/playoffs/view";
@@ -66,10 +67,12 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
   const view = await loadStandingsView(ctx, sp.season ? Number(sp.season) : undefined);
   const leagueId = ctx.league.id;
   const hasOdds = view.odds.odds.size > 0;
-  const [imported, history] = await Promise.all([
+  const [imported, history, managerNames] = await Promise.all([
     // weeks whose scores came over from the old site (one decimal per game): PF / PA can sit a few tenths off its totals
     db.matchup.aggregate({ where: { leagueId, season: view.season, source: IMPORT_SOURCE }, _max: { week: true } }),
     oddsMode && hasOdds ? loadOddsHistory(leagueId, view.season) : Promise.resolve([]),
+    // teamId → manager first name for plain-string tooltips (the shell already loaded it: same request, no new query)
+    loadManagerFirstNames(leagueId),
   ]);
   const importedThrough = imported._max.week;
   const myTeamId = ctx.myTeam?.id ?? null;
@@ -398,7 +401,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 info={<p>The chance of finishing as each seed, from the same simulations. Blank = never in {sims.toLocaleString()} simulated seasons.</p>}
               >
                 <div className="pt-3">
-                  <SeedHeatmap rows={oddsRows} playoffTeams={N} byes={B} myTeamId={myTeamId} simulations={sims} />
+                  <SeedHeatmap rows={oddsRows} playoffTeams={N} byes={B} myTeamId={myTeamId} simulations={sims} managerNames={managerNames} />
                 </div>
               </SectionBar>
               <SectionBar

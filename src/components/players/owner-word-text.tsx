@@ -1,8 +1,13 @@
 "use client";
 // OwnerWordText (S4-A owner words, src/components/players/owner-word.tsx): line 2's "whose is he?" word, measured so a
-// cut word takes a shorter form instead of losing its end.
+// cut word takes a shorter form instead of losing its end. Another team's full word is its name with the manager's
+// first name in front ("· Avery - Gridiron Gang", the kit's TeamName, docs/DESIGN.md §4.4); its short form is the
+// team code.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { TeamName } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
+import { useManagerFirstName } from "@/components/ui/manager-names";
+import { teamLabel } from "@/lib/manager-label";
 import type { OwnerWord } from "@/lib/players/logic";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +17,8 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 interface Form {
   label: string | null;
   you: boolean;
+  /** the label is the owning team's full name: written as a TeamName (the manager's first name in front) */
+  team?: boolean;
 }
 
 /**
@@ -28,7 +35,7 @@ function formsFor(word: OwnerWord, short: boolean): Form[] {
     ];
   if (short || word.text === word.short) return [{ label: word.short, you: false }];
   return [
-    { label: word.text, you: false },
+    { label: word.text, you: false, team: word.kind === "team" && !!word.teamId },
     { label: word.short, you: false },
   ];
 }
@@ -42,7 +49,24 @@ const dotText = (label: string) => (label ? `· ${label}` : "·");
  */
 export function OwnerWordText({ word, short, className }: { word: OwnerWord; short?: boolean; className?: string }) {
   const forms = formsFor(word, !!short);
-  const key = forms.map((f) => `${f.label ?? "∅"}|${f.you ? 1 : 0}`).join("/");
+  // the manager's first name: the word's own (the loader's), else the league map by team; part of the full form's
+  // width, so a new one re-measures
+  const looked = useManagerFirstName(word.teamId);
+  const first = word.manager !== undefined ? word.manager : looked;
+  const key = `${forms.map((f) => `${f.label ?? "∅"}|${f.you ? 1 : 0}`).join("/")}|${first ?? ""}`;
+  /** a form's words after the dot: another team's full name is a TeamName ("· Avery - Gridiron Gang") */
+  const words = (f: Form) =>
+    f.team && f.label && word.teamId ? (
+      <>
+        {"· "}
+        <TeamName team={{ id: word.teamId, name: f.label }} manager={first} className="font-medium" />
+      </>
+    ) : (
+      f.label != null && dotText(f.label)
+    );
+  // the tooltip names the team in full ("Avery - Gridiron Gang"); claims and free agents keep their words
+  const owned = word.kind === "team" || word.kind === "mine";
+  const title = owned ? teamLabel(word.text, first) : word.text;
   const box = useRef<HTMLSpanElement>(null);
   const probes = useRef<(HTMLSpanElement | null)[]>([]);
   const [pick, setPick] = useState(0);
@@ -75,7 +99,7 @@ export function OwnerWordText({ word, short, className }: { word: OwnerWord; sho
   }, [key]);
   const form = forms[Math.min(pick, forms.length - 1)];
   return (
-    <span ref={box} className={cn("relative flex min-w-0 flex-1 items-center overflow-hidden", className)} title={word.you ? `${word.text} (your team)` : word.text}>
+    <span ref={box} className={cn("relative flex min-w-0 flex-1 items-center overflow-hidden", className)} title={word.you ? `${title} (your team)` : title}>
       {forms.slice(0, -1).map((f, i) => (
         <span
           key={i}
@@ -85,11 +109,11 @@ export function OwnerWordText({ word, short, className }: { word: OwnerWord; sho
           aria-hidden
           className="invisible absolute left-0 top-0 w-max whitespace-nowrap"
         >
-          {f.label != null && dotText(f.label)}
+          {words(f)}
           {f.you && <YouTag className={f.label != null ? "ml-1" : "ml-0"} />}
         </span>
       ))}
-      {form.label != null && <span className="truncate">{dotText(form.label)}</span>}
+      {form.label != null && <span className="truncate">{words(form)}</span>}
       {form.you && <YouTag className={form.label != null ? "ml-1" : "ml-0"} />}
     </span>
   );

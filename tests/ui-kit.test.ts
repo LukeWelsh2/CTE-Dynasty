@@ -289,3 +289,18 @@ test("hashTargetId: the element id a link's #hash names", async () => {
   assert.equal(hashTargetId("#"), "");
   assert.equal(hashTargetId(""), "");
 });
+
+test("fitTitle: centred only within twice the smaller half-room, else slid inside the room, else over", async () => {
+  const { fitTitle } = await import("@/components/layout/scroll-title");
+  // a 360px phone bar: chrome edges ± 8 → room 69 … 237, centre 180, smaller half-room 57 (the centred slot: 114)
+  const [L, R, c] = [69, 237, 180];
+  assert.deepEqual(fitTitle(100, L, R, c), { mode: "centre" });
+  assert.deepEqual(fitTitle(114, L, R, c), { mode: "centre" });
+  // a sub-pixel overflow of the centred slot is slid (and shown whole), never left to clip inside the slot
+  assert.deepEqual(fitTitle(114.4, L, R, c), { mode: "shift", left: 122 });
+  // a wider title (a manager's first name + team name, 148px) slides away from the pill group, inside the room
+  assert.deepEqual(fitTitle(148, L, R, c), { mode: "shift", left: 89 });
+  // the whole room, and no more
+  assert.deepEqual(fitTitle(168, L, R, c), { mode: "shift", left: 69 });
+  assert.deepEqual(fitTitle(169, L, R, c), { mode: "over" });
+});

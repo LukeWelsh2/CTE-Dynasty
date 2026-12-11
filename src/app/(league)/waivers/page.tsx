@@ -13,7 +13,7 @@ import { ClaimsSection } from "@/components/moves/claims-section";
 import { PlayerDataRow } from "@/components/players/player-row";
 import { PlayerCardButton } from "@/components/players/player-card";
 import { ActionButton, ShowMore } from "@/components/ui/client";
-import { Badge, BarTotal, ButtonLink, Collapsible, EmptyRow, PageHeader, RankBar, SectionBar, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonLink, Collapsible, EmptyRow, PageHeader, RankBar, SectionBar, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { InjuryLetter, PosPill, RosterStat } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { Countdown, LiveRefresh } from "@/components/waivers/countdown";
@@ -25,6 +25,8 @@ import { processWaiversNowAction } from "@/lib/waivers/actions";
 import { TIEBREAKER_LABEL, bidVisible, sortSoonestToClear, waiverContractYears, waiverMinBid, waiverOrderRelevant } from "@/lib/waivers/logic";
 import { budgetSpentLine, daysLabel, fmtDateTime, hourLabel, relative, runShort, tzAbbrev, waiverHeaderLine } from "@/lib/waivers/format";
 import { budgetWords } from "@/lib/waivers/tx-logic";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { cn, fmtMoney, ordinal } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Waivers & Budget" };
@@ -37,6 +39,8 @@ const REVEAL_NOTE = {
 } as const;
 
 type Ctx = Awaited<ReturnType<typeof getLeagueContext>>;
+/** teamId → the manager's first name (loadManagerFirstNames): the plain "Avery - Gridiron Gang" of a title attribute */
+type FirstNames = Record<string, string>;
 /** how many waiver runs Recent Results shows */
 const RECENT_RUNS = 6;
 
@@ -48,12 +52,13 @@ export default async function WaiversPage() {
   const fab = w.type === "FAB";
   const now = new Date();
   const nextRun = nextWaiverRun(settings, now);
-  const [panel, fabRows, onWaivers, runs, lastRun] = await Promise.all([
+  const [panel, fabRows, onWaivers, runs, lastRun, firstNames] = await Promise.all([
     loadClaimsPanel(ctx),
     loadFabTable(league.id, season),
     loadPlayersOnWaivers(league.id, now),
     loadRecentResults(league.id, { runs: RECENT_RUNS }),
     getLastRun(league.id),
+    loadManagerFirstNames(league.id),
   ]);
   const wire = sortSoonestToClear(onWaivers, (o) => o.clearsAt, (o) => o.player.fullName);
   const wireRows = wire.length ? await playerRowsFor(ctx, wire.map((o) => o.player.id)) : [];
@@ -122,7 +127,7 @@ export default async function WaiversPage() {
       <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
         <div className="contents lg:block lg:min-w-0 lg:space-y-6">
           {panel && <ClaimsSection data={panel} season={season} className="order-1 lg:order-none" />}
-          <ResultsSection ctx={ctx} runs={runs} lastLine={lastLine} nextRun={nextRun} className="order-3 lg:order-none" />
+          <ResultsSection ctx={ctx} runs={runs} lastLine={lastLine} nextRun={nextRun} firstNames={firstNames} className="order-3 lg:order-none" />
         </div>
 
         <div className="contents lg:block lg:min-w-0 lg:space-y-6">
@@ -160,7 +165,17 @@ export default async function WaiversPage() {
             )}
           </SectionBar>
 
-          {fab && <BudgetSection rows={fabRows} myTeamId={myTeam?.id ?? null} season={season} budget={w.faabBudget} tradable={w.faabTradable && settings.trades.allowFaabTrading} className="order-4 lg:order-none" />}
+          {fab && (
+            <BudgetSection
+              rows={fabRows}
+              myTeamId={myTeam?.id ?? null}
+              season={season}
+              budget={w.faabBudget}
+              tradable={w.faabTradable && settings.trades.allowFaabTrading}
+              firstNames={firstNames}
+              className="order-4 lg:order-none"
+            />
+          )}
 
           {orderRelevant && <OrderSection rows={fabRows} myTeamId={myTeam?.id ?? null} fab={fab} budget={w.faabBudget} rolling={w.priorityType === "ROLLING"} className="order-5 lg:order-none" />}
 
@@ -214,7 +229,7 @@ export default async function WaiversPage() {
 
 // ───────────────────────────── Recent Results (#results) ─────────────────────────────
 
-function ResultsSection({ ctx, runs, lastLine, nextRun, className }: { ctx: Ctx; runs: RecentRun[]; lastLine: string; nextRun: Date | null; className?: string }) {
+function ResultsSection({ ctx, runs, lastLine, nextRun, firstNames, className }: { ctx: Ctx; runs: RecentRun[]; lastLine: string; nextRun: Date | null; firstNames: FirstNames; className?: string }) {
   const { settings, myTeam } = ctx;
   const w = settings.waivers;
   const fab = w.type === "FAB";
@@ -268,9 +283,11 @@ function ResultsSection({ ctx, runs, lastLine, nextRun, className }: { ctx: Ctx;
                           <span className="flex shrink-0 flex-col items-end gap-0.5">
                             <span className="flex max-w-[11.5rem] items-center gap-1.5 sm:max-w-[16rem]">
                               <TeamLogo team={p.winner.team} size={20} />
-                              <span className={cn("truncate text-callout", p.winner.teamId === myTeam?.id ? "font-bold text-ink" : "text-ink")} title={p.winner.team.name}>
-                                {p.winner.team.name}
-                              </span>
+                              <TeamName
+                                team={p.winner.team}
+                                className={cn("text-callout", p.winner.teamId === myTeam?.id ? "font-bold text-ink" : "text-ink")}
+                                title={teamLabel(p.winner.team.name, firstNames[p.winner.team.id])}
+                              />
                               {p.winner.teamId === myTeam?.id && <YouTag className="ml-0" />}
                             </span>
                             {fab && canSee(p.winner.teamId, true) && <MoneyChip amount={p.winner.bidAmount} kind="fab" />}
@@ -284,7 +301,7 @@ function ResultsSection({ ctx, runs, lastLine, nextRun, className }: { ctx: Ctx;
                           {p.others.map((o) => (
                             <li key={o.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <Badge tone={o.status === "LOST" ? "neutral" : "amber"}>{o.status === "LOST" ? "Lost" : "Invalid"}</Badge>
-                              <span className={cn(o.teamId === myTeam?.id ? "font-bold text-ink" : "text-muted")}>{o.team.name}</span>
+                              <TeamName team={o.team} className={cn(o.teamId === myTeam?.id ? "font-bold text-ink" : "text-muted")} />
                               {fab && canSee(o.teamId, false) && <span className="numeral text-ink">${o.bidAmount}</span>}
                               {o.resultNote && <span className="text-muted">— {budgetWords(o.resultNote)}</span>}
                             </li>
@@ -307,7 +324,23 @@ function ResultsSection({ ctx, runs, lastLine, nextRun, className }: { ctx: Ctx;
 
 // ───────────────────────────── Waiver Budget per team (#budget) ─────────────────────────────
 
-function BudgetSection({ rows, myTeamId, season, budget, tradable, className }: { rows: FabRow[]; myTeamId: string | null; season: number; budget: number; tradable: boolean; className?: string }) {
+function BudgetSection({
+  rows,
+  myTeamId,
+  season,
+  budget,
+  tradable,
+  firstNames,
+  className,
+}: {
+  rows: FabRow[];
+  myTeamId: string | null;
+  season: number;
+  budget: number;
+  tradable: boolean;
+  firstNames: FirstNames;
+  className?: string;
+}) {
   const maxBudget = Math.max(1, ...rows.map((r) => Math.max(r.budget, r.remaining)));
   const sorted = [...rows].sort((a, b) => Number(a.unknown) - Number(b.unknown) || b.remaining - a.remaining || a.team.name.localeCompare(b.team.name));
   return (
@@ -328,14 +361,15 @@ function BudgetSection({ rows, myTeamId, season, budget, tradable, className }: 
           {sorted.map((r, i) => {
             const net = r.tradeIn - r.tradeOut;
             const bits = [r.spent ? `$${r.spent} spent` : null, r.claimsWon ? `${r.claimsWon} won` : null, net ? `trades ${net > 0 ? "+" : "−"}$${Math.abs(net)}` : null, r.adjustments ? `adjusted ${r.adjustments > 0 ? "+" : "−"}$${Math.abs(r.adjustments)}` : null].filter(Boolean);
+            const label = teamLabel(r.team.name, firstNames[r.team.id]);
             return (
               <RankBar
                 key={r.team.id}
                 className="px-0"
                 rank={i + 1}
                 leading={<TeamLogo team={r.team} size={28} />}
-                title={r.team.name}
-                titleText={bits.length ? `${r.team.name} · ${bits.join(" · ")}` : r.team.name}
+                title={<TeamName team={r.team} />}
+                titleText={bits.length ? `${label} · ${bits.join(" · ")}` : label}
                 value={r.unknown ? 0 : Math.max(0, r.remaining)}
                 max={maxBudget}
                 display={
@@ -395,7 +429,7 @@ function OrderSection({ rows, myTeamId, fab, budget, rolling, className }: { row
                 <span className="flex min-h-16 min-w-0 flex-1 items-center gap-1 border-b border-line">
                   <span className="min-w-0 flex-1 py-2">
                     <span className="flex min-w-0 items-center">
-                      <span className={cn("truncate text-headline text-ink", mine && "font-bold")}>{r.team.name}</span>
+                      <TeamName team={r.team} className={cn("text-headline text-ink", mine && "font-bold")} />
                       {mine && <YouTag />}
                     </span>
                     <span className="block truncate text-footnote text-muted" title={fab ? budgetSpentLine(r) : undefined}>

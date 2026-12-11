@@ -3,6 +3,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName, TEAM_MANAGER_INCLUDE } from "@/lib/manager-label";
 import { latestInjuryReports } from "@/lib/players/injury-data";
 import { effectiveInjury, injuryGroup, injurySeverity, practiceFromText, rawPositionsFor, type EffectiveInjury, type InjuryGroup, type PositionFilter } from "@/lib/players/logic";
 import { getLeagueIndexes } from "@/lib/players/stats-index";
@@ -44,12 +45,14 @@ export interface InjuryRow {
   player: { id: string; fullName: string; position: string; team: string | null; practiceParticipation: string | null; practiceDescription: string | null };
   injury: EffectiveInjury;
   group: InjuryGroup;
-  owner: { teamId: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; isMine: boolean } | null;
+  /** `manager`: the manager's first name shown before the team name ("Avery - Gridiron Gang"), null for none */
+  owner: { teamId: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; isMine: boolean; manager: string | null } | null;
   rosterStatus: string | null;
   /** official participation, or read from the latest report note (derived) */
   practice: { value: string | null; derived: boolean };
   myStarter: boolean;
-  starterFor: string | null;
+  /** the team starting him this week, with its manager's first name */
+  starterFor: { id: string; name: string; manager: string | null } | null;
   seasonPts: number;
 }
 
@@ -61,7 +64,7 @@ export async function loadInjuryReport(ctx: LeagueContext, f: InjuryFilters) {
   const latest = await latestInjuryReports();
   const reportIds = [...latest.values()].filter((r) => r.status !== "Active").map((r) => r.playerId);
   const [spots, lineup, idx] = await Promise.all([
-    db.rosterSpot.findMany({ where: { leagueId: ctx.league.id }, include: { team: true } }),
+    db.rosterSpot.findMany({ where: { leagueId: ctx.league.id }, include: { team: { include: TEAM_MANAGER_INCLUDE } } }),
     db.lineupSlot.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, week: ctx.week, playerId: { not: null } }, select: { playerId: true, teamId: true } }),
     getLeagueIndexes(ctx.league.id, ctx.season, ctx.settings, ctx.week),
   ]);
@@ -86,7 +89,7 @@ export async function loadInjuryReport(ctx: LeagueContext, f: InjuryFilters) {
     },
   });
   const starters = new Map(lineup.map((l) => [l.playerId!, l.teamId]));
-  const teamName = new Map(spots.map((s) => [s.teamId, s.team.name]));
+  const teamBy = new Map(spots.map((s) => [s.teamId, { id: s.teamId, name: s.team.name, manager: managerFirstName(s.team) }]));
   const seasonPts = (id: string) => {
     let t = 0;
     for (const [w, v] of idx.points.actual.get(id)?.byWeek ?? []) if (w <= ctx.week) t += v;
@@ -108,12 +111,12 @@ export async function loadInjuryReport(ctx: LeagueContext, f: InjuryFilters) {
       injury: { ...injury, note: stripOutletCredit(injury.note) || null, detail: stripOutletCredit(injury.detail) || null },
       group: injuryGroup(injury.status),
       owner: spot
-        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: spot.teamId === ctx.myTeam?.id }
+        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: spot.teamId === ctx.myTeam?.id, manager: managerFirstName(spot.team) }
         : null,
       rosterStatus: spot?.status ?? null,
       practice: practiceFor(p.practiceParticipation, injury),
       myStarter: !!ctx.myTeam && starterTeam === ctx.myTeam.id,
-      starterFor: starterTeam ? (teamName.get(starterTeam) ?? null) : null,
+      starterFor: starterTeam ? (teamBy.get(starterTeam) ?? null) : null,
       seasonPts: pts,
     });
   }

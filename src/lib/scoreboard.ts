@@ -10,6 +10,7 @@ import { rosterLimitProblems } from "@/lib/roster";
 import { decideWinner, planAutoSubs, playingStarters, playoffRowWinners, unbracketedPlayoffWinner, type SubCandidate } from "@/lib/scoreboard-rules";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { normCdf } from "@/lib/utils";
+import { anyPlayedStats, hasPlayedStats, playStateCounts, weekMatchupStatus } from "@/lib/live/game-freshness";
 
 /** Weekly fantasy points standard deviation by position (used for win probability + sims) */
 export const POSITION_SD: Record<string, number> = { QB: 7.5, RB: 7.8, WR: 7.6, TE: 5.8, K: 4.2, DEF: 5.6, DL: 3.5, LB: 4, DB: 3.5 };
@@ -96,7 +97,9 @@ export function buildTeamWeekScore(input: TeamScoreInput): TeamWeekScore {
     const player = pid ? playersById.get(pid) ?? null : null;
     const game = player?.team ? games.get(player.team) ?? null : null;
     const p = pid ? pts.get(pid) ?? null : null;
-    const rf = player ? remainingFraction(game) : 0;
+    // a starter whose game row still says "pre" but who has played stats (a stale row: stats arrive without a games
+    // sync only after the game) has nothing left to play, as playStateCounts / weekMatchupStatus already assume
+    const rf = player ? (game?.state === "pre" && hasPlayedStats(p?.stats) ? 0 : remainingFraction(game)) : 0;
     const points = p?.points ?? 0;
     const projected = p?.projected ?? 0;
     return {
@@ -190,7 +193,8 @@ export function buildTeamWeekScore(input: TeamScoreInput): TeamWeekScore {
     liveProjected,
     variance,
     adjustments,
-    yetToPlay: starters.filter((s) => s.player && s.gameState === "pre").length,
+    // (a starter with stats has played even if his game's row still says "pre": game-freshness playStateCounts)
+    yetToPlay: playStateCounts(starters).yetToPlay,
     inProgress: starters.filter((s) => s.gameState === "in").length,
     benchPoints: round2(bench.filter((b) => b.slot === "BN").reduce((a, b) => a + b.points, 0)),
     playing: playingStarters(starters.map(candidate)),
@@ -323,20 +327,27 @@ export async function refreshWeekMatchups(leagueId: string, season: number, week
   if (!matchups.length) return [];
   const games = await weekGamesByTeam(season, week);
   const allGames = [...new Set(games.values())];
-  const anyStarted = allGames.some((g) => g.state !== "pre");
-  const allFinal = allGames.length > 0 && allGames.every((g) => g.state === "post");
-  const status = allFinal ? "FINAL" : anyStarted ? "LIVE" : "UPCOMING";
   const reverse = settings.niche.reverseScoringWeek === week;
   const minStarters = settings.niche.minimumStartersOrForfeit ?? 0;
   const teamIds = matchups.flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((x): x is string => !!x);
+  // every side first: the week's status also reads the stats, so a game row still "pre" after the game (a server down
+  // through it, stats synced before the schedule) doesn't keep the week Upcoming with its points hidden
+  const sides: { m: Matchup; home: TeamWeekScore | null; away: TeamWeekScore | null }[] = [];
+  for (const m of matchups) {
+    const home = m.homeTeamId ? await teamWeekScore(m.homeTeamId, leagueId, season, week, settings, { games }) : null;
+    const away = m.awayTeamId ? await teamWeekScore(m.awayTeamId, leagueId, season, week, settings, { games }) : null;
+    sides.push({ m, home, away });
+  }
+  const status = weekMatchupStatus(allGames, anyPlayedStats(sides.flatMap((s) => [s.home, s.away])));
+  const anyStarted = status !== "UPCOMING";
   const zero =
     settings.roster.illegalRosterPolicy === "ZERO_POINTS" && anyStarted
       ? await zeroPointTeams(leagueId, season, week, settings, teamIds, matchups.some((m) => m.status !== "FINAL"))
       : new Set<string>();
   const scored: { m: Matchup; home: TeamWeekScore | null; away: TeamWeekScore | null; row: Matchup }[] = [];
-  for (const m of matchups) {
-    let home = m.homeTeamId ? await teamWeekScore(m.homeTeamId, leagueId, season, week, settings, { games }) : null;
-    let away = m.awayTeamId ? await teamWeekScore(m.awayTeamId, leagueId, season, week, settings, { games }) : null;
+  for (const entry of sides) {
+    const { m } = entry;
+    let { home, away } = entry;
     if (home && zero.has(home.teamId)) home = zeroed(home);
     if (away && zero.has(away.teamId)) away = zeroed(away);
     // reverse scoring and forfeits only decide regular season games

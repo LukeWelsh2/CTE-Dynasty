@@ -4,14 +4,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, Loader2, Plus, Search, Send, Trash2, X } from "lucide-react";
-import { buttonClass } from "@/components/ui/core";
+import { TeamName, buttonClass } from "@/components/ui/core";
 import { SegmentedControl, Toggle } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { MODE_LABEL, fmtValue, type ValueMode } from "@/lib/value/model";
+import { labelTeamText } from "@/lib/trades/format";
 import type { AssetTeam, TradeRulesSummary } from "@/lib/trades/assets";
 import { TeamAssetsPanel } from "@/components/trades/team-assets-panel";
 import { PreviewPanel, type PreviewResponse } from "@/components/trades/preview-panel";
+import { TeamText, VerdictText } from "@/components/trades/value-display";
 
 type Side = "A" | "B";
 interface FreeAsset {
@@ -40,6 +43,7 @@ const MODES: ValueMode[] = ["auto", "balanced", "contender", "rebuild"];
 
 export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]; myTeamId: string | null; rules: TradeRulesSummary }) {
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+  const teamLabel = useTeamLabel();
   const [mode, setMode] = useState<ValueMode>("auto");
   const [free, setFree] = useState(false);
   const [teamA, setTeamA] = useState<string>(myTeamId ?? teams[0]?.id ?? "");
@@ -132,7 +136,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
     return `/trades/new?${q.toString()}`;
   })();
 
-  const allPicks = useMemo(() => teams.flatMap((t) => t.picks.map((p) => ({ ...p, ownerName: t.name }))), [teams]);
+  const allPicks = useMemo(() => teams.flatMap((t) => t.picks.map((p) => ({ ...p, ownerName: teamLabel(t) }))), [teams, teamLabel]);
   const clearAll = () => {
     resetTeamSide("A");
     resetTeamSide("B");
@@ -213,7 +217,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                             .filter((x) => x.id !== other)
                             .map((x) => (
                               <option key={x.id} value={x.id}>
-                                {x.name}
+                                {teamLabel(x)}
                                 {x.id === myTeamId ? " (you)" : ""} · {x.record}
                               </option>
                             ))}
@@ -244,6 +248,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                     side={side}
                     assets={freeAssets[side]}
                     picks={allPicks}
+                    teams={teams}
                     allowFaab={rules.faab}
                     onAdd={(a) => setFreeAssets((p) => ({ ...p, [side]: p[side].some((x) => x.key === a.key) ? p[side] : [...p[side], a] }))}
                     onRemove={(key) => setFreeAssets((p) => ({ ...p, [side]: p[side].filter((x) => x.key !== key) }))}
@@ -290,9 +295,15 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
           >
             <div className="mx-auto flex max-w-[1400px] items-center gap-2 rounded-2xl bg-raised px-3 py-2.5 shadow-pop">
               <div className="min-w-0 flex-1">
-                <div className={cn("truncate text-callout font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
-                  {preview?.evaluation.verdict ?? (loading ? "Calculating…" : "—")}
-                </div>
+                {preview ? (
+                  <VerdictText
+                    verdict={preview.evaluation.verdict}
+                    teams={preview.evaluation.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: teamLabel({ id: t.teamId, name: t.name }) }))}
+                    className={cn("text-callout font-semibold leading-5", VERDICT_TEXT[preview.evaluation.verdictTone])}
+                  />
+                ) : (
+                  <div className="truncate text-callout font-semibold leading-5 text-ink">{loading ? "Calculating…" : "—"}</div>
+                )}
                 <div className="truncate text-footnote leading-4 text-muted">
                   {preview ? `Fairness ${Math.round(preview.evaluation.fairness * 100)}% · ` : ""}
                   {payload.assets.length} asset{payload.assets.length === 1 ? "" : "s"}
@@ -321,6 +332,7 @@ function FreeSide({
   side,
   assets,
   picks,
+  teams,
   allowFaab,
   onAdd,
   onRemove,
@@ -330,6 +342,8 @@ function FreeSide({
   side: Side;
   assets: FreeAsset[];
   picks: (AssetTeam["picks"][number] & { ownerName: string })[];
+  /** every team, so a pick label's "(via Gridiron Gang)" gets its manager in front */
+  teams: readonly AssetTeam[];
   allowFaab: boolean;
   onAdd: (a: FreeAsset) => void;
   onRemove: (key: string) => void;
@@ -341,6 +355,7 @@ function FreeSide({
   const [searching, setSearching] = useState(false);
   const [pickId, setPickId] = useState("");
   const [faab, setFaab] = useState(0);
+  const teamLabel = useTeamLabel();
   useEffect(() => {
     if (q.trim().length < 2) {
       setHits([]);
@@ -393,9 +408,10 @@ function FreeSide({
                       <span className="flex min-w-0 items-center gap-1.5 text-headline leading-5 text-ink">
                         <span className="truncate">{h.fullName}</span> <InjuryLetter status={h.injuryStatus} className="text-footnote" />
                       </span>
-                      <span className="block truncate text-footnote leading-[18px] text-muted">
-                        {h.team ?? "FA"} · {h.fantasyTeam ? h.fantasyTeam.name : "Free agent"}
-                        {h.salary !== null ? ` · $${h.salary} × ${h.contractYears}y` : ""}
+                      <span className="flex min-w-0 items-baseline text-footnote leading-[18px] text-muted">
+                        <span className="shrink-0 whitespace-pre">{h.team ?? "FA"} · </span>
+                        {h.fantasyTeam ? <TeamName team={h.fantasyTeam} className="font-medium" /> : <span className="min-w-0 truncate">Free agent</span>}
+                        {h.salary !== null && <span className="shrink-0 whitespace-pre">{` · $${h.salary} × ${h.contractYears}y`}</span>}
                       </span>
                     </span>
                     <span className="numeral shrink-0 text-headline text-ink">{fmtValue(h.value)}</span>
@@ -411,7 +427,7 @@ function FreeSide({
           <option value="">Add a draft pick…</option>
           {picks.map((p) => (
             <option key={p.id} value={p.id} disabled={taken.has(`K:${p.id}`)}>
-              {p.label} — {p.ownerName} · {fmtValue(p.value)}
+              {labelTeamText(p.label, teams, teamLabel)} — {p.ownerName} · {fmtValue(p.value)}
             </option>
           ))}
         </select>
@@ -448,7 +464,7 @@ function FreeSide({
         {assets.map((a) => (
           <li key={a.key} className="flex min-h-[52px] items-center gap-3 px-4 py-1.5">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-headline leading-5 text-ink">{a.label}</span>
+              {a.type === "PICK" ? <TeamText text={a.label} teams={teams} className="text-headline leading-5 text-ink" /> : <span className="block truncate text-headline leading-5 text-ink">{a.label}</span>}
               <span className="block truncate text-footnote leading-[18px] text-muted">{a.sub}</span>
             </span>
             <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss" aria-label={`Remove ${a.label}`} onClick={() => onRemove(a.key)}>

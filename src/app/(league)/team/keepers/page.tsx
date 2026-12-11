@@ -9,9 +9,10 @@ import Link from "next/link";
 import { CalendarClock, Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, Badge, BarTotal, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
+import { TeamSubtitle } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { TeamSwitcher } from "@/components/team/team-switcher";
 import { Countdown } from "@/components/waivers/countdown";
@@ -78,7 +79,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Keepers"
-        subtitle={[team ? (otherTeamId ? `Managing ${team.name}` : team.name) : null, `${nextSeason} keepers`].filter(Boolean).join(" · ")}
+        subtitle={team ? <TeamSubtitle team={team} lead={otherTeamId ? "Managing " : undefined} parts={[`${nextSeason} keepers`]} /> : `${nextSeason} keepers`}
         actions={isCommish && teams.length > 0 ? <TeamSwitcher teams={teams} current={team?.id ?? null} myTeamId={myTeam?.id ?? null} /> : undefined}
       />
       <TeamTabs active="keepers" teamId={otherTeamId} keepers={k.enabled} />
@@ -333,7 +334,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <Link href={t.id === myTeam?.id ? "/team" : `/teams/${t.id}`} className="flex min-h-8 min-w-0 items-center gap-2 hover:underline">
                           <TeamLogo team={t} size={24} />
-                          <span className="truncate text-headline text-ink">{t.name}</span>
+                          <TeamName team={t} className="text-headline text-ink" />
                           {t.id === myTeam?.id && <YouTag className="ml-0" />}
                         </Link>
                         <span className="numeral shrink-0 text-footnote text-muted">

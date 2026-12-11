@@ -1,6 +1,6 @@
 // Small presentational pieces shared by the draft pages (server-safe, no hooks).
 import Link from "next/link";
-import { Badge, TeamLogo } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import type { RoomPlayer, RoomTeam } from "@/lib/draft/types";
@@ -53,12 +53,22 @@ export function shortName(full: string, position?: string | null): string {
   return `${parts[0]![0]}. ${parts.slice(1).join(" ")}`;
 }
 
-export function TeamChip({ team, size = 20, className, showName = true }: { team: Pick<RoomTeam, "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor"> | null | undefined; size?: number; className?: string; showName?: boolean }) {
+export function TeamChip({
+  team,
+  size = 20,
+  className,
+  showName = true,
+}: {
+  team: (Pick<RoomTeam, "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor"> & { id?: string }) | null | undefined;
+  size?: number;
+  className?: string;
+  showName?: boolean;
+}) {
   if (!team) return <span className="text-muted">—</span>;
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
       <TeamLogo team={team} size={size} />
-      {showName && <span className="truncate font-semibold">{team.name}</span>}
+      {showName && <TeamName team={team} className="font-semibold" />}
     </span>
   );
 }

@@ -3,7 +3,7 @@
 // Him" (dead money by season, the total, cap room before → after; mine: the Drop capsule opens the dead-money confirm
 // in place), a pending claim, and the player's League History (the old Transactions tab).
 import Link from "next/link";
-import { SectionHeader } from "@/components/ui/core";
+import { SectionHeader, TeamName } from "@/components/ui/core";
 import { DropConfirm } from "@/components/players/player-actions";
 import { cn } from "@/lib/utils";
 import { KV } from "./bits";
@@ -48,7 +48,14 @@ export function ContractTab({
               <KV label="Contract" value={o.isRookieContract ? "Rookie deal" : o.isFranchiseTagged ? "Franchise tag" : "Veteran deal"} />
               <KV label="Acquired" value={`${VIA[o.acquiredVia] ?? o.acquiredVia} · ${fmtDay(o.acquiredAt, tz)}`} />
               <KV label="Ends After" value={`${data.endsAfter} season`} />
-              <KV label="Team" value={<Link href={`/teams/${o.teamId}`} className="text-brand-600 hover:underline dark:text-brand-400">{o.name}</Link>} />
+              <KV
+                label="Team"
+                value={
+                  <Link href={`/teams/${o.teamId}`} className="text-brand-600 hover:underline dark:text-brand-400">
+                    <TeamName team={{ id: o.teamId, name: o.name }} manager={o.manager} wrap />
+                  </Link>
+                }
+              />
             </dl>
             {data.chips.length > 2 && (
               <div className="mt-2 flex flex-wrap gap-1">
@@ -141,13 +148,25 @@ export function ContractTab({
                       <>
                         {" · "}
                         <Link href={`/teams/${t.team.id}`} className="hover:underline">
-                          {t.team.name}
+                          <TeamName team={t.team} wrap />
                         </Link>
                       </>
                     )}
                   </p>
                   <p className="mt-0.5 text-subhead text-ink [text-wrap:pretty]">
-                    {t.description}
+                    {t.trade ? (
+                      t.trade.reversed ? (
+                        <>
+                          Trade reversed by the commissioner — returned to <TeamName team={t.trade.from} wrap />
+                        </>
+                      ) : (
+                        <>
+                          Traded from <TeamName team={t.trade.from} wrap /> to <TeamName team={t.trade.to} wrap />
+                        </>
+                      )
+                    ) : (
+                      t.description
+                    )}
                     {t.tradeId && (
                       <Link href={`/trades/${t.tradeId}`} className="ml-1.5 font-semibold text-brand-600 hover:underline dark:text-brand-400">
                         View Trade

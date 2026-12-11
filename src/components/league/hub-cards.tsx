@@ -5,7 +5,7 @@
 //     them; the top three) · Draft · History · Commissioner and Invite Code (commissioners only).
 // Server components; the two live cards are client islands (live-card.tsx), the copy buttons too.
 import Link from "next/link";
-import { Avatar, ButtonCard, ButtonStack, LiveDot, SectionHeader } from "@/components/ui/core";
+import { Avatar, ButtonCard, ButtonStack, LiveDot, SectionHeader, TeamName } from "@/components/ui/core";
 import { CopyButton } from "@/components/community/copy-button";
 import { BracketHubValueText } from "@/components/standings/bracket-preview";
 import { MessageBoardCard, NotificationsCard } from "@/components/league/live-card";
@@ -125,7 +125,24 @@ export function HubMoreStack({ data, showPower, className }: { data: HubMore; sh
           <ButtonCard
             href="/standings/power"
             title="Power Rankings"
-            subtitle={power ? power.map((p, i) => `${i + 1} ${p.name}`).join(" · ") : undefined}
+            subtitle={
+              power
+                ? power.map((p, i) =>
+                    // after the first team, each team is one unit: one that doesn't fit is replaced by the "…" as a
+                    // whole, so the line never ends inside a manager's first name
+                    i ? (
+                      <span key={p.id} className="inline-block">
+                        {"\u00a0·\u00a0"}
+                        {i + 1} <TeamName team={p} wrap className="font-medium" />
+                      </span>
+                    ) : (
+                      <span key={p.id}>
+                        {i + 1} <TeamName team={p} wrap className="font-medium" />
+                      </span>
+                    ),
+                  )
+                : undefined
+            }
             detail={power ? undefined : `After Week ${firstWeek}`}
           />
         )}

@@ -4,7 +4,7 @@
 //   DiscRow (a 40px disc · bold title (+ YOU / a caps tag) · one grey line · number columns, optionally a link),
 //   SectionNav (the in-page jump chips), ExpandRow (a row that opens in place), LeagueTabs (kept for older pages).
 import Link from "next/link";
-import { Avatar, ResultPill as KitResultPill, TabLinks, TeamLogo, YouTag, chipClass } from "@/components/ui/core";
+import { Avatar, ResultPill as KitResultPill, TabLinks, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
@@ -133,6 +133,22 @@ export interface ManagerLike {
   name: string;
   avatarUrl: string | null;
   team?: { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string } | null;
+  /** the first name in front of the team name when this "manager" is an unowned team (no user): see ManagerIdentity */
+  firstName?: string | null;
+}
+
+/**
+ * A manager's name. An identity without a user is an unowned team standing in for its manager (its `name` is the team
+ * name), so it reads as a team name: the kit's TeamName, with the manager to invite's first name in front when the
+ * league import set one (docs/DESIGN.md §4.4). `className` sizes either.
+ */
+export function ManagerName({ m, className }: { m: ManagerLike; className?: string }) {
+  if (!m.userId && m.team) return <TeamName team={{ id: m.team.id, name: m.name }} manager={m.firstName} title={m.name} className={className} />;
+  return (
+    <span className={className} title={m.name}>
+      {m.name}
+    </span>
+  );
 }
 
 /** Avatar + name (+ team) that links to the manager profile when the manager is known. */
@@ -141,9 +157,7 @@ export function ManagerChip({ m, size = 28, showTeam = true, className }: { m: M
     <>
       <Avatar name={m.name} src={m.avatarUrl} size={size} />
       <span className="min-w-0">
-        <span className="block truncate font-bold text-ink" title={m.name}>
-          {m.name}
-        </span>
+        <ManagerName m={m} className="block truncate font-bold text-ink" />
         {showTeam && m.team && (
           <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-muted" title={m.team.name}>
             <TeamLogo team={m.team} size={16} round className="shrink-0" /> <span className="truncate">{m.team.name}</span>

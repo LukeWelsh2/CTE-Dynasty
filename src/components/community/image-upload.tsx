@@ -1,13 +1,14 @@
 "use client";
-// Image picker for profile photo, cover banner and team logo. Uploads to POST /api/upload (server checks
-// size + magic bytes), then saves the returned URL with the matching server action.
+// Image picker for profile photo, cover banner, team logo and the league logo (commissioners). Uploads to POST
+// /api/upload (server checks size + magic bytes), then saves the returned URL with the matching server action.
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
-import { setProfileImageAction, setTeamLogoAction } from "@/lib/profiles/actions";
+import { setLeagueLogoAction, setProfileImageAction, setTeamLogoAction } from "@/lib/profiles/actions";
+import { FallbackImg } from "@/components/ui/league-mark";
 
 const MAX = 2 * 1024 * 1024;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
@@ -24,7 +25,7 @@ export async function uploadImage(file: Blob): Promise<string> {
   return json.url;
 }
 
-export type UploadTarget = { kind: "avatar" } | { kind: "cover" } | { kind: "logo"; teamId: string };
+export type UploadTarget = { kind: "avatar" } | { kind: "cover" } | { kind: "logo"; teamId: string } | { kind: "league" };
 
 function useImageSaver(target: UploadTarget) {
   const router = useRouter();
@@ -33,7 +34,12 @@ function useImageSaver(target: UploadTarget) {
   const save = (url: string | null) =>
     new Promise<boolean>((resolve) =>
       start(async () => {
-        const res = target.kind === "logo" ? await setTeamLogoAction({ teamId: target.teamId, url }) : await setProfileImageAction({ kind: target.kind, url });
+        const res =
+          target.kind === "logo"
+            ? await setTeamLogoAction({ teamId: target.teamId, url })
+            : target.kind === "league"
+              ? await setLeagueLogoAction({ url })
+              : await setProfileImageAction({ kind: target.kind, url });
         if (!res.ok) {
           toast.error(res.error);
           resolve(false);
@@ -93,8 +99,8 @@ export function ImageUpload({
         aria-label={`Change ${label.toLowerCase()}`}
       >
         {current ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={current} alt={label} className="h-full w-full object-cover" />
+          // a saved image whose file has gone missing shows the fallback, not a broken image
+          <FallbackImg src={current} alt={label} className="h-full w-full object-cover" fallback={<span className="flex h-full w-full items-center justify-center">{fallback}</span>} />
         ) : (
           <span className="flex h-full w-full items-center justify-center">{fallback}</span>
         )}
@@ -108,7 +114,7 @@ export function ImageUpload({
         )}
       </button>
       <div className={cn("min-w-0", textClassName)}>
-        <div className="text-sm font-semibold">{label}</div>
+        <div className="text-headline">{label}</div>
         <div className="mt-1 flex flex-wrap gap-1.5">
           <button type="button" className={buttonClass("secondary", "sm")} onClick={() => input.current?.click()} disabled={working}>
             <ImagePlus size={14} /> {current ? "Replace" : "Upload"}

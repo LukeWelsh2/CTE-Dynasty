@@ -25,6 +25,7 @@ export function RecapAdminBar({
   week: number;
   sentAt: string | null;
   generatedAt: string;
+  /** the "Preview as" picker; `name` is the option text, the team with its manager's first name ("Avery - Gridiron Gang") */
   teams: { id: string; name: string }[];
   recipients: number;
   recapEnabled: boolean;

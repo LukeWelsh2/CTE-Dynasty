@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import { ListOrdered, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { buttonClass } from "@/components/ui/core";
+import { buttonClass, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import type { SeedingView } from "@/lib/playoffs/view";
 import { setPlayoffSeedsAction } from "@/lib/playoffs/actions";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function SeedEditor({ seeding, byes, compact = false }: { seeding: Seedin
   const [picks, setPicks] = useState<string[]>(seeding.current);
   const [pending, start] = useTransition();
   const byId = useMemo(() => new Map(seeding.options.map((o) => [o.id, o])), [seeding.options]);
+  const label = useTeamLabel();
   const dupes = useMemo(() => {
     const seen = new Map<string, number>();
     for (const id of picks) seen.set(id, (seen.get(id) ?? 0) + 1);
@@ -107,11 +109,16 @@ export function SeedEditor({ seeding, byes, compact = false }: { seeding: Seedin
                   >
                     {seeding.options.map((o) => (
                       <option key={o.id} value={o.id}>
-                        {o.rank}. {o.name} ({o.record})
+                        {o.rank}. {label(o)} ({o.record})
                       </option>
                     ))}
                   </select>
-                  {differs && <div className="mt-0.5 truncate text-footnote text-muted">Standings seed: {byId.get(fromStandings)?.name ?? "—"}</div>}
+                  {differs && (
+                    <div className="mt-0.5 flex min-w-0 items-baseline text-footnote text-muted">
+                      <span className="shrink-0 whitespace-pre">Standings seed: </span>
+                      {byId.has(fromStandings) ? <TeamName team={byId.get(fromStandings)!} className="font-medium" /> : "—"}
+                    </div>
+                  )}
                 </div>
               </li>
             );

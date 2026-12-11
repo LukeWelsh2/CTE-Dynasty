@@ -4,6 +4,7 @@
 // combined score so far otherwise. No hooks: usable from server and client components.
 import type { PlayoffGameContext, PlayoffGamePart } from "@/lib/playoffs/bracket";
 import { fmtScore } from "@/lib/live/format";
+import { TeamName } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 
 export type { PlayoffGameContext };
@@ -60,8 +61,15 @@ export function gameResultFor(g: Pick<PlayoffGameContext, "status" | "winnerTeam
 
 export interface GameSides {
   homeId: string | null;
+  /** the plain-string names (gameStateText; "Avery - Gridiron Gang" via teamLabel where the line names a manager) */
   homeName: string;
   awayName: string;
+  /**
+   * The two teams, for the rendered line (PlayoffGameLine): the team it names then shows in the kit's TeamName format
+   * ("Avery - Gridiron Gang", the first name smaller, docs/DESIGN.md §4.4) instead of homeName / awayName.
+   */
+  homeTeam?: { id?: string | null; name: string } | null;
+  awayTeam?: { id?: string | null; name: string } | null;
 }
 
 /**
@@ -70,19 +78,29 @@ export interface GameSides {
  * kickoff, "2-week game: Weeks 15–16 combined".
  */
 export function gameStateText(g: PlayoffGameContext, sides: GameSides, decimals = 2): string {
+  const s = gameState(g, sides.homeId, decimals);
+  return s.who ? `${s.who === "home" ? sides.homeName : sides.awayName}${s.rest}` : s.rest;
+}
+
+/**
+ * gameStateText split at the team it names, which always leads the line: `who` (null: none, e.g. "Tied …") and the
+ * text after the name (the whole line when `who` is null).
+ */
+function gameState(g: PlayoffGameContext, homeId: string | null, decimals: number): { who: "home" | "away" | null; rest: string } {
   const f = (n: number) => fmtScore(n, decimals);
   if (g.status === "FINAL" && g.winnerTeamId) {
-    const homeWon = g.winnerTeamId === sides.homeId;
-    const [w, ws, ls] = homeWon ? [sides.homeName, g.homeTotal, g.awayTotal] : [sides.awayName, g.awayTotal, g.homeTotal];
-    return ws === ls ? `${w} wins on the tiebreaker after a ${f(ws)}–${f(ls)} tie over ${g.legs} weeks` : `${w} wins ${f(ws)}–${f(ls)} over ${g.legs} weeks`;
+    const who = g.winnerTeamId === homeId ? "home" : "away";
+    const [ws, ls] = who === "home" ? [g.homeTotal, g.awayTotal] : [g.awayTotal, g.homeTotal];
+    return { who, rest: ws === ls ? ` wins on the tiebreaker after a ${f(ws)}–${f(ls)} tie over ${g.legs} weeks` : ` wins ${f(ws)}–${f(ls)} over ${g.legs} weeks` };
   }
   const live = g.parts.findIndex((p) => p.status === "LIVE");
   const lastFinal = g.parts.map((p) => p.status).lastIndexOf("FINAL");
-  if (live === -1 && lastFinal === -1) return `${g.legs}-week game: Weeks ${g.weeks[0]}–${g.weeks[g.weeks.length - 1]} combined`;
+  if (live === -1 && lastFinal === -1) return { who: null, rest: `${g.legs}-week game: Weeks ${g.weeks[0]}–${g.weeks[g.weeks.length - 1]} combined` };
   const h = g.homeTotal;
   const a = g.awayTotal;
-  const lead = h > a ? `${sides.homeName} leads ${f(h)}–${f(a)}` : a > h ? `${sides.awayName} leads ${f(a)}–${f(h)}` : `Tied ${f(h)}–${f(a)}`;
-  return live !== -1 ? `${lead} · Week ${live + 1} of ${g.legs} live` : `${lead} after Week ${lastFinal + 1} of ${g.legs}`;
+  const who = h > a ? "home" : a > h ? "away" : null;
+  const lead = who === "home" ? ` leads ${f(h)}–${f(a)}` : who === "away" ? ` leads ${f(a)}–${f(h)}` : `Tied ${f(h)}–${f(a)}`;
+  return { who, rest: live !== -1 ? `${lead} · Week ${live + 1} of ${g.legs} live` : `${lead} after Week ${lastFinal + 1} of ${g.legs}` };
 }
 
 /** Compact one-liner for small tiles: "Wk 1 of 2 · CP leads 140.2–100.1", "CP wins 245.3–230.1 (2 wks)", "CP wins 240.0–240.0 (2 wks, tiebreaker)". */
@@ -104,12 +122,24 @@ export function gameStateShort(g: PlayoffGameContext, sides: { homeId: string | 
 /** The combined-score line under one week's score of a multi-week playoff game. */
 export function PlayoffGameLine({ game, sides, decimals = 2, className }: { game: PlayoffGameContext; sides: GameSides; decimals?: number; className?: string }) {
   const decided = game.status === "FINAL" && !!game.winnerTeamId;
+  const s = gameState(game, sides.homeId, decimals);
+  // the team the line names, in the kit's TeamName format when the caller passed the teams (else the plain strings)
+  const team = s.who === "home" ? sides.homeTeam : s.who === "away" ? sides.awayTeam : null;
   return (
     <p className={cn("flex min-w-0 items-baseline gap-1.5 text-badge leading-snug", className)}>
       <span className={cn("shrink-0 rounded px-1 py-px text-[9px] font-extrabold uppercase tracking-wider", decided ? "bg-gold-300/40 text-gold-700 dark:text-gold-300" : "bg-sunken text-muted")}>
         {decided ? `${game.legs}-wk total` : legLabel(game)}
       </span>
-      <span className={cn("min-w-0", decided ? "font-semibold text-ink" : "text-muted")}>{gameStateText(game, sides, decimals)}</span>
+      <span className={cn("min-w-0", decided ? "font-semibold text-ink" : "text-muted")}>
+        {team ? (
+          <>
+            <TeamName team={team} wrap />
+            {s.rest}
+          </>
+        ) : (
+          gameStateText(game, sides, decimals)
+        )}
+      </span>
     </p>
   );
 }

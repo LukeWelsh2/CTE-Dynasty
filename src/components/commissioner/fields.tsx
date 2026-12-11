@@ -10,6 +10,7 @@ import { POSITION_OPTIONS, TIMEZONES, WEEKDAY_OPTIONS, type FieldDef, type ItemF
 import { SLOT_TEMPLATES, uniqueId } from "@/lib/commissioner/settings-logic";
 import { isoToLocalInput, localInputToIso } from "@/lib/commissioner/time";
 import { searchPlayersAction, type PlayerSearchRow } from "@/lib/commissioner/settings-actions";
+import { useTeamLabel } from "@/components/ui/manager-names";
 
 export interface TeamLite {
   id: string;
@@ -141,12 +142,13 @@ function Select({ value, options, onChange, disabled, id, ariaLabel, className }
 }
 
 function TeamSelect({ value, teams, onChange, disabled, ariaLabel }: { value: string; teams: TeamLite[]; onChange: (v: string) => void; disabled?: boolean; ariaLabel?: string }) {
+  const teamLabel = useTeamLabel();
   return (
     <select aria-label={ariaLabel} className="input py-1.5" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">Choose a team…</option>
       {teams.map((t) => (
         <option key={t.id} value={t.id}>
-          {t.name}
+          {teamLabel(t)}
         </option>
       ))}
     </select>

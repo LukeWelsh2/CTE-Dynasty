@@ -15,7 +15,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/client";
-import { ButtonLink, Note, Skeleton, TeamLogo } from "@/components/ui/core";
+import { ButtonLink, Note, Skeleton, TeamLogo, TeamName } from "@/components/ui/core";
 import { BarTotal, RosterRow, RosterStat, SectionBar, SlotPill, YouTag, fmtPoints } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { MatchupHeader, type MatchupHeaderSide } from "@/components/ui/matchup-header";
@@ -76,7 +76,7 @@ export function BracketGameSheet({ open, onClose, game, rows, context, teams, my
       <Modal open={open} onClose={onClose} title={t ? `${t.abbrev} · Bye` : "Bye"} subtitle={wk}>
         {t && (
           <p className="text-body text-ink">
-            {t.name}
+            <TeamName team={t} wrap />
             {side.seed !== null ? `, the ${ordinal(side.seed)} seed,` : ""} skips the {context.firstHeading}
             {context.nextHeading ? ` and starts in the ${context.nextHeading}${context.nextWeek ? `, Week ${context.nextWeek}` : ""}` : ""}.
           </p>
@@ -95,9 +95,13 @@ export function BracketGameSheet({ open, onClose, game, rows, context, teams, my
   if (!a.team || !c.team) {
     const known = a.team ? a : c.team ? c : null;
     const other = known === a ? c : a;
-    const text = known
-      ? `${known.team!.name} plays the ${lower(other.placeholder ?? "team to be decided")}. Set when the round before ends.`
-      : `The ${lower(a.placeholder ?? "team to be decided")} plays the ${lower(c.placeholder ?? "team to be decided")}. Set when the round before ends.`;
+    const text = known ? (
+      <>
+        <TeamName team={known.team!} wrap /> plays the {lower(other.placeholder ?? "team to be decided")}. Set when the round before ends.
+      </>
+    ) : (
+      `The ${lower(a.placeholder ?? "team to be decided")} plays the ${lower(c.placeholder ?? "team to be decided")}. Set when the round before ends.`
+    );
     return (
       <Modal open={open} onClose={onClose} title={g.label} subtitle={wk}>
         <p className="text-body text-ink">{text}</p>
@@ -130,7 +134,11 @@ function seedsValue(a: BracketSide, c: BracketSide) {
   return v.length ? <BarTotal label={v.length > 1 ? "Seeds" : "Seed"} value={v.join(" · ")} /> : undefined;
 }
 
-/** A team row: logo 40, name (+ YOU), "3 seed · 8–3 · manager", chevron → the team's roster; optional stat columns. */
+/**
+ * A team row: logo 40, name (+ YOU), "3 seed · 8–3 · manager", chevron → the team's roster; optional stat columns. The
+ * sub-line names the manager in full, so the name carries no first name in front (docs/DESIGN.md §4.4); a team with
+ * no manager line gets it from the league map.
+ */
 function TeamRow({ side, team, mine, stats }: { side: BracketSide; team: BoardTeam | undefined; mine: boolean; stats?: React.ReactNode }) {
   const t = side.team!;
   const parts = [side.seed !== null ? `${side.seed} seed` : null, team?.record || null, team?.owner || null, side.median ? `Median ${side.median}` : null].filter(Boolean);
@@ -142,7 +150,7 @@ function TeamRow({ side, team, mine, stats }: { side: BracketSide; team: BoardTe
       <TeamLogo team={t} size={40} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center">
-          <span className="truncate text-headline text-ink">{t.name}</span>
+          <TeamName team={t} manager={team?.owner ? null : undefined} className="text-headline text-ink" />
           {mine && <YouTag />}
         </span>
         <span className="mt-0.5 block truncate text-footnote text-muted">{parts.join(" · ")}</span>
@@ -310,7 +318,7 @@ function GameBody({
     playing: s.inProgress,
     mine: s.team.id === myTeamId,
   });
-  const winnerName = final ? (lScore > rScore ? L.team.name : rScore > lScore ? R.team.name : a.won ? L.team.name : c.won ? R.team.name : null) : null;
+  const winner = final ? (lScore > rScore ? L.team : rScore > lScore ? R.team : a.won ? L.team : c.won ? R.team : null) : null;
   return (
     <>
       <MatchupHeader
@@ -323,9 +331,9 @@ function GameBody({
         decimals={decimals}
         className="mt-2"
       />
-      {final && winnerName && (
+      {final && winner && (
         <p className="mt-2 text-center text-footnote text-muted">
-          <b className="font-bold text-ink">Final</b> · {winnerName} won by {fmtScore(Math.abs(lScore - rScore), decimals)}
+          <b className="font-bold text-ink">Final</b> · <TeamName team={winner} wrap className="font-medium" /> won by {fmtScore(Math.abs(lScore - rScore), decimals)}
         </p>
       )}
       {multi && (
@@ -377,7 +385,7 @@ function PlayersBlock({
   const done = live ? list.filter(isDone) : [];
   const title = (
     <span className="flex min-w-0 items-center">
-      <span className="truncate">{s.team.name}</span>
+      <TeamName team={s.team} />
       {mine && <YouTag />}
     </span>
   );

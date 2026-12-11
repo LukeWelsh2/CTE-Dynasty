@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus, RotateCcw, Save, X } from "lucide-react";
-import { Badge, buttonClass, chipClass } from "@/components/ui/core";
+import { Badge, buttonClass, chipClass, TeamMentions } from "@/components/ui/core";
 import { addScoreAdjustment, regenerateSchedule, saveWeekMatchups, setWeekOverride } from "@/lib/commissioner/schedule-actions";
 import { weekPairingErrors } from "@/lib/commissioner/schedule-gen";
 import { NumberInput } from "./fields";
+import { useTeamLabel } from "@/components/ui/manager-names";
 
 type Result = { ok: boolean; error?: string; message?: string };
 interface TeamOpt {
@@ -47,12 +48,13 @@ export interface WeekRow {
 }
 
 function TeamPick({ value, teams, onChange, label, disabled }: { value: string | null; teams: TeamOpt[]; onChange: (v: string | null) => void; label: string; disabled?: boolean }) {
+  const teamLabel = useTeamLabel();
   return (
     <select aria-label={label} className="input min-w-0 py-1.5 sm:text-sm" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">— Bye —</option>
       {teams.map((t) => (
         <option key={t.id} value={t.id}>
-          {t.name}
+          {teamLabel(t)}
         </option>
       ))}
     </select>
@@ -63,6 +65,7 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
   const { pending, run } = useRun();
   const [v, setV] = useState<WeekRow[]>(rows);
   const dirty = JSON.stringify(v.map((r) => [r.id, r.homeTeamId, r.awayTeamId, r.label])) !== JSON.stringify(rows.map((r) => [r.id, r.homeTeamId, r.awayTeamId, r.label]));
+  // the error line names teams plainly; on screen it reads "Avery - Gridiron Gang is scheduled 2 times this week" (§4.4)
   const names = new Map(teams.map((t) => [t.id, t.name]));
   const errors = weekPairingErrors(v, teams.map((t) => t.id), names);
   const used = new Set(v.flatMap((r) => [r.homeTeamId, r.awayTeamId]).filter(Boolean));
@@ -126,7 +129,11 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
         {!v.length && <li className="text-callout text-muted sm:text-sm">No regular season games this week.</li>}
       </ol>
       {idle.length > 0 && <p className="text-footnote text-muted">Not scheduled: {idle.map((t) => t.abbrev).join(", ")}</p>}
-      {errors.length > 0 && dirty && <p className="text-footnote font-semibold text-loss">{errors[0]}</p>}
+      {errors.length > 0 && dirty && (
+        <p className="text-footnote font-semibold text-loss">
+          <TeamMentions text={errors[0]} teams={teams} />
+        </p>
+      )}
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -160,6 +167,7 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
 
 export function AdjustmentForm({ teams, defaultWeek, maxWeek, minWeek }: { teams: TeamOpt[]; defaultWeek: number; maxWeek: number; minWeek: number }) {
   const { pending, run } = useRun();
+  const teamLabel = useTeamLabel();
   const [f, setF] = useState({ teamId: teams[0]?.id ?? "", week: defaultWeek, points: 0, reason: "" });
   return (
     <form
@@ -174,7 +182,7 @@ export function AdjustmentForm({ teams, defaultWeek, maxWeek, minWeek }: { teams
         <select className="input py-1.5" value={f.teamId} onChange={(e) => setF({ ...f, teamId: e.target.value })}>
           {teams.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name}
+              {teamLabel(t)}
             </option>
           ))}
         </select>

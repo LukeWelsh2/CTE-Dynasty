@@ -15,7 +15,7 @@ import type { ClinchStatus } from "@/lib/sim/clinch";
 import { MARKER_INFO } from "@/lib/sim/clinch";
 import { formatOdds, ODDS_STYLE, oddsLabel, pctText } from "@/lib/playoffs/odds-format";
 import { BarTotal, SectionBar } from "@/components/ui/fantasy";
-import { TeamLogo } from "@/components/ui/core";
+import { TeamLogo, TeamName } from "@/components/ui/core";
 import { cn, fmtPts } from "@/lib/utils";
 import { divisionsByConference } from "@/lib/conferences";
 import { ClinchTag, fmtProb, LastFive, NumCol, rec, RankRow, ROWS, Streak } from "./bits";
@@ -200,8 +200,9 @@ export function standingsCuts(view: Pick<StandingsView, "standings" | "seedOf" |
 /**
  * The two ranked sections at the top of /standings. Playoff Spots = the seeded teams in seed order (with the standings
  * seeding they are simply the top N); Outside the Playoffs = everyone else in standings order. Standings columns:
- * RECORD · GB, sub-line "clinch tag · Bye seed · manager · streak". Odds columns: PLAYOFFS · BYE (TITLE without
- * byes), sub-line "Title n% · Final n% · manager".
+ * RECORD · GB, sub-line "clinch tag · Bye seed · manager · streak" (the manager's full name there, so the team name
+ * carries no first name: docs/DESIGN.md §4.4). Odds columns: PLAYOFFS · BYE (TITLE without byes), sub-line "Title n% ·
+ * Final n%"; the manager is the first name in front of the team name ("Avery - Gridiron Gang") at every width.
  */
 export function PlayoffSpots({ view, myTeamId, odds, info, infoTitle }: { view: StandingsView; myTeamId: string | null; odds: boolean; info: React.ReactNode; infoTitle: string }) {
   const N = view.schedule.plan.teams;
@@ -228,7 +229,8 @@ export function PlayoffSpots({ view, myTeamId, odds, info, infoTitle }: { view: 
     if (odds) {
       const title = o ? pctText(o.champPct, titleOut) : "—";
       const final = o ? pctText(o.finalsPct, titleOut) : "—";
-      sub = <SubLine lead={`Title ${title} · Final ${final}`} owner={` · ${owner}`} dropOwnerNarrow />;
+      // the manager rides in front of the team name here (TeamName), so the odds words keep the whole line
+      sub = `Title ${title} · Final ${final}`;
       cols = (
         <>
           <NumCol label="Playoffs" value={o ? pctText(o.playoffPct, decided(st?.playoffs)) : "—"} none={!o} wide />
@@ -268,10 +270,12 @@ export function PlayoffSpots({ view, myTeamId, odds, info, infoTitle }: { view: 
         <RankRow
           rank={label}
           team={teamLite(r.team)}
+          // standings columns: the sub-line names the manager in full, so no first name before the team name
+          manager={odds ? undefined : null}
           mine={mine}
           sub={sub}
           cols={cols}
-          title={view.tieNotes.get(id)}
+          title={view.tieNoteTitles.get(id)}
           label={`${seedWords}. ${r.team.name}${mine ? " (your team)" : ""}, ${rec(r.wins, r.losses, r.ties)}${marker ? `, ${MARKER_INFO[marker].description}` : ""}`}
           className={cn(i > 0 && "border-t border-line")}
         />
@@ -308,15 +312,12 @@ export function PlayoffSpots({ view, myTeamId, odds, info, infoTitle }: { view: 
   );
 }
 
-/**
- * A row sub-line whose manager name takes the ellipsis while the lead (tags, odds words) and the tail (streak) stay
- * whole. `dropOwnerNarrow`: under 375px the manager goes (the odds words need the room) and the lead truncates last.
- */
-function SubLine({ lead, owner, tail, dropOwnerNarrow }: { lead?: React.ReactNode; owner: string; tail?: React.ReactNode; dropOwnerNarrow?: boolean }) {
+/** A row sub-line whose manager name takes the ellipsis while the lead (tags) and the tail (streak) stay whole. */
+function SubLine({ lead, owner, tail }: { lead?: React.ReactNode; owner: string; tail?: React.ReactNode }) {
   return (
     <span className="flex min-w-0 items-baseline">
-      {lead && <span className={cn("shrink-0 whitespace-pre", dropOwnerNarrow && "max-[374px]:min-w-0 max-[374px]:shrink max-[374px]:truncate")}>{lead}</span>}
-      <span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-pre", dropOwnerNarrow && "max-[374px]:hidden")}>{owner}</span>
+      {lead && <span className="shrink-0 whitespace-pre">{lead}</span>}
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{owner}</span>
       {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
     </span>
   );
@@ -335,7 +336,7 @@ function TableBox({ children, className }: { children: React.ReactNode; classNam
   return <div className={cn("scroll-thin relative -mx-4 overflow-x-auto md:mx-0", className)}>{children}</div>;
 }
 
-/** The Team cell: rank + abbreviation on phones ("1 ABC"), rank + logo + name from md up. */
+/** The Team cell: rank + abbreviation on phones ("1 ABC"), rank + logo + "Avery - Gridiron Gang" from md up. */
 function TeamTd({ rank, team, mine, note }: { rank: number | string; team: StandingRow["team"]; mine: boolean; note?: string }) {
   return (
     <td className="tbl-sticky">
@@ -345,7 +346,7 @@ function TeamTd({ rank, team, mine, note }: { rank: number | string; team: Stand
           <TeamLogo team={team} size={24} />
         </span>
         <span className="md:hidden">{team.abbrev}</span>
-        <span className="hidden max-w-[220px] truncate md:inline">{team.name}</span>
+        <TeamName team={team} className="hidden max-w-[220px] md:inline-flex" />
         {mine && <span className="sr-only"> (your team)</span>}
       </span>
     </td>
@@ -394,7 +395,7 @@ export function FullStandingsTable({ view, settings, myTeamId }: TableProps) {
                 {byeAfter !== null && i === byeAfter && <CutLine as="tr" colSpan={cols} label="Bye Line" tone="bye" />}
                 {playoffAfter !== null && i === playoffAfter && <CutLine as="tr" colSpan={cols} />}
                 <tr className={cn(mine && "row-mine")}>
-                  <TeamTd rank={r.rank} team={r.team} mine={mine} note={view.tieNotes.get(r.team.id)} />
+                  <TeamTd rank={r.rank} team={r.team} mine={mine} note={view.tieNoteTitles.get(r.team.id)} />
                   <td className="num">{rec(r.wins, r.losses, r.ties)}</td>
                   <td className="num">{fmtPts(r.pointsFor)}</td>
                   <td className="num">{fmtPts(r.pointsAgainst)}</td>

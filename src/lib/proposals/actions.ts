@@ -134,14 +134,16 @@ export async function updateProposalAction(input: z.input<typeof editSchema>): P
   }
 }
 
-export async function previewPatchAction(input: { text: string }): Promise<ActionResult<{ changes: { label: string; from: string; to: string }[]; warnings: string[]; locked: string[]; errors: string[] }>> {
+export async function previewPatchAction(input: {
+  text: string;
+}): Promise<ActionResult<{ changes: { label: string; from: string; to: string }[]; teams: { id: string; name: string; manager: string | null }[]; warnings: string[]; locked: string[]; errors: string[] }>> {
   try {
     const ctx = await assertCommissioner();
     const parsed = parsePatchText(z.string().max(20_000).parse(input?.text ?? ""));
     if (!parsed.ok) return { ok: false, error: parsed.error };
-    if (!parsed.patch) return { ok: true, data: { changes: [], warnings: [], locked: [], errors: [] } };
+    if (!parsed.patch) return { ok: true, data: { changes: [], teams: [], warnings: [], locked: [], errors: [] } };
     const p = await previewPatch(ctx, parsed.patch);
-    return { ok: true, data: { changes: p.changes.map(({ label, from, to }) => ({ label, from, to })), warnings: p.warnings, locked: p.locked, errors: p.errors } };
+    return { ok: true, data: { changes: p.changes.map(({ label, from, to }) => ({ label, from, to })), teams: p.teams, warnings: p.warnings, locked: p.locked, errors: p.errors } };
   } catch (e) {
     return fail(e);
   }

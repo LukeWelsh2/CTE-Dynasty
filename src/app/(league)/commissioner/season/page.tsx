@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarRange, CheckCircle2, ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Alert, Badge, PageHeader, Panel, StatGrid, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Alert, Badge, PageHeader, Panel, StatGrid, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { KeeperWindowForm, PhaseForm, RolloverForm, WeekOverrideForm } from "@/components/waivers/season-forms";
 import { PHASES, PHASE_INFO, rolloverConfirmText, utcToZonedLocal, type Phase } from "@/lib/season/logic";
@@ -128,7 +128,7 @@ export default async function SeasonControlPage() {
                     <li key={t.team.id} className="flex flex-wrap items-center gap-1.5">
                       <TeamLogo team={t.team} size={18} />
                       <Link href={`/team/keepers?team=${t.team.id}`} className="link font-semibold">
-                        {t.team.name}
+                        <TeamName team={t.team} wrap />
                       </Link>
                       <span className="text-loss">{t.view.check.errors.join(" ")}</span>
                     </li>
@@ -203,9 +203,7 @@ export default async function SeasonControlPage() {
                     <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                       <TeamLogo team={t.team} size={28} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-headline leading-5 text-ink" title={t.team.name}>
-                          {t.team.name}
-                        </span>
+                        <TeamName team={t.team} title={t.team.name} className="block truncate text-headline leading-5 text-ink" />
                         <span className="block truncate text-footnote leading-[18px] text-muted">
                           {t.record} · {t.kept.length} kept · <span className={cn(t.released.length && "text-loss")}>{t.released.length} cut</span>
                         </span>
@@ -266,7 +264,7 @@ export default async function SeasonControlPage() {
                         <div className="flex min-w-0 items-center gap-2">
                           <TeamLogo team={t.team} size={22} />
                           <div className="min-w-0">
-                            <div className="truncate font-semibold text-ink">{t.team.name}</div>
+                            <TeamName team={t.team} className="block truncate font-semibold text-ink" />
                             <div className="text-footnote text-muted">{t.record}</div>
                           </div>
                         </div>

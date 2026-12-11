@@ -12,6 +12,7 @@ import { faabTradingAllowed, maxTeams, pickAssetLabel, retentionMax, spotCapHit,
 import { deadMoneyByTeam } from "@/lib/trades/validate";
 import { lockedPickSeasons, pickTradingOpen } from "@/lib/draft/trading";
 import { championshipStatus, eliminationBlock, eliminationRuleActive } from "@/lib/playoffs/elimination";
+import { managerFirstName } from "@/lib/manager-label";
 
 export interface AssetPlayer {
   id: string;
@@ -53,6 +54,8 @@ export interface AssetTeam {
   primaryColor: string;
   secondaryColor: string;
   managerName: string | null;
+  /** the manager's first name in front of the team name ("Avery - Gridiron Gang"); null = none */
+  manager: string | null;
   record: string;
   rank: number;
   outlook: TeamOutlook;
@@ -292,6 +295,7 @@ export async function loadTradeAssets(leagueId: string): Promise<AssetTeam[]> {
       primaryColor: t.primaryColor,
       secondaryColor: t.secondaryColor,
       managerName: t.owner?.name ?? null,
+      manager: managerFirstName(t),
       record: row ? record(row.wins, row.losses, row.ties) : "0-0",
       rank: row?.rank ?? 0,
       outlook: values.outlooks[t.id] ?? "balanced",

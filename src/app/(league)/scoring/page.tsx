@@ -9,6 +9,8 @@ import { loadBigPlays, loadScoreboard } from "@/lib/live/queries";
 import { maintainSimulation, simAvailability, simStatusEvent, SIM_SPEEDS } from "@/lib/live/simulate";
 import { playoffWeekInfo, regularSeasonLastWeek, wpLabel, wpPercent } from "@/lib/live/format";
 import { db } from "@/lib/db";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { Alert, EmptyState, PageHeader, SectionBar, SeeAll, SummaryStrip, type SummaryItem } from "@/components/ui/core";
 import { WeekBanner } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -32,10 +34,12 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
   const hrefFor = (w: number) => (w === ctx.week ? "/scoring" : `/scoring?week=${w}`);
 
   const sim = await maintainSimulation();
-  const [{ cards, games }, plays, teams] = await Promise.all([
+  const [{ cards, games }, plays, teams, managerNames] = await Promise.all([
     loadScoreboard(ctx, week),
     loadBigPlays(ctx.league.id, ctx.season, week),
     db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, abbrev: true, primaryColor: true } }),
+    // the shell's teamId → manager first name map (same request, cached): the plain "Avery - Gridiron Gang" titles
+    loadManagerFirstNames(ctx.league.id),
   ]);
 
   let simPanel: React.ReactNode = null;
@@ -86,7 +90,7 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
   const kickoff = firstKickoff ? kickoffText(firstKickoff, tz) : null;
   const prevHref = week > firstWeek ? hrefFor(week - 1) : null;
   const nextHref = week < maxWeek ? hrefFor(week + 1) : null;
-  const summary = cards.length ? scoreboardSummary(cards, ctx.myTeam?.id ?? null, decimals) : [];
+  const summary = cards.length ? scoreboardSummary(cards, ctx.myTeam?.id ?? null, decimals, managerNames) : [];
   const nflHref = week === ctx.week ? "/scoring/nfl" : `/scoring/nfl?week=${week}`;
 
   return (
@@ -158,7 +162,7 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
  * The week's key numbers: where the week stands (matchups / live / final), my odds (or my result), and the week's top
  * score (or top projection before kickoff).
  */
-function scoreboardSummary(cards: LiveCard[], myTeamId: string | null, decimals: number): SummaryItem[] {
+function scoreboardSummary(cards: LiveCard[], myTeamId: string | null, decimals: number, managerNames: Record<string, string>): SummaryItem[] {
   const live = cards.filter((c) => c.status === "LIVE").length;
   const final = cards.filter((c) => c.status === "FINAL").length;
   const started = live + final > 0;
@@ -197,8 +201,8 @@ function scoreboardSummary(cards: LiveCard[], myTeamId: string | null, decimals:
     const top = [...sides].sort((a, b) => (started ? b.score - a.score : b.projected - a.projected))[0]!;
     items.push(
       started
-        ? { label: "High Score", value: top.score.toFixed(decimals), sub: top.team.abbrev, title: top.team.name }
-        : { label: "Top Proj", value: top.projected.toFixed(1), sub: top.team.abbrev, title: top.team.name },
+        ? { label: "High Score", value: top.score.toFixed(decimals), sub: top.team.abbrev, title: teamLabel(top.team.name, managerNames[top.team.id]) }
+        : { label: "Top Proj", value: top.projected.toFixed(1), sub: top.team.abbrev, title: teamLabel(top.team.name, managerNames[top.team.id]) },
     );
   }
   return items;

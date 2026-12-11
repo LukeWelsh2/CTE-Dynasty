@@ -6,9 +6,10 @@
 // timer and the action pills in a footer.
 //
 // Also exported for other trade pages: StatusBadge (the v4 status pill), PickIcon / FabIcon (round asset glyphs),
-// AssetLine (the builder preview's asset row) and TradeTimeline (the trade page's step line).
+// AssetLine (the builder preview's asset row), TradeTimeline (the trade page's step line) and the sub-line helpers that
+// name a team the §4.4 way ("Now with Avery - Gridiron Gang"): TeamPhrase, subLine, pickOriginPhrase.
 import Link from "next/link";
-import { Badge, TeamLogo, YouTag, statusTone } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
 import { BarTotal } from "@/components/ui/viz";
 import { HeadshotBadge, InjuryLetter, PosPill, RosterStat } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -17,7 +18,8 @@ import { tradeStatusWord } from "@/components/trades/trade-row";
 import { cn, fmtPts } from "@/lib/utils";
 import { shortName } from "@/lib/team/format";
 import type { TradeView, TradeAssetView } from "@/lib/trades/views";
-import { contractText, fmtWhen, money, pickOrigin, pickTitle, timeLeft } from "@/lib/trades/format";
+import { contractText, fmtWhen, money, pickOrigin, pickTitle, possessive, timeLeft } from "@/lib/trades/format";
+import { teamLabel } from "@/lib/manager-label";
 import { CapLine, FairnessMeter, ValueBar } from "@/components/trades/value-display";
 
 /** "Nov 12" in the league timezone (the full time is on the trade page). */
@@ -67,19 +69,73 @@ export function FabIcon({ size = 40 }: { size?: number }) {
   );
 }
 
+// ───────────────────────────── team names in sub-lines (docs/DESIGN.md §4.4) ─────────────────────────────
+
+/** A team as a sub-line names it: with `id` the kit's TeamName puts the manager's first name in front; no id = the name alone. */
+export type TeamRef = { id?: string | null; name: string };
+
+/**
+ * "Now with " + a team name (+ "’s pick") on one line: the words and the manager's first name keep their width, only
+ * the team name ends in "…".
+ */
+export function TeamPhrase({ before, team, after, className }: { before?: string; team: TeamRef; after?: string; className?: string }) {
+  return (
+    <span className={cn("flex min-w-0 max-w-full items-baseline", className)}>
+      {before && <span className="shrink-0 whitespace-pre">{before} </span>}
+      {/* a 12px regular sub-line: the team name steps up to 500 so its regular first name reads lighter (§4.4) */}
+      <TeamName team={team} className="font-medium" />
+      {after && <span className="shrink-0 whitespace-pre">{after}</span>}
+    </span>
+  );
+}
+
+/**
+ * One 16px sub-line of " · "-joined parts (text or a TeamPhrase); null when every part is empty. The first part shrinks
+ * (text ends in "…", a team phrase cuts only its team name); a later part shows only when it fits whole (otherwise it
+ * drops onto a hidden second line), so a manager's first name is never cut.
+ */
+export function subLine(parts: React.ReactNode[], opts: { className?: string; title?: string } = {}): React.ReactNode {
+  const shown = parts.filter((p) => p != null && p !== false && p !== "");
+  if (!shown.length) return null;
+  return (
+    <span className={cn("flex h-4 min-w-0 flex-wrap items-baseline overflow-hidden", opts.className)} title={opts.title}>
+      {shown.map((p, i) =>
+        i === 0 ? (
+          <span key={i} className="flex min-w-0 max-w-full items-baseline">
+            {typeof p === "string" ? <span className="min-w-0 truncate">{p}</span> : p}
+          </span>
+        ) : (
+          <span key={i} className="flex shrink-0 items-baseline whitespace-pre">
+            {" · "}
+            {p}
+          </span>
+        ),
+      )}
+    </span>
+  );
+}
+
+/** "Originally Avery - Gridiron Gang’s pick": pickOrigin (@/lib/trades/format) with the team name in the §4.4 form. */
+export function pickOriginPhrase(pick: { originalTeamId: string; originalTeamName: string | null }, fromTeamId: string, fromTeamName?: string | null): React.ReactNode {
+  const name = (pick.originalTeamId === fromTeamId ? (fromTeamName ?? pick.originalTeamName) : pick.originalTeamName)?.trim();
+  if (!name) return pickOrigin(pick, fromTeamId, fromTeamName);
+  return <TeamPhrase before="Originally" team={{ id: pick.originalTeamId, name }} after={`${possessive(name).slice(name.length)} pick`} />;
+}
+
 /** The builder preview's compact asset row (value bar at the right). */
 export function AssetLine({
   asset,
   maxValue,
   showValue = true,
-  fromName,
+  from,
   dense,
   extra,
 }: {
   asset: Pick<TradeAssetView, "type" | "label" | "player" | "salary" | "contractYears" | "seasonPoints" | "ppg" | "pick" | "faabAmount" | "value" | "components" | "isRookieContract" | "retainPercent">;
   maxValue: number;
   showValue?: boolean;
-  fromName?: string;
+  /** the sending team (3+ team trades): "from Avery - Gridiron Gang" */
+  from?: TeamRef | null;
   dense?: boolean;
   extra?: React.ReactNode;
 }) {
@@ -113,14 +169,12 @@ export function AssetLine({
     const bits = [
       asset.seasonPoints !== undefined && !dense ? `${fmtPts(asset.seasonPoints, 1)} pts${asset.ppg ? ` · ${asset.ppg} ppg` : ""}` : null,
       asset.retainPercent ? `${asset.retainPercent}% retained ($${Math.round(((asset.salary ?? 0) * asset.retainPercent) / 100)})` : null,
-      fromName ? `from ${fromName}` : null,
     ].filter(Boolean);
-    if (bits.length)
-      note = (
-        <span className="mt-0.5 block truncate text-footnote text-muted" title={asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined}>
-          {bits.join(" · ")}
-        </span>
-      );
+    // who sends it comes first (a 3+ team trade): the stats follow when they fit
+    note = subLine([from ? <TeamPhrase before="from" team={from} /> : null, bits.join(" · ")], {
+      className: "mt-0.5 text-footnote text-muted",
+      title: asset.retainPercent ? "Share of the salary the sending team keeps paying as dead money" : undefined,
+    });
   } else if (asset.type === "PICK") {
     icon = <PickIcon round={asset.pick?.round} size={size} />;
     title = (
@@ -139,12 +193,12 @@ export function AssetLine({
     ) : (
       <span className="min-w-0 truncate">{asset.pick ? (asset.pick.pickInRound ? `Pick ${asset.pick.slotLabel}` : `Projected ${asset.pick.slotLabel}`) : "Rookie draft pick"}</span>
     );
-    if (fromName) note = <span className="mt-0.5 block truncate text-footnote text-muted">from {fromName}</span>;
+    if (from) note = <TeamPhrase before="from" team={from} className="mt-0.5 text-footnote text-muted" />;
   } else {
     icon = <FabIcon size={size} />;
     title = <span className="numeral text-headline text-ink">${asset.faabAmount ?? 0}</span>;
     meta = <span>Waiver Budget</span>;
-    if (fromName) note = <span className="mt-0.5 block truncate text-footnote text-muted">from {fromName}</span>;
+    if (from) note = <TeamPhrase before="from" team={from} className="mt-0.5 text-footnote text-muted" />;
   }
   return (
     <div className={cn("flex gap-3", extra ? "items-start" : "items-center", dense ? "min-h-[52px] py-2" : "min-h-[60px] py-2.5")}>
@@ -203,14 +257,15 @@ export function salaryIn(trade: Pick<TradeView, "assets">, teamId: string): numb
   return trade.assets.filter((a) => a.type === "PLAYER" && a.toTeamId === teamId).reduce((s, a) => s + (a.salary ?? 0), 0);
 }
 
-/** Line 3 of a traded player's row: where he is today, from the receiving team's point of view. */
-export function whereNow(trade: Pick<TradeView, "status">, a: Pick<TradeAssetView, "holder" | "fromTeamId" | "toTeamId">, viewerTeamId?: string | null): string | null {
+/** Line 3 of a traded player's row: where he is today, from the receiving team's point of view ("Now with <team>"). */
+export function whereNow(trade: Pick<TradeView, "status">, a: Pick<TradeAssetView, "holder" | "fromTeamId" | "toTeamId">, viewerTeamId?: string | null): React.ReactNode {
   if (a.holder === undefined || trade.status === "PROPOSED" || trade.status === "ACCEPTED") return null;
   if (a.holder === null) return "Not on a roster now";
-  const who = a.holder.teamId === viewerTeamId ? "your team" : a.holder.name;
-  if (trade.status === "REVERSED") return a.holder.teamId === a.fromTeamId ? `Back with ${who}` : `Now with ${who}`;
+  const h = a.holder;
+  const withWho = (words: string) => (h.teamId === viewerTeamId ? `${words} your team` : <TeamPhrase before={words} team={{ id: h.teamId, name: h.name }} />);
+  if (trade.status === "REVERSED") return withWho(h.teamId === a.fromTeamId ? "Back with" : "Now with");
   if (trade.status !== "COMPLETED") return null;
-  return a.holder.teamId === a.toTeamId ? null : `Now with ${who}`;
+  return h.teamId === a.toTeamId ? null : withWho("Now with");
 }
 
 /** A shell with the player row's geometry (64px, inset hairline, none under the last row). */
@@ -234,20 +289,21 @@ export function TradeAssetRow({
   trade,
   asset: a,
   viewerTeamId,
-  teamName,
+  teamOf,
   multi,
   extra,
 }: {
   trade: Pick<TradeView, "status">;
   asset: TradeAssetView;
   viewerTeamId?: string | null;
-  teamName: (id: string) => string;
+  /** a trade team by id, for "From <team>" / "Originally <team>’s pick" */
+  teamOf: (id: string) => TeamRef;
   /** 3+ teams: say who sent it */
   multi?: boolean;
   /** replaces the default line 3 (the trade page's "points since") */
   extra?: React.ReactNode;
 }) {
-  const from = multi ? `From ${teamName(a.fromTeamId)}` : null;
+  const from = multi ? <TeamPhrase before="From" team={teamOf(a.fromTeamId)} /> : null;
   if (a.type === "PLAYER" && a.player) {
     const p = a.player;
     const open = trade.status === "PROPOSED" || trade.status === "ACCEPTED";
@@ -255,11 +311,11 @@ export function TradeAssetRow({
     const offerLine = open
       ? [a.retainPercent ? `${a.retainPercent}% salary retained` : null, a.seasonPoints !== undefined ? `${fmtPts(a.seasonPoints, 1)} pts this season` : null].filter(Boolean).join(" · ")
       : null;
-    const line = extra ?? ([from, now ?? offerLine].filter(Boolean).join(" · ") || null);
+    const line = extra ?? subLine([from, now ?? offerLine], { className: "text-muted" });
     return (
       <PlayerRow
         player={{ id: p.id, name: p.fullName, short: shortName(p.fullName, p.position), position: p.position, nflTeam: p.team, injury: p.injuryStatus, espnId: a.espnId ?? null }}
-        line3={line ? typeof line === "string" ? <span className="truncate text-muted">{line}</span> : line : undefined}
+        line3={line == null || line === false || line === "" ? undefined : typeof line === "string" ? <span className="truncate text-muted">{line}</span> : line}
         cols={[
           { label: "Salary", value: money(a.salary) },
           { label: "Yrs", value: a.contractYears ?? "–" },
@@ -274,7 +330,7 @@ export function TradeAssetRow({
       <TradeAssetShell
         lead={<PickIcon round={pk?.round} size={48} />}
         title={pk ? pickTitle(pk) : a.label}
-        sub={extra ?? ([from, pk ? pickOrigin(pk, a.fromTeamId, teamName(a.fromTeamId)) : null, used].filter(Boolean).join(" · ") || null)}
+        sub={extra ?? subLine([from, pk ? pickOriginPhrase(pk, a.fromTeamId, teamOf(a.fromTeamId).name) : null, used])}
       />
     );
   }
@@ -282,7 +338,7 @@ export function TradeAssetRow({
     <TradeAssetShell
       lead={<FabIcon size={48} />}
       title="Waiver Budget"
-      sub={extra ?? `From ${teamName(a.fromTeamId)}`}
+      sub={extra ?? <TeamPhrase before="From" team={teamOf(a.fromTeamId)} />}
       col={<RosterStat label="Amount" value={money(a.faabAmount ?? 0)} />}
     />
   );
@@ -318,7 +374,10 @@ export function TradeCard({
   className?: string;
 }) {
   const ev = trade.evaluation;
-  const teamName = (id: string) => trade.teams.find((t) => t.teamId === id)?.name ?? "another team";
+  const teamOf = (id: string): TeamRef => {
+    const t = trade.teams.find((x) => x.teamId === id);
+    return t ? { id: t.teamId, name: t.name } : { name: "another team" };
+  };
   const proposer = trade.teams.find((t) => t.teamId === trade.proposerTeamId);
   const multi = trade.teams.length > 2;
   const open = trade.status === "PROPOSED" || trade.status === "ACCEPTED";
@@ -366,9 +425,7 @@ export function TradeCard({
                   <TeamLogo team={t} size={32} />
                 </span>
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span title={t.name} className="truncate text-headline text-ink">
-                    {t.name}
-                  </span>
+                  <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} title={teamLabel(t.name, t.manager)} className="text-headline text-ink" />
                   {mine && <YouTag />}
                   {trade.status === "PROPOSED" && (
                     <span className={cn("shrink-0 font-label text-label uppercase", t.accepted ? "text-win" : "text-muted")}>{t.accepted ? "Accepted" : "Waiting"}</span>
@@ -379,7 +436,7 @@ export function TradeCard({
               {incoming.length ? (
                 <div>
                   {incoming.map((a) => (
-                    <TradeAssetRow key={a.id} trade={trade} asset={a} viewerTeamId={viewerTeamId} teamName={teamName} multi={multi} />
+                    <TradeAssetRow key={a.id} trade={trade} asset={a} viewerTeamId={viewerTeamId} teamOf={teamOf} multi={multi} />
                   ))}
                 </div>
               ) : (
@@ -404,7 +461,7 @@ export function TradeCard({
       {hasFooter && (
         <footer className="space-y-3 border-t border-line px-4 py-3">
           {showValues && ev && open && (
-            <FairnessMeter compact teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, received: t.received, net: t.net }))} fairness={ev.fairness} verdict={ev.verdict} tone={ev.verdictTone} />
+            <FairnessMeter compact teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: teamLabel(t.name, trade.teams.find((x) => x.teamId === t.teamId)?.manager), received: t.received, net: t.net }))} fairness={ev.fairness} verdict={ev.verdict} tone={ev.verdictTone} />
           )}
           {trade.message && (
             <p className="flex items-start gap-2 text-footnote text-ink">

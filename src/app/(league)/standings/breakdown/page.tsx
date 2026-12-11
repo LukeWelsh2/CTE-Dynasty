@@ -7,13 +7,18 @@
 // URL: ?view=divisions (default) | conferences | grid.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, PageHeader, SegmentedLinks, SummaryStrip, TeamLogo, type SummaryItem } from "@/components/ui/core";
+import { EmptyState, PageHeader, SegmentedLinks, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
 import { SectionBar } from "@/components/ui/fantasy";
 import { rec, StandingsTabs } from "@/components/standings/bits";
 import { getLeagueContext } from "@/lib/league";
 import { gridRowRecord, type BreakdownGroup, type GridCell } from "@/lib/playoffs/breakdown";
 import { loadBreakdown, type BreakdownTeamRow } from "@/lib/playoffs/breakdown-data";
 import { cn, fmtPts, ordinal } from "@/lib/utils";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
+
+/** teamId → manager first name (the shell's map, same request): only for plain-string tooltips; names render with <TeamName> */
+type Names = Record<string, string>;
 
 export const metadata: Metadata = { title: "Standings Breakdown" };
 
@@ -29,7 +34,7 @@ const gb = (n: number) => {
 export default async function BreakdownPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getLeagueContext();
   const sp = await searchParams;
-  const data = await loadBreakdown(ctx);
+  const [data, names] = await Promise.all([loadBreakdown(ctx), loadManagerFirstNames(ctx.league.id)]);
   const myId = ctx.myTeam?.id ?? null;
   const hasConf = data.conferences.length > 0;
   const view: View = sp.view === "grid" ? "grid" : sp.view === "conferences" && hasConf ? "conferences" : "divisions";
@@ -78,19 +83,19 @@ export default async function BreakdownPage({ searchParams }: { searchParams: Pr
           <SegmentedLinks options={views} active={view} ariaLabel="Breakdown view" full className="mb-4 md:max-w-md" scroll={false} />
           {summary.length > 0 && <SummaryStrip items={summary} className="mb-4" />}
           <div className="space-y-6">
-            {view === "divisions" && data.divisions.map((g, i) => <GroupTable key={g.id} group={g} myId={myId} decimals={decimals} gbLabel="GB" info={i === 0 ? groupInfo : undefined} />)}
+            {view === "divisions" && data.divisions.map((g, i) => <GroupTable key={g.id} group={g} myId={myId} names={names} decimals={decimals} gbLabel="GB" info={i === 0 ? groupInfo : undefined} />)}
             {view === "conferences" &&
               data.conferences.map((c, i) => (
                 <section key={c.id} className="space-y-4">
-                  <GroupTable group={c} myId={myId} decimals={decimals} gbLabel="Conf GB" title={`${c.name} Conference`} info={i === 0 ? groupInfo : undefined} />
+                  <GroupTable group={c} myId={myId} names={names} decimals={decimals} gbLabel="Conf GB" title={`${c.name} Conference`} info={i === 0 ? groupInfo : undefined} />
                   <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
                     {c.divisions.map((d) => (
-                      <GroupTable key={d.id} group={d} myId={myId} decimals={decimals} gbLabel="GB" />
+                      <GroupTable key={d.id} group={d} myId={myId} names={names} decimals={decimals} gbLabel="GB" />
                     ))}
                   </div>
                 </section>
               ))}
-            {view === "grid" && <ScheduleGrid data={data} myId={myId} decimals={decimals} />}
+            {view === "grid" && <ScheduleGrid data={data} myId={myId} names={names} decimals={decimals} />}
           </div>
         </>
       )}
@@ -99,20 +104,21 @@ export default async function BreakdownPage({ searchParams }: { searchParams: Pr
 }
 
 /** The team link; its ::after stretches the tap target over the whole 40px table row (not into the next row). */
-function TeamCell({ r, mine, place }: { r: BreakdownTeamRow; mine: boolean; place?: number }) {
+function TeamCell({ r, mine, place, names }: { r: BreakdownTeamRow; mine: boolean; place?: number; names: Names }) {
   return (
     <Link
       href={mine ? "/team" : `/teams/${r.team.id}`}
       className="relative flex min-h-6 min-w-0 items-center gap-2 after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']"
-      title={r.team.name}
+      title={teamLabel(r.team.name, names[r.team.id])}
     >
       {place !== undefined && <span className="numeral min-w-4 shrink-0 text-right text-muted">{place}</span>}
       <span className="hidden sm:inline-flex">
         <TeamLogo team={r.team} size={24} />
       </span>
       <span className="truncate text-ink">
+        {/* phones: the abbreviation keeps the frozen column narrow */}
         <span className="sm:hidden">{r.team.abbrev}</span>
-        <span className="hidden sm:inline">{r.team.name}</span>
+        <TeamName team={r.team} className="hidden sm:inline-flex" />
         {mine && <span className="sr-only"> (your team)</span>}
       </span>
     </Link>
@@ -124,7 +130,23 @@ function Box({ children }: { children: React.ReactNode }) {
   return <div className="scroll-thin relative -mx-4 overflow-x-auto md:mx-0">{children}</div>;
 }
 
-function GroupTable({ group, myId, decimals, gbLabel, title, info }: { group: BreakdownGroup<BreakdownTeamRow>; myId: string | null; decimals: number; gbLabel: string; title?: string; info?: React.ReactNode }) {
+function GroupTable({
+  group,
+  myId,
+  names,
+  decimals,
+  gbLabel,
+  title,
+  info,
+}: {
+  group: BreakdownGroup<BreakdownTeamRow>;
+  myId: string | null;
+  names: Names;
+  decimals: number;
+  gbLabel: string;
+  title?: string;
+  info?: React.ReactNode;
+}) {
   const name = title ?? group.name;
   return (
     <SectionBar title={name} value={`${group.rows.length} teams`} info={info} infoTitle="Reading the Breakdown" sticky={false}>
@@ -160,7 +182,7 @@ function GroupTable({ group, myId, decimals, gbLabel, title, info }: { group: Br
               return (
                 <tr key={r.teamId} className={cn(mine && "row-mine")}>
                   <td className="tbl-sticky">
-                    <TeamCell r={r} mine={mine} place={place} />
+                    <TeamCell r={r} mine={mine} place={place} names={names} />
                   </td>
                   <td className="num">{rec(r.wins, r.losses, r.ties)}</td>
                   <td className="num">{pct(r.pct)}</td>
@@ -213,7 +235,7 @@ function GridCellView({ cell, decimals }: { cell: GridCell | undefined; decimals
   );
 }
 
-function ScheduleGrid({ data, myId, decimals }: { data: Awaited<ReturnType<typeof loadBreakdown>>; myId: string | null; decimals: number }) {
+function ScheduleGrid({ data, myId, names, decimals }: { data: Awaited<ReturnType<typeof loadBreakdown>>; myId: string | null; names: Names; decimals: number }) {
   const rowOf = new Map(data.rows.map((r) => [r.teamId, r]));
   const remaining = [...data.grid.values()].reduce((n, row) => n + [...row.values()].reduce((m, c) => m + c.games.filter((g) => g.status !== "FINAL").length, 0), 0) / 2;
   return (
@@ -238,7 +260,7 @@ function ScheduleGrid({ data, myId, decimals }: { data: Awaited<ReturnType<typeo
             <tr>
               <th className="tbl-sticky min-w-[72px] sm:min-w-[96px]">Team</th>
               {data.teams.map((t) => (
-                <th key={t.id} className="min-w-[92px] text-center" title={t.name}>
+                <th key={t.id} className="min-w-[92px] text-center" title={teamLabel(t.name, names[t.id])}>
                   <span className="inline-flex flex-col items-center gap-0.5">
                     <TeamLogo team={t} size={20} />
                     <span className={cn(t.id === myId ? "text-ink" : undefined)}>{t.abbrev}</span>
@@ -259,7 +281,7 @@ function ScheduleGrid({ data, myId, decimals }: { data: Awaited<ReturnType<typeo
               return (
                 <tr key={t.id} className={cn(mine && "row-mine")}>
                   <td className="tbl-sticky !align-top">
-                    <TeamCell r={r} mine={mine} />
+                    <TeamCell r={r} mine={mine} names={names} />
                   </td>
                   {data.teams.map((o) => (
                     <td key={o.id} className={cn("!align-top", o.id === t.id && "bg-sunken")}>

@@ -81,7 +81,8 @@ export function SettingsSectionForm({
   const changes = useMemo(() => settingsChanges(initial, value), [initial, value]);
   const dirty = changes.length > 0;
   const changedFields = useMemo(() => new Set(fields.filter((f) => JSON.stringify(canonical(getAt(initial, f.path))) !== JSON.stringify(canonical(getAt(value, f.path)))).map((f) => f.path)), [fields, initial, value]);
-  // readable "Field: old → new" lines for the review sheet (one per catalog field, like the history)
+  // readable "Field: old → new" lines for the review sheet (one per catalog field, like the history); the sheet shows
+  // the teams they name as "Avery - Gridiron Gang" (SaveChangesBar `teams`, §4.4)
   const described = useMemo(() => {
     if (!dirty) return [];
     const before = { ...settings, [section]: initial } as LeagueSettings;
@@ -232,6 +233,7 @@ export function SettingsSectionForm({
           title={`Save ${meta.label.toLowerCase()} settings`}
           saveLabel={`Save ${meta.label.toLowerCase()}`}
           changes={described}
+          teams={teams}
           note={note}
           onNote={setNote}
           notify={notifyManagers}

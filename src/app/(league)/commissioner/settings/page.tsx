@@ -1,11 +1,15 @@
 // League settings editor — "What are the league's rules, and how do I change one?". Title + version line, the
 // section tabs (scroll sideways on phones; locked sections carry a lock), a row of jump chips for the section's
 // groups (its description in the ⓘ), then one card per group; History lists every saved version with a revert.
+// General also carries the League Logo card (League.logoUrl, not a settings field: saved at once, audit-logged; read-only
+// without full powers, like the settings).
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Chip, InfoButton, MoreLink, PageHeader, TabLinks } from "@/components/ui/core";
+import { Chip, InfoButton, MoreLink, PageHeader, Panel, TabLinks } from "@/components/ui/core";
+import { ImageUpload } from "@/components/community/image-upload";
+import { CteMark, LeagueMark } from "@/components/ui/league-mark";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { SettingsSectionForm } from "@/components/commissioner/settings-form";
 import { SettingsHistory } from "@/components/commissioner/settings-history";
@@ -98,6 +102,11 @@ export default async function CommissionerSettingsPage({ searchParams }: { searc
               .
             </p>
           </InfoButton>
+          {tab === "general" && (
+            <Chip href="#g-league-logo" size="sm">
+              League Logo
+            </Chip>
+          )}
           {sectionMeta.groups.map((g) => (
             <Chip key={g.id} href={`#g-${g.id}`} size="sm">
               {g.title}
@@ -119,20 +128,48 @@ export default async function CommissionerSettingsPage({ searchParams }: { searc
           voters={teams.length}
         />
       ) : (
-        <SettingsSectionForm
-          key={`${tab}-${league.settingsVersion}`}
-          section={tab as Exclude<typeof tab, "history">}
-          initial={JSON.parse(JSON.stringify(settings[tab as Exclude<typeof tab, "history">]))}
-          settings={JSON.parse(JSON.stringify(settings))}
-          teams={teams}
-          players={playerNames}
-          version={league.settingsVersion}
-          lock={sectionLock(settings, tab as Exclude<typeof tab, "history">, league.phase)}
-          notifyDefault={settings.notifications.settingsChangeNotifyDefault}
-          canEdit={canEdit}
-          readOnlyReason="Co-commissioners can view but not change league settings (the commissioner can grant full powers under Commissioner)."
-          week={ctx.week}
-        />
+        <>
+          {tab === "general" && (
+            <Panel
+              id="g-league-logo"
+              title="League Logo"
+              info={
+                <p>
+                  Shown next to the league name: in the top bar on computers, at the top of the League page and in the ⋯ menu on phones. Without
+                  one, the blue CTE mark shows (the trophy disc on the League page). Saved as soon as you pick an image.
+                </p>
+              }
+              className="mb-4 scroll-mt-4"
+            >
+              {canEdit ? (
+                <ImageUpload target={{ kind: "league" }} current={league.logoUrl} label="Current Logo" hint="A square image looks best · PNG, JPEG, WebP or GIF · up to 2 MB" fallback={<CteMark size={64} />} size={80} />
+              ) : (
+                // like the league name below it: co-commissioners without full powers see the logo but can't change it
+                <div className="flex items-center gap-3">
+                  <LeagueMark logoUrl={league.logoUrl} size={80} />
+                  <div className="min-w-0">
+                    <div className="text-headline">Current Logo</div>
+                    <p className="mt-1 text-footnote text-muted">Only the commissioner, or a co-commissioner with full powers, can change the league logo.</p>
+                  </div>
+                </div>
+              )}
+            </Panel>
+          )}
+          <SettingsSectionForm
+            key={`${tab}-${league.settingsVersion}`}
+            section={tab as Exclude<typeof tab, "history">}
+            initial={JSON.parse(JSON.stringify(settings[tab as Exclude<typeof tab, "history">]))}
+            settings={JSON.parse(JSON.stringify(settings))}
+            teams={teams}
+            players={playerNames}
+            version={league.settingsVersion}
+            lock={sectionLock(settings, tab as Exclude<typeof tab, "history">, league.phase)}
+            notifyDefault={settings.notifications.settingsChangeNotifyDefault}
+            canEdit={canEdit}
+            readOnlyReason="Co-commissioners can view but not change league settings (the commissioner can grant full powers under Commissioner)."
+            week={ctx.week}
+          />
+        </>
       )}
     </div>
   );

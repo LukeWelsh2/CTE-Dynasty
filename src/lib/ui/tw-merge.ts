@@ -31,6 +31,7 @@ export const TYPE_ROLES = [
   "score",
   "score-row",
   "slot",
+  "manager",
 ] as const;
 
 /** Named radii (tailwind.config.ts `borderRadius`, beyond Tailwind's own sm…3xl). */

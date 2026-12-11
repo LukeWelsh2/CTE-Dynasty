@@ -4,6 +4,7 @@
 // and loss dots), read from the CSS variables so light and dark both follow the theme.
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { TeamName } from "@/components/ui/core";
 
 type Colors = { team: string; avg: string; grid: string; text: string; surface: string; win: string; loss: string; bar: string; hover: string };
 
@@ -64,6 +65,8 @@ export interface WeeklyPoint {
   leagueAvg: number;
   opp: number;
   oppName: string;
+  /** the opponent's manager's first name that season (shown before the team name, §4.4) */
+  oppFirst: string | null;
   result: "W" | "L" | "T";
   isPlayoff: boolean;
 }
@@ -114,7 +117,7 @@ export function WeeklyScoresChart({ data, teamLabel }: { data: WeeklyPoint[]; te
                       <span className="inline-block h-0.5 w-3" style={{ background: c.team }} />
                       <b className="numeral text-ink">{d.pts.toFixed(2)}</b>
                       <span className="text-muted">
-                        {d.result === "W" ? "W" : d.result === "L" ? "L" : "T"} vs {d.oppName} ({d.opp.toFixed(2)})
+                        {d.result === "W" ? "W" : d.result === "L" ? "L" : "T"} vs <TeamName team={{ name: d.oppName }} manager={d.oppFirst} wrap className="font-medium" /> ({d.opp.toFixed(2)})
                       </span>
                     </div>
                     <div className="flex items-center gap-2">

@@ -6,6 +6,7 @@ import { PlayerCardButton } from "@/components/players/player-card";
 import { shortName } from "@/components/players/research-bits";
 import { NflLogo } from "@/components/ui/core";
 import { InjuryLetter } from "@/components/ui/fantasy";
+import { teamLabel } from "@/lib/manager-label";
 import type { DepthName, DepthTeamRow } from "@/lib/players/depth-charts";
 import type { OwnerWord } from "@/lib/players/logic";
 import type { DepthPosition } from "@/lib/players/research";
@@ -24,7 +25,7 @@ function Marker({ word }: { word: OwnerWord | undefined }) {
   if (word.kind === "mine") return <span className="font-label text-label uppercase text-brand-600 dark:text-brand-400">You</span>;
   if (word.kind === "team")
     return (
-      <span title={word.text} className="font-label text-label uppercase text-muted">
+      <span title={teamLabel(word.text, word.manager)} className="font-label text-label uppercase text-muted">
         {word.short}
       </span>
     );

@@ -14,7 +14,7 @@
  *   PlayoffPicture({ view, myTeamId, title? })   "If the Season Ended Today" on /standings: byes, first-round games, in the hunt
  */
 import Link from "next/link";
-import { MoreLink, TeamLogo } from "@/components/ui/core";
+import { MoreLink, TeamLogo, TeamName } from "@/components/ui/core";
 import { SectionBar, YouTag } from "@/components/ui/fantasy";
 import { SectionHeader } from "@/components/ui/viz";
 import type { Marker } from "@/lib/sim/clinch";
@@ -244,7 +244,7 @@ function PictureLine({ seedText, team, mine, record, odds, oddsTitle }: { seedTe
       <span className="numeral min-w-5 shrink-0 text-right text-footnote font-bold text-muted">{seedText}</span>
       <TeamLogo team={team} size={24} />
       <span className="flex min-w-0 flex-1 items-center">
-        <span className="truncate text-callout text-ink">{team.name}</span>
+        <TeamName team={team} className="text-callout text-ink" />
         {mine && <YouTag />}
       </span>
       <span className="numeral shrink-0 text-footnote text-muted">{record}</span>

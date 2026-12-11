@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { assertLeagueMember, assertTeamManager } from "@/lib/league";
+import { requireFullPowers } from "@/lib/commissioner/server";
 import { NOTIFICATION_DEFAULTS, pushEnabled, sendPushToUser } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
 import { isUploadUrl } from "@/lib/profiles/images";
@@ -151,6 +152,47 @@ export async function setTeamLogoAction(input: z.input<typeof logoSchema>): Prom
       await db.auditLog.create({ data: { leagueId: ctx.league.id, actorId: ctx.user.id, action: "team.logo", targetType: "team", targetId: team.id, details: { from: team.logoUrl, to: d.url } } });
     revalidatePath("/", "layout");
     return { ok: true, message: d.url ? "Team logo updated" : "Team logo removed — the monogram shield is back" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const leagueLogoSchema = z.object({
+  url: z
+    .string()
+    .max(200)
+    .nullable()
+    .refine((v) => v === null || isUploadUrl(v), "Upload the image first"),
+});
+
+/**
+ * The league logo ("league picture"): set, replace or remove League.logoUrl (the commissioner, or a co-commissioner with
+ * full powers, as for the league name and every other league setting). Same pipeline and limits as team logos: the
+ * image is uploaded first (POST /api/upload, ≤ 2 MB PNG / JPEG / WebP / GIF), then its URL saved here; a replaced or
+ * removed file is deleted once nothing else uses it. Audit-logged.
+ */
+export async function setLeagueLogoAction(input: z.input<typeof leagueLogoSchema>): Promise<ActionResult> {
+  try {
+    const d = leagueLogoSchema.parse(input);
+    const ctx = await requireFullPowers();
+    const league = await db.league.findUniqueOrThrow({ where: { id: ctx.league.id }, select: { id: true, logoUrl: true } });
+    if (league.logoUrl === d.url) return { ok: true, message: d.url ? "League logo saved" : "No league logo to remove" };
+    await db.$transaction([
+      db.league.update({ where: { id: league.id }, data: { logoUrl: d.url } }),
+      db.auditLog.create({
+        data: {
+          leagueId: league.id,
+          actorId: ctx.user.id,
+          action: "league.logo",
+          targetType: "league",
+          targetId: league.id,
+          details: { from: league.logoUrl, to: d.url },
+        },
+      }),
+    ]);
+    await removeUnusedUpload(league.logoUrl);
+    revalidatePath("/", "layout");
+    return { ok: true, message: d.url ? "League logo updated" : "League logo removed" };
   } catch (e) {
     return fail(e);
   }

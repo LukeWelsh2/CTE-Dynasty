@@ -6,14 +6,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ListOrdered, Repeat, Trophy } from "lucide-react";
-import { Badge, ButtonCard, ButtonStack, EmptyState, Note, PageHeader, SectionBar, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Badge, ButtonCard, ButtonStack, EmptyState, Note, PageHeader, SectionBar, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { loadPicks, loadTeamHeader, resolveManagedTeam, type PickRow } from "@/lib/team/data";
 import { formatDate } from "@/lib/team/format";
 import { orderMethodLabel } from "@/lib/team/picks";
 import { pickSlotLabel, seasonSpan } from "@/lib/team/subpages";
 import { cn, fmtMoney, ordinal } from "@/lib/utils";
+import { TeamSubtitle } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 
 export const metadata: Metadata = { title: "Draft Picks" };
@@ -34,7 +37,8 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
   }
   const { settings } = ctx;
   const teamId = resolved.teamId;
-  const [header, data] = await Promise.all([loadTeamHeader(ctx, teamId), loadPicks(ctx, teamId)]);
+  // the manager first names (the shell's map, cached per request) for the plain-text titles
+  const [header, data, names] = await Promise.all([loadTeamHeader(ctx, teamId), loadPicks(ctx, teamId), loadManagerFirstNames(ctx.league.id)]);
   const rounds = settings.draft.rookie.rounds;
   const firsts = data.owned.filter((p) => p.round === 1).length;
   const acquired = data.owned.filter((p) => p.originalTeam.id !== teamId).length;
@@ -56,7 +60,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Draft Picks"
         shortTitle="Picks"
-        subtitle={[header.team.name, seasonSpan(data.seasons), `${rounds} round${rounds === 1 ? "" : "s"} · ${style}`, resolved.commishEdit ? "Commissioner mode" : null].filter(Boolean).join(" · ")}
+        subtitle={<TeamSubtitle team={header.team} parts={[seasonSpan(data.seasons), `${rounds} round${rounds === 1 ? "" : "s"} · ${style}`, resolved.commishEdit ? "Commissioner mode" : null]} />}
       />
       <TeamTabs active="picks" teamId={resolved.commishEdit ? teamId : null} keepers={settings.keepers.enabled} />
 
@@ -102,7 +106,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
               ) : (
                 <ul>
                   {Array.from({ length: rounds }, (_, i) => i + 1).flatMap((round) => [
-                    ...mine.filter((p) => p.round === round).map((p) => <PickItem key={p.id} p={p} myTeamId={teamId} tz={tz} />),
+                    ...mine.filter((p) => p.round === round).map((p) => <PickItem key={p.id} p={p} myTeamId={teamId} tz={tz} names={names} />),
                     ...gone.filter((p) => p.round === round).map((p) => <TradedItem key={p.id} p={p} />),
                   ])}
                 </ul>
@@ -126,7 +130,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
                       {p.season} {ordinal(p.round)}
                     </span>
                     <span className="block truncate text-footnote text-muted">
-                      {p.owner.name}
+                      <TeamName team={p.owner} wrap className="font-medium" />
                       {p.acquiredAt ? ` · ${formatDate(p.acquiredAt, tz)}` : ""}
                     </span>
                   </span>
@@ -151,7 +155,7 @@ function PickSquare({ p, dim }: { p: PickRow; dim?: boolean }) {
   );
 }
 
-function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: string }) {
+function PickItem({ p, myTeamId, tz, names }: { p: PickRow; myTeamId: string; tz: string; names: Record<string, string> }) {
   const via = p.originalTeam.id !== myTeamId;
   return (
     <li className="flex min-h-16 items-center gap-3 border-b border-line py-2 last:border-b-0">
@@ -182,8 +186,8 @@ function PickItem({ p, myTeamId, tz }: { p: PickRow; myTeamId: string; tz: strin
           )}
         </span>
         {via && (
-          <span className="block truncate text-footnote text-muted" title={p.originalTeam.name}>
-            From {p.originalTeam.name}
+          <span className="block truncate text-footnote text-muted" title={teamLabel(p.originalTeam.name, names[p.originalTeam.id])}>
+            From <TeamName team={p.originalTeam} wrap className="font-medium" />
             {p.acquiredAt && <> · {formatDate(p.acquiredAt, tz)}</>}
           </span>
         )}
@@ -210,7 +214,7 @@ function TradedItem({ p }: { p: PickRow }) {
           <span className="flex min-w-0 items-center gap-1.5 text-footnote">
             <span className="shrink-0">Owned by</span>
             <TeamLogo team={p.owner} size={16} />
-            <span className="truncate font-medium text-ink">{p.owner.name}</span>
+            <TeamName team={p.owner} className="font-medium text-ink" />
           </span>
         </span>
         <Icon name="chevronRight" size={13} className="shrink-0 text-faint" />

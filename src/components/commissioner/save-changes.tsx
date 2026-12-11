@@ -5,7 +5,7 @@
 // "notify managers" switch, and the final Save button.
 import { useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
-import { buttonClass, StickyActionBar } from "@/components/ui/core";
+import { buttonClass, StickyActionBar, TeamMentions } from "@/components/ui/core";
 import { Modal, Toggle } from "@/components/ui/client";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,7 @@ export function SaveChangesBar({
   title,
   saveLabel,
   changes,
+  teams,
   note,
   onNote,
   notify,
@@ -35,6 +36,8 @@ export function SaveChangesBar({
   saveLabel: string;
   /** readable list of the changes ("Bench spots: 14 → 15") */
   changes: string[];
+  /** the league's teams: the changes that name one show it as "Avery - Gridiron Gang" (§4.4) */
+  teams?: readonly { id: string; name: string }[];
   note: string;
   onNote: (v: string) => void;
   notify: boolean;
@@ -87,7 +90,7 @@ export function SaveChangesBar({
             <ul className="divide-y divide-line/70 rounded-lg bg-sunken px-3 text-callout leading-snug">
               {changes.slice(0, 40).map((c, i) => (
                 <li key={i} className="break-words py-2 text-ink">
-                  {c}
+                  {teams ? <TeamMentions text={c} teams={teams} /> : c}
                 </li>
               ))}
               {changes.length > 40 && <li className="py-2 text-muted">+{changes.length - 40} more</li>}

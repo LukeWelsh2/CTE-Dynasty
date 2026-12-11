@@ -4,7 +4,7 @@
 // ?week=N picks the week (old /team?week= links keep working); ?team=<id> is commissioner mode (staged Save).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ButtonLink, EmptyState, PageHeader } from "@/components/ui/core";
+import { ButtonLink, EmptyState, PageHeader, TeamName } from "@/components/ui/core";
 import { LineupEditor } from "@/components/team/lineup-editor";
 import { RosterHeader } from "@/components/team/roster-header";
 import { RosterViewProvider } from "@/components/team/sheets/view-context";
@@ -64,7 +64,14 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
         teams={data.teams}
         myTeamId={ctx.myTeam?.id ?? null}
         manageOthers={commishTools}
-        commishNote={resolved.commishEdit ? `Commissioner mode: you're editing ${header.team.name}'s lineup and roster. Lineup changes save when you tap Save, and every change is logged.` : undefined}
+        commishNote={
+          resolved.commishEdit ? (
+            <>
+              Commissioner mode: you&apos;re editing <TeamName team={header.team} wrap />
+              &apos;s lineup and roster. Lineup changes save when you tap Save, and every change is logged.
+            </>
+          ) : undefined
+        }
         sheets={{
           waivers: sheets.waivers,
           news: sheets.news,

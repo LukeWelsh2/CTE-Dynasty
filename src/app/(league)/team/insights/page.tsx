@@ -8,16 +8,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Badge, BarTotal, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, type SummaryItem } from "@/components/ui/core";
+import { Badge, BarTotal, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, TeamName, type SummaryItem } from "@/components/ui/core";
 import { ShowMore, TrendChart } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, OppLine, PosPill, SlotPill } from "@/components/ui/fantasy";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { loadInsights, type InsightsData, type PlayerBrief } from "@/lib/insights/data";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { resolveManagedTeam } from "@/lib/team/data";
 import { clamp, cn, fmtMoney, fmtPct, fmtPts, ordinal } from "@/lib/utils";
 import { ApplyLineupButton } from "@/components/team/apply-lineup-button";
-import { DifficultyChip } from "@/components/team/bits";
+import { DifficultyChip, TeamSubtitle } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { WeekPicker } from "@/components/team/week-picker";
 import { db } from "@/lib/db";
@@ -44,7 +46,12 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const maxWeek = lastFantasyWeek(ctx.settings);
   const requested = Number.parseInt(sp.week ?? "", 10);
   const week = clamp(Number.isFinite(requested) ? requested : ctx.week, 1, maxWeek);
-  const [data, team] = await Promise.all([loadInsights(ctx, teamId, week), db.team.findUniqueOrThrow({ where: { id: teamId }, select: { name: true } })]);
+  // the manager first names (the shell's map, cached per request) for the plain-text titles
+  const [data, team, names] = await Promise.all([
+    loadInsights(ctx, teamId, week),
+    db.team.findUniqueOrThrow({ where: { id: teamId }, select: { id: true, name: true } }),
+    loadManagerFirstNames(ctx.league.id),
+  ]);
   const q = resolved.commishEdit ? `?team=${teamId}` : "";
   const ss = data.startSit;
   const e = data.efficiency;
@@ -61,7 +68,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       value: ss.winNow === null ? "—" : fmtPct(ss.winNow),
       sub: ss.winNow !== null && ss.winOptimal !== null && ss.winOptimal - ss.winNow > 0.001 ? <span className="text-win">→ {fmtPct(ss.winOptimal)}</span> : ss.opponent ? "this week" : "no game",
       title: ss.opponent
-        ? `Win probability vs ${ss.opponent.name} (proj ${fmtPts(ss.opponent.projected, 1)})${ss.winOptimal !== null ? ` · ${fmtPct(ss.winOptimal)} with the optimal lineup` : ""}`
+        ? `Win probability vs ${teamLabel(ss.opponent.name, names[ss.opponent.id])} (proj ${fmtPts(ss.opponent.projected, 1)})${ss.winOptimal !== null ? ` · ${fmtPct(ss.winOptimal)} with the optimal lineup` : ""}`
         : undefined,
     },
     e.mine
@@ -74,7 +81,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Lineup Insights"
         shortTitle="Insights"
-        subtitle={[team.name, `Week ${week}`, resolved.commishEdit ? "Commissioner mode" : null].filter(Boolean).join(" · ")}
+        subtitle={<TeamSubtitle team={team} parts={[`Week ${week}`, resolved.commishEdit ? "Commissioner mode" : null]} />}
         actions={<WeekPicker basePath="/team/insights" week={week} currentWeek={ctx.week} maxWeek={maxWeek} extraQuery={resolved.commishEdit ? { team: teamId } : {}} />}
       />
       <TeamTabs active="insights" teamId={resolved.commishEdit ? teamId : null} keepers={ctx.settings.keepers.enabled} />
@@ -86,7 +93,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <AlertsSection data={data} teamId={teamId} />
         <WaiverSection data={data} />
         <DifficultySection data={data} />
-        <EfficiencySection data={data} myTeamId={teamId} />
+        <EfficiencySection data={data} myTeamId={teamId} names={names} />
         <ByeSection data={data} />
         <RosterAgeSection data={data} />
         <ExpiringSection data={data} contractsHref={`/team/contracts${q}`} />
@@ -157,7 +164,15 @@ function StartSitSection({ data, teamId, rosterHref }: { data: InsightsData; tea
       className="min-w-0"
     >
       <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line py-1.5">
-        <span className="min-w-0 truncate text-footnote text-muted">{ss.opponent ? `vs ${ss.opponent.name} · proj ${fmtPts(ss.opponent.projected, 1)}` : "No opponent this week"}</span>
+        <span className="min-w-0 truncate text-footnote text-muted">
+          {ss.opponent ? (
+            <>
+              vs <TeamName team={ss.opponent} wrap className="font-medium" /> · proj {fmtPts(ss.opponent.projected, 1)}
+            </>
+          ) : (
+            "No opponent this week"
+          )}
+        </span>
         {data.editable && ss.swaps.length > 1 && (
           <ApplyLineupButton teamId={teamId} week={data.week} lineup={ss.optimalLineup} label={`Apply All +${ss.gain.toFixed(1)}`} size="md" successMessage={`Optimal lineup saved (+${ss.gain.toFixed(1)} projected).`} className="shrink-0" />
         )}
@@ -373,7 +388,7 @@ function WaiverSection({ data }: { data: InsightsData }) {
 }
 
 // ───────── Efficiency ─────────
-function EfficiencySection({ data, myTeamId }: { data: InsightsData; myTeamId: string }) {
+function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTeamId: string; names: Record<string, string> }) {
   const e = data.efficiency;
   const top = Math.max(0.01, ...e.league.map((r) => r.pct));
   return (
@@ -424,7 +439,18 @@ function EfficiencySection({ data, myTeamId }: { data: InsightsData; myTeamId: s
             <Collapsible summary="League Rankings" meta={`${ordinal(e.mine.rank)} of ${e.league.length}`} className="border-b border-line" bodyClassName="pb-1">
               <RankList>
                 {e.league.map((r) => (
-                  <RankBar key={r.teamId} rank={r.rank} title={r.name} sub={`Bench ${fmtPts(r.left, 0)}`} titleText={`${r.name} · ${fmtPts(r.left, 1)} season points left on the bench`} value={r.pct} max={top} display={fmtPct(r.pct, 1)} mine={r.teamId === myTeamId} href={`/teams/${r.teamId}`} />
+                  <RankBar
+                    key={r.teamId}
+                    rank={r.rank}
+                    title={<TeamName team={{ id: r.teamId, name: r.name }} />}
+                    sub={`Bench ${fmtPts(r.left, 0)}`}
+                    titleText={`${teamLabel(r.name, names[r.teamId])} · ${fmtPts(r.left, 1)} season points left on the bench`}
+                    value={r.pct}
+                    max={top}
+                    display={fmtPct(r.pct, 1)}
+                    mine={r.teamId === myTeamId}
+                    href={`/teams/${r.teamId}`}
+                  />
                 ))}
               </RankList>
             </Collapsible>

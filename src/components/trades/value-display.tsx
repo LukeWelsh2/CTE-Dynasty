@@ -2,7 +2,9 @@
 // Presentational only (no hooks) so both server pages and client builders can use them. v3 (docs/DESIGN.md): one
 // blue for the first side, grey for the other, verdict in win / warn / loss, numbers tabular.
 import { cn } from "@/lib/utils";
-import { COMPONENT_COLORS as BASE_COLORS, money, signed } from "@/lib/trades/format";
+import { TeamName } from "@/components/ui/core";
+import { COMPONENT_COLORS as BASE_COLORS, money, signed, splitTeamText } from "@/lib/trades/format";
+import { teamLabel } from "@/lib/manager-label";
 import { OUTLOOK_LABEL, fmtValue, type TeamOutlook, type ValueComponent } from "@/lib/value/model";
 
 // value-component colour keys (gold is for trophies only: the contract share reads in the warn colour)
@@ -67,6 +69,8 @@ export function ComponentList({ components, className }: { components: ValueComp
 export interface MeterTeam {
   teamId: string;
   name: string;
+  /** the plain "Avery - Gridiron Gang" for the hover title (teamLabel / useTeamLabel); default the name */
+  label?: string;
   received: number;
   net: number;
   outlook?: TeamOutlook;
@@ -82,6 +86,50 @@ const VERDICT_TONE = {
 /** Side colours: the one blue for the first team, greys for the rest (team colours stay in the logos). */
 const SIDE_COLORS = ["rgb(var(--c-accent))", "rgb(var(--c-ink) / 0.5)", "rgb(var(--c-ink) / 0.28)", "rgb(var(--c-ink) / 0.14)"];
 export const sideColor = (i: number) => SIDE_COLORS[i % SIDE_COLORS.length]!;
+
+/**
+ * One line of text that names a team (a stored pick label "2027 2nd (via Gridiron Gang)", a verdict "Lopsided for
+ * Gridiron Gang"), with that name as the kit's <TeamName> in its running-text form: "2027 2nd (via Avery - Gridiron
+ * Gang)". The line ends in "…" when it must, so a closing ")" goes with the name instead of standing apart; the first
+ * name follows the few words before it, so it always shows. Text naming none of `teams` (a label stored before a
+ * rename) stays plain. `manager` as in TeamName (undefined = the league's lookup); `label` = the plain "Avery - Gridiron
+ * Gang" for the tooltip when the caller has it. `wrap` = running text that may take several lines (a rule problem, a
+ * warning): inline, nothing cut. `nameClassName` styles the team name: "font-medium" in a 12px regular line (§4.4).
+ */
+export function TeamText({
+  text,
+  teams,
+  className,
+  wrap,
+  nameClassName,
+}: {
+  text: string;
+  teams: readonly { id: string; name: string; manager?: string | null; label?: string }[];
+  className?: string;
+  wrap?: boolean;
+  nameClassName?: string;
+}) {
+  const hit = splitTeamText(text, teams);
+  const label = hit ? (hit.team.label ?? (hit.team.manager !== undefined ? teamLabel(hit.team.name, hit.team.manager) : hit.team.name)) : null;
+  return (
+    <span className={cn(!wrap && "block min-w-0 truncate", className)} title={wrap ? undefined : hit ? `${hit.before}${label}${hit.after}` : text}>
+      {hit ? (
+        <>
+          {hit.before}
+          <TeamName team={{ id: hit.team.id, name: hit.team.name }} manager={hit.team.manager} wrap className={nameClassName} />
+          {hit.after}
+        </>
+      ) : (
+        text
+      )}
+    </span>
+  );
+}
+
+/** The verdict line ("Lopsided for Gridiron Gang", verdictFor in @/lib/value/model) with the favoured team's manager in front. */
+export function VerdictText({ verdict, teams, className }: { verdict: string; teams: readonly { teamId: string; name: string; label?: string }[]; className?: string }) {
+  return <TeamText text={verdict} teams={teams.map((t) => ({ id: t.teamId, name: t.name, label: t.label }))} className={className} />;
+}
 
 /** Fairness meter: verdict + fairness %, each team's received value as a share of the deal, and (full) a legend. */
 export function FairnessMeter({
@@ -104,9 +152,7 @@ export function FairnessMeter({
   return (
     <div className={cn("min-w-0", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className={cn("min-w-0 truncate font-semibold", compact ? "text-callout" : "text-headline", VERDICT_TONE[tone])} title={verdict}>
-          {verdict}
-        </span>
+        <VerdictText verdict={verdict} teams={teams} className={cn("font-semibold", compact ? "text-callout" : "text-headline", VERDICT_TONE[tone])} />
         <span className="shrink-0 text-footnote text-muted">
           Fairness <span className="numeral font-semibold text-ink">{Math.round(fairness * 100)}%</span>
         </span>
@@ -132,9 +178,7 @@ export function FairnessMeter({
               <div key={t.teamId} className={cn("min-w-0", right && "text-right")}>
                 <div className={cn("flex min-w-0 items-center gap-1.5 text-footnote font-semibold text-ink", right && "justify-end")}>
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.color ?? sideColor(i) }} aria-hidden />
-                  <span className="truncate" title={t.name}>
-                    {t.name}
-                  </span>
+                  <TeamName team={{ id: t.teamId, name: t.name }} title={t.label ?? t.name} />
                 </div>
                 <div className="numeral text-footnote text-muted">
                   gets <span className="font-semibold text-ink">{fmtValue(t.received)}</span> <span className={t.net >= 0 ? "text-win" : "text-loss"}>{signed(t.net, 1)}</span>

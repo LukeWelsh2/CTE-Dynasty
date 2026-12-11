@@ -9,6 +9,7 @@ import { Loader2, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { AVAILABILITY, AVAILABILITY_LABELS, DEFAULT_FILTERS, filtersToQuery, type PlayerFilters } from "@/lib/players/filters";
 import type { PositionFilter, Timeframe } from "@/lib/players/logic";
 import { chipClass } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,8 @@ export function PlayerFilterBar({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // an <option> is plain text: the team with its manager's first name as a string ("Avery - Gridiron Gang")
+  const teamLabel = useTeamLabel();
   const [pending, start] = useTransition();
   const [q, setQ] = useState(filters.q);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,7 +111,7 @@ export function PlayerFilterBar({
           <optgroup label="Fantasy team">
             {teams.map((t) => (
               <option key={t.id} value={`team:${t.id}`}>
-                {t.name} ({t.abbrev})
+                {teamLabel(t)} ({t.abbrev})
               </option>
             ))}
           </optgroup>

@@ -14,7 +14,7 @@
  *   LastPlaceOdds({ rows, trophyName, info, asOf?, style? })
  */
 import Link from "next/link";
-import { TeamLogo } from "@/components/ui/core";
+import { TeamLogo, TeamName } from "@/components/ui/core";
 import { SectionBar, YouTag } from "@/components/ui/fantasy";
 import { SectionHeader } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
@@ -244,7 +244,7 @@ function OddsRowView({ r, style, compareWhen }: { r: ChampRow; style: OddsStyle;
         <TeamLogo team={r.team} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center">
-            <span className="truncate text-headline text-ink">{r.team.name}</span>
+            <TeamName team={r.team} className="text-headline text-ink" />
             {r.champion && <Icon name="trophy" size={14} filled className="ml-1.5 shrink-0 text-gold" />}
             {r.mine && <YouTag />}
           </span>
@@ -358,7 +358,7 @@ export function LastPlaceOdds({ rows, trophyName, info, asOf }: { rows: LastPlac
                 <TeamLogo team={r.team} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center">
-                    <span className="truncate text-headline text-ink">{r.team.name}</span>
+                    <TeamName team={r.team} className="text-headline text-ink" />
                     {r.mine && <YouTag />}
                   </span>
                   <span className="mt-0.5 block truncate text-footnote text-muted">{join(r.last && trophyName ? trophyName : null, r.record)}</span>

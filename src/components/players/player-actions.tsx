@@ -33,7 +33,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { ArrowLeftRight, Clock, Loader2, Lock as LockGlyph, Minus, Plus, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { Alert, Button, Note, StatTile, buttonClass } from "@/components/ui/core";
+import { Alert, Button, Note, StatTile, TeamName, buttonClass } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { acquirePlayerAction, cancelClaimAction, dropPlayerAction, toggleWatchAction } from "@/lib/players/actions";
@@ -371,13 +371,20 @@ export function AcquireDialog({ playerId, onClose, onDone, backLabel, onBack }: 
       {!q && !error && <Loading />}
       {q && (
         <div className="space-y-4 pb-1">
-          <PlayerHead q={q} line={q.owner ? q.owner.name : q.mode === "claim" ? "On waivers" : "Free agent"} />
+          <PlayerHead
+            q={q}
+            line={q.owner ? <TeamName team={{ id: q.owner.teamId, name: q.owner.name }} manager={q.owner.manager} wrap /> : q.mode === "claim" ? "On waivers" : "Free agent"}
+          />
           {q.blockers.map((b) => (
             <Alert key={b} tone="error">
               {b}
             </Alert>
           ))}
-          {q.mode === "owned" && <Note className="py-0 text-callout">{q.player.fullName} is on {q.owner?.name}. Propose a trade instead.</Note>}
+          {q.mode === "owned" && q.owner && (
+            <Note className="py-0 text-callout">
+              {q.player.fullName} is on <TeamName team={{ id: q.owner.teamId, name: q.owner.name }} manager={q.owner.manager} wrap />. Propose a trade instead.
+            </Note>
+          )}
           {q.mode === "mine" && <Note className="py-0 text-callout">{q.player.fullName} is already on your roster.</Note>}
           {q.mode === "blocked" && <Alert tone="warn">{q.reason}</Alert>}
           {q.mode === "claim" && (

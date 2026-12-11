@@ -93,6 +93,38 @@ export function pickOrigin(pick: { originalTeamId: string; originalTeamName: str
   return `Originally ${possessive(pick.originalTeamName ?? "another team")} pick`;
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Finds the team a line of text names (a stored pick label "2027 2nd (via Gridiron Gang)", a verdict "Lopsided for
+ * Gridiron Gang") so the UI can set the manager's first name in front of that name (TeamText). Only whole words count
+ * ("Gang" is not in "Gangsters") and the longest listed name wins ("Gridiron Gang" over "Gang"); a name mentioned twice
+ * uses its last mention. null when the text names none of `teams` (e.g. a label stored before the team was renamed).
+ */
+export function splitTeamText<T extends { name: string }>(text: string, teams: readonly T[]): { before: string; team: T; after: string } | null {
+  let best: { at: number; len: number; team: T } | null = null;
+  for (const team of teams) {
+    const name = team.name;
+    if (!name.trim()) continue;
+    const opensWord = WORD_CHAR.test(name[0] ?? "");
+    const closesWord = WORD_CHAR.test(name[name.length - 1] ?? "");
+    for (let at = text.lastIndexOf(name); at >= 0; at = at > 0 ? text.lastIndexOf(name, at - 1) : -1) {
+      const prev = text[at - 1] ?? "";
+      const next = text[at + name.length] ?? "";
+      if ((opensWord && WORD_CHAR.test(prev)) || (closesWord && WORD_CHAR.test(next))) continue;
+      if (!best || name.length > best.len || (name.length === best.len && at > best.at)) best = { at, len: name.length, team };
+      break;
+    }
+  }
+  return best ? { before: text.slice(0, best.at), team: best.team, after: text.slice(best.at + best.len) } : null;
+}
+
+/** splitTeamText as one plain string with the team's full label ("2027 2nd (via Avery - Gridiron Gang)"): for <option>s and titles. */
+export function labelTeamText<T extends { name: string }>(text: string, teams: readonly T[], labelOf: (team: T) => string): string {
+  const hit = splitTeamText(text, teams);
+  return hit ? `${hit.before}${labelOf(hit.team)}${hit.after}` : text;
+}
+
 /** Contract sub-line for a rostered player: "Ends after this season" / "Rookie deal · to 2028" / "Through 2028". */
 export function contractEndLine(spot: { contractYears: number | null | undefined; isRookieContract?: boolean | null }, season: number): string {
   const years = Math.max(1, spot.contractYears ?? 1);

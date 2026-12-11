@@ -30,6 +30,8 @@ export interface CardGame {
 export interface CardOwner {
   teamId: string;
   name: string;
+  /** the manager's first name shown before the team name ("Avery - Gridiron Gang"); null: none */
+  manager: string | null;
   abbrev: string;
   isMine: boolean;
   /** "Starting at Flex" / "On the Bench" / "On Injured Reserve" / "On the Taxi Squad" */
@@ -290,7 +292,9 @@ export interface CardContract {
     type: string;
     typeLabel: string;
     team: { id: string; name: string } | null;
+    /** plain text; a trade row also carries `trade` (its teams), which the card renders with TeamName */
     description: string;
+    trade?: { from: { id: string; name: string }; to: { id: string; name: string }; reversed: boolean };
     tradeId: string | null;
     salary: number | null;
     budget: number | null;

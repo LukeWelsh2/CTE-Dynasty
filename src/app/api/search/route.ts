@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getLeagueContextOrNull } from "@/lib/league";
 import { visibleNav } from "@/components/layout/nav-config";
 import { searchName } from "@/lib/utils";
+import { managerFirstName, TEAM_MANAGER_INCLUDE, teamLabel } from "@/lib/manager-label";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
       where: { OR: [{ searchName: { contains: sn } }, { lastName: { startsWith: q, mode: "insensitive" } }] },
       orderBy: [{ active: "desc" }, { searchRank: { sort: "asc", nulls: "last" } }],
       take: 10,
-      include: { rosterSpots: { where: { leagueId: ctx.league.id }, include: { team: true } } },
+      include: { rosterSpots: { where: { leagueId: ctx.league.id }, include: { team: { include: TEAM_MANAGER_INCLUDE } } } },
     }),
     db.team.findMany({ where: { leagueId: ctx.league.id, name: { contains: q, mode: "insensitive" } }, take: 5 }),
     db.leagueMember.findMany({ where: { leagueId: ctx.league.id, user: { name: { contains: q, mode: "insensitive" } } }, include: { user: true, team: true }, take: 5 }),
@@ -52,9 +53,22 @@ export async function GET(req: Request) {
       id: p.id,
       label: p.fullName,
       position: p.position,
-      sub: `${p.position} · ${p.team ?? "FA"}${p.rosterSpots[0] ? ` · ${p.rosterSpots[0].team.name} ($${p.rosterSpots[0].salary})` : " · Free agent"}`,
+      sub: `${p.position} · ${p.team ?? "FA"}${p.rosterSpots[0] ? "" : " · Free agent"}`,
+      // the rostering team: the search sheet shows it as a TeamName ("Avery - Gridiron Gang", the first name smaller)
+      ...(p.rosterSpots[0]
+        ? {
+            owner: {
+              id: p.rosterSpots[0].team.id,
+              name: p.rosterSpots[0].team.name,
+              manager: managerFirstName(p.rosterSpots[0].team),
+              label: teamLabel(p.rosterSpots[0].team.name, managerFirstName(p.rosterSpots[0].team)),
+              salary: p.rosterSpots[0].salary,
+            },
+          }
+        : {}),
       href: `/players/${p.id}`,
     })),
+    // a team result's label is the team name: the search sheet renders it with <TeamName> (the manager's first name in front)
     ...teams.map((t) => ({ type: "team" as const, id: t.id, label: t.name, sub: "Fantasy team", href: `/teams/${t.id}` })),
     ...members.map((m) => ({ type: "manager" as const, id: m.userId, label: m.user.name, sub: m.team?.name ?? "Manager", href: `/managers/${m.userId}` })),
     ...pages.map((p) => ({ type: "page" as const, id: p.href, label: p.label, sub: p.href, href: p.href })),

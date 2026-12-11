@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Minus, Pencil, Pin, PinOff, Plus, RefreshCw, Search, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, Collapsible, EmptyState, Panel, StatGrid, StickyActionBar } from "@/components/ui/core";
+import { Badge, Button, Collapsible, EmptyState, Panel, StatGrid, StickyActionBar, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, InjuryLetter, PosPill, SectionBar } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { moveItem } from "@/lib/draft/logic";
@@ -227,6 +228,7 @@ export function RookieRankings({
 
 /** Headshot (or the prospect's initials) + name + position / NFL team / injury (+ commissioner pin, rostered-by). */
 function RankingPlayer({ r, size, short }: { r: RankingRowView; size: number; short?: boolean }) {
+  const teamLabel = useTeamLabel();
   const name = short ? shortName(r.name, r.position) : r.name;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -259,7 +261,7 @@ function RankingPlayer({ r, size, short }: { r: RankingRowView; size: number; sh
           <span className="shrink-0 font-medium">{r.nflTeam ?? (r.playerId ? "FA" : "Pre-draft")}</span>
           <InjuryLetter status={r.injuryStatus} />
           {r.rosteredBy && (
-            <span className="shrink-0 font-semibold text-muted" title={`On ${r.rosteredBy.name}`}>
+            <span className="shrink-0 font-semibold text-muted" title={`On ${teamLabel({ id: r.rosteredBy.teamId, name: r.rosteredBy.name })}`}>
               · {r.rosteredBy.abbrev}
             </span>
           )}
@@ -311,7 +313,11 @@ function RankingRow({ r, isCommish }: { r: RankingRowView; isCommish: boolean })
             <span className="eyebrow">Trend</span>
             <RankSparkline values={r.history} label={`${r.name} rank history`} width={120} height={24} />
           </div>
-          {r.rosteredBy && <p className="text-footnote text-muted">On {r.rosteredBy.name}</p>}
+          {r.rosteredBy && (
+            <p className="text-footnote text-muted">
+              On <TeamName team={{ id: r.rosteredBy.teamId, name: r.rosteredBy.name }} wrap className="font-medium" />
+            </p>
+          )}
           {r.notes && <p className="text-post text-ink">{r.notes}</p>}
           {isCommish && r.source === "COMMISSIONER" && r.playerId && <UnpinButton id={r.id} />}
         </div>

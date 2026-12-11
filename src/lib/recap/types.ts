@@ -1,6 +1,7 @@
 // Structured weekly recap content (stored as WeeklyRecap.content JSON). Every section is computed from
 // the week's real data by src/lib/recap/generate.ts; renderers (web page + email) only read this shape.
 // Safe to import from client components (no server dependencies).
+import { firstNameOf } from "@/lib/manager-label";
 
 /** Bump when the content shape changes: older stored recaps are rebuilt on demand. */
 export const RECAP_VERSION = 2;
@@ -28,6 +29,12 @@ export interface RecapTeam {
   primaryColor: string;
   secondaryColor: string;
   owner: string | null;
+  /**
+   * the manager's first name shown before the team name ("Avery - Gridiron Gang", docs/DESIGN.md §4.4) when the recap
+   * was made: the owner's first name, else the import placeholder; null = none. Recaps stored before this field use
+   * the owner's first name (recapTeamManager).
+   */
+  manager?: string | null;
   /** record after this week ("7-4"), regular season only */
   record: string | null;
   /** standings rank after this week */
@@ -337,4 +344,10 @@ export function isRecapShape(v: unknown): v is RecapContent {
 export function isRecapContent(v: unknown): v is RecapContent {
   if (!isRecapShape(v)) return false;
   return v.matchups.every((m) => !m || typeof m !== "object" || (m as Partial<RecapMatchup>).kind === "REGULAR" || "game" in m);
+}
+
+/** The first name in front of a recap team's name: the snapshot's own (the manager when the recap was made). */
+export function recapTeamManager(team: Pick<RecapTeam, "owner" | "manager">): string | null {
+  if (team.manager !== undefined) return team.manager?.trim() || null;
+  return firstNameOf(team.owner);
 }

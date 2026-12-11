@@ -34,7 +34,9 @@ export type TitleFit = { mode: "centre" } | { mode: "shift"; left: number } | { 
  */
 export function fitTitle(w: number, L: number, R: number, c: number): TitleFit {
   const half = Math.min(c - L, R - c);
-  if (w <= 2 * half + 0.5) return { mode: "centre" };
+  // no tolerance here: the centred slot is exactly 2 × half wide, and a title that truncates inside itself (a TeamName)
+  // would draw a stray "…" for a sub-pixel overflow; slid off centre by a pixel it shows whole
+  if (w <= 2 * half) return { mode: "centre" };
   if (w <= R - L + 0.5) {
     const want = c - w / 2;
     const hi = R - w;
@@ -56,9 +58,12 @@ function placeSlot(bar: HTMLElement, slot: HTMLElement, inner: HTMLElement, clip
   const L = left.getBoundingClientRect().right + 8 - br.left;
   const R = right.getBoundingClientRect().left - 8 - br.left;
   const c = br.width / 2;
-  // the title's own width: the inner span is capped at the centred slot (max-w-full), so a long title overflows it —
-  // scrollWidth reads the full run; the rect alone would always say "fits centred" and clip it under the pill group
+  // the title's own (natural) width, measured with the slot uncapped: in the centred slot the inner span is capped
+  // (max-w-full), and a rich title (logo + name, a one-line TeamName) then truncates inside its own `min-w-0 truncate`
+  // part, which scrollWidth cannot see — the capped width would always say "fits centred" and cut it short
+  slot.style.cssText = "max-width:none;width:max-content";
   const w = Math.max(inner.getBoundingClientRect().width, inner.scrollWidth);
+  slot.style.cssText = "";
   const fit = fitTitle(w, L, R, c);
   if (fit.mode === "centre") return true;
   if (fit.mode === "shift") {

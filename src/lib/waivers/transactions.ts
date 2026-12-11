@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { pickShortLabel } from "@/lib/picks";
 import { searchName } from "@/lib/utils";
 import { shortName } from "@/lib/team/format";
+import { managerFirstName, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 import { budgetAssetLabel, groupTransactions, parseTxFilter, tradeKpis, txTypesFor, type TradeKpis, type TradeRowData, type TxFilterKey } from "@/lib/waivers/tx-logic";
 
 export interface TxQuery {
@@ -253,7 +254,8 @@ export async function loadRecentTradeRows(leagueId: string, tz: string, take: nu
 }
 
 const tradeRowInclude = {
-  teams: { include: { team: { select: teamSelect } } },
+  // + the owner's name / import placeholder: each side carries its manager's first name (TradeRowTeam.manager)
+  teams: { include: { team: { select: { ...teamSelect, ...TEAM_MANAGER_SELECT } } } },
   assets: { include: { player: { select: playerSelect }, pick: true } },
 } satisfies Prisma.TradeInclude;
 
@@ -271,7 +273,15 @@ function tradeRowsFrom(trades: Prisma.TradeGetPayload<{ include: typeof tradeRow
         season: t.season,
         week: t.week > 0 ? t.week : null,
         sides: t.teams.map((tt) => ({
-          team: tt.team,
+          team: {
+            id: tt.team.id,
+            name: tt.team.name,
+            abbrev: tt.team.abbrev,
+            logoUrl: tt.team.logoUrl,
+            primaryColor: tt.team.primaryColor,
+            secondaryColor: tt.team.secondaryColor,
+            manager: managerFirstName(tt.team),
+          },
           receives: t.assets
             .filter((a) => a.toTeamId === tt.teamId)
             .map((a) =>

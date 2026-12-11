@@ -3,6 +3,7 @@
 // LeagueSettingsHistory + AuditLog rows match every other settings change).
 import "server-only";
 import { db } from "@/lib/db";
+import { TEAM_MANAGER_SELECT, managerFirstName } from "@/lib/manager-label";
 import type { LeagueContext } from "@/lib/league";
 import { DEFAULT_SETTINGS, type LeagueSettings } from "@/lib/settings/schema";
 import { writeSettings } from "@/lib/commissioner/settings-store";
@@ -18,14 +19,17 @@ export interface PatchPreview {
   /** sections locked for in-season edits that the patch touches */
   locked: string[];
   sections: string[];
+  /** `from` / `to` name teams plainly; screens show them with TeamMentions over `teams` ("Avery - Gridiron Gang", §4.4) */
   changes: { path: string; label: string; from: string; to: string }[];
+  /** the league's teams with their managers' first names, for showing `changes` */
+  teams: { id: string; name: string; manager: string | null }[];
   summary: string[];
   merged: LeagueSettings | null;
 }
 
 /** Validate a settings patch against the current league settings and describe what it would change. */
 export async function previewPatch(ctx: Pick<LeagueContext, "league" | "settings">, patch: Record<string, unknown>): Promise<PatchPreview> {
-  const empty: PatchPreview = { ok: false, errors: [], warnings: [], locked: [], sections: [], changes: [], summary: [], merged: null };
+  const empty: PatchPreview = { ok: false, errors: [], warnings: [], locked: [], sections: [], changes: [], teams: [], summary: [], merged: null };
   const shape = checkPatchShape(patch, DEFAULT_SETTINGS);
   if (shape.length) return { ...empty, errors: shape };
   let merged: LeagueSettings;
@@ -60,7 +64,7 @@ export async function previewPatch(ctx: Pick<LeagueContext, "league" | "settings
     } else errors.push(`Unknown settings section “${s}”.`);
   }
   const locked = sections.filter((s) => sectionLock(ctx.settings, s as SettingsSection, ctx.league.phase).locked).map((s) => SECTION_LABELS[s as SettingsSection] ?? s);
-  const teams = await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true } });
+  const teams = await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true, ...TEAM_MANAGER_SELECT } });
   const lk = { teams: new Map(teams.map((t) => [t.id, t.name])), tz: ctx.settings.general.timezone };
   const grouped: SettingsChange[] = groupChanges(raw, ctx.settings, merged);
   return {
@@ -70,6 +74,7 @@ export async function previewPatch(ctx: Pick<LeagueContext, "league" | "settings
     locked,
     sections: sections.map((s) => SECTION_LABELS[s as SettingsSection] ?? s),
     changes: grouped.map((c) => ({ path: c.path, label: labelForPath(c.path), from: formatChangeValue(c.path, c.from, lk), to: formatChangeValue(c.path, c.to, lk) })),
+    teams: teams.map((t) => ({ id: t.id, name: t.name, manager: managerFirstName(t) })),
     summary: grouped.slice(0, 6).map((c) => describeChange(c, lk)),
     merged,
   };

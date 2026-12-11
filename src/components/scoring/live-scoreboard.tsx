@@ -12,7 +12,7 @@ import { useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { CardSide, ScoreboardCard } from "@/lib/live/types";
 import { fmtScore, wpLabel } from "@/lib/live/format";
-import { LiveDot, TeamLogo, WinProbBar, YouTag } from "@/components/ui/core";
+import { LiveDot, TeamLogo, TeamName, WinProbBar, YouTag } from "@/components/ui/core";
 import { fmtPoints, WeekBanner } from "@/components/ui/fantasy";
 import { gameLeg } from "@/components/league/score-strip";
 import { cn, ordinal } from "@/lib/utils";
@@ -300,9 +300,7 @@ function TeamLine({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline">
-          <span title={side.team.name} className={cn("truncate text-headline", nameGrey ? "text-muted" : "text-ink")}>
-            {side.team.name}
-          </span>
+          <TeamName team={side.team} title={side.team.name} className={cn("text-headline", nameGrey ? "text-muted" : "text-ink")} />
           {mine && <YouTag />}
         </span>
         <span className="block truncate text-footnote text-muted">

@@ -3,6 +3,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName } from "@/lib/manager-label";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { weekGamesByTeam } from "@/lib/lineup";
 import { availabilityFor, loadFantasyContext, rowAction, type FantasyContext } from "@/lib/players/context";
@@ -81,7 +82,7 @@ function toRow(ctx: LeagueContext, fc: FantasyContext, p: P, rank: number, lates
     player: { id: p.id, fullName: p.fullName, position: p.position, team: p.team, yearsExp: p.yearsExp },
     injury: effectiveInjury(p, latest.get(p.id), fc.now).status,
     owner: spot
-      ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine }
+      ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine, manager: managerFirstName(spot.team) }
       : null,
     action: act === "add" || act === "claim" || act === "blocked" ? act : null,
     blockedReason: a.mode?.kind === "blocked" ? a.mode.reason : null,

@@ -1,11 +1,12 @@
 "use client";
 // The Moves page head (spec-moves §2.2): the Roster-family team header — 64 disc, the team name in the h1 with a hidden
-// "Moves: " prefix — and two grey lines. Line 2 follows the segment: Waivers "3rd waiver priority · claims run Wed 3 AM"
+// "Moves: " prefix and its manager's first name in front ("Avery - Gridiron Gang", docs/DESIGN.md §4.4) — and two grey
+// lines. Line 2 follows the segment: Waivers "3rd waiver priority · claims run Wed 3 AM"
 // (the priority only when the waiver order decides claims; shorter forms below 390 / 340px), Trades "🔒 Trading closed ·
 // reopens after Week 17". Line 3: "$4 cap room · $73 waiver budget" (CapBudgetLine, the Roster header's own). Once the
 // header scrolls under the phone top bar, the bar shows the segment's name ("Waivers" / "Trades").
 import { CapBudgetLine } from "@/components/team/roster-header";
-import { TeamLogo } from "@/components/ui/core";
+import { TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { usePublishContext } from "@/components/ui/shell-context";
 import type { WaiverHeaderLine } from "@/lib/waivers/format";
@@ -64,7 +65,7 @@ export function MovesHeader({
       <div className="min-w-0 flex-1">
         <h1 ref={titleRef} className="truncate text-title-2 text-ink">
           <span className="sr-only">Moves: </span>
-          {team.name}
+          <TeamName team={team} />
         </h1>
         {seg === "trades" && t ? (
           <p data-moves-line2="trades" className="flex min-w-0 items-center gap-1 text-callout font-normal text-muted">

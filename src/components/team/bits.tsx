@@ -1,6 +1,23 @@
 // Small presentational pieces shared by team pages (server-safe, no hooks).
+import { TeamName } from "@/components/ui/core";
 import { cn, fmtMoney } from "@/lib/utils";
 import type { Difficulty } from "@/lib/team/types";
+
+/**
+ * A team page's subtitle: the team with its manager's first name in front ("Avery - Gridiron Gang", the kit's TeamName,
+ * docs/DESIGN.md §4.4), then the page's other facts joined by " · " ("Avery - Gridiron Gang · Week 14 · Commissioner
+ * mode"). `lead` goes before the name ("Managing "). It wraps like the sentence it is.
+ */
+export function TeamSubtitle({ team, parts, lead }: { team: { id: string; name: string }; parts?: (string | null | false | undefined)[]; lead?: string }) {
+  const rest = (parts ?? []).filter((p): p is string => !!p);
+  return (
+    <>
+      {lead}
+      <TeamName team={team} wrap />
+      {rest.length > 0 && ` · ${rest.join(" · ")}`}
+    </>
+  );
+}
 
 // tinted pills (DESIGN.md: bg-<hue>-500/10 + text-<hue>-700 / dark -300)
 const TONE: Record<Difficulty, string> = {

@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { teamLabelOf } from "@/lib/manager-names";
 import { assertCommissioner } from "@/lib/league";
 import { assertNotOwnTeam, audit, fail, idSchema, leagueTeam, notifyTeam, requireFullPowers, type ActionResult } from "@/lib/commissioner/server";
 import { adjustFaab, broadcastTransaction } from "@/lib/roster-ops";
@@ -202,7 +203,9 @@ export async function setRemainingFabAction(raw: { teamId: string; amount: numbe
       })
       .parse(raw);
     const team = await leagueTeam(ctx, input.teamId);
-    if (!team.faabUnknown) return { ok: false, error: `${team.name}'s remaining FAB is already set. Change it in Commissioner › Rosters.` };
+    // messages shown to the commissioner name the team with its manager's first name (stored texts keep the name)
+    const label = await teamLabelOf(ctx.league.id, team);
+    if (!team.faabUnknown) return { ok: false, error: `${label}'s remaining FAB is already set. Change it in Commissioner › Rosters.` };
     assertNotOwnTeam(ctx, team.id);
     const ledger = await db.faabLedger.aggregate({ where: { teamId: team.id, season: ctx.season }, _sum: { amount: true } });
     const current = ledger._sum.amount ?? 0;
@@ -211,7 +214,7 @@ export async function setRemainingFabAction(raw: { teamId: string; amount: numbe
     const tr = await db.$transaction(async (tx) => {
       // claim the "unknown" flag first so two commissioners can't both set it
       const claimed = await tx.team.updateMany({ where: { id: team.id, faabUnknown: true }, data: { faabUnknown: false } });
-      if (claimed.count !== 1) throw new Error(`${team.name}'s remaining FAB was just set.`);
+      if (claimed.count !== 1) throw new Error(`${label}'s remaining FAB was just set.`);
       const t = await tx.transaction.create({
         data: {
           leagueId: ctx.league.id,
@@ -242,7 +245,7 @@ export async function setRemainingFabAction(raw: { teamId: string; amount: numbe
     revalidatePath("/waivers");
     revalidatePath("/transactions");
     revalidatePath("/", "layout");
-    return { ok: true, message: `${team.name} has $${input.amount} of FAB left.` };
+    return { ok: true, message: `${label} has $${input.amount} of FAB left.` };
   } catch (e) {
     return fail(e);
   }

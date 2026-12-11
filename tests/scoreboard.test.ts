@@ -2,7 +2,7 @@
 // the same winner bracketGames / resolveTies advance, on every week of a multi-week game.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Matchup } from "@prisma/client";
+import type { Matchup, NflGame, Player } from "@prisma/client";
 import { DEFAULT_SETTINGS, deepMerge, type LeagueSettings } from "@/lib/settings/schema";
 import { bracketGames, gameKey, resolveTies, type StoredBracket } from "@/lib/playoffs/bracket";
 import { resolvePlayoffTie, SLOT_BASE } from "@/lib/playoffs/structure";
@@ -280,4 +280,60 @@ test("score ticker: a week of an undecided multi-week game shows the whole game'
   assert.equal(tickerHeader(card({ status: "FINAL", homeWinProb: 0.7, label: "Semifinal" })).odds, null);
   // a bye: no odds
   assert.equal(tickerHeader({ ...card({ status: "UPCOMING", homeWinProb: 1 }), away: null }).odds, null);
+});
+
+test("a starter whose game row still says \"pre\" but who has played stats has nothing left to play (stale game row)", async () => {
+  const { buildTeamWeekScore, remainingFraction, winProbability, POSITION_SD } = await import("@/lib/scoreboard");
+  const player = (id: string, team: string, position: string) => ({ id, fullName: `Player ${id}`, position, team, injuryStatus: null }) as unknown as Player;
+  const game = (id: string, homeTeam: string, awayTeam: string, state: string) =>
+    ({ id, season: SEASON, week: 14, homeTeam, awayTeam, state, startTime: new Date("2026-12-04T01:15:00Z"), period: null, clock: null }) as unknown as NflGame;
+  const gamesWith = (thursday: NflGame) => {
+    const sunday = game("g2", "CCC", "DDD", "pre");
+    return new Map([["AAA", thursday], ["BBB", thursday], ["CCC", sunday], ["DDD", sunday]]);
+  };
+  // p1 played Thursday (his game's row never left "pre": the server missed the game); p2 and p3 play Sunday
+  const players = [player("p1", "AAA", "WR"), player("p2", "CCC", "WR"), player("p3", "DDD", "TE")];
+  const line = (playerId: string, points: number, projected: number, stats: Record<string, number> | null) => ({ playerId, points, projected, stats, projStats: null, breakdown: [], opponent: null, gameId: null });
+  const pts = new Map([
+    ["p1", line("p1", 21.4, 14, { gp: 1, rec: 6, rec_yd: 94, rec_td: 1 })],
+    ["p2", line("p2", 0, 12.5, null)],
+    // a zero line before kickoff is not "played"
+    ["p3", line("p3", 0, 9, { gp: 0 })],
+  ]);
+  const input = (games: Map<string, NflGame>) => ({
+    teamId: "A",
+    slots: [
+      { slot: "WR", slotIndex: 0, label: "WR", eligible: ["WR"], playerId: "p1" },
+      { slot: "WR", slotIndex: 1, label: "WR", eligible: ["WR"], playerId: "p2" },
+      { slot: "TE", slotIndex: 0, label: "TE", eligible: ["TE"], playerId: "p3" },
+    ],
+    roster: players.map((p) => ({ playerId: p.id, status: "ACTIVE", player: p })),
+    playersById: new Map(players.map((p) => [p.id, p])),
+    pts,
+    games,
+    adjustments: 0,
+    settings: DEFAULT_SETTINGS,
+  });
+
+  const stale = buildTeamWeekScore(input(gamesWith(game("g1", "AAA", "BBB", "pre"))));
+  const [done, wr2, te] = stale.starters;
+  assert.equal(done!.remainingFraction, 0);
+  assert.equal(done!.liveProjected, 21.4, "his points, not his points plus his whole projection");
+  assert.equal(done!.gameState, "pre");
+  // a "pre" row without played stats still has its whole game to play
+  assert.equal(wr2!.remainingFraction, 1);
+  assert.equal(wr2!.liveProjected, 12.5);
+  assert.equal(te!.remainingFraction, 1);
+  assert.equal(te!.liveProjected, 9);
+  assert.equal(stale.liveProjected, 42.9);
+  assert.equal(stale.variance, POSITION_SD.WR! ** 2 + POSITION_SD.TE! ** 2, "no variance left for the starter who has played");
+  assert.equal(stale.yetToPlay, 2);
+  assert.equal(remainingFraction(game("g1", "AAA", "BBB", "pre")), 1, "the game rule itself is unchanged");
+
+  // the same week once the row is healed ("post"): the same live projection, variance and win probability
+  const healed = buildTeamWeekScore(input(gamesWith(game("g1", "AAA", "BBB", "post"))));
+  assert.equal(healed.liveProjected, stale.liveProjected);
+  assert.equal(healed.variance, stale.variance);
+  const opponent = { liveProjected: 40, variance: 120 };
+  assert.equal(winProbability(stale, opponent), winProbability(healed, opponent));
 });

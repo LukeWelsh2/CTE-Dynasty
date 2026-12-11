@@ -4,7 +4,7 @@
 // injury report and every component behind the score (native <details>, no client JS).
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { Delta, InjuryTag, StatGrid, TeamLogo } from "@/components/ui/core";
+import { Delta, InjuryTag, StatGrid, TeamLogo, TeamName } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import type { PowerRow } from "@/lib/playoffs/view";
 import { cn, fmtPts, ordinal } from "@/lib/utils";
@@ -47,7 +47,8 @@ export function PowerList({ rows, myTeamId }: { rows: PowerRow[]; myTeamId: stri
                   <TeamLogo team={r.team} size={40} />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center">
-                      <span className="truncate text-headline text-ink">{r.team.name}</span>
+                      {/* the sub-line names the manager in full: no first name in front (DESIGN.md §4.4) */}
+                      <TeamName team={r.team} manager={p.owner ? null : undefined} className="text-headline text-ink" />
                       {mine && <YouTag />}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-baseline text-footnote text-muted">

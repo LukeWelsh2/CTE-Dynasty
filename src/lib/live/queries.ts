@@ -15,6 +15,8 @@ import { lastFantasyWeek } from "@/lib/league-week";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import type { PlayoffGameContext } from "@/lib/playoffs/bracket";
 import { matchupRoundLabel, opponentLabel, statLine, weekNeighborTarget } from "@/lib/live/format";
+import { anyPlayedStats, displayMatchupStatus, hubMatchupRefreshDue, matchupRefreshDue, playStateCounts, weekMatchupStatus } from "@/lib/live/game-freshness";
+import { healStaleWeekGames, weekGamesHealedAt } from "@/lib/live/game-heal";
 import { toGameLite } from "@/lib/live/pipeline";
 import type { BigPlay, CardSide, GameLite, MatchupSide, PlayerCell, ScoreboardCard, TeamRef, WpPoint } from "@/lib/live/types";
 
@@ -50,27 +52,62 @@ const lastRefresh = (globalThis as unknown as { __cteBoardRefresh?: Map<string, 
 
 /**
  * Stored matchup rows drive the ticker and live events. When nothing has refreshed them recently
- * (e.g. background jobs are off), recompute the current week before rendering (throttled).
+ * (e.g. background jobs are off), recompute the current week before rendering (throttled). First, when a game row of
+ * the week is stale (still "pre" after kickoff, or "in" with a frozen clock: the server wasn't running its scheduler
+ * through the game), re-sync the week's games from ESPN (game-heal: throttled, short timeout, never throws); rows
+ * computed before such a re-sync are recomputed at once, even right after an import wrote them. `routine: false` (the
+ * League hub): no routine recompute, only when the rows are behind the week's games or predate a re-sync
+ * (hubMatchupRefreshDue).
  */
-async function ensureFreshMatchups(ctx: LeagueContext, week: number, rows: Pick<Matchup, "updatedAt" | "status">[]): Promise<boolean> {
-  if (week !== ctx.week || !rows.length || rows.every((m) => m.status === "FINAL")) return false;
+async function ensureFreshMatchups(
+  ctx: LeagueContext,
+  season: number,
+  week: number,
+  rows: Pick<Matchup, "updatedAt" | "status">[],
+  opts: { routine?: boolean } = {},
+): Promise<boolean> {
+  if (season !== ctx.season || week !== ctx.week || !rows.length || rows.every((m) => m.status === "FINAL")) return false;
+  await healStaleWeekGames(season, week);
+  const games = opts.routine === false ? await db.nflGame.findMany({ where: { season, week, seasonType: "REG" }, select: { state: true } }) : null;
   const oldest = Math.min(...rows.map((m) => m.updatedAt.getTime()));
-  const key = `${ctx.league.id}:${ctx.season}:${week}`;
+  const key = `${ctx.league.id}:${season}:${week}`;
   const now = Date.now();
-  if (now - oldest < 90_000 || now - (lastRefresh.get(key) ?? 0) < 90_000) return false;
+  const timing = { nowMs: now, oldestRowMs: oldest, lastRefreshMs: lastRefresh.get(key) ?? 0, gamesHealedMs: weekGamesHealedAt(season, week) };
+  if (!(games ? hubMatchupRefreshDue({ ...timing, statuses: rows.map((m) => m.status), games }) : matchupRefreshDue(timing))) return false;
   lastRefresh.set(key, now);
-  await refreshWeekMatchups(ctx.league.id, ctx.season, week, ctx.settings);
+  await refreshWeekMatchups(ctx.league.id, season, week, ctx.settings);
   return true;
+}
+
+/**
+ * The League hub's pre-load: the same self-heal as the scoreboard and matchup pages (stale game rows re-synced from
+ * ESPN) for the current week, and the stored matchup rows recomputed when they are behind the week's games or predate
+ * a re-sync (not routinely: that would put a whole week's recompute in front of most hub loads), so the hub's banner
+ * and score cards never show a finished game as upcoming. Never throws: on any failure the hub renders what is stored.
+ */
+export async function ensureCurrentWeekFresh(ctx: LeagueContext): Promise<void> {
+  try {
+    const rows = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: ctx.season, week: ctx.week }, select: { updatedAt: true, status: true } });
+    await ensureFreshMatchups(ctx, ctx.season, ctx.week, rows, { routine: false });
+  } catch (e) {
+    console.error(`[live] current week refresh for the hub failed: ${(e as Error)?.message ?? e}`);
+  }
+}
+
+/**
+ * The home side's live win probability from the board the page already computed (flipped in a regular-season reverse
+ * scoring week, as refreshWeekMatchups stores it): for a stored row still UPCOMING while play has started, which shows
+ * the board's live numbers until its refresh lands (never 0.00 beside starters with points).
+ */
+function boardWinProb(hs: TeamWeekScore, as: TeamWeekScore, flip: boolean): number {
+  const p = winProbability(hs, as);
+  return flip ? 1 - p : p;
 }
 
 function sideCounts(score: TeamWeekScore | undefined) {
   if (!score) return { yetToPlay: 0, inProgress: 0, done: 0 };
-  const withPlayer = score.starters.filter((s) => s.player);
-  return {
-    yetToPlay: withPlayer.filter((s) => s.gameState === "pre").length,
-    inProgress: withPlayer.filter((s) => s.gameState === "in").length,
-    done: withPlayer.filter((s) => s.gameState === "post" || s.gameState === "bye").length,
-  };
+  // a starter with stats has played even while his game's row still says "pre"
+  return playStateCounts(score.starters);
 }
 
 function topRef(line: StarterLine | null) {
@@ -87,16 +124,21 @@ export type ScoreboardCardView = ScoreboardCard & { game: PlayoffGameContext | n
 export async function loadScoreboard(ctx: LeagueContext, week: number): Promise<{ cards: ScoreboardCardView[]; games: GameLite[] }> {
   const where = { leagueId: ctx.league.id, season: ctx.season, week };
   let rows = await db.matchup.findMany({ where, include: { homeTeam: { include: teamInclude }, awayTeam: { include: teamInclude } }, orderBy: { id: "asc" } });
-  if (await ensureFreshMatchups(ctx, week, rows)) {
+  if (await ensureFreshMatchups(ctx, ctx.season, week, rows)) {
     rows = await db.matchup.findMany({ where, include: { homeTeam: { include: teamInclude }, awayTeam: { include: teamInclude } }, orderBy: { id: "asc" } });
   }
   const teamIds = rows.flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((x): x is string => !!x);
   const [standings, board, contexts] = await Promise.all([standingsMap(ctx), weekBoard(ctx.league.id, ctx.season, week, ctx.settings, { teamIds }), playoffGamesFor(ctx.league.id, ctx.season, rows)]);
   const gameOdds = contexts.size ? await playoffGameOdds(ctx.league.id, ctx.season, ctx.settings, rows, contexts, new Map([[week, board.teams]])) : new Map<string, number>();
   const myId = ctx.myTeam?.id ?? null;
+  // what the week's games and stats say: a row still UPCOMING once play has started reads LIVE until its refresh lands
+  const derived = weekMatchupStatus([...new Set(board.games.values())], anyPlayedStats(board.teams.values()));
 
   const cards: ScoreboardCardView[] = rows.map((m) => {
-    const upcoming = m.status === "UPCOMING";
+    const status = displayMatchupStatus(m.status, derived);
+    const upcoming = status === "UPCOMING";
+    // stored row behind the games: the board's live numbers instead of the stored zeros
+    const fromBoard = status !== m.status;
     const hs = m.homeTeamId ? board.teams.get(m.homeTeamId) : undefined;
     const as = m.awayTeamId ? board.teams.get(m.awayTeamId) : undefined;
     // Upcoming weeks use fresh pre-game projections; live / final use the stored (ticker) numbers
@@ -105,20 +147,26 @@ export async function loadScoreboard(ctx: LeagueContext, week: number): Promise<
       return {
         team: teamRef(team, standings),
         seed,
-        score: upcoming ? 0 : isHome ? m.homeScore : m.awayScore,
+        score: upcoming ? 0 : fromBoard ? score?.points ?? 0 : isHome ? m.homeScore : m.awayScore,
         // final cards compare against the pre-game projection
-        projected: upcoming || m.status === "FINAL" ? score?.projected ?? 0 : isHome ? m.homeProjected : m.awayProjected,
+        projected: upcoming || status === "FINAL" ? score?.projected ?? 0 : fromBoard ? score?.liveProjected ?? 0 : isHome ? m.homeProjected : m.awayProjected,
         ...sideCounts(score),
         top: upcoming ? null : topRef(topPerformer(score)),
       };
     };
     const game = contexts.get(m.id) ?? null;
+    const flip = ctx.settings.niche.reverseScoringWeek === m.week && !m.isPlayoff;
     const homeWinProb =
-      gameOdds.get(m.id) ?? (upcoming && hs && as ? winProbability({ liveProjected: hs.projected, variance: hs.variance }, { liveProjected: as.projected, variance: as.variance }) : m.homeWinProb);
+      gameOdds.get(m.id) ??
+      (upcoming && hs && as
+        ? winProbability({ liveProjected: hs.projected, variance: hs.variance }, { liveProjected: as.projected, variance: as.variance })
+        : fromBoard && hs && as
+          ? boardWinProb(hs, as, flip)
+          : m.homeWinProb);
     return {
       id: m.id,
       week: m.week,
-      status: m.status,
+      status,
       label: matchupRoundLabel(m, ctx.settings),
       homeWinProb,
       isMine: !!myId && (m.homeTeamId === myId || m.awayTeamId === myId),
@@ -235,7 +283,7 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
   if (!m) return null;
   const weekRows = await db.matchup.findMany({ where: { leagueId: ctx.league.id, season: m.season, week: m.week }, select: { updatedAt: true, status: true, id: true } });
   let matchup = m;
-  if (await ensureFreshMatchups(ctx, m.week, weekRows)) {
+  if (await ensureFreshMatchups(ctx, m.season, m.week, weekRows)) {
     matchup = (await db.matchup.findFirst({ where: { id }, include: { homeTeam: { include: teamInclude }, awayTeam: { include: teamInclude } } }))!;
   }
   const teamIds = [matchup.homeTeamId, matchup.awayTeamId].filter((x): x is string => !!x);
@@ -254,19 +302,31 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
   const context = contexts.get(matchup.id) ?? null;
   const gameWinProb = context ? (await playoffGameOdds(ctx.league.id, matchup.season, ctx.settings, [matchup], contexts, new Map([[matchup.week, board.teams]]))).get(matchup.id) : undefined;
   const game: MatchupGameView | null = context ? { ...context, homeWinProb: gameWinProb ?? matchup.homeWinProb } : null;
-  const upcoming = matchup.status === "UPCOMING";
+  // what the week's games and stats say (these two teams' lines, the week's other rows): a row still UPCOMING once play
+  // has started reads LIVE, with the board's live numbers, until its refresh lands
+  const derived = weekMatchupStatus([...new Set(board.games.values())], anyPlayedStats(board.teams.values()) || others.some((o) => o.status !== "UPCOMING"));
+  const status = displayMatchupStatus(matchup.status, derived);
+  const upcoming = status === "UPCOMING";
+  const fromBoard = status !== matchup.status;
   const hs = matchup.homeTeamId ? board.teams.get(matchup.homeTeamId) : undefined;
   const as = matchup.awayTeamId ? board.teams.get(matchup.awayTeamId) : undefined;
-  const home = matchup.homeTeam && hs ? matchupSide(matchup.homeTeam, hs, matchup.homeSeed, standings, ctx.settings, upcoming ? { score: 0, projected: hs.projected } : { score: matchup.homeScore, projected: matchup.homeProjected }, dvp) : null;
-  const away = matchup.awayTeam && as ? matchupSide(matchup.awayTeam, as, matchup.awaySeed, standings, ctx.settings, upcoming ? { score: 0, projected: as.projected } : { score: matchup.awayScore, projected: matchup.awayProjected }, dvp) : null;
-  const homeWinProb = upcoming && hs && as ? winProbability({ liveProjected: hs.projected, variance: hs.variance }, { liveProjected: as.projected, variance: as.variance }) : matchup.homeWinProb;
+  const shown = (t: TeamWeekScore, score: number, projected: number) => (upcoming ? { score: 0, projected: t.projected } : fromBoard ? { score: t.points, projected: t.liveProjected } : { score, projected });
+  const home = matchup.homeTeam && hs ? matchupSide(matchup.homeTeam, hs, matchup.homeSeed, standings, ctx.settings, shown(hs, matchup.homeScore, matchup.homeProjected), dvp) : null;
+  const away = matchup.awayTeam && as ? matchupSide(matchup.awayTeam, as, matchup.awaySeed, standings, ctx.settings, shown(as, matchup.awayScore, matchup.awayProjected), dvp) : null;
+  const flip = ctx.settings.niche.reverseScoringWeek === matchup.week && !matchup.isPlayoff;
+  const homeWinProb =
+    upcoming && hs && as
+      ? winProbability({ liveProjected: hs.projected, variance: hs.variance }, { liveProjected: as.projected, variance: as.variance })
+      : fromBoard && hs && as
+        ? boardWinProb(hs, as, flip)
+        : matchup.homeWinProb;
   const games: Record<string, GameLite> = {};
   for (const g of new Set(board.games.values())) games[g.id] = toGameLite(g as NflGame);
   const wpHistory: WpPoint[] = wp.map((p) => ({ at: p.at.toISOString(), homeWinProb: p.homeWinProb, homeScore: p.homeScore, awayScore: p.awayScore }));
   const plays = await loadBigPlays(ctx.league.id, matchup.season, matchup.week, { teamIds, take: 30 });
   return {
     // locked: an imported result (Matchup.locked) — its stored score is official, the lineups weren't imported
-    matchup: { id: matchup.id, week: matchup.week, season: matchup.season, status: matchup.status, homeWinProb, label: matchupRoundLabel(matchup, ctx.settings), isPlayoff: matchup.isPlayoff, game, locked: matchup.locked, source: matchup.source },
+    matchup: { id: matchup.id, week: matchup.week, season: matchup.season, status, homeWinProb, label: matchupRoundLabel(matchup, ctx.settings), isPlayoff: matchup.isPlayoff, game, locked: matchup.locked, source: matchup.source },
     home,
     away,
     games,
@@ -274,7 +334,7 @@ export async function loadMatchupDetail(ctx: LeagueContext, id: string) {
     plays,
     others: others.map((o) => ({
       id: o.id,
-      status: o.status,
+      status: displayMatchupStatus(o.status, derived),
       home: o.homeTeam ? { id: o.homeTeam.id, abbrev: o.homeTeam.abbrev, primaryColor: o.homeTeam.primaryColor, score: o.homeScore, projected: o.homeProjected } : null,
       away: o.awayTeam ? { id: o.awayTeam.id, abbrev: o.awayTeam.abbrev, primaryColor: o.awayTeam.primaryColor, score: o.awayScore, projected: o.awayProjected } : null,
     })),

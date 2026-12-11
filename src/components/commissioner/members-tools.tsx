@@ -4,8 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Copy, KeyRound, Loader2, Mail, Pencil, Plus, RefreshCw, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
-import { Alert, buttonClass, TeamLogo } from "@/components/ui/core";
+import { Alert, buttonClass, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import {
   addExpansionTeam,
@@ -194,6 +195,7 @@ export function ResetLinkButton({
 
 export function InviteForm({ openTeams, canInviteCo }: { openTeams: { id: string; name: string }[]; canInviteCo: boolean }) {
   const { pending, run } = useAction();
+  const teamLabel = useTeamLabel();
   const [email, setEmail] = useState("");
   const [teamId, setTeamId] = useState(openTeams[0]?.id ?? "");
   const [role, setRole] = useState<"MANAGER" | "CO_COMMISSIONER">("MANAGER");
@@ -226,7 +228,7 @@ export function InviteForm({ openTeams, canInviteCo }: { openTeams: { id: string
             <option value="">First unclaimed team</option>
             {openTeams.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {teamLabel(t)}
               </option>
             ))}
           </select>
@@ -410,7 +412,11 @@ export function TeamActions({
       <Modal
         open={modal === "edit"}
         onClose={() => setModal(null)}
-        title={`Edit ${team.name}`}
+        title={
+          <>
+            Edit <TeamName team={team} wrap />
+          </>
+        }
         footer={
           <>
             <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setModal(null)}>
@@ -475,7 +481,11 @@ export function TeamActions({
       <Modal
         open={modal === "assign"}
         onClose={() => setModal(null)}
-        title={`Assign ${team.name}`}
+        title={
+          <>
+            Assign <TeamName team={team} wrap />
+          </>
+        }
         size="sm"
         footer={
           <>

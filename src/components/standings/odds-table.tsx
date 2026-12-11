@@ -5,6 +5,8 @@ import type { ClinchStatus } from "@/lib/sim/clinch";
 import type { TeamLite } from "@/lib/playoffs/view";
 import { cn, fmtPts, record } from "@/lib/utils";
 import { MARKER_INFO } from "@/lib/sim/clinch";
+import { teamLabel } from "@/lib/manager-label";
+import { TeamName } from "@/components/ui/core";
 import { fmtProb, OddsCell, TeamCell } from "./bits";
 import type { PhoneOddsRow } from "./odds-list";
 
@@ -150,7 +152,22 @@ function heat(p: number) {
   } as React.CSSProperties;
 }
 
-export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }: { rows: OddsRow[]; playoffTeams: number; byes: number; myTeamId: string | null; simulations: number }) {
+export function SeedHeatmap({
+  rows,
+  playoffTeams,
+  byes,
+  myTeamId,
+  simulations,
+  managerNames,
+}: {
+  rows: OddsRow[];
+  playoffTeams: number;
+  byes: number;
+  myTeamId: string | null;
+  simulations: number;
+  /** teamId → manager first name (loadManagerFirstNames) for the plain-string tooltips; the names themselves use <TeamName> */
+  managerNames?: Record<string, string>;
+}) {
   const sorted = [...rows].sort((a, b) => (a.odds.avgSeed ?? 99) - (b.odds.avgSeed ?? 99) || b.odds.playoffPct - a.odds.playoffPct);
   const seeds = Array.from({ length: playoffTeams }, (_, i) => i + 1);
   return (
@@ -176,17 +193,17 @@ export function SeedHeatmap({ rows, playoffTeams, byes, myTeamId, simulations }:
               const cells = [...seeds.map((s) => ({ key: `#${s}`, p: o.seedDist[s - 1] ?? 0, label: `the #${s} seed` })), { key: "out", p: out, label: "missing the playoffs" }];
               return (
                 <tr key={team.id}>
-                  <th scope="row" title={team.name} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-bold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <th scope="row" title={teamLabel(team.name, managerNames?.[team.id])} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-bold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
                     {/* phones: the abbreviation keeps every seed column on screen */}
                     <span className="sm:hidden">{team.abbrev}</span>
-                    <span className="hidden sm:inline">{team.name}</span>
+                    <TeamName team={team} className="hidden max-w-[154px] sm:inline-flex" />
                   </th>
                   {cells.map((c) => {
                     const text = c.p >= 1 ? "100" : c.p >= 0.995 ? ">99" : c.p >= 0.005 ? String(Math.round(c.p * 100)) : c.p > 0 ? "<1" : "";
                     return (
                       <td
                         key={c.key}
-                        title={`${team.name}: ${fmtProb(c.p)} chance of ${c.label}`}
+                        title={`${teamLabel(team.name, managerNames?.[team.id])}: ${fmtProb(c.p)} chance of ${c.label}`}
                         style={c.p > 0 ? heat(c.p) : undefined}
                         className={cn(
                           "h-8 min-w-[34px] rounded-sm text-center font-bold tabular-nums sm:min-w-[40px]",

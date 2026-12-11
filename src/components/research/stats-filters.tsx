@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { Modal, SearchField, SegmentedControl, Toggle } from "@/components/ui/client";
 import { Button, buttonClass } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { STATS_PATH, filtersToQuery, type PlayerFilters } from "@/lib/players/filters";
 import { settleResearchScroll } from "./research-tabs";
 
@@ -69,6 +70,8 @@ function StatsFiltersSheet({
 }) {
   const router = useRouter();
   const formId = useId();
+  // an <option> is plain text: the team with its manager's first name as a string ("Avery - Gridiron Gang")
+  const teamLabel = useTeamLabel();
   const [d, setD] = useState<Draft>({
     q: filters.q,
     nfl: filters.nfl ?? "",
@@ -144,7 +147,7 @@ function StatsFiltersSheet({
               <option value="">Any Team</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.abbrev})
+                  {teamLabel(t)} ({t.abbrev})
                 </option>
               ))}
             </select>

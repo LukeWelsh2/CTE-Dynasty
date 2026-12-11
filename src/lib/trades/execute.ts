@@ -2,6 +2,7 @@
 // league-wide side effects (notifications, chat posts, live events). Safe to import from background jobs.
 import type { AcquisitionType, Prisma, TradeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
+import { teamLabelOf } from "@/lib/manager-names";
 import { resolveSettings, type LeagueSettings } from "@/lib/settings/schema";
 import { addPlayerToTeam, adjustFaab, broadcastTransaction, dropPlayerFromTeam, movePlayer } from "@/lib/roster-ops";
 import { leagueUserIds, notify, teamUserIds, type NotificationType } from "@/lib/notify";
@@ -487,7 +488,7 @@ export async function reverseTrade(tradeId: string, opts: { actorId: string; not
             await tx.draftPick.update({ where: { id: a.pickId }, data: { ownerTeamId: a.fromTeamId } });
           } else if (a.type === "FAAB" && a.faabAmount) {
             const to = await tx.team.findUniqueOrThrow({ where: { id: a.toTeamId }, select: { faabBalance: true, name: true } });
-            if (to.faabBalance < a.faabAmount) throw new TradeError(`${to.name} only has $${to.faabBalance} FAB left — adjust FAB manually before reversing.`);
+            if (to.faabBalance < a.faabAmount) throw new TradeError(`${await teamLabelOf(trade.leagueId, { id: a.toTeamId, name: to.name })} only has $${to.faabBalance} FAB left — adjust FAB manually before reversing.`);
             await adjustFaab(tx, { leagueId: trade.leagueId, teamId: a.toTeamId, season: state.season, amount: -a.faabAmount, reason: "TRADE", refType: "trade_reversal", refId: trade.id });
             await adjustFaab(tx, { leagueId: trade.leagueId, teamId: a.fromTeamId, season: state.season, amount: a.faabAmount, reason: "TRADE", refType: "trade_reversal", refId: trade.id });
           }

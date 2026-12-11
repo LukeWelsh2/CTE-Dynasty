@@ -3,7 +3,8 @@
 //                    (three-team trades: one row per team).
 //   HowItsGoing:     points since the trade per side (howItsGoing from @/lib/trades/results) as two rows over a split bar.
 //   SideCounts:      what one team received, counted.
-import { TeamLogo, YouTag } from "@/components/ui/core";
+import { TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
 import { Icon } from "@/components/ui/icons";
 import { NumCol } from "@/components/community/bits";
 import { sideColor } from "@/components/trades/value-display";
@@ -37,7 +38,7 @@ export function TradeScoreboard({ trade, viewerTeamId }: { trade: TradeView; vie
     const team = (t: typeof a) => (
       <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
         <TeamLogo team={t} size={48} />
-        <span className="max-w-full truncate text-footnote text-muted" title={t.name}>
+        <span className="max-w-full truncate text-footnote text-muted" title={teamLabel(t.name, t.manager)}>
           <span className="sr-only">{t.name} </span>
           {dash(t.record) || t.abbrev}
         </span>
@@ -85,7 +86,7 @@ export function TradeScoreboard({ trade, viewerTeamId }: { trade: TradeView; vie
               <TeamLogo team={t} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-headline text-ink">{t.name}</span>
+                  <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} title={teamLabel(t.name, t.manager)} className="text-headline text-ink" />
                   {t.teamId === viewerTeamId && <YouTag />}
                 </span>
                 <span className="block truncate text-footnote text-muted">
@@ -118,7 +119,7 @@ export function HowItsGoing({ trade, sides, viewerTeamId }: { trade: TradeView; 
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-headline text-ink">{t.name}</span>
+                  <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} title={teamLabel(t.name, t.manager)} className="text-headline text-ink" />
                   {t.teamId === viewerTeamId && <YouTag />}
                 </span>
                 <span className="block truncate text-footnote text-muted">

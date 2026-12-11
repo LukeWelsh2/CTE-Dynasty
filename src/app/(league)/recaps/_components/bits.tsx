@@ -1,10 +1,11 @@
 // Small presentational pieces shared by the recap archive and week pages (server-safe).
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Armchair, CloudRain, Clover, Flame, Lightbulb, Minus, Swords, ThumbsDown, Trophy, Waves } from "lucide-react";
-import { InfoButton, TeamLogo } from "@/components/ui/core";
+import { InfoButton, TeamLogo, TeamName as KitTeamName } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { fmtNum } from "@/lib/recap/compute";
-import type { AwardKey, RecapTeam } from "@/lib/recap/types";
+import { recapTeamManager, type AwardKey, type RecapTeam } from "@/lib/recap/types";
+import { teamLabel } from "@/lib/manager-label";
 
 export function pts(n: number, decimals: number) {
   return fmtNum(n, decimals);
@@ -52,17 +53,30 @@ export const AWARD_SHORT: Record<AwardKey, string> = {
   WAIVER_HERO: "Waiver hero",
 };
 
+/**
+ * The manager's first name for a recap team: from the recap's own snapshot (the owner when the recap was made), so an
+ * old recap keeps that season's manager. None when the snapshot has no owner.
+ */
+export function recapManager(team: Pick<RecapTeam, "owner" | "manager">): string | null {
+  return recapTeamManager(team);
+}
+
+/** A recap team: logo + "Avery - Gridiron Gang" (the kit TeamName; with `showRecord` the owner is on the line below, so no prefix). */
 export function TeamName({ team, className, logo = 24, showRecord = false }: { team: RecapTeam; className?: string; logo?: number | false; showRecord?: boolean }) {
+  const ownerBelow = showRecord && !!team.owner;
+  const manager = ownerBelow ? null : recapManager(team);
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
       {logo !== false && <RecapLogo team={team} size={logo} />}
       <span className="min-w-0">
         {team.id ? (
-          <Link href={`/teams/${team.id}`} title={team.name} className="block truncate font-bold leading-6 text-ink [@media(hover:hover)]:hover:text-brand-600 [@media(hover:hover)]:hover:underline dark:[@media(hover:hover)]:hover:text-brand-400">
-            {team.name}
+          <Link href={`/teams/${team.id}`} title={teamLabel(team.name, manager)} className="flex min-w-0 font-bold leading-6 text-ink [@media(hover:hover)]:hover:text-brand-600 [@media(hover:hover)]:hover:underline dark:[@media(hover:hover)]:hover:text-brand-400">
+            <KitTeamName team={team} manager={manager} />
           </Link>
         ) : (
-          <span className="block truncate font-bold">{team.name}</span>
+          <span className="flex min-w-0 font-bold">
+            <KitTeamName team={team} manager={manager} />
+          </span>
         )}
         {showRecord && (team.record || team.owner) && (
           <span className="block truncate text-footnote text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>

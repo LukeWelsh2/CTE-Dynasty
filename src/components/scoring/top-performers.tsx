@@ -3,6 +3,7 @@
 // lineups — by points once games start, by projection before kickoff ("Top Projections"). Each 64px row: the cut-out
 // photo, the name, position badge + NFL team · fantasy team (+ YOU), then label-over-value columns (Pts and Proj; Proj
 // only before kickoff). A row opens the player's card.
+import { TeamName } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill, RosterStat, YouTag, fmtPoints } from "@/components/ui/fantasy";
 import { topPlayers } from "@/lib/live/format";
 import type { PlayerCell } from "@/lib/live/types";
@@ -54,7 +55,7 @@ export function TopPerformers({
                   {p.position !== "DEF" && <span className="shrink-0">{p.nflTeam ?? "FA"}</span>}
                   <InjuryLetter status={p.injuryStatus} />
                   <span className="shrink-0">·</span>
-                  <span className="min-w-0 truncate max-[389px]:hidden">{c.team.name}</span>
+                  <TeamName team={c.team} className="max-[389px]:hidden" />
                   <span className="shrink-0 min-[390px]:hidden">{c.team.abbrev}</span>
                   {mine && <YouTag className="ml-0.5" />}
                 </span>

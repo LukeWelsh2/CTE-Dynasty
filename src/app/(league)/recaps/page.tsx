@@ -4,13 +4,13 @@
 // week as a row (the top scorer's disc, the headline, "Week n · Emailed", HIGH). Completed weeks without a recap open
 // too (the recap is written on demand).
 import type { Metadata } from "next";
-import { Alert, ButtonLink, EmptyState, MoreLink, PageHeader, SectionBar, SegmentedLinks } from "@/components/ui/core";
+import { Alert, ButtonLink, EmptyState, MoreLink, PageHeader, SectionBar, SegmentedLinks, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { Icon } from "@/components/ui/icons";
 import { DiscRow, NumCol } from "@/components/community/bits";
 import { getLeagueContext } from "@/lib/league";
 import { loadRecapArchive, recapHref, recapTeaserData } from "@/lib/recap/queries";
-import { fmtWhen, pts, RecapLogo, teamOf } from "./_components/bits";
+import { fmtWhen, pts, RecapLogo, recapManager, teamOf } from "./_components/bits";
 import { BackfillRecapsButton } from "./_components/backfill-button";
 import { RecapTeaser } from "./_components/teaser";
 
@@ -122,7 +122,15 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
           )}
           <p className="mt-3 text-footnote text-muted">
             {written} of {archive.cards.length} week{archive.cards.length === 1 ? "" : "s"} written · {emailed} emailed
-            {seasonHigh ? ` · season high ${pts(seasonHigh.score, d)} by ${feature.teams[seasonHigh.teamId]?.name ?? "a team"} in Week ${seasonHigh.week}` : ""}
+            {seasonHigh ? (
+              <>
+                {` · season high ${pts(seasonHigh.score, d)} by `}
+                {feature.teams[seasonHigh.teamId] ? <TeamName team={feature.teams[seasonHigh.teamId]} manager={recapManager(feature.teams[seasonHigh.teamId])} wrap className="font-medium" /> : "a team"}
+                {` in Week ${seasonHigh.week}`}
+              </>
+            ) : (
+              ""
+            )}
           </p>
         </>
       )}

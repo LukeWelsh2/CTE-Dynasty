@@ -6,6 +6,7 @@ import "server-only";
 import type { NflGame } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName, TEAM_MANAGER_INCLUDE, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 import { canStart, weekGamesByTeam } from "@/lib/lineup";
 import { expandSlots } from "@/lib/settings/schema";
 import { latestInjuryReports } from "@/lib/players/injury-data";
@@ -59,7 +60,8 @@ export interface InactiveRow {
   owner: OwnerTagTeam | null;
   rosterStatus: string | null;
   /** fantasy team starting him this week (lineup slot label) */
-  starter: { teamId: string; abbrev: string; name: string; isMine: boolean; slot: string; carried: boolean } | null;
+  /** `manager`: the starting team's manager first name ("Avery - Gridiron Gang"), null for none */
+  starter: { teamId: string; abbrev: string; name: string; manager: string | null; isMine: boolean; slot: string; carried: boolean } | null;
   risk: LineupRisk | null;
 }
 
@@ -90,11 +92,11 @@ export async function loadInactives(ctx: LeagueContext, f: InactiveFilters): Pro
   const latest = await latestInjuryReports();
   const reportIds = [...latest.values()].filter((r) => r.status !== "Active").map((r) => r.playerId);
   const [spots, games, lineupRows, idx, teams] = await Promise.all([
-    db.rosterSpot.findMany({ where: { leagueId }, include: { team: true } }),
+    db.rosterSpot.findMany({ where: { leagueId }, include: { team: { include: TEAM_MANAGER_INCLUDE } } }),
     weekGamesByTeam(ctx.season, ctx.week),
     db.lineupSlot.findMany({ where: { leagueId, season: ctx.season, week: { lte: ctx.week } }, select: { teamId: true, week: true, slot: true, slotIndex: true, playerId: true } }),
     getLeagueIndexes(leagueId, ctx.season, settings, ctx.week),
-    db.team.findMany({ where: { leagueId }, select: { id: true, name: true, abbrev: true } }),
+    db.team.findMany({ where: { leagueId }, select: { id: true, name: true, abbrev: true, ...TEAM_MANAGER_SELECT } }),
   ]);
   const spotBy = new Map(spots.map((s) => [s.playerId, s]));
   const teamBy = new Map(teams.map((t) => [t.id, t]));
@@ -117,7 +119,7 @@ export async function loadInactives(ctx: LeagueContext, f: InactiveFilters): Pro
       const spot = spotBy.get(r.playerId);
       if (!spot || spot.teamId !== r.teamId || !canStart(spot.status, settings)) continue;
     }
-    starters.set(r.playerId, { teamId: t.id, abbrev: t.abbrev, name: t.name, isMine: t.id === ctx.myTeam?.id, slot: labels.get(`${r.slot}:${r.slotIndex}`) ?? r.slot, carried: isCarried });
+    starters.set(r.playerId, { teamId: t.id, abbrev: t.abbrev, name: t.name, manager: managerFirstName(t), isMine: t.id === ctx.myTeam?.id, slot: labels.get(`${r.slot}:${r.slotIndex}`) ?? r.slot, carried: isCarried });
   }
 
   const players = await db.player.findMany({
@@ -151,7 +153,7 @@ export async function loadInactives(ctx: LeagueContext, f: InactiveFilters): Pro
       group: injuryGroup(injury.status),
       severity: injurySeverity(injury.status),
       owner: spot
-        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: spot.teamId === ctx.myTeam?.id }
+        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: spot.teamId === ctx.myTeam?.id, manager: managerFirstName(spot.team) }
         : null,
       rosterStatus: spot && spot.status !== "ACTIVE" ? spot.status : null,
       starter,

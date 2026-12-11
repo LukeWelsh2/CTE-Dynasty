@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { teamLabelOf } from "@/lib/manager-names";
 import { resolveSettings, type LeagueSettings } from "@/lib/settings/schema";
 import { refreshWeekMatchups } from "@/lib/scoreboard";
 import { searchName } from "@/lib/utils";
@@ -182,7 +183,7 @@ export async function setDuesPaid(raw: { teamId: string; paid: boolean }): Promi
     await writeSettings(ctx, next, { action: "dues.update", note: `${team.name} dues marked ${input.paid ? "paid" : "unpaid"}`, details: { teamId: team.id, paid: input.paid } });
     revalidatePath("/commissioner/members");
     revalidatePath("/commissioner");
-    return { ok: true, message: `${team.name}: dues ${input.paid ? "paid" : "unpaid"}.` };
+    return { ok: true, message: `${await teamLabelOf(ctx.league.id, team)}: dues ${input.paid ? "paid" : "unpaid"}.` };
   } catch (e) {
     return fail(e);
   }

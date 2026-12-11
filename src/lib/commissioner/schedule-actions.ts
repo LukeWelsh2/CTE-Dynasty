@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { teamLabelOf } from "@/lib/manager-names";
 import { refreshWeekMatchups } from "@/lib/scoreboard";
 import { firstWeekAfterLocked, isLockedMatchup, lockedRangeMessage, lockedWeekMessage } from "@/lib/matchup-lock";
 import { lastFantasyWeek } from "@/lib/league-week";
@@ -125,7 +126,7 @@ export async function addScoreAdjustment(raw: { teamId: string; week: number; po
     await refreshWeekMatchups(ctx.league.id, ctx.season, input.week, ctx.settings);
     await notifyTeam(ctx, team.id, "Score adjustment", `Week ${input.week}: ${pts > 0 ? "+" : ""}${pts} points (${input.reason})`, "/scoring");
     revalidateSchedule();
-    return { ok: true, message: `${pts > 0 ? "+" : ""}${pts} points for ${team.name} in Week ${input.week}; matchups recalculated.` };
+    return { ok: true, message: `${pts > 0 ? "+" : ""}${pts} points for ${await teamLabelOf(ctx.league.id, team)} in Week ${input.week}; matchups recalculated.` };
   } catch (e) {
     return fail(e);
   }

@@ -1,7 +1,8 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, ButtonLink, EmptyState, MoreLink, PageHeader, Panel, SectionHeader, SummaryStrip } from "@/components/ui/core";
+import { Badge, ButtonLink, EmptyState, MoreLink, PageHeader, Panel, SectionHeader, SummaryStrip, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { TradesNav, TradeRulesStrip } from "@/components/trades/trade-nav";
 import { StatusBadge, TradeCard } from "@/components/trades/trade-card";
@@ -159,17 +160,27 @@ export default async function CommissionerTradesPage() {
                       )}
                     </div>
                     <ul className="space-y-1 text-callout leading-snug sm:text-footnote">
-                      {t.teams.map((tm) => (
-                        <li key={tm.teamId}>
-                          <b className="text-ink">{tm.name}</b> <span className="text-muted">gets</span>{" "}
-                          <span className="text-ink">
-                            {t.assets
-                              .filter((x) => x.toTeamId === tm.teamId)
-                              .map((x) => x.label)
-                              .join(", ") || "nothing"}
-                          </span>
-                        </li>
-                      ))}
+                      {t.teams.map((tm) => {
+                        const got = t.assets.filter((x) => x.toTeamId === tm.teamId);
+                        return (
+                          <li key={tm.teamId}>
+                            <b className="text-ink">
+                              <TeamName team={{ id: tm.teamId, name: tm.name }} wrap />
+                            </b>{" "}
+                            <span className="text-muted">gets</span>{" "}
+                            <span className="text-ink">
+                              {got.length
+                                ? got.map((x, i) => (
+                                    <Fragment key={x.id}>
+                                      {i > 0 && ", "}
+                                      <AssetLabel label={x.label} pick={x.pick} />
+                                    </Fragment>
+                                  ))
+                                : "nothing"}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                     <div className="flex flex-wrap items-center gap-2">
                       <ButtonLink href={`/trades/${t.id}`} variant="secondary" size="sm">
@@ -228,5 +239,18 @@ export default async function CommissionerTradesPage() {
         </Panel>
       </div>
     </div>
+  );
+}
+
+/** A stored asset label. A pick's "(Team)" gets the manager's first name in front when it still names the pick's
+ *  original team; otherwise (a renamed team, any other asset) the label as stored. */
+function AssetLabel({ label, pick }: { label: string; pick?: { originalTeamId: string; originalTeamName: string } }) {
+  const name = pick?.originalTeamName;
+  const tail = name ? `(${name})` : "";
+  if (!pick || !name || !label.endsWith(tail)) return <>{label}</>;
+  return (
+    <>
+      {label.slice(0, label.length - tail.length)}(<TeamName team={{ id: pick.originalTeamId, name }} wrap />)
+    </>
   );
 }

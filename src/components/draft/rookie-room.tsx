@@ -10,7 +10,8 @@ import Link from "next/link";
 import { ArrowDown, ArrowLeftRight, ArrowUp, Check, ChevronRight, Clock, Search, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo } from "@/components/ui/core";
+import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo, TeamName } from "@/components/ui/core";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { roundPickLabel, moveItem } from "@/lib/draft/logic";
@@ -50,6 +51,7 @@ export function RookieRoom({ initial }: { initial: RookieRoomState }) {
   const [tab, setTab] = useState<Tab>("players");
   const [confirm, setConfirm] = useState<RoomPlayer | null>(null);
   const [usePickId, setUsePickId] = useState<string | null>(null);
+  const teamLabel = useTeamLabel();
 
   const d = state.draft;
   const teamsById = useMemo(() => new Map(state.teams.map((t) => [t.id, t])), [state.teams]);
@@ -210,7 +212,7 @@ export function RookieRoom({ initial }: { initial: RookieRoomState }) {
                 <select className="input" value={chosenPick.pickId} onChange={(e) => setUsePickId(e.target.value)}>
                   {usablePicks.map((p) => (
                     <option key={p.pickId} value={p.pickId}>
-                      {roundPickLabel(p.round, p.pickInRound)} · {teamsById.get(p.ownerTeamId)?.name ?? "?"}
+                      {roundPickLabel(p.round, p.pickInRound)} · {((t) => (t ? teamLabel(t) : "?"))(teamsById.get(p.ownerTeamId))}
                       {current && p.pickId === current.pickId ? " (on the clock)" : " (skipped)"}
                     </option>
                   ))}
@@ -219,7 +221,11 @@ export function RookieRoom({ initial }: { initial: RookieRoomState }) {
             )}
             {chosenTeam && chosenPick.ownerTeamId !== state.myTeamId && (
               <Alert tone="warn">
-                Commissioner pick for <strong>{chosenTeam.name}</strong>.
+                Commissioner pick for{" "}
+                <strong>
+                  <TeamName team={chosenTeam} wrap />
+                </strong>
+                .
               </Alert>
             )}
           </div>
@@ -251,6 +257,7 @@ function OnClockCard({
   // only the clock ticks; the big lists don't re-render every second
   const now = useNow(offset, 500, state.serverNow);
   const { ref, past } = useScrolledPast<HTMLDivElement>();
+  const teamLabel = useTeamLabel();
   const d = state.draft;
   if (d.status === "COMPLETE") {
     return (
@@ -329,8 +336,8 @@ function OnClockCard({
               {d.status === "LIVE" && <span aria-hidden className="live-dot h-2 w-2 bg-live" />}
               {eyebrow}
             </div>
-            <div title={team?.name} className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em] text-ink sm:text-[22px]">
-              {team?.name ?? "—"}
+            <div className="flex min-w-0 text-[20px] font-bold leading-6 tracking-[-0.01em] text-ink sm:text-[22px]">
+              {team ? <TeamName team={team} title={teamLabel(team)} /> : "—"}
             </div>
             {current && (
               <div className="mt-0.5 truncate text-footnote text-muted">
@@ -666,6 +673,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
     const c = cur.getBoundingClientRect();
     if (c.right > s.right || c.left < s.left + 44) el.scrollLeft += c.left - s.left - 52;
   }, []);
+  const teamLabel = useTeamLabel();
   const rounds = [...new Set(state.picks.map((p) => p.round))].sort((a, b) => a - b);
   const cell = new Map(state.picks.map((p) => [`${p.originalTeamId}|${p.round}`, p]));
   const currentId = state.draft.status === "COMPLETE" ? null : state.picks[state.draft.currentIndex]?.pickId;
@@ -693,7 +701,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                 <th key={t.id} className="px-1 pb-1 text-center align-bottom">
                   <div className="flex flex-col items-center gap-0.5">
                     <TeamLogo team={t} size={28} />
-                    <span className={cn("max-w-[104px] truncate text-footnote font-semibold", t.id === state.myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={t.name}>
+                    <span className={cn("max-w-[104px] truncate text-footnote font-semibold", t.id === state.myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")} title={teamLabel(t)}>
                       {t.abbrev}
                     </span>
                     <span className="text-badge font-medium text-muted">Slot {i + 1}</span>
@@ -730,7 +738,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                           <Link
                             href={`/trades/new?pick=${p.pickId}`}
                             className="-m-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel hover:text-ink"
-                            title={mine ? "Offer this pick in a trade" : `Trade for this pick (${owner?.name ?? "owner"})`}
+                            title={mine ? "Offer this pick in a trade" : `Trade for this pick (${owner ? teamLabel(owner) : "owner"})`}
                             aria-label={mine ? `Offer pick ${roundPickLabel(p.round, p.pickInRound)} in a trade` : `Trade for pick ${roundPickLabel(p.round, p.pickInRound)}`}
                           >
                             <ArrowLeftRight size={13} />
@@ -740,7 +748,7 @@ function DraftBoard({ state, teamsById, skipped }: { state: RookieRoomState; tea
                         )}
                       </div>
                       {traded && owner && (
-                        <div className="truncate text-footnote font-semibold leading-4 text-brand-600 dark:text-brand-400" title={`${owner.name} (via ${t.name})`}>
+                        <div className="truncate text-footnote font-semibold leading-4 text-brand-600 dark:text-brand-400" title={`${teamLabel(owner)} (via ${teamLabel(t)})`}>
                           {owner.abbrev} <span className="font-normal text-muted">via {t.abbrev}</span>
                         </div>
                       )}

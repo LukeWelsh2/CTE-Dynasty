@@ -289,10 +289,20 @@ export function matchesRankAvailability(a: RankAvail, ownerTeamId: string | null
   return matchesAvailability(a, ownerTeamId, myTeamId);
 }
 
-/** The Players picker's options (title — sub), in the spec's order; "My Roster" only with a team. */
-export function availabilityOptions(opts: { hasTeam: boolean; teamName?: string | null; rookies?: boolean; myTeams?: boolean }): { value: string; label: string; sub: string }[] {
-  const out: { value: string; label: string; sub: string }[] = [{ value: "all", label: "All Players", sub: "Rostered or not" }];
-  if (opts.hasTeam) out.push({ value: "mine", label: "My Roster", sub: opts.teamName || "Your players" });
+/**
+ * The Players picker's options (title — sub), in the spec's order; "My Roster" only with a team. `team` (my team's id
+ * and name) makes "My Roster"'s sub-line the team with its manager's first name (the picker renders it with TeamName).
+ */
+export function availabilityOptions(opts: {
+  hasTeam: boolean;
+  teamName?: string | null;
+  team?: { id: string; name: string } | null;
+  rookies?: boolean;
+  myTeams?: boolean;
+}): { value: string; label: string; sub: string; team?: { id: string; name: string } }[] {
+  const out: { value: string; label: string; sub: string; team?: { id: string; name: string } }[] = [{ value: "all", label: "All Players", sub: "Rostered or not" }];
+  if (opts.hasTeam)
+    out.push({ value: "mine", label: "My Roster", sub: opts.team?.name || opts.teamName || "Your players", ...(opts.team ? { team: { id: opts.team.id, name: opts.team.name } } : {}) });
   if (opts.hasTeam && opts.myTeams) out.push({ value: "myteams", label: "My NFL Teams", sub: "Stories about your players' NFL teams" });
   out.push({ value: "fa", label: "Free Agents", sub: "Not on a league roster" });
   out.push({ value: "rostered", label: "Rostered", sub: "On any league roster" });

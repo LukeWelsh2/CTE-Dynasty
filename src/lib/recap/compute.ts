@@ -334,6 +334,33 @@ export function sideResults(matchups: readonly AwardMatchup[]): SideResult[] {
 }
 
 /**
+ * A sentence in parts: plain text, or a team. The web recap sets each team with its manager's first name (<TeamName>);
+ * plain text (emails, tests) joins the team's name (joinLineParts).
+ */
+export type RecapLinePart = string | { team: { id: string; name: string } };
+
+/** The plain string of a sentence in parts: each team is its name. */
+export function joinLineParts(parts: readonly RecapLinePart[]): string {
+  return parts.map((p) => (typeof p === "string" ? p : p.team.name)).join("");
+}
+
+/** recapGameLine in parts (the team names as { team }). */
+export function recapGameParts(
+  g: Pick<RecapPlayoffGame, "leg" | "legs" | "homeTotal" | "awayTotal" | "decided" | "winnerTeamId">,
+  home: { id: string; name: string },
+  away: { id: string; name: string },
+  decimals: number,
+): RecapLinePart[] {
+  const f = (n: number) => fmtNum(n, decimals);
+  const homeAhead = g.decided && g.winnerTeamId ? g.winnerTeamId === home.id : g.homeTotal > g.awayTotal;
+  const [a, b, at, bt] = homeAhead ? [{ team: home }, { team: away }, g.homeTotal, g.awayTotal] : [{ team: away }, { team: home }, g.awayTotal, g.homeTotal];
+  if (g.decided)
+    return at === bt ? [a, " and ", b, ` finished level at ${f(at)} over ${g.legs} weeks; `, a, " won on the tiebreaker"] : [a, " beat ", b, ` ${f(at)}–${f(bt)} over ${g.legs} weeks`];
+  if (g.homeTotal === g.awayTotal) return [`Level at ${f(g.homeTotal)} after week ${g.leg} of ${g.legs}`];
+  return [a, " leads ", b, ` ${f(at)}–${f(bt)} after week ${g.leg} of ${g.legs}`];
+}
+
+/**
  * Where a multi-week playoff game stood at the end of the recap's week: "Aces leads Dukes 140.00–100.00 after week 1
  * of 2", "Level at 120.00 after week 1 of 2", "Aces beat Dukes 245.00–230.00 over 2 weeks".
  */
@@ -343,24 +370,31 @@ export function recapGameLine(
   away: { id: string; name: string },
   decimals: number,
 ): string {
-  const f = (n: number) => fmtNum(n, decimals);
-  const homeAhead = g.decided && g.winnerTeamId ? g.winnerTeamId === home.id : g.homeTotal > g.awayTotal;
-  const [a, b, at, bt] = homeAhead ? [home.name, away.name, g.homeTotal, g.awayTotal] : [away.name, home.name, g.awayTotal, g.homeTotal];
-  if (g.decided) return at === bt ? `${a} and ${b} finished level at ${f(at)} over ${g.legs} weeks; ${a} won on the tiebreaker` : `${a} beat ${b} ${f(at)}–${f(bt)} over ${g.legs} weeks`;
-  if (g.homeTotal === g.awayTotal) return `Level at ${f(g.homeTotal)} after week ${g.leg} of ${g.legs}`;
-  return `${a} leads ${b} ${f(at)}–${f(bt)} after week ${g.leg} of ${g.legs}`;
+  return joinLineParts(recapGameParts(g, home, away, decimals));
+}
+
+/** previewGameNote in parts (a known team as { team }; an unknown one stays "Home" / "Away"). */
+export function previewGameParts(c: Pick<RecapContent, "decimals" | "teams">, m: PreviewMatchup): RecapLinePart[] {
+  const g = m.game;
+  if (!g) return [];
+  if (g.leg === 1) return [`Week 1 of ${g.legs} · odds for the whole ${g.legs}-week game`];
+  const n = (x: number) => fmtNum(x, c.decimals);
+  const side = (teamId: string, fallback: string): RecapLinePart => {
+    const t = c.teams[teamId];
+    return t ? { team: { id: teamId, name: t.name } } : fallback;
+  };
+  const stand: RecapLinePart[] =
+    g.homeBefore > g.awayBefore
+      ? [side(m.home.teamId, "Home"), ` leads ${n(g.homeBefore)}–${n(g.awayBefore)}`]
+      : g.awayBefore > g.homeBefore
+        ? [side(m.away.teamId, "Away"), ` leads ${n(g.awayBefore)}–${n(g.homeBefore)}`]
+        : [`Level at ${n(g.homeBefore)}`];
+  return [`Week ${g.leg} of ${g.legs} · `, ...stand, " · odds for the whole game"];
 }
 
 /** Next week is a later week of a multi-week playoff game: "Week 2 of 2 · Aces lead 140.00–100.00 (game odds)". */
 export function previewGameNote(c: Pick<RecapContent, "decimals" | "teams">, m: PreviewMatchup): string {
-  const g = m.game;
-  if (!g) return "";
-  if (g.leg === 1) return `Week 1 of ${g.legs} · odds for the whole ${g.legs}-week game`;
-  const n = (x: number) => fmtNum(x, c.decimals);
-  const h = c.teams[m.home.teamId]?.name ?? "Home";
-  const a = c.teams[m.away.teamId]?.name ?? "Away";
-  const stand = g.homeBefore > g.awayBefore ? `${h} leads ${n(g.homeBefore)}–${n(g.awayBefore)}` : g.awayBefore > g.homeBefore ? `${a} leads ${n(g.awayBefore)}–${n(g.homeBefore)}` : `Level at ${n(g.homeBefore)}`;
-  return `Week ${g.leg} of ${g.legs} · ${stand} · odds for the whole game`;
+  return joinLineParts(previewGameParts(c, m));
 }
 
 /** "after week 1 of 2" */

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
-import { chipClass, MoreLink, PageHeader, Panel, SummaryStrip } from "@/components/ui/core";
+import { chipClass, MoreLink, PageHeader, Panel, SummaryStrip, TeamName } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { ActionButton } from "@/components/ui/client";
 import { AdjustmentForm, RegenerateForm, WeekEditor, WeekOverrideForm, type WeekRow } from "@/components/commissioner/schedule-tools";
@@ -167,7 +167,7 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                   {adjustments.map((a) => (
                     <li key={a.id} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-headline leading-5 text-ink">{a.team.name}</span>
+                        <TeamName team={{ id: a.teamId, name: a.team.name }} className="block truncate text-headline leading-5 text-ink" />
                         <span className="block truncate text-footnote leading-[18px] text-muted">
                           Wk {a.week} · {a.reason}
                         </span>
@@ -200,7 +200,9 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
                       {adjustments.map((a) => (
                         <tr key={a.id}>
                           <td>Wk {a.week}</td>
-                          <td className="whitespace-nowrap font-semibold">{a.team.name}</td>
+                          <td className="whitespace-nowrap font-semibold">
+                            <TeamName team={{ id: a.teamId, name: a.team.name }} wrap />
+                          </td>
                           <td className={cn("num font-semibold", a.points > 0 ? "text-win" : "text-loss")}>
                             {a.points > 0 ? "+" : ""}
                             {a.points.toFixed(2)}

@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { loadStandings, managerSummaries } from "@/lib/stats/load";
 import type { StandingRow } from "@/lib/standings";
-import { Avatar, EmptyState, PageHeader, SectionBar, TeamLogo } from "@/components/ui/core";
+import { Avatar, EmptyState, PageHeader, SectionBar, TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { DiscRow, NumCol, fmtRecord } from "@/components/community/bits";
 import { DmButton } from "@/components/community/dm-button";
@@ -56,10 +56,12 @@ export default async function ManagersPage() {
               <ul className={FLAT}>
                 {g.rows.map((s) => {
                   const m = memberByTeam.get(s.team.id);
-                  // "Team · 1st in East" (phones under 430px drop "in East": the bar above already names the division)
+                  // "Team · 1st in East" (phones under 430px drop "in East": the bar above already names the division).
+                  // A manager's row names the manager above, so the team carries no first name; an open team's line
+                  // shows the manager to invite's first name when the commissioner set one (§4.4)
                   const sub = (
                     <>
-                      {s.team.name}
+                      {m ? s.team.name : <TeamName team={s.team} wrap />}
                       {played && (
                         <>
                           {" · "}

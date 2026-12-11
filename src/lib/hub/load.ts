@@ -276,7 +276,7 @@ export interface HubMore {
   teams: number;
   openTeams: number;
   members: { userId: string; name: string; avatarUrl: string | null }[];
-  power: { abbrev: string; name: string }[] | null;
+  power: { id: string; abbrev: string; name: string }[] | null;
   /** settings.general.firstWeek (Power Rankings start after it) */
   firstWeek: number;
   draft: { name: string; total: number; live: boolean } | null;
@@ -330,7 +330,7 @@ export async function loadHubMore(sh: HubShared): Promise<HubMore> {
         ? [...standings]
             .sort((a, b) => a.powerRank - b.powerRank)
             .slice(0, 3)
-            .map((r) => ({ abbrev: r.team.abbrev, name: r.team.name }))
+            .map((r) => ({ id: r.team.id, abbrev: r.team.abbrev, name: r.team.name }))
         : null,
     firstWeek: settings.general.firstWeek,
     draft: live ? { name: live.name, total: 0, live: true } : results ? { name: results.draft.name, total: results.rows.length, live: false } : null,
@@ -344,9 +344,11 @@ export async function loadHubMore(sh: HubShared): Promise<HubMore> {
 
 export interface HubChampions {
   payouts: { place: string; amount: number }[];
-  champions: { season: number; teamName: string; owner: string | null }[];
+  /** each title's team and manager; `first` is the manager-to-invite's first name for a team that had no manager
+   *  (an owned team's row names its manager on the line below, so its team name carries no first name, §4.4) */
+  champions: { season: number; teamName: string; owner: string | null; first: string | null }[];
   trophy: string;
-  leader: { name: string; abbrev: string; pointsFor: number } | null;
+  leader: { id: string; name: string; abbrev: string; pointsFor: number } | null;
   /** the last week of the championship (for the ⓘ) */
   finalWeek: number;
   /** "Most points" prize in the payouts */
@@ -368,9 +370,12 @@ export async function loadHubChampions(sh: HubShared): Promise<HubChampions> {
     payouts: s.general.payouts.map((p) => ({ place: p.place, amount: p.amount })),
     champions: summaries
       .filter((x) => x.champion)
-      .map((x) => ({ season: x.season, teamName: x.champion!.teamName, owner: identityFor(history, x.champion!.key).name ?? null })),
+      .map((x) => {
+        const who = identityFor(history, x.champion!.key);
+        return { season: x.season, teamName: x.champion!.teamName, owner: who.name ?? null, first: who.userId ? null : who.firstName };
+      }),
     trophy: s.general.championTrophyName?.trim() ?? "",
-    leader: lead ? { name: lead.team.name, abbrev: lead.team.abbrev, pointsFor: lead.pointsFor } : null,
+    leader: lead ? { id: lead.team.id, name: lead.team.name, abbrev: lead.team.abbrev, pointsFor: lead.pointsFor } : null,
     finalWeek: sched.lastWeek,
     pointsPrize: s.general.payouts.some((p) => /points/i.test(p.place) || p.award === "MOST_POINTS"),
     prizeRace: s.general.payouts.some((p) => p.award && p.award !== "CUSTOM"),

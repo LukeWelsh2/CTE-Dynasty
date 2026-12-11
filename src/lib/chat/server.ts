@@ -164,7 +164,7 @@ async function buildCards(rows: MessageRow[]): Promise<Map<string, ChatCard>> {
             id: true,
             status: true,
             teams: { select: { team: { select: teamSelect } } },
-            assets: { select: { type: true, toTeamId: true, fromTeamId: true, label: true, faabAmount: true, player: { select: playerSelect } } },
+            assets: { select: { type: true, toTeamId: true, fromTeamId: true, label: true, faabAmount: true, player: { select: playerSelect }, pick: { select: { originalTeamId: true, originalTeam: { select: { name: true } } } } } },
           },
         })
       : [],
@@ -203,6 +203,7 @@ async function buildCards(rows: MessageRow[]): Promise<Map<string, ChatCard>> {
               kind: a.type,
               player: a.player ?? null,
               label: a.type === "PLAYER" ? a.player?.fullName ?? a.label ?? "Player" : a.type === "FAAB" ? `$${a.faabAmount ?? 0} FAB` : a.label ?? "Draft pick",
+              pickTeam: a.pick ? { id: a.pick.originalTeamId, name: a.pick.originalTeam.name } : null,
             })),
         })),
       });

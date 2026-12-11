@@ -10,6 +10,7 @@ import { calcPoints, type StatMap } from "@/lib/scoring/engine";
 import { optimalLineup } from "@/lib/lineup";
 import { computeStandings, type StandingRow } from "@/lib/standings";
 import { capHit, capSummary } from "@/lib/roster";
+import { firstNameOf } from "@/lib/manager-label";
 import {
   allPlay,
   bestAndWorst,
@@ -44,6 +45,12 @@ export interface ManagerIdentity {
   avatarUrl: string | null;
   isMember: boolean;
   team: Pick<Team, "id" | "name" | "abbrev" | "logoUrl" | "primaryColor" | "secondaryColor"> | null;
+  /**
+   * The first name shown in front of this manager's team names (docs/DESIGN.md §4.4): the first word of the user's
+   * name (User.name, not the display name); an identity without a user (an unowned team, key `team:<id>`) has the
+   * import's manager to invite (Team.placeholderManager), else null. A past season's row shows that season's manager.
+   */
+  firstName: string | null;
 }
 
 export interface LeagueHistory {
@@ -89,7 +96,7 @@ export const loadLeagueHistory = cache(async (leagueId: string, currentSeason: n
   for (const t of teams) if (t.ownerId) teamOfUser.set(t.ownerId, t);
   for (const m of members) {
     const team = (m.teamId ? teamById.get(m.teamId) : undefined) ?? teamOfUser.get(m.userId) ?? null;
-    managers.set(m.userId, { key: m.userId, userId: m.userId, name: m.user.profile?.displayName?.trim() || m.user.name, avatarUrl: m.user.avatarUrl, isMember: true, team });
+    managers.set(m.userId, { key: m.userId, userId: m.userId, name: m.user.profile?.displayName?.trim() || m.user.name, avatarUrl: m.user.avatarUrl, isMember: true, team, firstName: firstNameOf(m.user.name) });
   }
   // former managers referenced by archived seasons or old matchups
   const missing = new Set<string>();
@@ -99,13 +106,13 @@ export const loadLeagueHistory = cache(async (leagueId: string, currentSeason: n
     const users = await db.user.findMany({ where: { id: { in: [...missing] } }, select: { id: true, name: true, avatarUrl: true, profile: { select: { displayName: true } } } });
     for (const u of users) {
       const last = teamSeasons.find((ts) => ts.ownerId === u.id);
-      managers.set(u.id, { key: u.id, userId: u.id, name: u.profile?.displayName?.trim() || u.name, avatarUrl: u.avatarUrl, isMember: false, team: last ? teamById.get(last.teamId) ?? null : null });
+      managers.set(u.id, { key: u.id, userId: u.id, name: u.profile?.displayName?.trim() || u.name, avatarUrl: u.avatarUrl, isMember: false, team: last ? teamById.get(last.teamId) ?? null : null, firstName: firstNameOf(u.name) });
     }
   }
   for (const g of games) {
     if (g.ownerKey.startsWith("team:") && !managers.has(g.ownerKey)) {
       const t = teamById.get(g.teamId);
-      managers.set(g.ownerKey, { key: g.ownerKey, userId: null, name: t?.name ?? "Unknown team", avatarUrl: null, isMember: false, team: t ?? null });
+      managers.set(g.ownerKey, { key: g.ownerKey, userId: null, name: t?.name ?? "Unknown team", avatarUrl: null, isMember: false, team: t ?? null, firstName: firstNameOf(t?.placeholderManager) });
     }
   }
   const seasons = [...new Set([currentSeason, ...teamSeasons.map((t) => t.season), ...matchups.map((m) => m.season)])].sort((a, b) => b - a);
@@ -113,7 +120,26 @@ export const loadLeagueHistory = cache(async (leagueId: string, currentSeason: n
 });
 
 export function identityFor(history: LeagueHistory, key: string): ManagerIdentity {
-  return history.managers.get(key) ?? { key, userId: null, name: key.startsWith("team:") ? history.teamById.get(key.slice(5))?.name ?? "Unknown" : "Former manager", avatarUrl: null, isMember: false, team: null };
+  const team = key.startsWith("team:") ? history.teamById.get(key.slice(5)) : undefined;
+  return (
+    history.managers.get(key) ?? {
+      key,
+      userId: null,
+      name: key.startsWith("team:") ? (team?.name ?? "Unknown") : "Former manager",
+      avatarUrl: null,
+      isMember: false,
+      team: null,
+      firstName: firstNameOf(team?.placeholderManager),
+    }
+  );
+}
+
+/**
+ * The first name to show in front of a team's name in `season` (docs/DESIGN.md §4.4): that season's manager (the
+ * archived owner, else the team's owner, as every history row credits it), else the unowned team's manager to invite.
+ */
+export function seasonFirstName(history: LeagueHistory, teamId: string, season: number): string | null {
+  return identityFor(history, history.ownerOf(teamId, season) ?? `team:${teamId}`).firstName;
 }
 
 export const loadStandings = cache(async (leagueId: string, season: number, settings: LeagueSettings): Promise<StandingRow[]> => computeStandings(leagueId, season, settings));

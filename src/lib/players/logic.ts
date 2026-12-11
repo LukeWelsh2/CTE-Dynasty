@@ -712,10 +712,16 @@ export interface OwnerWord {
   you: boolean;
   /** the owning fantasy team (rostered players only) */
   teamId: string | null;
+  /**
+   * the owning team's manager first name (null: none), shown before the team name ("Avery - Gridiron Gang", docs/
+   * DESIGN.md §4.4); absent when the builder didn't load it (the kit's TeamName then finds it by `teamId`)
+   */
+  manager?: string | null;
 }
 
 export interface OwnerWordInput {
-  owner: { teamId: string; name: string; abbrev: string; isMine: boolean } | null;
+  /** the owning team; `manager` = its manager's first name (managerFirstName, @/lib/manager-label) */
+  owner: { teamId: string; name: string; abbrev: string; isMine: boolean; manager?: string | null } | null;
   /**
    * an unrostered player whose add is a waiver claim: why, when claims on him run, and (on waivers) when he clears them
    * (LeaguePlayerState.waiverClearsAt; "Clears Sat" falls back to the run when it is missing)
@@ -733,7 +739,11 @@ export interface OwnerWordInput {
  * through waivers: the row's ⊕ shows the claim date).
  */
 export function ownerWord(i: OwnerWordInput): OwnerWord {
-  if (i.owner) return { kind: i.owner.isMine ? "mine" : "team", text: i.owner.name, short: i.owner.abbrev, you: i.owner.isMine, teamId: i.owner.teamId };
+  if (i.owner) {
+    const w: OwnerWord = { kind: i.owner.isMine ? "mine" : "team", text: i.owner.name, short: i.owner.abbrev, you: i.owner.isMine, teamId: i.owner.teamId };
+    if (i.owner.manager !== undefined) w.manager = i.owner.manager;
+    return w;
+  }
   if (i.claim?.why === "waivers") {
     const clears = waiverClearsLabel(i.claim.clearsAt ?? i.claim.processAt, i.tz, i.now);
     // the short form keeps the day he clears (the reason the row names waivers at all)

@@ -4,7 +4,7 @@
 import { ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { Badge, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { AddTeamForm, CopyButton, InviteForm, InviteRowActions, LeagueCodeReset, ResetLinkButton, RoleSelect, TeamActions } from "@/components/commissioner/members-tools";
 import { hasFullPowers } from "@/lib/commissioner/server";
@@ -39,6 +39,12 @@ export default async function MembersPage() {
   const memberByTeam = new Map(members.filter((m) => m.teamId).map((m) => [m.teamId!, m]));
   const teamless = members.filter((m) => !m.teamId);
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
+  // an invite's team, with its manager-to-invite's first name when the commissioner set one (§4.4)
+  const InviteTeam = ({ id }: { id: string }) => {
+    const name = teamName.get(id);
+    // shown in 12px regular lines: the team name steps up to 500 so its first name reads lighter (§4.4)
+    return name ? <TeamName team={{ id, name }} wrap className="font-medium" /> : <>Removed team</>;
+  };
   const divisionName = new Map(settings.general.divisions.map((d) => [d.id, d.name]));
   const openTeams = teams.filter((t) => !t.ownerId && !memberByTeam.has(t.id));
   const appUrl = appBaseUrl();
@@ -180,7 +186,8 @@ export default async function MembersPage() {
                         <TeamLogo team={t} size={28} />
                         <span className="min-w-0">
                           <a href={`/teams/${t.id}`} className="block truncate font-semibold hover:underline">
-                            {t.name}
+                            {/* the Manager column names an owner; an open team shows its manager to invite's first name */}
+                            <TeamName team={t} manager={m ? null : undefined} wrap />
                           </a>
                           <span className="text-footnote text-muted">{t.abbrev}</span>
                         </span>
@@ -305,7 +312,7 @@ export default async function MembersPage() {
                     <div className="text-footnote leading-[18px] text-muted">
                       <span className="block truncate">{i.email ?? "Anyone with the link"}</span>
                       <span className="block truncate">
-                        {i.teamId ? teamName.get(i.teamId) ?? "Removed team" : "First unclaimed team"} · {i.role === "CO_COMMISSIONER" ? "Co-commish" : "Manager"} · {timeAgo(i.createdAt)}
+                        {i.teamId ? <InviteTeam id={i.teamId} /> : "First unclaimed team"} · {i.role === "CO_COMMISSIONER" ? "Co-commish" : "Manager"} · {timeAgo(i.createdAt)}
                         {st.usable ? ` · ${i.expiresAt ? `until ${fmtDateTime(i.expiresAt, tz, { dateOnly: true })}` : "no expiry"}` : ""}
                       </span>
                     </div>
@@ -335,7 +342,7 @@ export default async function MembersPage() {
                       <tr key={i.id}>
                         <td className="font-mono text-footnote font-bold">{i.code}</td>
                         <td className="text-footnote">{i.email ?? <span className="text-muted">Anyone with the link</span>}</td>
-                        <td className="text-footnote">{i.teamId ? teamName.get(i.teamId) ?? "Removed team" : <span className="text-muted">First unclaimed</span>}</td>
+                        <td className="text-footnote">{i.teamId ? <InviteTeam id={i.teamId} /> : <span className="text-muted">First unclaimed</span>}</td>
                         <td className="text-footnote">{i.role === "CO_COMMISSIONER" ? "Co-commish" : "Manager"}</td>
                         <td className="whitespace-nowrap text-footnote">
                           {st.badge}

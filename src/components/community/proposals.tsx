@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Loader2, ThumbsDown, ThumbsUp, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { Button, buttonClass } from "@/components/ui/core";
+import { Button, buttonClass, TeamMentions } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { cn } from "@/lib/utils";
@@ -135,7 +135,7 @@ export interface ProposalDraft {
   effectiveSeason: number | null;
 }
 
-type PatchPreview = { changes: { label: string; from: string; to: string }[]; warnings: string[]; locked: string[]; errors: string[] };
+type PatchPreview = { changes: { label: string; from: string; to: string }[]; teams?: { id: string; name: string; manager: string | null }[]; warnings: string[]; locked: string[]; errors: string[] };
 
 function PatchPreviewTable({ p }: { p: PatchPreview }) {
   return (
@@ -169,8 +169,12 @@ function PatchPreviewTable({ p }: { p: PatchPreview }) {
               {p.changes.map((c) => (
                 <tr key={c.label + c.to}>
                   <td className="font-bold">{c.label}</td>
-                  <td className="text-muted">{c.from}</td>
-                  <td className="font-bold text-win">{c.to}</td>
+                  <td className="text-muted">
+                    <TeamMentions text={c.from} teams={p.teams ?? []} />
+                  </td>
+                  <td className="font-bold text-win">
+                    <TeamMentions text={c.to} teams={p.teams ?? []} />
+                  </td>
                 </tr>
               ))}
             </tbody>

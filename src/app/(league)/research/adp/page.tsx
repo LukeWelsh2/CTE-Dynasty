@@ -52,7 +52,7 @@ export default async function ResearchAdpPage({ searchParams }: { searchParams: 
 
   const pills = [
     positionPill(ctx.settings, f.pos, (p) => adpHref(f, { pos: p as AdpFilters["pos"] }), ADP_POSITIONS),
-    whoPill(availabilityOptions({ hasTeam, teamName: ctx.myTeam?.name, rookies: true }), f.avail, (v) => adpHref(f, { avail: v as AdpFilters["avail"] })),
+    whoPill(availabilityOptions({ hasTeam, team: ctx.myTeam && { id: ctx.myTeam.id, name: ctx.myTeam.name }, rookies: true }), f.avail, (v) => adpHref(f, { avail: v as AdpFilters["avail"] })),
   ];
 
   let res: Awaited<ReturnType<typeof loadAdpBoard>> | null = null;

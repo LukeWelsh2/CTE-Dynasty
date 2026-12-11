@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Stat, TeamLogo } from "@/components/ui/core";
+import { Stat, TeamLogo, TeamMentions, TeamName } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
 import { YouTag } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
@@ -89,6 +89,8 @@ export function StandingsList({
     ...(hasRanks ? [{ value: "ranks" as const, label: "Ranks" }] : []),
   ];
   const first = rows[0];
+  // the teams a tiebreak note may name (the teams of this list)
+  const teams = rows.map((r) => r.team);
   const cols: { key: string; head: string; title?: string; w: string; cell: (r: PhoneStandingsRow) => React.ReactNode }[] =
     mode === "record"
       ? [
@@ -141,7 +143,7 @@ export function StandingsList({
                   <span className={cn("numeral w-5 shrink-0 text-right text-headline text-muted", r.tieNote && "underline decoration-dotted underline-offset-2")}>{r.rank}</span>
                   <TeamLogo team={r.team} size={24} />
                   <span className="flex min-w-0 flex-1 items-center">
-                    <span className="truncate text-headline text-ink">{r.team.name}</span>
+                    <TeamName team={r.team} className="text-headline text-ink" />
                     {r.mine && <YouTag />}
                   </span>
                   {cols.map((c) => (
@@ -184,7 +186,11 @@ export function StandingsList({
                       {r.seed ? ` · ${r.seedLabel ? `Seed ${r.seedLabel}` : `${r.byeSeed ? "Bye seed" : "Seed"} ${r.seed}`}` : ""}
                       {r.marker ? ` · ${r.marker.title}` : ""}
                     </p>
-                    {r.tieNote && <p className="mt-1 text-footnote text-muted">{r.tieNote}</p>}
+                    {r.tieNote && (
+                      <p className="mt-1 text-footnote text-muted">
+                        <TeamMentions text={r.tieNote} teams={teams} nameClassName="font-medium" />
+                      </p>
+                    )}
                     <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-1 inline-flex min-h-11 items-center text-callout text-brand-600 dark:text-brand-400">
                       Team Page ›
                     </Link>
@@ -243,7 +249,8 @@ export function AllPlayList({ rows }: { rows: PhoneAllPlayRow[] }) {
               <TeamLogo team={r.team} size={24} />
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center">
-                  <span className="truncate text-headline text-ink">{r.team.name}</span>
+                  {/* the sub-line names the manager in full: no first name in front of the team name (DESIGN.md §4.4) */}
+                  <TeamName team={r.team} manager={r.owner ? null : undefined} className="text-headline text-ink" />
                   {r.mine && <YouTag />}
                 </span>
                 <span className="block truncate text-footnote text-muted">

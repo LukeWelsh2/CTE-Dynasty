@@ -5,14 +5,16 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, ChevronRight, Loader2, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, TeamLogo, buttonClass } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName, buttonClass } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn, fmtMoney } from "@/lib/utils";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import type { AssetTeam, TradeRulesSummary } from "@/lib/trades/assets";
 import { proposeTradeAction } from "@/lib/trades/actions";
 import { TeamAssetsPanel } from "@/components/trades/team-assets-panel";
 import { PreviewPanel, type PreviewResponse } from "@/components/trades/preview-panel";
+import { VerdictText } from "@/components/trades/value-display";
 
 export interface BuilderAsset {
   type: "PLAYER" | "PICK";
@@ -160,6 +162,7 @@ export function TradeBuilder({
     });
 
   const destinations = teamIds.map((id) => ({ id, name: teamById.get(id)?.name ?? id }));
+  const teamLabel = useTeamLabel();
   const destFor = (fromTeamId: string) => destinations.filter((d) => d.id !== fromTeamId);
   const selectedCount = (teamId: string) => [...assets.values()].filter((a) => a.fromTeamId === teamId).length + ((faab.get(teamId)?.amount ?? 0) > 0 ? 1 : 0);
 
@@ -183,9 +186,12 @@ export function TradeBuilder({
           <ArrowLeftRight size={16} className="text-muted" aria-hidden /> Trade with
         </span>
         {partners.map((p, i) => (
-          <span key={p} className="flex min-w-0 max-w-full flex-1 items-center gap-1 sm:flex-none">
+          <span key={p} className="flex min-w-0 max-w-full flex-1 basis-[10rem] items-center gap-1 sm:flex-none">
             {lockPartners ? (
-              <span className="truncate text-headline text-ink">{teamById.get(p)?.name}</span>
+              (() => {
+                const t = teamById.get(p);
+                return t ? <TeamName team={t} title={teamLabel(t)} className="text-headline text-ink" /> : null;
+              })()
             ) : (
               <select
                 className="input h-10 min-w-0 flex-1 font-semibold sm:h-9 sm:w-auto"
@@ -195,7 +201,7 @@ export function TradeBuilder({
               >
                 {[teamById.get(p)!, ...otherTeams].map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({t.record})
+                    {teamLabel(t)} ({t.record})
                   </option>
                 ))}
               </select>
@@ -249,8 +255,8 @@ export function TradeBuilder({
                 >
                   <TeamLogo team={t} size={36} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-headline leading-5 text-ink" title={t.name}>
-                      {t.name}
+                    <span className="flex min-w-0 text-headline leading-5 text-ink">
+                      <TeamName team={t} title={teamLabel(t)} />
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
@@ -419,9 +425,15 @@ export function TradeBuilder({
           >
             <div className="mx-auto flex max-w-[1400px] items-center gap-2 rounded-2xl bg-raised px-3 py-2.5 shadow-pop">
               <div className="min-w-0 flex-1">
-                <div className={cn("truncate text-callout font-semibold leading-5", preview ? VERDICT_TEXT[preview.evaluation.verdictTone] : "text-ink")}>
-                  {preview?.evaluation.verdict ?? (loading ? "Evaluating…" : "—")}
-                </div>
+                {preview ? (
+                  <VerdictText
+                    verdict={preview.evaluation.verdict}
+                    teams={preview.evaluation.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: teamLabel({ id: t.teamId, name: t.name }) }))}
+                    className={cn("text-callout font-semibold leading-5", VERDICT_TEXT[preview.evaluation.verdictTone])}
+                  />
+                ) : (
+                  <div className="truncate text-callout font-semibold leading-5 text-ink">{loading ? "Evaluating…" : "—"}</div>
+                )}
                 <div className="truncate text-footnote leading-4 text-muted">
                   {assetList.length} asset{assetList.length === 1 ? "" : "s"} ·{" "}
                   {errors.length ? (

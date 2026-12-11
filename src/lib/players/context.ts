@@ -4,6 +4,7 @@ import "server-only";
 import type { NflGame, RosterSpot, Team, WaiverClaim } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName, TEAM_MANAGER_INCLUDE } from "@/lib/manager-label";
 import { weekGamesByTeam } from "@/lib/lineup";
 import { tradeWindow } from "@/lib/trades/rules";
 import { lastWaiverRun, nextWaiverRun } from "@/lib/waiver-schedule";
@@ -24,7 +25,8 @@ import {
   type PlayerRowData,
 } from "@/lib/players/logic";
 
-export type SpotWithTeam = RosterSpot & { team: Team };
+/** A roster spot with its team (and the team owner's name: the manager first name before the team name, §4.4). */
+export type SpotWithTeam = RosterSpot & { team: Team & { owner?: { name: string } | null } };
 
 export interface FantasyContext {
   now: Date;
@@ -121,7 +123,7 @@ export async function loadFantasyContext(ctx: LeagueContext): Promise<FantasyCon
   const now = new Date();
   const cooldownHours = ctx.settings.waivers.dropCooldownHours ?? 0;
   const [spots, states, claims, watch, games, prevGames, teams, statuses, auctionPool] = await Promise.all([
-    db.rosterSpot.findMany({ where: { leagueId: ctx.league.id }, include: { team: true } }),
+    db.rosterSpot.findMany({ where: { leagueId: ctx.league.id }, include: { team: { include: TEAM_MANAGER_INCLUDE } } }),
     db.leaguePlayerState.findMany({
       where: {
         leagueId: ctx.league.id,
@@ -233,7 +235,7 @@ export function claimWhy(a: Availability, now: Date = new Date()): ClaimWhy | nu
 export function ownerWordFor(ctx: LeagueContext, a: Availability, now: Date = new Date()): OwnerWord {
   const why = claimWhy(a, now);
   return ownerWord({
-    owner: a.spot ? { teamId: a.spot.teamId, name: a.spot.team.name, abbrev: a.spot.team.abbrev, isMine: a.isMine } : null,
+    owner: a.spot ? { teamId: a.spot.teamId, name: a.spot.team.name, abbrev: a.spot.team.abbrev, isMine: a.isMine, manager: managerFirstName(a.spot.team) } : null,
     claim: why ? { why, processAt: a.processAt, clearsAt: a.clearsAt } : null,
     tz: ctx.settings.general.timezone,
     now,

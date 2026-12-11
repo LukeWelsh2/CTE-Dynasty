@@ -15,7 +15,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
@@ -46,7 +46,8 @@ import {
   UserSearch,
   Waves,
 } from "lucide-react";
-import { Avatar, ButtonCard, ButtonStack, menuItemClass, menuLabelClass, PosBadge, SectionBar, TeamLogo } from "@/components/ui/core";
+import { Avatar, ButtonCard, ButtonStack, menuItemClass, menuLabelClass, PosBadge, SectionBar, TeamLogo, TeamName } from "@/components/ui/core";
+import { LeagueMark } from "@/components/ui/league-mark";
 import { Dropdown, Modal, ThemeToggle, useSheetHistory } from "@/components/ui/client";
 import { Back, Bell, ChatBubble, ChevronDown, ChevronRight, Close, Icon, Magnifier } from "@/components/ui/icons";
 import { useLiveEvents } from "@/lib/realtime/client";
@@ -90,7 +91,16 @@ interface TopBarProps {
   myMatchupId?: string | null;
 }
 
-type SearchResult = { type: "player" | "team" | "manager" | "page"; id: string; label: string; sub?: string; href: string; position?: string };
+type SearchResult = {
+  type: "player" | "team" | "manager" | "page";
+  id: string;
+  label: string;
+  sub?: string;
+  href: string;
+  position?: string;
+  /** a rostered player's team (shown after the sub-line as "Avery - Gridiron Gang ($12)") */
+  owner?: { id: string; name: string; manager: string | null; label: string; salary: number };
+};
 
 // ───────── Shared bits ─────────
 
@@ -117,21 +127,6 @@ function useScrolled() {
     return () => window.removeEventListener("scroll", on);
   }, []);
   return scrolled;
-}
-
-/** The league mark (desktop): uploaded logo or the blue "CTE" squircle (original CTE Dynasty branding). */
-function LeagueMark({ logoUrl, size = 32 }: { logoUrl: string | null; size?: number }) {
-  if (logoUrl)
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={logoUrl} alt="" className="shrink-0 rounded-[9px] object-cover ring-1 ring-line" style={{ width: size, height: size }} />;
-  return (
-    <span
-      className="flex shrink-0 items-center justify-center rounded-[9px] bg-brand-600 font-extrabold tracking-[-0.04em] text-white"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.34) }}
-    >
-      CTE
-    </span>
-  );
 }
 
 // ───────── Global search (⌘K, "/", the ⋯ sheet and the desktop pill) ─────────
@@ -298,8 +293,16 @@ function GlobalSearch() {
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-subhead font-bold text-ink">{r.label}</span>
-                  {r.sub && <span className="block truncate text-footnote text-muted">{r.sub}</span>}
+                  <span className="block truncate text-subhead font-bold text-ink">{r.type === "team" ? <TeamName team={{ id: r.id, name: r.label }} /> : r.label}</span>
+                  {r.owner ? (
+                    <span className="flex min-w-0 items-baseline text-footnote text-muted" title={`${r.sub ?? ""} · ${r.owner.label} ($${r.owner.salary})`}>
+                      <span className="shrink-0 whitespace-pre">{r.sub ? `${r.sub} · ` : ""}</span>
+                      <TeamName team={r.owner} manager={r.owner.manager} className="font-medium" />
+                      <span className="shrink-0 whitespace-pre"> (${r.owner.salary})</span>
+                    </span>
+                  ) : (
+                    r.sub && <span className="block truncate text-footnote text-muted">{r.sub}</span>
+                  )}
                 </span>
                 <ChevronRight size={13} className={cn("text-faint", i === idx ? "sm:opacity-100" : "sm:opacity-0")} />
               </button>
@@ -721,7 +724,18 @@ function MoreSheet({
   }, [open, current]);
 
   return (
-    <Modal open={open} onClose={onClose} title="More" subtitle={`${league.name} · ${league.season} Season`}>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="More"
+      subtitle={
+        // the league's own logo before its name once a commissioner has set one (no stand-in mark at this size)
+        <span className="inline-flex max-w-full items-center gap-1.5 align-top">
+          <LeagueMark logoUrl={league.logoUrl} size={18} fallback={null} />
+          <span className="min-w-0 truncate">{`${league.name} · ${league.season} Season`}</span>
+        </span>
+      }
+    >
       {/* a tap on any link closes the sheet (also a link to the page you are on) */}
       <nav
         aria-label="Site menu"
@@ -746,7 +760,7 @@ function MoreSheet({
           <ButtonCard
             href="/team"
             icon={<TeamLogo team={myTeam} size={40} />}
-            title={myTeam.name}
+            title={<TeamName team={myTeam} />}
             subtitle={`${myTeam.record ? `${myTeam.record} · ` : ""}Set Lineup & Roster`}
           />
         )}
@@ -876,6 +890,19 @@ function ResearchSearchButton() {
 export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hiddenHrefs, timezone, chatUnread = 0, chatChannelIds = [], myMatchupId }: TopBarProps) {
   const path = usePathname() ?? "/";
   const barRef = useRef<HTMLDivElement>(null);
+  // the bar's centre at rest: the league's own logo (once a commissioner has set one) before its name
+  const homeTitle = useMemo(
+    () =>
+      league.logoUrl ? (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle">
+          <LeagueMark logoUrl={league.logoUrl} size={20} fallback={null} />
+          <span className="min-w-0 truncate">{league.name}</span>
+        </span>
+      ) : (
+        league.name
+      ),
+    [league.logoUrl, league.name],
+  );
   const scrolled = useScrolled();
   const feed = useNotificationFeed(user.id, unread);
   const chat = useChatUnread(user.id, chatUnread, chatChannelIds);
@@ -921,7 +948,7 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
         {/* the hub's own large title is the league name: no second copy in the bar until it scrolls away; a pushed League
             page (Standings, Bracket, …) rests with an empty centre, its title appearing once its large title scrolls
             away (the prototype's pushed-page bar) */}
-        <ScrollTitle home={path === LEAGUE_HUB || (!root && activeTabKey(path) === "league") ? null : league.name} barRef={barRef} />
+        <ScrollTitle home={path === LEAGUE_HUB || (!root && activeTabKey(path) === "league") ? null : homeTitle} barRef={barRef} />
         {/* bell · ⋯ (99 wide); on Research bell · search · ⋯ (the ⋯ keeps its place at the far right) */}
         <div data-tb-right className={cn("glass-circle flex h-[45px] shrink-0 items-center px-0.5 text-ink", research ? "w-[146.5px]" : "w-[99px]")}>
           <button
@@ -981,7 +1008,9 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
           <Link href="/team" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors duration-press hover:bg-sunken lg:flex">
             <TeamLogo team={myTeam} size={30} />
             <span>
-              <span className="block max-w-[160px] truncate text-subhead font-bold">{myTeam.name}</span>
+              <span className="block max-w-[160px] truncate text-subhead font-bold xl:max-w-[260px]">
+                <TeamName team={myTeam} />
+              </span>
               {myTeam.record && <span className="block text-footnote tabular-nums text-muted">{myTeam.record}</span>}
             </span>
           </Link>

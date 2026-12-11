@@ -721,7 +721,7 @@ function SegmentedTrack<T extends string>({
   ariaLabel,
   kind,
 }: {
-  options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean }[];
+  options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean; fit?: boolean }[];
   value: T | undefined;
   onChange: (v: T) => void;
   fill: SegFill;
@@ -785,8 +785,9 @@ function SegmentedTrack<T extends string>({
                   "segmented-item relative z-[1] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] disabled:opacity-dim",
                   // the sliding thumb draws the selection once measured (before that the item's own white fill does)
                   thumb && "data-[active=true]:!bg-transparent",
-                  // equal thirds (quarters…): a long label is cut with "…" instead of widening its segment
-                  equal && "min-w-0 flex-1 basis-0 px-2.5",
+                  // equal thirds (quarters…): a long label is cut with "…" instead of widening its segment; a `fit`
+                  // segment keeps its label's width and the others share the rest
+                  equal && (o.fit ? "flex-none px-3" : "min-w-0 flex-1 basis-0 px-2.5"),
                   fill === "phone" && "flex-1 sm:flex-none",
                 )}
               >
@@ -863,7 +864,8 @@ export function SegmentedControl<T extends string>({
   className,
   ariaLabel,
 }: {
-  options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean }[];
+  /** `fit`: with `full`, this segment keeps its label's width (a short middle "Matchup" between two long names) */
+  options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean; fit?: boolean }[];
   value: T;
   onChange: (v: T) => void;
   full?: boolean;

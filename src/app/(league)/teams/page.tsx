@@ -2,7 +2,8 @@
 // sort (Standings · Cap Room · Waiver Budget, only the ones the league uses), then one flat ranked list under a grey
 // section bar. Each row (rank, disc, name + YOU, manager line, the view's number with a bar to scale) taps open in
 // place to the details: rank, record, PF and waiver budget, the cap meter with dead money, roster counts, the top
-// salaries, and links to the team page and to propose a trade.
+// salaries, and links to the team page and to propose a trade. A row's name has no manager first name in front: its
+// sub-line is the manager (docs/DESIGN.md §4.4).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BarTotal, ButtonLink, EmptyState, KeyChips, PageHeader, SectionBar, SegmentedLinks, StatGrid, TeamLogo, YouTag } from "@/components/ui/core";

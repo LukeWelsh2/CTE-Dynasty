@@ -7,6 +7,7 @@ import type { NflGame, Player } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
+import { managerFirstName } from "@/lib/manager-label";
 import { NFL_TEAM_BY_ABBR, teamFullName } from "@/lib/nfl/teams";
 import { getDefenseVsPosition } from "@/lib/insights/data";
 import { ODDS_STYLE } from "@/lib/playoffs/odds-format";
@@ -220,6 +221,7 @@ async function buildHead(b: Base): Promise<CardHead> {
     ? {
         teamId: spot.teamId,
         name: spot.team.name,
+        manager: managerFirstName(spot.team),
         abbrev: spot.team.abbrev,
         isMine: a.isMine,
         slotWords: slotWords(ctx, spot.status, slot?.slot ?? null),
@@ -867,6 +869,7 @@ async function buildContract(b: Base, head: CardHead): Promise<CardContract> {
       typeLabel: txTypeLabel(t.type),
       team: t.team,
       description: dash(budgetWords(t.description)),
+      trade: t.trade,
       tradeId: t.tradeId,
       salary: t.salary,
       budget: t.faab,
@@ -928,6 +931,8 @@ export interface PlayerTxRow {
   type: string;
   team: { id: string; name: string } | null;
   description: string;
+  /** a trade row's teams, so the card can set each with its manager's first name (`description` is the plain text) */
+  trade?: { from: { id: string; name: string }; to: { id: string; name: string }; reversed: boolean };
   tradeId: string | null;
   salary: number | null;
   /** waiver budget paid (null when none, or hidden by settings.waivers.revealBids) */
@@ -986,6 +991,7 @@ export async function playerTransactionHistory(ctx: LeagueContext, playerId: str
       type: "TRADE",
       team: a.toTeam,
       description: `Traded from ${a.fromTeam.name} to ${a.toTeam.name}`,
+      trade: { from: a.fromTeam, to: a.toTeam, reversed: false },
       tradeId: a.tradeId,
       salary: a.salary,
       faab: null,
@@ -999,6 +1005,7 @@ export async function playerTransactionHistory(ctx: LeagueContext, playerId: str
         type: "TRADE",
         team: a.fromTeam,
         description: `Trade reversed by the commissioner — returned to ${a.fromTeam.name}`,
+        trade: { from: a.fromTeam, to: a.toTeam, reversed: true },
         tradeId: a.tradeId,
         salary: a.salary,
         faab: null,

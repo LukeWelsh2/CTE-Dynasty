@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Check, FileUp, Link2, Loader2, Trash2 } from "lucide-react";
 import { Alert, buttonClass } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import {
   confirmPickAction,
@@ -289,13 +290,14 @@ export function PickReview({ pickId, ownerId, teams, note, conditional }: { pick
   const [text, setText] = useState(note ?? "");
   const [cond, setCond] = useState(conditional);
   const { pending, run } = useRun();
+  const teamLabel = useTeamLabel();
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <select className="input h-9 w-auto min-w-0 max-w-full flex-1 py-0" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Owner">
           {teams.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name}
+              {teamLabel(t)}
             </option>
           ))}
         </select>

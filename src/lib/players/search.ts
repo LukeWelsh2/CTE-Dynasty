@@ -5,6 +5,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName } from "@/lib/manager-label";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { searchName } from "@/lib/utils";
 import { getDefenseVsPosition } from "@/lib/insights/data";
@@ -49,7 +50,8 @@ export interface PlayerRow {
   player: { id: string; fullName: string; position: string; team: string | null; number: number | null; age: number | null; yearsExp: number | null };
   injury: EffectiveInjury;
   news: { headline: string; publishedAt: string } | null;
-  owner: { teamId: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; isMine: boolean } | null;
+  /** the owning team (`manager`: its manager's first name, shown before the team name; docs/DESIGN.md §4.4) */
+  owner: { teamId: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; isMine: boolean; manager: string | null } | null;
   contract: { salary: number; years: number; status: string } | null;
   waiver: { processAt: string | null; processAtLabel: string | null; weekday: string | null; reason: string } | null;
   action: "add" | "claim" | "blocked" | "drop" | "trade" | null;
@@ -207,6 +209,7 @@ export async function searchPlayers(ctx: LeagueContext, f: PlayerFilters): Promi
             primaryColor: spot.team.primaryColor,
             secondaryColor: spot.team.secondaryColor,
             isMine: a.isMine,
+            manager: managerFirstName(spot.team),
           }
         : null,
       contract: spot ? { salary: spot.salary, years: spot.contractYears, status: spot.status } : null,

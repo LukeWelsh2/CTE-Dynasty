@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertLeagueMember, assertTeamManager, type LeagueContext } from "@/lib/league";
+import { managerFirstName, teamLabel } from "@/lib/manager-label";
 import { addPlayerToTeam, broadcastTransaction, dropPlayerFromTeam } from "@/lib/roster-ops";
 import { postSystemMessage } from "@/lib/chat-system";
 import { acquisitionCounts, acquisitionState, dropBlocker, newRosterProblems, teamDeadMoney } from "@/lib/players/acquire";
@@ -85,7 +86,7 @@ export async function acquirePlayerAction(input: z.input<typeof acquireSchema>):
     const st = await acquisitionState(db, ctx, playerId);
     if (!st) return fail("Player not found.");
     const name = st.player.fullName;
-    if (st.spot) return fail(`${name} is already on ${st.spot.team.name}.`);
+    if (st.spot) return fail(`${name} is already on ${teamLabel(st.spot.team.name, managerFirstName(st.spot.team))}.`);
     if (st.mode.kind === "blocked") return fail(st.auctionPool && st.mode.reason === AUCTION_POOL_REASON ? auctionPoolDetail(ctx.season) : st.mode.reason);
     const isClaim = st.mode.kind === "claim";
     const processAt = st.mode.kind === "claim" ? st.mode.processAt : null;

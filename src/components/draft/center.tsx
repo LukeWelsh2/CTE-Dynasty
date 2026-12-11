@@ -2,10 +2,14 @@
 // drafts list and the live-draft banner. docs/DESIGN.md §4–5: list rows on phones, the dense table from md.
 import Link from "next/link";
 import { ChevronDown, ChevronRight, Gavel, ListOrdered } from "lucide-react";
-import { Badge, StatGrid, TeamLogo } from "@/components/ui/core";
+import { Badge, StatGrid, TeamLogo, TeamName } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
 import { cn } from "@/lib/utils";
 
-type TeamLite = { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string };
+/** `manager` = the manager's first name (loadManagerFirstNames), shown before the team name ("Avery - Gridiron Gang"). */
+type TeamLite = { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; manager: string | null };
+
+const teamTitle = (t: TeamLite) => teamLabel(t.name, t.manager);
 
 export interface OrderPickCell {
   round: number;
@@ -36,7 +40,7 @@ function PickCell({ c, compact }: { c: OrderPickCell; compact?: boolean }) {
     <span className="flex flex-col items-end leading-tight">
       <span className={cn("numeral text-headline sm:text-sm", c.owner ? "text-muted line-through decoration-1" : "text-ink", c.used && "text-muted")}>{c.label}</span>
       {c.owner && (
-        <span className="mt-0.5 inline-flex items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${c.owner.name}`}>
+        <span className="mt-0.5 inline-flex items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400" title={`Owned by ${teamTitle(c.owner)}`}>
           <TeamLogo team={c.owner} size={14} />
           {!compact && c.owner.abbrev}
         </span>
@@ -54,8 +58,9 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
         <span className="w-6 text-center">#</span>
         <span className="w-[30px]" aria-hidden />
         <span className="flex-1">Team</span>
+        {/* under 390px only R1 has a column (the team name keeps its room); every round is in the row's expander */}
         {Array.from({ length: shown }, (_, i) => (
-          <span key={i} className="w-11 text-right">
+          <span key={i} className={cn("w-11 text-right", i > 0 && "max-[389px]:hidden")}>
             R{i + 1}
           </span>
         ))}
@@ -72,13 +77,13 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
                   <span className="numeral w-6 shrink-0 text-center text-title-2 font-semibold text-ink">{r.slot}</span>
                   <TeamLogo team={r.team} size={30} />
                   <span className="min-w-0 flex-1">
-                    <span title={r.team.name} className={cn("block truncate text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
-                      {r.team.name}
+                    <span className={cn("flex min-w-0 text-headline leading-5", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                      <TeamName team={r.team} manager={r.team.manager} title={teamTitle(r.team)} />
                     </span>
                     {sub && <span className="block truncate text-footnote leading-[18px] text-muted">{sub}</span>}
                   </span>
-                  {r.picks.slice(0, shown).map((c) => (
-                    <span key={c.round} className="flex w-11 shrink-0 justify-end">
+                  {r.picks.slice(0, shown).map((c, i) => (
+                    <span key={c.round} className={cn("flex w-11 shrink-0 justify-end", i > 0 && "max-[389px]:hidden")}>
                       <PickCell c={c} compact />
                     </span>
                   ))}
@@ -97,12 +102,13 @@ export function DraftOrderList({ rows, myTeamId, rounds }: { rows: OrderListRow[
                   <ul className="divide-y divide-line/70 rounded-lg bg-panel px-3">
                     {r.picks.map((c) => (
                       <li key={c.round} className="flex min-h-10 items-center justify-between gap-3 text-callout">
-                        <span className="text-muted">Round {c.round}</span>
-                        <span className="numeral font-semibold text-ink">
-                          {c.missing ? "No pick" : c.label}
+                        <span className="shrink-0 text-muted">Round {c.round}</span>
+                        <span className="flex min-w-0 items-center font-semibold text-ink">
+                          <span className="numeral shrink-0">{c.missing ? "No pick" : c.label}</span>
                           {c.owner && (
-                            <span className="ml-2 inline-flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-400">
-                              <TeamLogo team={c.owner} size={16} /> {c.owner.name}
+                            <span className="ml-2 flex min-w-0 items-center gap-1 text-brand-600 dark:text-brand-400">
+                              <TeamLogo team={c.owner} size={16} />
+                              <TeamName team={c.owner} manager={c.owner.manager} title={`Owned by ${teamTitle(c.owner)}`} />
                             </span>
                           )}
                         </span>
@@ -148,9 +154,7 @@ export function DraftOrderTable({ rows, myTeamId, rounds }: { rows: OrderListRow
               <td className="max-w-[240px]">
                 <span className="flex min-w-0 items-center gap-2">
                   <TeamLogo team={r.team} size={24} />
-                  <span title={r.team.name} className={cn("truncate font-semibold", r.team.id === myTeamId && "text-brand-600 dark:text-brand-400")}>
-                    {r.team.name}
-                  </span>
+                  <TeamName team={r.team} manager={r.team.manager} title={teamTitle(r.team)} className={cn("font-semibold", r.team.id === myTeamId && "text-brand-600 dark:text-brand-400")} />
                   {r.group && GROUP_LABEL[r.group] && (
                     <Badge tone={r.group === "PLAYOFF" ? "brand" : r.group === "BONUS" ? "green" : "neutral"} className="shrink-0">
                       {GROUP_LABEL[r.group]}

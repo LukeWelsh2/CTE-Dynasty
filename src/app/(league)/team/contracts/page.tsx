@@ -12,7 +12,7 @@ import { getLeagueContext } from "@/lib/league";
 import { loadContracts, loadTeamHeader, resolveManagedTeam, type ContractRow } from "@/lib/team/data";
 import { formatDate } from "@/lib/team/format";
 import { cn, fmtMoney } from "@/lib/utils";
-import { CapMeter, ContractBadges } from "@/components/team/bits";
+import { CapMeter, ContractBadges, TeamSubtitle } from "@/components/team/bits";
 import { ContractActions } from "@/components/team/contract-actions";
 import { ContractsChart } from "@/components/team/contracts-chart";
 import { TeamTabs } from "@/components/team/team-tabs";
@@ -83,7 +83,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Contracts & Cap"
         shortTitle="Contracts"
-        subtitle={[header.team.name, !capOn ? "no salary cap · salaries for reference" : null, commishLine].filter(Boolean).join(" · ")}
+        subtitle={<TeamSubtitle team={header.team} parts={[!capOn ? "no salary cap · salaries for reference" : null, commishLine]} />}
       />
       <TeamTabs active="contracts" teamId={resolved.commishEdit ? teamId : null} keepers={settings.keepers.enabled} />
 

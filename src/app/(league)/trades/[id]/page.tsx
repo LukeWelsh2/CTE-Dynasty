@@ -8,13 +8,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, ButtonLink, GreyBox, ListRow, Meter, PageHeader, YouTag } from "@/components/ui/core";
+import { Alert, ButtonLink, GreyBox, ListRow, Meter, PageHeader, TeamName, YouTag } from "@/components/ui/core";
 import { BarTotal, SectionBar } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
-import { StatusBadge, TradeAssetRow, TradeTimeline, salaryIn, shortDay, tradeCardDate } from "@/components/trades/trade-card";
+import { StatusBadge, TeamPhrase, TradeAssetRow, TradeTimeline, salaryIn, shortDay, subLine, tradeCardDate, type TeamRef } from "@/components/trades/trade-card";
 import { tradeStatusWord } from "@/components/trades/trade-row";
 import { CancelOfferButton, CommishTradeButton, RespondButtons, TradeLiveRefresh, VoteButtons } from "@/components/trades/trade-actions";
-import { CapLine, ComponentList, FairnessMeter } from "@/components/trades/value-display";
+import { CapLine, ComponentList, FairnessMeter, TeamText } from "@/components/trades/value-display";
 import { canViewTrade, loadTradeViews, tradeViewInclude } from "@/lib/trades/views";
 import { acceptInfoFor } from "@/lib/trades/respond";
 import { howItsGoing, tradeResults } from "@/lib/trades/results";
@@ -24,6 +24,7 @@ import { lockedPickSeasons } from "@/lib/draft/trading";
 import { fmtWhen, money, pickTitle, timeLeft } from "@/lib/trades/format";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import { cn, fmtPts } from "@/lib/utils";
+import { teamLabel } from "@/lib/manager-label";
 import { HowItsGoing, TradeScoreboard } from "./trade-sheet-bits";
 
 export const metadata = { title: "Trade" };
@@ -78,8 +79,14 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
   const parentVisible = parent && canViewTrade(parent, viewer) ? parent : null;
   const counters = trade.counters.filter((c) => canViewTrade({ status: c.status, teams: trade.teams }, viewer));
   const multi = trade.teams.length > 2;
-  const nameOf = new Map(trade.teams.map((t) => [t.teamId, t.name]));
-  const teamName = (tid: string) => nameOf.get(tid) ?? "another team";
+  const teamById = new Map(trade.teams.map((t) => [t.teamId, t]));
+  const teamOf = (tid: string): TeamRef => {
+    const t = teamById.get(tid);
+    return t ? { id: t.teamId, name: t.name } : { name: "another team" };
+  };
+  // a trade team in a sentence ("Proposed by Avery - Gridiron Gang")
+  const nameIn = (t: { teamId: string; name: string; manager: string | null }) => <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} wrap />;
+  const labelOf = (tid: string, name: string) => teamLabel(name, teamById.get(tid)?.manager);
   const going = results ? howItsGoing({ id: trade.id, teams: trade.teams, assets: row.assets }, results) : null;
 
   // status-specific actions for this viewer
@@ -121,23 +128,29 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
       );
   }
 
-  const events: { label: string; at: Date | null; tone: "good" | "bad" | "pending"; note?: string | null }[] = [
-    { label: `Proposed by ${nameOf.get(trade.proposerTeamId)}`, at: trade.createdAt, tone: "good" },
+  // label: what the step shows (a team in the §4.4 form); text: the same words as a string (to skip a note that repeats it)
+  const proposerTeam = teamById.get(trade.proposerTeamId);
+  const events: { label: React.ReactNode; text: string; at: Date | null; tone: "good" | "bad" | "pending"; note?: string | null }[] = [
+    { label: <>Proposed by {proposerTeam ? nameIn(proposerTeam) : "another team"}</>, text: `Proposed by ${proposerTeam?.name ?? "another team"}`, at: trade.createdAt, tone: "good" },
     ...trade.teams
       .filter((t) => t.teamId !== trade.proposerTeamId)
       .map((t) => ({
-        label: t.accepted ? `${t.name} accepted` : t.respondedAt ? `${t.name} responded` : `Waiting on ${t.name}`,
+        label: t.accepted ? <>{nameIn(t)} accepted</> : t.respondedAt ? <>{nameIn(t)} responded</> : <>Waiting on {nameIn(t)}</>,
+        text: t.accepted ? `${t.name} accepted` : t.respondedAt ? `${t.name} responded` : `Waiting on ${t.name}`,
         at: t.respondedAt,
         tone: (t.accepted ? "good" : t.respondedAt ? "bad" : "pending") as "good" | "bad" | "pending",
       })),
   ];
   if (trade.status === "ACCEPTED") {
-    events.push({ label: trade.reviewEndsAt ? (reviewOver ? "League review ended" : `League review ends (${timeLeft(trade.reviewEndsAt)})`) : "Awaiting commissioner approval", at: trade.reviewEndsAt, tone: reviewOver ? "good" : "pending" });
-    if (draftWait && (reviewOver || !trade.reviewEndsAt)) events.push({ label: draftWait, at: null, tone: "pending" });
+    const review = trade.reviewEndsAt ? (reviewOver ? "League review ended" : `League review ends (${timeLeft(trade.reviewEndsAt)})`) : "Awaiting commissioner approval";
+    events.push({ label: review, text: review, at: trade.reviewEndsAt, tone: reviewOver ? "good" : "pending" });
+    if (draftWait && (reviewOver || !trade.reviewEndsAt)) events.push({ label: draftWait, text: draftWait, at: null, tone: "pending" });
   }
-  if (trade.completedAt) events.push({ label: "Trade processed", at: trade.completedAt, tone: "good", note: trade.status === "COMPLETED" ? trade.resolutionNote : null });
-  if (["REJECTED", "CANCELLED", "VETOED", "EXPIRED", "COUNTERED", "REVERSED"].includes(trade.status))
-    events.push({ label: tradeStatusWord(trade.status) + (resolver ? ` by ${resolver.name}` : ""), at: trade.updatedAt, tone: "bad", note: trade.status === "REVERSED" ? null : trade.resolutionNote });
+  if (trade.completedAt) events.push({ label: "Trade processed", text: "Trade processed", at: trade.completedAt, tone: "good", note: trade.status === "COMPLETED" ? trade.resolutionNote : null });
+  if (["REJECTED", "CANCELLED", "VETOED", "EXPIRED", "COUNTERED", "REVERSED"].includes(trade.status)) {
+    const ended = tradeStatusWord(trade.status) + (resolver ? ` by ${resolver.name}` : "");
+    events.push({ label: ended, text: ended, at: trade.updatedAt, tone: "bad", note: trade.status === "REVERSED" ? null : trade.resolutionNote });
+  }
 
   const showVotes = settings.commissioner.publicTradeVotes || ctx.isCommish;
   const canCounter = involved && trade.status === "PROPOSED" && myId !== trade.proposerTeamId;
@@ -170,7 +183,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
       <FairnessMeter
         className="py-3"
         compact
-        teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, received: t.received, net: t.net, outlook: t.outlook }))}
+        teams={ev.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: labelOf(t.teamId, t.name), received: t.received, net: t.net, outlook: t.outlook }))}
         fairness={ev.fairness}
         verdict={ev.verdict}
         tone={ev.verdictTone}
@@ -180,7 +193,8 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
           <ListRow
             key={t.teamId}
             className="px-0"
-            title={t.name}
+            title={<TeamName team={{ id: t.teamId, name: t.name }} />}
+            titleText={labelOf(t.teamId, t.name)}
             subtitle={`${OUTLOOK_LABEL[t.outlook]} · raw ${fmtValue(t.receivedRaw)} · adj. ${t.consolidation >= 0 ? "+" : ""}${fmtValue(t.consolidation)} · gets ${fmtValue(t.received)}`}
             value={`${t.net >= 0 ? "+" : "−"}${fmtValue(Math.abs(t.net))}`}
             valueSub="net"
@@ -193,7 +207,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
         <ul className="space-y-1 border-t border-line py-3">
           {ev.warnings.map((w) => (
             <li key={w} className="text-footnote text-warn">
-              {w}
+              <TeamText text={w} teams={ev.teams.map((t) => ({ id: t.teamId, name: t.name }))} wrap nameClassName="font-medium" />
             </li>
           ))}
         </ul>
@@ -206,7 +220,9 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
       <ul className="[&>li+li]:border-t [&>li+li]:border-line">
         {ev.teams.map((t) => (
           <li key={t.teamId} className="py-2.5">
-            <div className="truncate text-headline text-ink">{t.name}</div>
+            <div className="flex min-w-0 text-headline text-ink">
+              <TeamName team={{ id: t.teamId, name: t.name }} title={labelOf(t.teamId, t.name)} />
+            </div>
             {t.cap && settings.salaryCap.enabled && (
               <div>
                 <CapLine before={t.cap.before} after={t.cap.after} cap={t.cap.cap} label={`${trade.season}`} />
@@ -239,7 +255,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
         <ul className="text-callout [&>li+li]:border-t [&>li+li]:border-line">
           {trade.votes.list.map((v) => (
             <li key={v.teamId} className="flex min-h-11 items-center justify-between gap-2">
-              <span className="truncate">{v.teamName}</span>
+              <TeamName team={{ id: v.teamId, name: v.teamName }} title={labelOf(v.teamId, v.teamName)} />
               <span className={v.vote === "VETO" ? "font-semibold text-loss" : "font-semibold text-win"}>{v.vote === "VETO" ? "Veto" : "Approve"}</span>
             </li>
           ))}
@@ -264,7 +280,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
             <div className="min-w-0">
               <div className="font-semibold text-ink">{e.label}</div>
               {e.at && <div className="text-footnote text-muted">{fmtWhen(e.at, tz, { withYear: true })}</div>}
-              {e.note && e.note !== e.label && <div className="text-footnote text-muted">{e.note}</div>}
+              {e.note && e.note !== e.text && <div className="text-footnote text-muted">{e.note}</div>}
             </div>
           </li>
         ))}
@@ -336,7 +352,16 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
             </GreyBox>
           )}
 
-          {acceptInfo?.errors.length ? <Alert tone="error">{acceptInfo.errors.join(" ")}</Alert> : null}
+          {acceptInfo?.errors.length ? (
+            <Alert tone="error">
+              {acceptInfo.errors.map((e, i) => (
+                <span key={e}>
+                  {i > 0 && " "}
+                  <TeamText text={e} teams={trade.teams.map((t) => ({ id: t.teamId, name: t.name, manager: t.manager }))} wrap />
+                </span>
+              ))}
+            </Alert>
+          ) : null}
           {trade.status === "PROPOSED" && meInTrade && !meInTrade.accepted && !window.open && <Alert tone="warn">{window.reason}</Alert>}
           {draftWait && (
             <Alert tone="info">
@@ -365,7 +390,8 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                 sticky={false}
                 title={
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate">{t.name}</span>
+                    {/* an open offer names the manager on the line under the bar, so the bar shows the team name alone */}
+                    <TeamName team={{ id: t.teamId, name: t.name }} manager={trade.status === "PROPOSED" && t.managerName ? null : t.manager} />
                     {t.teamId === myId && <YouTag />}
                   </span>
                 }
@@ -383,17 +409,21 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                       const res = a.player ? results?.players.get(`${trade.id}:${a.player.id}`) : undefined;
                       let extra: React.ReactNode = undefined;
                       if (a.type === "PLAYER" && res) {
-                        const moved = res.currentTeamId === t.teamId ? "" : a.holder ? ` · Now with ${a.holder.teamId === myId ? "your team" : a.holder.name}` : " · Not on a roster now";
-                        extra = (
-                          <span className="truncate text-muted">
-                            <b className="numeral font-bold text-ink">{fmtPts(res.total, 1)}</b> pts since · {res.startedWeeks} start{res.startedWeeks === 1 ? "" : "s"}
-                            {moved}
-                          </span>
+                        const h = a.holder;
+                        const moved = res.currentTeamId === t.teamId ? null : !h ? "Not on a roster now" : h.teamId === myId ? "Now with your team" : <TeamPhrase before="Now with" team={{ id: h.teamId, name: h.name }} />;
+                        extra = subLine(
+                          [
+                            <span key="pts" className="min-w-0 truncate">
+                              <b className="numeral font-bold text-ink">{fmtPts(res.total, 1)}</b> pts since · {res.startedWeeks} start{res.startedWeeks === 1 ? "" : "s"}
+                            </span>,
+                            moved,
+                          ],
+                          { className: "text-muted" },
                         );
                       } else if (a.type === "PLAYER" && a.rosPoints !== undefined && !settled) {
                         extra = <span className="truncate text-muted">{`${fmtPts(a.rosPoints, 1)} proj pts rest of season${a.retainPercent ? ` · ${a.retainPercent}% salary retained` : ""}`}</span>;
                       }
-                      return <TradeAssetRow key={a.id} trade={trade} asset={a} viewerTeamId={myId} teamName={teamName} multi={multi} extra={extra} />;
+                      return <TradeAssetRow key={a.id} trade={trade} asset={a} viewerTeamId={myId} teamOf={teamOf} multi={multi} extra={extra} />;
                     })}
                   </div>
                 ) : (

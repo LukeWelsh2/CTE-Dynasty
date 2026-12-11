@@ -11,7 +11,7 @@ import { ExternalLink, Mail, Phone } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext, getLeagueContextOrNull } from "@/lib/league";
 import { NFL_TEAM_BY_ABBR } from "@/lib/nfl/teams";
-import { loadLeagueHistory, managerStats } from "@/lib/stats/load";
+import { identityFor, loadLeagueHistory, managerStats, seasonFirstName } from "@/lib/stats/load";
 import { gameWeekLabel, type GameRow } from "@/lib/stats/manager-stats";
 import { socialLinks } from "@/lib/profiles/schema";
 import {
@@ -34,11 +34,12 @@ import {
   StatRow,
   SummaryStrip,
   TeamLogo,
+  TeamName,
 } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { ShowMore } from "@/components/ui/client";
 import { PosPill, YouTag } from "@/components/ui/fantasy";
-import { DiscRow, ExpandRow, ManagerChip, NumCol, ResultPill, SectionNav, fmtRecord, pct3, signed } from "@/components/community/bits";
+import { DiscRow, ExpandRow, ManagerChip, ManagerName, NumCol, ResultPill, SectionNav, fmtRecord, pct3, signed } from "@/components/community/bits";
 import { RichText } from "@/components/community/rich-text";
 import { DmButton } from "@/components/community/dm-button";
 import { WeeklyScoresChart } from "@/components/community/manager-charts";
@@ -74,6 +75,12 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
   const tz = settings.general.timezone;
   const memberSince = member?.joinedAt ?? user.createdAt;
   const teamName = (id: string) => history.teamById.get(id)?.name ?? "Unknown";
+  // an opponent in a game line: the team with that game's manager's first name (§4.4); this manager's own team carries
+  // none on this page (the page is about its manager)
+  const oppOf = (g: Pick<GameRow, "oppTeamId" | "oppOwnerKey">) => {
+    const t = history.teamById.get(g.oppTeamId);
+    return { name: t?.name ?? "Unknown", first: t ? identityFor(history, g.oppOwnerKey).firstName : null };
+  };
   const s = stats.standing;
   const played = stats.current.games > 0;
   const roleLabel = member?.role === "COMMISSIONER" ? "Commissioner" : member?.role === "CO_COMMISSIONER" ? "Co-commissioner" : null;
@@ -83,7 +90,16 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
   const missedPlayers = missedIds.length ? await db.player.findMany({ where: { id: { in: missedIds } }, select: { id: true, fullName: true, position: true } }) : [];
   const playerById = new Map(missedPlayers.map((x) => [x.id, x]));
 
-  const weekly = stats.weekly.map((w) => ({ week: w.week, pts: w.pts, leagueAvg: w.leagueAvg, opp: w.opp, oppName: teamName(w.oppTeamId), result: w.result, isPlayoff: w.isPlayoff }));
+  const weekly = stats.weekly.map((w) => ({
+    week: w.week,
+    pts: w.pts,
+    leagueAvg: w.leagueAvg,
+    opp: w.opp,
+    oppName: teamName(w.oppTeamId),
+    oppFirst: history.teamById.has(w.oppTeamId) ? seasonFirstName(history, w.oppTeamId, w.season) : null,
+    result: w.result,
+    isPlayoff: w.isPlayoff,
+  }));
   const beatAvg = stats.weekly.filter((w) => w.pts > w.leagueAvg).length;
   const trophy = settings.general.championTrophyName || "Championship";
   const champSeasons = stats.finishes.filter((f) => f.champion).map((f) => f.season);
@@ -334,9 +350,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                           <>
                             <Avatar name={r.opp.name} src={r.opp.avatarUrl} size={40} />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-subhead font-bold text-ink" title={r.opp.name}>
-                                {r.opp.name}
-                              </span>
+                              <ManagerName m={r.opp} className="block truncate text-subhead font-bold text-ink" />
                               {r.opp.team && <span className="block truncate text-footnote text-muted">{r.opp.team.name}</span>}
                             </span>
                             <NumCol label="Record" value={fmtRecord(r.wins, r.losses, r.ties)} />
@@ -463,8 +477,8 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
 
           {/* ── Best & worst ── */}
           <div id="weeks" className="grid scroll-mt-3 grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
-            <WeeksList title="Best Weeks" rows={stats.best} teamName={teamName} />
-            <WeeksList title="Worst Weeks" rows={stats.worst} teamName={teamName} />
+            <WeeksList title="Best Weeks" rows={stats.best} oppOf={oppOf} />
+            <WeeksList title="Worst Weeks" rows={stats.worst} oppOf={oppOf} />
           </div>
 
           {/* ── Moves ── */}
@@ -676,7 +690,15 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
   );
 }
 
-function WeeksList({ title, rows, teamName }: { title: string; rows: Pick<GameRow, "matchupId" | "season" | "week" | "weeks" | "leg" | "pf" | "pa" | "result" | "oppTeamId" | "isPlayoff">[]; teamName: (id: string) => string }) {
+function WeeksList({
+  title,
+  rows,
+  oppOf,
+}: {
+  title: string;
+  rows: Pick<GameRow, "matchupId" | "season" | "week" | "weeks" | "leg" | "pf" | "pa" | "result" | "oppTeamId" | "oppOwnerKey" | "isPlayoff">[];
+  oppOf: (g: Pick<GameRow, "oppTeamId" | "oppOwnerKey">) => { name: string; first: string | null };
+}) {
   return (
     <SectionBar title={title} sticky={false}>
       {rows.length ? (
@@ -690,7 +712,7 @@ function WeeksList({ title, rows, teamName }: { title: string; rows: Pick<GameRo
                   {g.isPlayoff && <span className="ml-1.5 font-label text-label uppercase text-muted">Playoffs</span>}
                 </span>
                 <span className="block truncate text-footnote text-muted">
-                  {fmtPts(g.pa)} vs {teamName(g.oppTeamId)}
+                  {fmtPts(g.pa)} vs <TeamName team={{ name: oppOf(g).name }} manager={oppOf(g).first} wrap className="font-medium" />
                 </span>
               </span>
               <NumCol label="Points" value={fmtPts(g.pf)} wide />

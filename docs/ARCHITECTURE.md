@@ -56,14 +56,14 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | `nfl/state.ts`, `nfl/teams.ts` | NFL season/week; team metadata/logos |
 | `sync/*` | Sleeper + ESPN sync |
 | `jobs/registry.ts` | every background job + schedule; `runJob(name)` |
-| `jobs/league-refresh.ts` | `refreshAllLeagues` (current week; daily run also rescoring last week until the stat-correction cutoff, and retired-player dead-money forgiveness) |
+| `jobs/league-refresh.ts` | `refreshAllLeagues` (current week; daily run also rescoring last week until the stat-correction cutoff or while last week is undecided, and retired-player dead-money forgiveness) |
 
 ## Feature modules (ownership)
 | Module | Routes (`src/app/(league)/…`) | Library |
 |---|---|---|
 | Players & research | `players/**`, `news/**`, `injuries/**` | `lib/players/**`, `lib/sync/news.ts`, `components/players/**` |
 | My Team & insights | `team/page`, `team/insights`, `team/contracts`, `team/picks`, `teams/**` | `lib/team/**`, `lib/insights/**`, `components/team/**` |
-| Live scoring | `scoring/**`, `schedule/**` | `lib/live/**`, `components/scoring/**` |
+| Live scoring | `scoring/**`, `schedule/**` | `lib/live/**` (incl. `game-heal.ts` / `game-freshness.ts`, see Stale game rows below), `components/scoring/**` |
 | Standings & playoffs | `standings/**`, `playoffs/**` | `lib/sim/**`, `lib/playoffs/**` (incl. `elimination.ts`: `championshipStatus`, the single "is this team out of the bracket?" answer used by waivers, free agency, trades and draft order), `components/standings/**` |
 | Trades | `trades/**`, `commissioner/trades/**` | `lib/trades/**`, `lib/value/**`, `components/trades/**` |
 | Drafts & rookies | `draft/**`, `rookies/**` | `lib/draft/**`, `lib/rookies/**`, `components/draft/**` |
@@ -76,6 +76,9 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 
 ## Multi-week playoff games
 `settings.playoffs.weeksPerRound` / `championshipWeeks` can make one playoff game span several weeks. Each week is its own `Matchup` row; `bracketGames()` aggregates them and every week's row carries the round winner once all its weeks are final. Helpers: `playoffGameContexts`, `playoffGameWinProb`, `playoffPlacings`, `seasonHistoryRows` (`lib/playoffs/bracket.ts`), `playoffGamesFor` (`lib/live/board.ts`), `components/scoring/playoff-game.tsx`, `gameWeekLabel` (`lib/stats/manager-stats.ts`). `refreshWeekMatchups` stores whole-game odds (`multiWeekGameOdds`) on every week's row of an unfinished game, so live score events, the ticker (`tickerHeader` / `tickerGameLeg` in `components/layout/score-ticker.tsx`) and the bracket all show the same figure. Stats rule: records, playoff W-L, head-to-head and streaks count a multi-week game once (combined points); per-week records (high/low week, points per week) still count each week.
+
+## Stale game rows
+A page load of the current week (scoreboard, matchup) self-heals stale `NflGame` rows: `healStaleWeekGames` (`lib/live/game-heal.ts`, called from `lib/live/queries.ts`) re-syncs the week from ESPN when a row is still "pre" after kickoff or "in" with a frozen clock (rules in `lib/live/game-freshness.ts`: `isStaleGameRow`, `weekMatchupStatus`, `displayMatchupStatus`), throttled per season + week per process (one re-sync at a time) and bounded by a short timeout, so a slow or failing ESPN never hangs the page; it leaves a week alone while a commissioner simulation owns it. The League hub runs the same self-heal before it reads the week (`ensureCurrentWeekFresh`), but recomputes the stored matchup rows only when they are behind the week's games or predate a re-sync (`hubMatchupRefreshDue`), never routinely. The stats jobs re-sync games too (`resyncWeekGames`): `sync-stat-corrections` the two weeks it pulls, `sync-season-stats` the current week; both then refresh the current week's matchups.
 
 ## Cap and money display
 Client-side cap checks mirror the server: `acquireCapVerdict` (`lib/players/logic.ts`, add/claim dialog), `acceptDropTally` and `tradeCapRuleText` (`components/trades/trade-nav.tsx`, trade accept + rules chip), `tradeCapReference` (`lib/trades/assets.ts`). Format money with `fmtMoney` from `@/lib/utils` (negative values render as "-$5").

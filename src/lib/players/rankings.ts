@@ -10,6 +10,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
+import { managerFirstName } from "@/lib/manager-label";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { weekPoints, restOfSeasonProjection } from "@/lib/points";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
@@ -221,7 +222,7 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
       player: { id: p.id, fullName: p.fullName, position: p.position, team: p.team, age: p.age, yearsExp: p.yearsExp },
       injury: effectiveInjury(p, latest.get(p.id), fc.now).status,
       owner: spot
-        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine }
+        ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine, manager: managerFirstName(spot.team) }
         : null,
       contract: spot ? { salary: spot.salary, years: spot.contractYears } : null,
       action: act === "add" || act === "claim" || act === "blocked" ? act : null,

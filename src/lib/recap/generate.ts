@@ -1,6 +1,7 @@
 // Weekly recap builder: loads one league week from the database (batched queries), reconstructs each
 // team's roster as of its lineup locks, runs the pure recap computations and copywriting, renders the
 // email HTML and upserts the WeeklyRecap row. Safe to call from jobs/scripts (no request context).
+import { managerFirstName } from "@/lib/manager-label";
 import type { Matchup, Player, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { resolveSettings, expandSlots, type LeagueSettings } from "@/lib/settings/schema";
@@ -354,6 +355,7 @@ export async function buildWeeklyRecap(leagueId: string, season: number, week: n
       primaryColor: t.primaryColor,
       secondaryColor: t.secondaryColor,
       owner: t.owner?.name ?? null,
+      manager: managerFirstName(t),
       record: s && played ? (s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`) : null,
       rank: s && played ? s.rank : null,
     };

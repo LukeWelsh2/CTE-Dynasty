@@ -40,7 +40,7 @@ export default async function ResearchRankingsPage({ searchParams }: { searchPar
       { value: "week", label: `Week ${ctx.week}`, sub: "This week's projection", href: rankingsHref(f, { view: "week" }) },
     ]),
     positionPill(ctx.settings, f.pos, (p) => rankingsHref(f, { pos: p })),
-    whoPill(availabilityOptions({ hasTeam, teamName: ctx.myTeam?.name, rookies: true }), f.avail, (v) => rankingsHref(f, { avail: v as RankFilters["avail"] })),
+    whoPill(availabilityOptions({ hasTeam, team: ctx.myTeam && { id: ctx.myTeam.id, name: ctx.myTeam.name }, rookies: true }), f.avail, (v) => rankingsHref(f, { avail: v as RankFilters["avail"] })),
   ];
 
   let res: Awaited<ReturnType<typeof loadRankings>> | null = null;

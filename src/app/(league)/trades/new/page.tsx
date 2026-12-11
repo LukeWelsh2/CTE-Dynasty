@@ -1,9 +1,10 @@
 // Propose a trade — "Can I build an offer that works for both teams and the league rules?"
 // Trading window + rules (ⓘ), lock notices, then the builder: pick a partner, one side at a time on phones
 // (You send · They send · Review) with a floating verdict / Send bar; side by side with a sticky review on desktop.
+import { Fragment } from "react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, ButtonLink, EmptyState, PageHeader } from "@/components/ui/core";
+import { Alert, ButtonLink, EmptyState, PageHeader, TeamName } from "@/components/ui/core";
 import { TradesNav, TradeRulesStrip } from "@/components/trades/trade-nav";
 import { TradeBuilder, type BuilderInitial } from "@/components/trades/trade-builder";
 import { loadTradeAssets, rulesSummary, tradeLocksFor, withViewerLocks } from "@/lib/trades/assets";
@@ -121,7 +122,14 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
       ))}
       {blockedPartners.length > 0 && (
         <Alert tone="info" className="mb-3">
-          Teams knocked out of the playoffs can&apos;t make trades in this league: {blockedPartners.map((t) => t.name).join(", ")}.
+          Teams knocked out of the playoffs can&apos;t make trades in this league:{" "}
+          {blockedPartners.map((t, i) => (
+            <Fragment key={t.id}>
+              {i > 0 && ", "}
+              <TeamName team={t} wrap />
+            </Fragment>
+          ))}
+          .
         </Alert>
       )}
       {counterError && (

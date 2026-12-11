@@ -38,14 +38,24 @@ type H2H = Record<string, H2HRecord>;
  * division notes: one division's rows in division-rank order). Rows without a trace (built by hand) fall back to a
  * pairwise explanation from `chain`.
  */
-export function tiebreakNotes(standings: StandingRow[], h2h: H2H, chain: readonly string[], opts: { division?: boolean } = {}): Map<string, string> {
+export function tiebreakNotes(
+  standings: StandingRow[],
+  h2h: H2H,
+  chain: readonly string[],
+  opts: {
+    division?: boolean;
+    /** how a team is named (default its name; the plain "Avery - Gridiron Gang" form for a title attribute) */
+    label?: (team: StandingRow["team"]) => string;
+  } = {},
+): Map<string, string> {
   const out = new Map<string, string>();
-  const names = new Map(standings.map((r) => [r.team.id, r.team.name]));
+  const label = opts.label ?? ((t: StandingRow["team"]) => t.name);
+  const names = new Map(standings.map((r) => [r.team.id, label(r.team)]));
   for (let i = 0; i + 1 < standings.length; i++) {
     const a = standings[i]!;
     const b = standings[i + 1]!;
     if (a.pct !== b.pct) continue;
-    const name = b.team.name;
+    const name = label(b.team);
     const split = opts.division ? a.divisionTiebreak : a.tiebreak;
     if (split) {
       const tied = standings.filter((r) => r.pct === a.pct).length;
@@ -85,7 +95,7 @@ function splitText(s: TieSplit, a: StandingRow, b: StandingRow, tied: number, na
     case "H2H": {
       const h = s.h2h;
       if (h?.mode === "SWEEP")
-        return s.value > 0 ? `swept the head-to-head games among ${g}` : `${b.team.name} lost every head-to-head game among ${g}`;
+        return s.value > 0 ? `swept the head-to-head games among ${g}` : `${names.get(b.team.id) ?? b.team.name} lost every head-to-head game among ${g}`;
       if (k === 2) return `won the head-to-head${h ? ` (${rec(h.record)})` : ""}`;
       return `better head-to-head record${h ? ` (${rec(h.record)} vs ${rec(h.nextRecord)})` : ""} among ${g}`;
     }

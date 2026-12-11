@@ -1,9 +1,12 @@
 "use client";
 // The Roster header's sheets: Teams ("View any roster", standings order), Waivers (priority, budget, the next claims
 // run, your claims), News (your players' stories, newest first) and More (every team fact and every team page).
+// Team names carry the manager's first name in front (TeamName, docs/DESIGN.md §4.4), except the Teams sheet rows,
+// whose sub-line is the manager.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ButtonCard, ButtonStack, EmptyRow, KeyChips, Note, StatTile, TeamLogo } from "@/components/ui/core";
+import type { ReactNode } from "react";
+import { ButtonCard, ButtonStack, EmptyRow, KeyChips, Note, StatTile, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { BarTotal, HeadshotBadge, SectionBar, YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -65,6 +68,7 @@ export function TeamsSheet({
                 <TeamLogo team={t} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center">
+                    {/* no first name in front: the sub-line under it is the manager (DESIGN.md §4.4) */}
                     <span className="truncate text-headline text-ink">{t.name}</span>
                     {t.id === myTeamId && <YouTag />}
                   </span>
@@ -84,11 +88,24 @@ export function TeamsSheet({
 
 // ───────────────────────────── Waivers ─────────────────────────────
 
-export function WaiversSheet({ open, onClose, teamName, data, timezone }: { open: boolean; onClose: () => void; teamName: string; data: WaiversSheetData; timezone: string }) {
+export function WaiversSheet({
+  open,
+  onClose,
+  team,
+  data,
+  timezone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** the team whose waivers these are: the subtitle ("Avery - Gridiron Gang") */
+  team: { id: string; name: string };
+  data: WaiversSheetData;
+  timezone: string;
+}) {
   if (!open) return null;
   const run = data.nextRun ? formatKickoff(data.nextRun, timezone).replace(":00", "") : null;
   return (
-    <Modal open onClose={onClose} title="Waivers" subtitle={teamName}>
+    <Modal open onClose={onClose} title="Waivers" subtitle={<TeamName team={team} />}>
       <div className={cn("grid gap-2", [data.priority, data.budget, true].filter(Boolean).length === 3 ? "grid-cols-3" : "grid-cols-2")}>
         {data.priority && <StatTile label="Priority" value={ordinal(data.priority.rank)} sub={`of ${data.priority.of}`} />}
         {data.budget && <StatTile label="Budget" value={data.budget.remaining == null ? "—" : fmtMoney(data.budget.remaining)} sub={data.budget.remaining == null ? "Not set yet" : `of ${fmtMoney(data.budget.total)}`} />}
@@ -188,7 +205,21 @@ export interface MoreLinks {
   manageAnother: boolean;
 }
 
-export function MoreSheet({ open, onClose, data, links, commishNote, onManageAnother }: { open: boolean; onClose: () => void; data: TeamHeaderData; links: MoreLinks; commishNote?: string; onManageAnother?: () => void }) {
+export function MoreSheet({
+  open,
+  onClose,
+  data,
+  links,
+  commishNote,
+  onManageAnother,
+}: {
+  open: boolean;
+  onClose: () => void;
+  data: TeamHeaderData;
+  links: MoreLinks;
+  commishNote?: ReactNode;
+  onManageAnother?: () => void;
+}) {
   const { view, setView, views } = useRosterView();
   if (!open) return null;
   const { team } = data;
@@ -209,13 +240,22 @@ export function MoreSheet({ open, onClose, data, links, commishNote, onManageAno
   ];
   const go = () => onClose();
   const m = data.matchup;
-  const matchupLine = m
-    ? `${m.opp ? `vs ${m.opp.name}` : "Bye"} · ${
-        m.status === "UPCOMING" ? `Proj ${fmtPts(m.me.projected, 1)}${m.opp ? `–${fmtPts(m.opp.projected, 1)}` : ""}` : `${fmtPts(m.me.score)}${m.opp ? `–${fmtPts(m.opp.score)}` : ""}`
-      }`
-    : undefined;
+  // "vs Blake - Rival Team · Proj 101.2–98.4" (the opponent's manager first name in front, the line truncating at its end)
+  const matchupLine = m ? (
+    <>
+      {m.opp ? (
+        <>
+          vs <TeamName team={m.opp} wrap />
+        </>
+      ) : (
+        "Bye"
+      )}
+      {" · "}
+      {m.status === "UPCOMING" ? `Proj ${fmtPts(m.me.projected, 1)}${m.opp ? `–${fmtPts(m.opp.projected, 1)}` : ""}` : `${fmtPts(m.me.score)}${m.opp ? `–${fmtPts(m.opp.score)}` : ""}`}
+    </>
+  ) : undefined;
   return (
-    <Modal open onClose={onClose} title="More" subtitle={team.name}>
+    <Modal open onClose={onClose} title="More" subtitle={<TeamName team={team} />}>
       {commishNote && <Note className="pt-0">{commishNote}</Note>}
       <div className="space-y-1">
         {/* content-sized chips (prototype): "WAIVER BUDGET: $73" needs more room than "STREAK: L2" */}

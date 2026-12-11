@@ -12,6 +12,8 @@ import Link from "next/link";
 import { cnV4 } from "@/lib/ui/tw-merge";
 import { ChevronDown } from "./icons";
 import { InfoButton } from "./info-button";
+import { TeamNameView } from "./manager-names";
+import { splitTeamMentions } from "@/lib/manager-label";
 
 // The v4-aware tailwind-merge (@/lib/ui/tw-merge): type roles resolve as font sizes, never as text colours.
 const cx = cnV4;
@@ -29,6 +31,66 @@ const TONE_TEXT: Record<Tone, string> = {
 /** "YOU" after your own team's name in any list (caps label face, our blue). Never "(you)". */
 export function YouTag({ className }: { className?: string }) {
   return <span className={cx("ml-1.5 inline-block shrink-0 align-[1px] font-label text-label uppercase text-brand-600 dark:text-brand-400", className)}>You</span>;
+}
+
+// ───────── Team name (with the manager's first name) ─────────
+/**
+ * A fantasy team's name as every page shows it (docs/DESIGN.md §4.4): the manager's first name, a spaced hyphen, then
+ * the team name — "Avery - Gridiron Gang" — the "Avery - " part a step smaller (`text-manager`: 0.8 of the name's
+ * size, never under 12px) and regular weight, in the name's colour. Size, weight and colour come from `className` or
+ * the parent, like any text.
+ *
+ * - The first name: `manager` when given (a first name, e.g. from a stored snapshot; `null` = show none because the
+ *   manager is already beside the name), else the league map by `team.id` (ManagerNamesProvider in the app shell),
+ *   else none: the team name alone, no dash.
+ * - One line by default: the first name never truncates, the team name ends in "…" when space runs out (put it in a
+ *   `min-w-0` flex child or a block, like any truncating text). `wrap` = inline text for sentences and two-line clamps:
+ *   it may wrap between the team name's words, but the first name always stays with the first word.
+ * - Plain strings (an <option>, a title attribute): `teamLabel(name, firstName)` from @/lib/manager-label, or
+ *   `useTeamLabel()` from @/components/ui/manager-names in a client component. A `title` that is just the bare team
+ *   name shows as that full label, so `title={team.name}` needs no lookup.
+ */
+export function TeamName({
+  team,
+  manager,
+  wrap,
+  className,
+  title,
+}: {
+  team: { id?: string | null; name: string };
+  manager?: string | null;
+  wrap?: boolean;
+  className?: string;
+  title?: string;
+}) {
+  // only primitives cross into the client view (a server caller may hold a full Team row)
+  return <TeamNameView id={team.id ?? null} name={team.name} manager={manager} wrap={wrap} className={className} title={title} />;
+}
+
+/**
+ * A line of app-built text that names teams (a tiebreak note "Ahead of Gridiron Gang: won the head-to-head", a rule
+ * problem, a settings value "Gridiron Gang vs Harbor Hawks") with every named team as an inline <TeamName wrap> — "Ahead
+ * of Avery - Gridiron Gang: …". Only whole-word mentions of the listed `teams` count (splitTeamMentions,
+ * @/lib/manager-label); text naming none of them shows as it is. `nameClassName` goes on each TeamName (in a 12px
+ * regular line, `font-medium`, so the team name stands a step above its first name, §4.4).
+ */
+export function TeamMentions({
+  text,
+  teams,
+  className,
+  nameClassName,
+}: {
+  text: string;
+  teams: readonly { id?: string | null; name: string; manager?: string | null }[];
+  className?: string;
+  nameClassName?: string;
+}) {
+  const parts = splitTeamMentions(text, teams);
+  return (
+    <span className={className}>
+      {parts.map((p, i) => (typeof p === "string" ? p : <TeamName key={i} team={p.team} manager={p.team.manager} wrap className={nameClassName} />))}
+    </span>
+  );
 }
 
 // ───────── Section bar (heads every list) ─────────
@@ -710,7 +772,14 @@ export function Collapsible({
 
 // ───────── Matchup row ─────────
 type MatchTeam = { id: string; name: string; abbrev?: string | null; logoUrl?: string | null; primaryColor?: string | null; secondaryColor?: string | null };
-export type MatchupRowSide = { team: MatchTeam; score: number; projected: number; record?: string | null };
+export type MatchupRowSide = {
+  team: MatchTeam;
+  score: number;
+  projected: number;
+  record?: string | null;
+  /** the manager's first name before the team name (a stored snapshot's); default: the league map (<TeamName>) */
+  manager?: string | null;
+};
 
 /**
  * The one matchup row (home scoreboard, scoreboard page, schedules): two team lines (logo · name (+ YOU) · record ·
@@ -767,9 +836,7 @@ export function MatchupRow({
         {logo?.(s.team)}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="flex min-w-0 items-baseline">
-            <span title={s.team.name} className={cx("truncate text-headline", trailing ? "text-muted" : "text-ink")}>
-              {s.team.name}
-            </span>
+            <TeamName team={s.team} manager={s.manager} title={s.team.name} className={cx("text-headline", trailing ? "text-muted" : "text-ink")} />
             {me && <YouTag />}
           </span>
           {s.record && <span className="numeral shrink-0 text-footnote text-muted">{s.record}</span>}

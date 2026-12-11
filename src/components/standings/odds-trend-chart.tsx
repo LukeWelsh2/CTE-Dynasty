@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SegmentedControl } from "@/components/ui/client";
+import { TeamName } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +96,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
               )}
             >
               <span className="inline-block h-[3px] w-3.5 rounded" style={{ background: on ? colorOf(t.id) : c.context }} aria-hidden />
-              {t.name}
+              <TeamName team={t} />
             </button>
           );
         })}
@@ -127,7 +128,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
                           <li key={p.id} className={cn("flex items-center gap-2", picked.includes(p.id) ? "text-ink" : "text-muted")}>
                             <span className="inline-block h-0.5 w-3 shrink-0 rounded" style={{ background: colorOf(p.id) }} />
                             <b className="w-11 shrink-0 text-right tabular-nums text-ink">{p.v.toFixed(p.v > 0 && p.v < 1 ? 1 : 0)}%</b>
-                            <span className="truncate">{byId.get(p.id)!.name}</span>
+                            <TeamName team={byId.get(p.id)!} />
                           </li>
                         ))}
                       </ul>
@@ -158,7 +159,7 @@ export function OddsTrendChart({ teams, history, initial, byes }: { teams: Trend
         {picked.map((id) => (
           <span key={id} className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 rounded" style={{ background: colorOf(id) }} aria-hidden />
-            {byId.get(id)?.name}
+            {byId.has(id) && <TeamName team={byId.get(id)!} className="font-medium" />}
           </span>
         ))}
         <span className="inline-flex items-center gap-1.5">

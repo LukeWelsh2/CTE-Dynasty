@@ -9,7 +9,7 @@ import Link from "next/link";
 import { ArrowLeftRight, ClipboardList, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SectionHeader, SummaryStrip, TeamLogo, YouTag, statusTone } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SectionHeader, SummaryStrip, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { LiveRefresh } from "@/components/waivers/countdown";
@@ -19,6 +19,8 @@ import { loadTradeRows, parseTxQuery, queryTransactions, txFilterOptions, type L
 import { TX_FILTERS, budgetWords, txTone, txTypeLabel } from "@/lib/waivers/tx-logic";
 import { fmtTime } from "@/lib/waivers/format";
 import { bidVisible } from "@/lib/waivers/logic";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Transactions" };
@@ -54,15 +56,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { league, settings, myTeam } = ctx;
   const tz = settings.general.timezone;
   const q = parseTxQuery(sp, { season: league.season });
-  const [teams, opts, result, trades] = await Promise.all([
+  const [teams, opts, result, trades, firstNames] = await Promise.all([
     db.team.findMany({ where: { leagueId: league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     txFilterOptions(league.id),
     queryTransactions(league.id, q),
     loadTradeRows(league.id, tz, { season: q.season, teamId: q.teamId, week: q.week, q: q.q }),
+    loadManagerFirstNames(league.id),
   ]);
   const seasons = [...new Set([league.season, ...opts.seasons])].sort((a, b) => b - a);
   const filtered = q.type !== "all" || !!q.teamId || q.week !== null || !!q.q || q.season !== league.season;
-  const teamName = q.teamId ? teams.find((t) => t.id === q.teamId)?.name : null;
+  // the filtered team, shown as "Avery - Gridiron Gang" in the subtitle and the count line
+  const filterTeam = q.teamId ? (teams.find((t) => t.id === q.teamId) ?? null) : null;
+  /** the plain "Avery - Gridiron Gang" of a title attribute */
+  const label = (t: { id: string; name: string }) => teamLabel(t.name, firstNames[t.id]);
   const reveal = (teamId: string | null | undefined, won: boolean) => bidVisible(settings, { teamId: teamId ?? "", won }, { teamId: myTeam?.id ?? null, isCommish: ctx.isCommish });
   const budget = settings.waivers.type === "FAB";
   const myTeamId = myTeam?.id ?? null;
@@ -88,7 +94,20 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <div>
       <LiveRefresh leagueId={league.id} types={["transaction", "waivers.processed", "season.rollover"]} />
-      <PageHeader title="Transactions" subtitle={`${q.season === null ? "All seasons" : `${q.season} season`}${teamName ? ` · ${teamName}` : ""}`} />
+      <PageHeader
+        title="Transactions"
+        subtitle={
+          <>
+            {q.season === null ? "All seasons" : `${q.season} season`}
+            {filterTeam && (
+              <>
+                {" · "}
+                <TeamName team={filterTeam} wrap />
+              </>
+            )}
+          </>
+        }
+      />
 
       <SummaryStrip
         items={[
@@ -147,7 +166,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
           <Note className="numeral">
             {result.total} {result.total === 1 ? "entry" : "entries"}
-            {teamName ? ` · ${teamName}` : ""}
+            {filterTeam && (
+              <>
+                {" · "}
+                <TeamName team={filterTeam} wrap />
+              </>
+            )}
             {q.season !== null ? ` · ${q.season}` : " · all seasons"}
             {q.week !== null ? ` · ${weekLabel(q.week).toLowerCase()}` : ""}
             {result.truncated ? " · most recent" : ""}
@@ -159,7 +183,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                 <SectionBar key={g.day} title={g.day} as="h3" value={<span className="numeral">{g.entries.length}</span>}>
                   <ul>
                     {g.entries.map((e) => (
-                      <LogItem key={e.key} entry={e} tz={tz} myTeamId={myTeamId} budget={budget} reveal={reveal} />
+                      <LogItem key={e.key} entry={e} tz={tz} myTeamId={myTeamId} budget={budget} reveal={reveal} label={label} />
                     ))}
                   </ul>
                 </SectionBar>
@@ -195,8 +219,10 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 }
 
 type Reveal = (teamId: string | null | undefined, won: boolean) => boolean;
+/** a team's plain "Avery - Gridiron Gang" (title attributes) */
+type Label = (t: { id: string; name: string }) => string;
 
-function LogItem({ entry: e, tz, myTeamId, budget, reveal }: { entry: LogEntry; tz: string; myTeamId: string | null; budget: boolean; reveal: Reveal }) {
+function LogItem({ entry: e, tz, myTeamId, budget, reveal, label }: { entry: LogEntry; tz: string; myTeamId: string | null; budget: boolean; reveal: Reveal; label: Label }) {
   const trade = e.kind === "trade" && e.trade ? e.trade : null;
   const mine = !!myTeamId && (e.team?.id === myTeamId || !!trade?.sides.some((s) => s.team.id === myTeamId));
   return (
@@ -204,7 +230,7 @@ function LogItem({ entry: e, tz, myTeamId, budget, reveal }: { entry: LogEntry; 
       <EntryLogo entry={e} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
-          <EntryTeam entry={e} myTeamId={myTeamId} />
+          <EntryTeam entry={e} myTeamId={myTeamId} label={label} />
           <span className="numeral shrink-0 whitespace-nowrap text-footnote text-muted" title={`${e.season} · ${weekLabel(e.week)}`}>
             {fmtTime(e.at, tz)}
             {" · "}
@@ -231,13 +257,13 @@ function EntryLogo({ entry }: { entry: LogEntry }) {
   return <TeamLogo team={entry.team} size={36} className="mt-0.5" />;
 }
 
-function EntryTeam({ entry, myTeamId }: { entry: LogEntry; myTeamId: string | null }) {
+function EntryTeam({ entry, myTeamId, label }: { entry: LogEntry; myTeamId: string | null; label: Label }) {
   const cls = "min-w-0 truncate text-headline text-ink";
   if (entry.kind === "trade" && entry.trade) {
     const mine = !!myTeamId && entry.trade.sides.some((s) => s.team.id === myTeamId);
     return (
       <span className="flex min-w-0 items-baseline">
-        <span className={cls} title={entry.trade.sides.map((s) => s.team.name).join(" ⇄ ")}>
+        <span className={cls} title={entry.trade.sides.map((s) => label(s.team)).join(" ⇄ ")}>
           {entry.trade.sides.map((s) => s.team.abbrev).join(" ⇄ ")}
         </span>
         {mine && <YouTag />}
@@ -247,8 +273,8 @@ function EntryTeam({ entry, myTeamId }: { entry: LogEntry; myTeamId: string | nu
   if (!entry.team) return <span className="text-headline text-muted">League</span>;
   return (
     <span className="flex min-w-0 items-baseline">
-      <Link href={`/teams/${entry.team.id}`} title={entry.team.name} className={cn(cls, "hover:underline")}>
-        {entry.team.name}
+      <Link href={`/teams/${entry.team.id}`} title={label(entry.team)} className={cn(cls, "hover:underline")}>
+        <TeamName team={entry.team} />
       </Link>
       {entry.team.id === myTeamId && <YouTag />}
     </span>
@@ -327,7 +353,7 @@ function SingleEntry({ entry, budget, reveal }: { entry: LogEntry; budget: boole
               {entry.waiver.competing.map((c, i) => (
                 <span key={i}>
                   {i > 0 && ", "}
-                  <span className="font-medium text-ink">{c.team?.name ?? "Unknown team"}</span>
+                  {c.team ? <TeamName team={c.team} wrap className="font-medium text-ink" /> : <span className="font-medium text-ink">Unknown team</span>}
                   {budget && reveal(c.team?.id, false) && <span className="numeral"> ${c.bid}</span>}
                 </span>
               ))}

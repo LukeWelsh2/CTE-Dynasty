@@ -15,7 +15,7 @@ import { powerBlurb } from "@/lib/sim/power";
 import { leagueSeeds } from "./seeding";
 import { conferenceOf, conferencePlayoffs } from "@/lib/conferences";
 import { payoutStatuses, type PayoutStatus } from "@/lib/payouts";
-import { placeholderLabel } from "@/lib/manager-label";
+import { managerFirstNameMap, placeholderLabel, teamLabel } from "@/lib/manager-label";
 import {
   advKey,
   bracketPlan,
@@ -151,8 +151,13 @@ export interface StandingsView {
   gamesLeft: number;
   medianGame: boolean;
   playoffsStarted: boolean;
-  /** "why A is above B" for teams tied in win pct (overall order / division order) */
+  /**
+   * "why A is above B" for teams tied in win pct (overall order / division order). The text names teams by their
+   * names, so the page renders it with <TeamMentions> (the manager's first name in front, docs/DESIGN.md §4.4);
+   * tieNoteTitles is the same overall note in the plain "Avery - Gridiron Gang" form, for title attributes.
+   */
   tieNotes: Map<string, string>;
+  tieNoteTitles: Map<string, string>;
   divisionTieNotes: Map<string, string>;
 }
 
@@ -198,6 +203,7 @@ export async function loadStandingsView(ctx: LeagueContext, seasonParam?: number
     loadOdds(leagueId, season),
   ]);
   const data = simDataFrom(teams, regular, settings, undefined, season);
+  const firstNames = managerFirstNameMap(teams);
   const schedule = playoffSchedule(settings, teams.length);
   let stored: StoredBracket | null = null;
   if (playoffCount) stored = await loadStoredBracket(leagueId, season);
@@ -239,6 +245,7 @@ export async function loadStandingsView(ctx: LeagueContext, seasonParam?: number
     medianGame: settings.niche.medianGameEachWeek || settings.matchups.format === "H2H_PLUS_MEDIAN",
     playoffsStarted: playoffCount > 0,
     tieNotes: tiebreakNotes(data.standings, data.h2h, settings.standings.tiebreakers),
+    tieNoteTitles: tiebreakNotes(data.standings, data.h2h, settings.standings.tiebreakers, { label: (t) => teamLabel(t.name, firstNames[t.id]) }),
     divisionTieNotes: divisionNotes(data.standings, data.h2h, divisionTiebreakChain(settings)),
   };
 }

@@ -48,7 +48,7 @@ export function teamPill(current: string | null, hrefFor: (abbr: string | null) 
 }
 
 /** Players: All Players · My Roster · Free Agents · Rostered (· Rookies), from availabilityOptions. */
-export function whoPill(options: { value: string; label: string; sub: string }[], current: string, hrefFor: (v: string) => string): PillDef {
+export function whoPill(options: { value: string; label: string; sub: string; team?: { id: string; name: string } }[], current: string, hrefFor: (v: string) => string): PillDef {
   return { key: "who", title: "Players", current, short: "Players", options: options.map((o) => ({ ...o, href: hrefFor(o.value) })) };
 }
 

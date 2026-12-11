@@ -1,11 +1,12 @@
 /**
  * "Who's in line for each prize" (v4): one flat row per payout place (settings.general.payouts) — the place and its
- * amount, then the team that has won it or leads it (disc · name · YOU) and the rule's note; a WON / LEADS status pill.
+ * amount, then the team that has won it or leads it (disc · "Avery - Gridiron Gang" · YOU) and the rule's note; a WON /
+ * LEADS status pill.
  *
  * Props are frozen (the League hub uses it): PayoutRace({ payouts, teams, myTeamId, title?, pot?, bare?, id? })
  *   bare: the list only (inside another section); otherwise a grey SectionBar ("Prize Race", value "$600 pot", ⓘ).
  */
-import { Badge, TeamLogo } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
 import { SectionBar, YouTag } from "@/components/ui/fantasy";
 import type { PayoutStatus } from "@/lib/payouts";
 import { fmtMoney } from "@/lib/utils";
@@ -44,7 +45,7 @@ export function PayoutRace({
               {team && (
                 <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote">
                   <TeamLogo team={team} size={16} />
-                  <span className="truncate text-ink">{team.name}</span>
+                  <TeamName team={team} className="font-medium text-ink" />
                   {mine && <YouTag className="ml-0" />}
                 </span>
               )}

@@ -11,9 +11,10 @@ import { deadlineLabel, tradingReopens, type TradeReopen } from "@/lib/trades/fo
 import { tradeTerms } from "@/lib/trades/execute";
 import { record } from "@/lib/utils";
 import { computeStandings } from "@/lib/standings";
+import { managerFirstName, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 
 export const tradeViewInclude = {
-  teams: { include: { team: { select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true, owner: { select: { name: true } } } } } },
+  teams: { include: { team: { select: { id: true, name: true, abbrev: true, logoUrl: true, primaryColor: true, secondaryColor: true, ...TEAM_MANAGER_SELECT } } } },
   assets: true,
   votes: { include: { team: { select: { name: true } } } },
   counters: { select: { id: true, status: true, createdAt: true } },
@@ -29,6 +30,8 @@ export interface TradeTeamView {
   primaryColor: string;
   secondaryColor: string;
   managerName: string | null;
+  /** the manager's first name in front of the team name ("Avery - Gridiron Gang"; today's manager); null = none */
+  manager: string | null;
   record: string | null;
   accepted: boolean;
   respondedAt: Date | null;
@@ -216,6 +219,7 @@ export async function loadTradeViews(
           primaryColor: t.team.primaryColor,
           secondaryColor: t.team.secondaryColor,
           managerName: t.team.owner?.name ?? null,
+          manager: managerFirstName(t.team),
           record: recBy.get(t.teamId) ?? null,
           accepted: t.accepted,
           respondedAt: t.respondedAt,

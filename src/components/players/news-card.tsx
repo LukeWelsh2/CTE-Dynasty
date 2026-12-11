@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { Badge, InjuryTag, PlayerHeadshot } from "@/components/ui/core";
 import { CategoryBadge, type OwnerTagTeam } from "@/components/players/tags";
+import { teamLabel } from "@/lib/manager-label";
 import { fmtDateTime, sourceLabel } from "@/lib/players/format";
 import { cn, timeAgo } from "@/lib/utils";
 
@@ -75,7 +76,7 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
         {players.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {players.slice(0, maxChips).map((p) => (
-              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${p.owner.name}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]">
+              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${teamLabel(p.owner.name, p.owner.manager)}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]">
                 <PlayerHeadshot player={p} size={24} />
                 <span className="truncate font-semibold">{p.fullName}</span>
                 <span className="shrink-0 text-muted">

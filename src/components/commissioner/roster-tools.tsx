@@ -4,8 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRightLeft, ChevronUp, Loader2, Lock, Minus, Pencil, Plus, Save, UserMinus, UserPlus } from "lucide-react";
-import { Alert, Badge, InjuryTag, PosBadge, buttonClass } from "@/components/ui/core";
+import { Alert, Badge, InjuryTag, PosBadge, TeamName, buttonClass } from "@/components/ui/core";
 import { Modal, Toggle } from "@/components/ui/client";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import { BarTotal, RosterRow as RosterRowView, RosterStat, SectionBar } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { adjustTeamFaab, changePickOwner, forceAddPlayer, forceDropPlayer, movePlayerToTeam, updateRosterSpot } from "@/lib/commissioner/roster-actions";
@@ -71,6 +72,7 @@ const shortName = (n: string) => {
 /** Edit state + the Move / Drop sheets for one roster spot (shared by the phone row and the table row). */
 function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: TeamOpt[]; teamId: string; amnesty: AmnestyStatus }) {
   const { pending, run } = useRun();
+  const teamLabel = useTeamLabel();
   const [v, setV] = useState({ salary: r.salary, contractYears: r.contractYears, status: r.status, isRookieContract: r.isRookieContract, isFranchiseTagged: r.isFranchiseTagged });
   const [modal, setModal] = useState<null | "move" | "drop">(null);
   const [moveTo, setMoveTo] = useState(teams.find((t) => t.id !== teamId)?.id ?? "");
@@ -104,7 +106,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               .filter((t) => t.id !== teamId)
               .map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {teamLabel(t)}
                 </option>
               ))}
           </select>
@@ -412,12 +414,17 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
           </div>
           {player.rosteredBy ? (
             player.rosteredBy.teamId === teamId ? (
-              <p className="text-callout text-muted sm:text-sm">Already on {teamName}.</p>
+              <p className="text-callout text-muted sm:text-sm">
+                Already on <TeamName team={{ id: teamId, name: teamName }} wrap />.
+              </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-callout text-muted sm:text-sm">He&apos;s on another roster. Move him with his contract instead:</p>
                 <button type="button" className={buttonClass("primary", "md")} disabled={pending} onClick={() => run(() => movePlayerToTeam({ playerId: player.id, toTeamId: teamId }), () => setPlayer(null))}>
-                  <ArrowRightLeft size={13} /> Move to {teamName}
+                  <ArrowRightLeft size={13} />{" "}
+                  <span>
+                    Move to <TeamName team={{ id: teamId, name: teamName }} wrap />
+                  </span>
                 </button>
               </div>
             )
@@ -455,7 +462,9 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
                   disabled={pending || !Number.isInteger(f.salary) || !Number.isInteger(f.contractYears)}
                   onClick={() => run(() => forceAddPlayer({ teamId, playerId: player.id, ...f }), () => setPlayer(null))}
                 >
-                  {pending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} <span className="truncate">Add to {teamName}</span>
+                  {pending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} <span className="truncate">
+                    Add to <TeamName team={{ id: teamId, name: teamName }} wrap />
+                  </span>
                 </button>
               </div>
             </>
@@ -505,6 +514,7 @@ export function FaabAdjust({ teamId, balance }: { teamId: string; balance: numbe
 
 export function PickOwnerSelect({ pickId, ownerId, teams, label }: { pickId: string; ownerId: string; teams: TeamOpt[]; label: string }) {
   const { pending, run } = useRun();
+  const teamLabel = useTeamLabel();
   return (
     <span className="inline-flex items-center gap-1">
       <select
@@ -519,7 +529,7 @@ export function PickOwnerSelect({ pickId, ownerId, teams, label }: { pickId: str
       >
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.abbrev} — {t.name}
+            {t.abbrev} — {teamLabel(t)}
           </option>
         ))}
       </select>

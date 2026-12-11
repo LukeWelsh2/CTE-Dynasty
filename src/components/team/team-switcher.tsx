@@ -1,14 +1,17 @@
 "use client";
 // Commissioner-only: jump to managing another team's lineup/roster (/team?team=<id>, /team/keepers?team=<id>). A
 // native select (one tap opens the phone's own picker) with the YOU tag beside it while your own team is the one shown;
-// on phones it takes the full row under the title, so a long team name is never cut.
+// on phones it takes the full row under the title, so a long team name is never cut. Options read "Avery - Gridiron
+// Gang" (the manager's first name in front, plain text: an <option> can't style it; docs/DESIGN.md §4.4).
 import { usePathname, useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
 import { YouTag } from "@/components/ui/fantasy";
+import { useTeamLabel } from "@/components/ui/manager-names";
 
 export function TeamSwitcher({ teams, current, myTeamId }: { teams: { id: string; name: string }[]; current: string | null; myTeamId: string | null }) {
   const router = useRouter();
   const path = usePathname() ?? "/team";
+  const label = useTeamLabel();
   return (
     <label className="flex w-full min-w-0 items-center gap-1.5 text-footnote text-muted sm:inline-flex sm:w-auto">
       <Shield size={14} className="shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
@@ -25,7 +28,7 @@ export function TeamSwitcher({ teams, current, myTeamId }: { teams: { id: string
         {!myTeamId && <option value="">Choose a Team…</option>}
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.name}
+            {label(t)}
           </option>
         ))}
       </select>

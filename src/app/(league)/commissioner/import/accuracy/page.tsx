@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, TriangleAlert } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Alert, Badge, ButtonLink, EmptyState, PageHeader, Panel, SummaryStrip } from "@/components/ui/core";
+import { Alert, Badge, ButtonLink, EmptyState, PageHeader, Panel, SummaryStrip, TeamName } from "@/components/ui/core";
 import { SectionHeader } from "@/components/ui/viz";
 import { FabSetter, PickReview } from "@/components/import/import-tools";
 import { InviteLinksPanel } from "@/components/import/invite-links";
@@ -36,8 +36,9 @@ export default async function AccuracyPage() {
   const teams = await db.team.findMany({ where: { leagueId: ctx.league.id }, select: { id: true, name: true, faabBalance: true, faabUnknown: true }, orderBy: { name: "asc" } });
   const standOk = report.standings.filter((s) => s.recordOk && s.pointsOk).length;
   const rosterOk = report.rosters.filter((r) => r.ok).length;
-  const pickRows = await db.draftPick.findMany({ where: { id: { in: report.picks.map((p) => p.id) } }, select: { id: true, ownerTeamId: true } });
+  const pickRows = await db.draftPick.findMany({ where: { id: { in: report.picks.map((p) => p.id) } }, select: { id: true, ownerTeamId: true, originalTeamId: true } });
   const ownerOf = new Map(pickRows.map((p) => [p.id, p.ownerTeamId]));
+  const originalOf = new Map(pickRows.map((p) => [p.id, p.originalTeamId]));
   return (
     <div className="space-y-5">
       <PageHeader kicker={`${ctx.season} · imported`} title="Import accuracy" subtitle="This league against the league file" actions={<ButtonLink href={`/commissioner/import/${report.run.id}`} variant="secondary">Import details</ButtonLink>} />
@@ -79,7 +80,9 @@ export default async function AccuracyPage() {
             <tbody>
               {report.standings.map((s) => (
                 <tr key={s.teamId}>
-                  <td className="max-w-[8.5rem] truncate sm:max-w-none">{s.name}</td>
+                  <td className="max-w-[8.5rem] truncate sm:max-w-none">
+                    <TeamName team={{ id: s.teamId, name: s.name }} wrap />
+                  </td>
                   <td className={cn("num", !s.recordOk && "text-loss")}>{rec(s.app)}</td>
                   <td className="num">{s.cbs ? rec(s.cbs) : "—"}</td>
                   <td className={cn("num", !s.pointsOk && "text-loss")}>{s.app.pf.toFixed(1)}</td>
@@ -102,7 +105,8 @@ export default async function AccuracyPage() {
           {report.rosters.map((r) => (
             <li key={r.key} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{r.name}</span>
+                {/* a file team that matched no team here has no id: its name alone */}
+                <TeamName team={{ id: r.teamId || null, name: r.name }} className="block truncate text-headline leading-5 text-ink sm:text-sm" />
                 <span className="block truncate text-footnote text-muted">
                   {r.app.total} players ({r.app.ir} IR) · file {r.cbs.total} ({r.cbs.ir} IR)
                 </span>
@@ -138,9 +142,12 @@ export default async function AccuracyPage() {
                 <div className="flex items-start gap-2">
                   <span className="min-w-0 flex-1">
                     <span className="block text-headline leading-5 text-ink sm:text-sm">
-                      {p.season} round {p.round} · {p.originalTeam}&apos;s
+                      {p.season} round {p.round} · <TeamName team={{ id: originalOf.get(p.id) ?? null, name: p.originalTeam }} wrap />
+                      &apos;s
                     </span>
-                    <span className="block text-footnote text-muted">Owner now: {p.owner}</span>
+                    <span className="block text-footnote text-muted">
+                      Owner now: <TeamName team={{ id: ownerOf.get(p.id) ?? null, name: p.owner }} wrap className="font-medium" />
+                    </span>
                   </span>
                   {p.conditional ? <Badge tone="amber">Conditional</Badge> : <Badge tone="amber">Trade log</Badge>}
                 </div>
@@ -160,7 +167,7 @@ export default async function AccuracyPage() {
             .map((t) => (
               <li key={t.id} className="flex min-h-[52px] items-center gap-2 px-4 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{t.name}</span>
+                  <TeamName team={t} className="block truncate text-headline leading-5 text-ink sm:text-sm" />
                   <span className="block truncate text-footnote text-muted">{t.faabUnknown ? "Not set" : `$${t.faabBalance} left`}</span>
                 </span>
                 {t.faabUnknown ? <FabSetter teamId={t.id} value={t.faabBalance} unknown max={ctx.settings.waivers.faabBudget} /> : <Badge tone="green">Set</Badge>}

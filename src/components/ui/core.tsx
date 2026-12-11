@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 import { InfoButton } from "./info-button";
 import { ScrollRow } from "./scroll-row";
 import { PublishShellContext } from "./shell-context";
-import { SectionBar, YouTag } from "./viz";
+import { SectionBar, TeamName, YouTag } from "./viz";
 import { segmentedFits } from "@/lib/ui/segmented";
 import { teamMonogramFill } from "@/lib/ui/team-color";
 import { cnV4 } from "@/lib/ui/tw-merge";
@@ -277,7 +277,8 @@ export function PageHeader({
         {subtitle && <p className="mt-1 max-w-[70ch] text-callout text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
-      <PublishShellContext title={text || undefined} shortTitle={shortTitle} context={context} largeTitleKey={key} />
+      {/* a rich title (a logo + TeamName) has no plain text: the bar then takes the short title */}
+      <PublishShellContext title={text || shortTitle || undefined} shortTitle={shortTitle} context={context} largeTitleKey={key} />
     </div>
   );
 }
@@ -1164,9 +1165,13 @@ export function TeamLogo({ team, size = 32, className, round: _round }: { team: 
   );
 }
 
-/** Team identity row: logo + truncating name (+ meta line). `mine` adds the YOU tag after the name. */
+/**
+ * Team identity row: logo + truncating name (+ meta line). The name is the kit's <TeamName> ("Avery - Gridiron Gang":
+ * `manager` as there; with `team.id` the league map finds it). `mine` adds the YOU tag after the name.
+ */
 export function TeamIdentity({
   team,
+  manager,
   size = 28,
   sub,
   href,
@@ -1175,7 +1180,9 @@ export function TeamIdentity({
   className,
   nameClassName,
 }: {
-  team: TeamLike;
+  team: TeamLike & { id?: string | null };
+  /** the manager's first name (null = none); default: the league map by `team.id` */
+  manager?: string | null;
   size?: number;
   sub?: React.ReactNode;
   href?: string | null;
@@ -1190,9 +1197,7 @@ export function TeamIdentity({
       <TeamLogo team={team} size={size} />
       <span className={cn("min-w-0", reverse && "text-right")}>
         <span className={cn("flex min-w-0 items-center", reverse && "justify-end")}>
-          <span title={team.name} className={cn("block min-w-0 truncate font-bold leading-tight text-ink", href && "group-hover:underline", nameClassName)}>
-            {team.name}
-          </span>
+          <TeamName team={team} manager={manager} title={team.name} className={cn("font-bold leading-tight text-ink", href && "group-hover:underline", nameClassName)} />
           {mine && <YouTag />}
         </span>
         {sub && <span className="mt-0.5 block truncate text-footnote text-muted">{sub}</span>}

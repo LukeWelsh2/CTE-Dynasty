@@ -11,7 +11,7 @@ import { hasFullPowers } from "@/lib/commissioner/server";
 import { allowedTransitions, patchPaths, tallyVotes, voteOutcome, votingEnded, votingOpen, type ProposalStatus } from "@/lib/proposals/logic";
 import { appliedPatches, previewPatch } from "@/lib/proposals/server";
 import { deleteCommentAction } from "@/lib/proposals/actions";
-import { Avatar, BarTotal, GreyBox, MoreLink, PageHeader, SectionBar, TeamLogo } from "@/components/ui/core";
+import { Avatar, BarTotal, GreyBox, MoreLink, PageHeader, SectionBar, TeamLogo, TeamMentions } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { budgetWords } from "@/lib/waivers/tx-logic";
@@ -214,8 +214,12 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                           {preview.changes.map((c) => (
                             <tr key={c.path}>
                               <td className="font-bold">{budgetWords(c.label)}</td>
-                              <td className="text-muted">{c.from}</td>
-                              <td className="font-bold text-win">{c.to}</td>
+                              <td className="text-muted">
+                                <TeamMentions text={c.from} teams={preview.teams} />
+                              </td>
+                              <td className="font-bold text-win">
+                                <TeamMentions text={c.to} teams={preview.teams} />
+                              </td>
                             </tr>
                           ))}
                         </tbody>

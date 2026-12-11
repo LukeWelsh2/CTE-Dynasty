@@ -257,6 +257,7 @@ resets an inherited bold; add `font-bold` when the child should stay bold. `cn()
 | Score | `text-score font-score` | Saira 800 29/32 | `MatchupHeader` scores |
 | Score row | `text-score-row font-score` | Saira 800 20/22 | matchup row points (`PointsStack`) |
 | Slot | `text-slot font-score uppercase` | Saira 700 14.5/1 | `SlotPill` codes |
+| Manager | `text-manager` | relative: 0.8em (never under 12px), 400, line height inherited | the first name in front of a team name, inside `TeamName` only; in a 12px regular line the team name steps up to 500 (§4.4) |
 
 Team monograms are Figtree 700 at 18 / 14 / 12 / 10 / 9 in 64 / 48 / 40 / 32 / 24 discs; `TeamLogo` sets them from
 `size`.
@@ -450,12 +451,49 @@ bar (16px above the screen bottom while a sheet is open); an Undo is sonner's `a
 | "TBD vs TBD" in a bracket | where each side comes from: "4/5 winner", "Semifinal 1 winner" |
 | "week 15" in lower case | Week 15 ("Wk 15" only as a narrow-screen short form) |
 | "DEF" on a position control, or "DST" on a player | **DST** on controls that pick a position (segmented, Position picker, the pills); **DEF** on the player himself (badge, slot, card band, line 2): the split is deliberate, as in the prototype |
-| a spaced hyphen in data prose ("a - b") | an en dash (–) at display time |
+| a spaced hyphen in data prose ("a - b") | an en dash (–) at display time (the one spaced hyphen on screen is the manager prefix of a team name, §4.4) |
 | "1 players" (screen-reader text too) | 1 player |
 | news-outlet credits ("via …", "Read on …", "Watch on …") | no source names: "Read the Full Story", "Watch the Video" |
 | a TV network | only inside an NFL game's expanded details |
 | a sportsbook's name; "bet", "wager", "parlay", "bet now", "place a bet" | Championship Odds, title odds, "Just for fun." behind an ⓘ; no calls to action |
 | CBS, ESPN or NCAA anywhere in UI text | neutral words. This covers `.tsx` copy **and** `.ts` strings that reach the screen (label maps, job descriptions, toasts, notification text); data codes such as an import source id stay data |
+
+### 4.4 Team names: the manager's first name in front
+
+Every team name the app shows a person carries its manager's first name in front, smaller: **"Avery - Gridiron
+Gang"**. The owner asked for it so a team is never just a name.
+
+- **Whose name.** The first word of the team owner's name (`Team.owner` → `User.name`); else the imported league's
+  placeholder (`Team.placeholderManager`, the first name of the manager still to be invited); else none, and the team
+  name shows alone with no dash. Never invented. Pure helpers in `@/lib/manager-label`: `managerFirstName(team)`,
+  `firstNameOf(fullName)`, `teamLabel(name, firstName)`; the Prisma fragments `TEAM_MANAGER_SELECT` (spread into a
+  team `select`) / `TEAM_MANAGER_INCLUDE` (into an `include`) load what they read in the same query.
+- **How it looks.** One line: first name, a spaced hyphen, the team name. The "Avery - " part is the `text-manager`
+  role (0.8 of the team name's size, never under 12px), regular weight (400), the team name's colour. The first name
+  never wraps onto a line of its own and is never cut: where the line is short, the **team name** ends in "…". The team
+  name keeps its own size, weight and colour, its YOU tag, logo and link. **12px lines:** there the two sizes meet, so
+  in a regular-weight 12px line (a `text-footnote` sub-line, a "Final · … won by" line) the team name steps up to 500
+  (`className="font-medium"` on `TeamName`, `nameClassName="font-medium"` on `TeamMentions`) and the regular first
+  name still reads lighter; a bold line needs nothing.
+- **One component.** `TeamName` (`@/components/ui/core`): `team` (`{ id, name }`), `manager?`, `wrap?`, `className?`,
+  `title?`. With `team.id` it finds the first name in the league map the app shell provides (`ManagerNamesProvider`,
+  loaded once per request by `loadManagerFirstNames`, `@/lib/manager-names`), so pages pass nothing extra. Pass
+  `manager` for a stored snapshot (a recap, a past season: that season's manager) or `manager={null}` where the manager
+  already shows beside the name. Default: one line whose team name truncates (a `min-w-0` flex child or a block);
+  `wrap` for sentences and two-line clamps. Never hand-build "First - Team" markup.
+- **Sentences the app builds as strings** (a trade rule problem, a tiebreak note, a settings value "A vs B", a pairing
+  error) keep plain team names and are rendered with `TeamMentions` (`@/components/ui/core`: `text`, `teams`,
+  `nameClassName?`), which shows every whole-word mention of a listed team as an inline `TeamName wrap`.
+- **Plain strings.** Text that cannot be styled (an `<option>`, a `title`, a toast) uses the plain form
+  `teamLabel(name, first)` → "Avery - Gridiron Gang", or `useTeamLabel()` (`@/components/ui/manager-names`) in a client
+  component. A `TeamName` whose `title` is just the bare team name shows that full label as its tooltip.
+- **Not here:** team **abbreviations** (score tiles, the ticker, narrow table cells and three-up KPI cells on phones)
+  stay as they are; places where the manager's name already sits beside the team (a manager profile header, a row
+  whose sub-line is the manager: the Standings and Power Rankings rows, Teams, Managers) don't repeat it — a list of
+  the same teams without that sub-line (the "If the Season Ended Today" rail, the All-Play table, the hub's Playoff
+  Race) shows the prefix; text that is not rendered UI (push and email notifications, stored chat system posts, document titles,
+  logs, audit summaries) keeps the team name only; `aria-label`s may keep the team name only. Edit fields (a team name
+  input) show exactly what is typed.
 
 ---
 
@@ -567,7 +605,11 @@ Sun 1:00 PM vs MIA                    Final 26-9 vs PIT  game line; live lines t
 ```
 
 - Header: `MatchupHeader left right leftWinProb status decided? winLabel? size="lg"|"md" showNames? showProjected? decimals? toPlayWhenFinal?`.
-  Each side: `{ team, href, record, badge, badgeTitle, score, projected, yetToPlay, playing, mine }`. Before kickoff
+  Each side: `{ team, href, record, badge, badgeTitle, score, projected, yetToPlay, playing, mine, manager? }`. Under
+  the logos, each side's name on one line in the §4.4 format ("Avery - Gridiron Gang"), mirrored: left-aligned on the
+  left, right-aligned on the right, each spanning its logo and score columns but never the VS column, the team name
+  truncating; the record under it on the side's outer edge. On by default (`showNames={false}` leaves them out).
+  The Matchup page's segmented control names the teams the same way. Before kickoff
   both scores are ink and the projections carry the meaning; once games start the trailer's score turns grey.
 - Header scores use fixed decimals (`decimals`, the league's `settings.scoring.decimals`, default 2), so a pregame
   header reads "0.00" like a live one. Row points use `fmtPoints` (box-score style: 26 · 7.75 · 63.9). The header's
@@ -648,7 +690,7 @@ nothing here names code that does not exist.
 | `RankBar` / `RankList` | `rank?`, `leading?`, `title`, `sub?`, `value`, `max`, `display?`, `valueSub?`, `mine?`, `href?`, `titleText?` |
 | `Sparkline` · `Delta` · `ResultPill` | as §5 |
 | `Collapsible` | `summary`, `meta?`, `defaultOpen?`, `bodyClassName?`, **`variant?`** row · bar |
-| `MatchupRow` | `away`, `home` (`{ team, score, projected, record? }`), `status`, `homeWinProb?`, `href?`, `mine?`, `myTeamId?`, `decimals?`, `winnerTeamId?`, `label?`, `note?`, `logo?` (the pregame odds line puts the favourite's abbreviation under the percentage when both don't fit the status column; it is never cut) |
+| `MatchupRow` | `away`, `home` (`{ team, score, projected, record?, manager? }`; the names are `TeamName`s), `status`, `homeWinProb?`, `href?`, `mine?`, `myTeamId?`, `decimals?`, `winnerTeamId?`, `label?`, `note?`, `logo?` (the pregame odds line puts the favourite's abbreviation under the percentage when both don't fit the status column; it is never cut) |
 | `SeeAll` | `href`, children — the blue footer link of a list |
 | `InfoButton` | `title`, children (the tip), `label?`, `size?` |
 | **`YouTag`** | the YOU label after your team's name |
@@ -664,7 +706,9 @@ nothing here names code that does not exist.
 | `TabLinks` | `tabs: { key, label, href }[]`, `active`, `variant?` (accepted; the labels decide: up to 4 that fit a 360px phone are segmented — `segmentedFits` in `@/lib/ui/segmented` — else a chip row) |
 | `ScoreNumber` | `value`, `decimals?`, `size?`, `dim?`, `placeholder?` |
 | `TeamLogo` | `team` (`TeamLike`), `size?` — a round monogram disc filled by `teamMonogramFill`; an uploaded logo wins (`round` is accepted, every logo is round) |
-| `TeamIdentity` · `Avatar` · `NflLogo` · `PlayerLink` | `team`, `size?`, `sub?`, `href?`, `mine?`, `reverse?` · `name`, `src?`, `size?` · `abbr`, `size?` · `player`, `showMeta?`, `showHeadshot?`, `size?` |
+| **`TeamName`** | `team` (`{ id?, name }`), `manager?` (a first name; `null` = none; default the league map by `team.id`), `wrap?`, `className?`, `title?` — "Avery - Gridiron Gang" (§4.4); one line with the team name truncating, or inline text with `wrap` |
+| **`TeamMentions`** | `text`, `teams` (`{ id?, name, manager? }[]`), `className?`, `nameClassName?` — an app-built sentence with every whole-word mention of a listed team shown as an inline `TeamName wrap` (§4.4) |
+| `TeamIdentity` · `Avatar` · `NflLogo` · `PlayerLink` | `team`, **`manager?`**, `size?`, `sub?`, `href?`, `mine?`, `reverse?` (the name is a `TeamName`) · `name`, `src?`, `size?` · `abbr`, `size?` · `player`, `showMeta?`, `showHeadshot?`, `size?` |
 | `PlayerHeadshot` / `headshotUrl(player)` | `player`, `size?`, **`variant?`** round · cutout, **`nflTeam?`** |
 | `StickyActionBar` | `children`, `desktop?`, `label?`, `innerClassName?` — a raised bar above the tab bar |
 | `Skeleton` | `className?`, `circle?` — a pulse, no shimmer |
@@ -678,7 +722,7 @@ nothing here names code that does not exist.
 | `Modal` | `open`, `onClose`, `title?`, **`subtitle?`**, `footer?` (one action fills the width, two share it, three or more stack), `size?` sm · md · lg · xl, **`backLabel?`** / **`onBack?`** — the bottom sheet on phones (grabber, swipe down, scrim tap, Escape and browser Back close it; focus is trapped and returns to the opener, or to the `Dropdown` trigger when a menu row opened it), a dialog from `sm`. An owner that refuses to close (a save in flight) keeps its sheet: Back puts the history marker back |
 | **`useSheetHistory`** | registers a custom overlay with the sheet history (Back closes the top sheet) |
 | `ThemeToggle` | **`variant?`** icon (desktop: a menu) · segmented (the ⋯ sheet) — Light · Dark · Match Phone |
-| `SegmentedControl` | `options: { value, label, title?, disabled? }[]`, `value`, `onChange`, `full?`, `ariaLabel?` — a 32px track with a sliding white thumb, 44px hit area; `full` = equal segments whose long labels end in an ellipsis. Arrow keys / Home / End move the selection (roving tabIndex) |
+| `SegmentedControl` | `options: { value, label, title?, disabled?, fit? }[]`, `value`, `onChange`, `full?`, `ariaLabel?` — a 32px track with a sliding white thumb, 44px hit area; `full` = equal segments whose long labels end in an ellipsis (a `fit` option keeps its label's width and the others share the rest: Matchup's [team · Matchup · team]). Arrow keys / Home / End move the selection (roving tabIndex) |
 | `ClientTabs` | `tabs: { key, label, content }[]`, `initial?`, `variant?`, `full?` — segmented when `variant="segmented"` or up to 4 labels fit 360px, else a chip row; arrow keys move between tabs |
 | **`SearchField`** | `name`, `placeholder`, `defaultValue?`, `onChange?`, `autoFocus?`, `ariaLabel?` |
 | `ShowMore` | children, `initial?` 5, `moreLabel?` ("Show N More"), `lessLabel?` ("Show Less"), `as?`, `buttonClassName?` |
@@ -690,7 +734,7 @@ nothing here names code that does not exist.
 
 | Component | Props |
 |---|---|
-| `MatchupHeader` (client) | `left`, `right` (`MatchupHeaderSide`), `leftWinProb`, `status`, `decided?`, `winLabel?`, `size?` lg · md, `showNames?`, `showProjected?`, **`decimals?`** (2; scores always show them) |
+| `MatchupHeader` (client) | `left`, `right` (`MatchupHeaderSide`, with **`manager?`**), `leftWinProb`, `status`, `decided?`, `winLabel?`, `size?` lg · md, `showNames?` (default on: the §4.4 names under the logos), `showProjected?`, **`decimals?`** (2; scores always show them) |
 | `WeekBanner` | children, **`prevHref?`** / **`nextHref?`**, `prevLabel?`, `nextLabel?` |
 | `VsBadge` · `PointsStack` · `H2HPlayerBlock` | `size?` · `points`, `projected`, `align`, `dim?` · `p: H2HPlayer`, `align`, `empty?` |
 | `RosterRow` | `slot`, `player` (with `espnId?`), `href?`, **`onOpen?`** (open the player card sheet in place), `opp?`, `stats?`, **`news?`**, `nameExtra?`, `trailing?`, `highlight?`, `dim?`, `after?` |
@@ -706,6 +750,8 @@ nothing here names code that does not exist.
 |---|---|
 | `@/components/ui/icons` | `Icon name size? filled? title? strokeWidth?` and named glyphs (`Jersey`, `VsBox`, `Magnifier`, `ResearchBars`, `Moves`, `Trophy`, `Bolt`, `NewsMark`, `ChevronRight`, `ChevronDown`, `ChevronLeft`, `Lock`, `Silhouette`, `ChatBubble`, `Bell`, `More`, `Back`, `Close`, …); `IconName` lists every glyph |
 | `@/components/ui/tiles` | `QuickTiles items={[{ label, shortLabel?, href?, onClick?, icon, dot?, disabled?, disabledReason? }]} cols={3\|4\|5}` |
+| `@/components/ui/manager-names` (client) | `ManagerNamesProvider names` (mounted once in the app shell: teamId → manager first name), `useManagerFirstName(teamId)`, `useTeamLabel()` → `(team) => "Avery - Gridiron Gang"`, `TeamNameView` (what `TeamName` renders; import `TeamName` from core) |
+| `@/components/ui/league-mark` (client) | `LeagueMark logoUrl size? shape? squircle · disc fallback? className?` — the commissioner's league logo (Commissioner › League Settings › General), else the blue CTE squircle (`CteMark`); a missing file shows the fallback. `FallbackImg src alt fallback` — an `<img>` that swaps to its fallback when the file is gone |
 | `@/components/ui/shell-context` | `ShellProvider` (mounted once in the app shell), `usePublishContext({ title, shortTitle?, context? })`, `useShellTitle()`, `PublishShellContext` (what `PageHeader` renders). Publishing clears on unmount; everything is a no-op without the provider |
 | `@/components/ui/sheet-history` | the sheet history contract: `openSheet`, `installSheetHistory`, the pure `sheetHistoryStep` and `carryHistoryKeys` (unit-tested) |
 | `@/components/ui/headshot-img` | `HeadshotImg`, `CutoutHeadshot` (cut-out → round photo with an NFL badge → initials) |

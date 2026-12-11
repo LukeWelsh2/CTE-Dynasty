@@ -22,6 +22,7 @@ import { CreateAuctionForm, CreateRookieDraftForm } from "@/components/draft/cre
 import { PickLedger } from "@/components/draft/pick-ledger";
 import { DraftKindIcon, DraftOrderList, DraftOrderTable, LiveDraftBanner, type OrderListRow } from "@/components/draft/center";
 import { advanceDraft, draftNeedsTick } from "@/lib/draft/tick";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 
 export const metadata: Metadata = { title: "Draft Center" };
 
@@ -61,7 +62,7 @@ export default async function DraftCenterPage() {
   const due = await db.draft.findMany({ where: { leagueId: league.id, status: { in: ["LIVE", "SCHEDULED"] } }, select: { id: true } });
   for (const d of due) if (await draftNeedsTick(d.id)) await advanceDraft(d.id).catch(() => null);
 
-  const [drafts, teams, picks, order] = await Promise.all([
+  const [drafts, teams, picks, order, managers] = await Promise.all([
     db.draft.findMany({
       where: { leagueId: league.id },
       orderBy: [{ season: "desc" }, { createdAt: "desc" }],
@@ -70,6 +71,7 @@ export default async function DraftCenterPage() {
     db.team.findMany({ where: { leagueId: league.id }, orderBy: { createdAt: "asc" } }),
     db.draftPick.findMany({ where: { leagueId: league.id, season: { gte: nextSeason, lt: nextSeason + years } } }),
     computeRookieOrder(league.id, nextSeason, settings),
+    loadManagerFirstNames(league.id), // the app shell's map, reused in this request
   ]);
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const myTeamId = ctx.myTeam?.id ?? null;
@@ -92,7 +94,7 @@ export default async function DraftCenterPage() {
     if (!slot) return `R${round}`;
     return roundPickLabel(round, snake && round % 2 === 0 ? orderRows.length - slot + 1 : slot);
   };
-  const lite = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor });
+  const lite = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, manager: managers[t.id] ?? null });
   const listRows: OrderListRow[] = orderRows.flatMap(({ teamId, slot, row }) => {
     const t = teamById.get(teamId);
     if (!t) return [];
@@ -395,7 +397,7 @@ export default async function DraftCenterPage() {
             <EmptyState title="No future picks yet">Picks are created at the season rollover for the next {years} seasons.</EmptyState>
           </div>
         ) : (
-          <PickLedger teams={teams} picks={picks} seasons={ledgerSeasons} rounds={rounds} myTeamId={myTeamId} />
+          <PickLedger teams={teams} picks={picks} seasons={ledgerSeasons} rounds={rounds} myTeamId={myTeamId} managers={managers} />
         )}
       </Panel>
     </div>

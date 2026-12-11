@@ -1,8 +1,9 @@
 // Rich cards for automated chat posts (trades, transactions, scoring plays).
 import Link from "next/link";
 import { ArrowRightLeft, Megaphone, PlusCircle, MinusCircle, Zap } from "lucide-react";
-import { Badge, PlayerHeadshot, TeamLogo } from "@/components/ui/core";
+import { Badge, PlayerHeadshot, TeamLogo, TeamName } from "@/components/ui/core";
 import { PosPill } from "@/components/ui/fantasy";
+import { useTeamLabel } from "@/components/ui/manager-names";
 import type { CardPlayer, ChatCard, ChatMessageDTO } from "@/lib/chat/format";
 import { cn, fmtPts } from "@/lib/utils";
 
@@ -30,7 +31,21 @@ function PlayerChip({ p }: { p: CardPlayer }) {
   );
 }
 
+/** A pick's stored label ("2027 Round 2 (Team)") with the manager's first name in front of the original team, when
+ *  the label still ends with that team's current name; otherwise the label as stored. */
+function assetLabel(a: { label: string; pickTeam?: { id: string; name: string } | null }) {
+  const t = a.pickTeam;
+  const tail = t ? `(${t.name})` : "";
+  if (!t || !t.name || !a.label.endsWith(tail)) return a.label;
+  return (
+    <>
+      {a.label.slice(0, a.label.length - tail.length)}(<TeamName team={t} wrap />)
+    </>
+  );
+}
+
 function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade" }>; reversal: boolean }) {
+  const label = useTeamLabel();
   return (
     <div className="mt-1 overflow-hidden rounded-card bg-panel ring-1 ring-line/70">
       <div className="flex items-center justify-between gap-2 border-b border-line/70 bg-sunken/70 px-3 py-1.5">
@@ -44,8 +59,8 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
           <div key={s.team.id} className="min-w-0 bg-panel px-3 py-2">
             <div className="mb-1 flex items-center gap-2">
               <TeamLogo team={s.team} size={20} />
-              <Link href={`/teams/${s.team.id}`} className="truncate text-callout font-semibold hover:underline" title={s.team.name}>
-                {s.team.name}
+              <Link href={`/teams/${s.team.id}`} className="truncate text-callout font-semibold hover:underline" title={label(s.team)}>
+                <TeamName team={s.team} wrap />
               </Link>
               <span className="shrink-0 text-footnote text-muted">{reversal ? "gets back" : "gets"}</span>
             </div>
@@ -55,7 +70,7 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
               <ul className="space-y-0.5">
                 {s.received.map((a, i) => (
                   <li key={i} className="min-w-0">
-                    {a.player ? <PlayerChip p={a.player} /> : <span className="text-footnote font-medium">{a.label}</span>}
+                    {a.player ? <PlayerChip p={a.player} /> : <span className="text-footnote font-medium">{assetLabel(a)}</span>}
                   </li>
                 ))}
               </ul>
@@ -74,13 +89,14 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
 }
 
 function TransactionCard({ card, body }: { card: Extract<ChatCard, { type: "transaction" }>; body: string }) {
+  const label = useTeamLabel();
   return (
     <div className="mt-1 rounded-card bg-panel px-3 py-2 ring-1 ring-line/70">
       {card.team && (
         <div className="mb-1 flex items-center gap-2">
           <TeamLogo team={card.team} size={20} />
-          <Link href={`/teams/${card.team.id}`} className="truncate text-callout font-semibold hover:underline" title={card.team.name}>
-            {card.team.name}
+          <Link href={`/teams/${card.team.id}`} className="truncate text-callout font-semibold hover:underline" title={label(card.team)}>
+            <TeamName team={card.team} wrap />
           </Link>
           {card.txType && <Badge>{card.txType.replace(/_/g, " ").toLowerCase()}</Badge>}
         </div>
@@ -116,7 +132,7 @@ function ScoreCard({ card, body }: { card: Extract<ChatCard, { type: "score" }>;
         <p className="text-footnote text-muted">{body}</p>
         {card.team && (
           <div className="mt-1 flex items-center gap-1.5 text-footnote">
-            <TeamLogo team={card.team} size={16} /> {card.team.name}
+            <TeamLogo team={card.team} size={16} /> <TeamName team={card.team} className="font-medium" />
           </div>
         )}
       </div>

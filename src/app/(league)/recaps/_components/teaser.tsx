@@ -8,6 +8,7 @@
 //   - the whole block is one link to teaser.href (the week's recap page).
 //   The caller places it (no outer margin) and owns the section title above it, if any.
 import Link from "next/link";
+import { TeamMentions } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { fmtNum } from "@/lib/recap/compute";
 import type { RecapTeaserData } from "@/lib/recap/queries";
@@ -38,7 +39,9 @@ export function RecapTeaser({ teaser, headingLevel = "h2", className }: { teaser
           <SourceMark />
           <span>Week {teaser.week} Recap</span>
         </div>
-        <p className="mt-2 line-clamp-4 text-body text-article [text-wrap:pretty]">{teaser.intro}</p>
+        <p className="mt-2 line-clamp-4 text-body text-article [text-wrap:pretty]">
+          {teaser.introTeam ? <TeamMentions text={teaser.intro} teams={[teaser.introTeam]} /> : teaser.intro}
+        </p>
       </div>
       <p className="mt-2 text-footnote text-muted">
         {meta.map((m) => (

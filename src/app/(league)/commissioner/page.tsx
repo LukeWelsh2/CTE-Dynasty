@@ -23,7 +23,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, PageHeader, Panel, SeeAll, SummaryStrip } from "@/components/ui/core";
+import { Badge, PageHeader, Panel, SeeAll, SummaryStrip, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { auditDetail, auditLabel, loadDashboard } from "@/lib/commissioner/dashboard";
 import { LUXURY_TAX_PAID_AS } from "@/lib/commissioner/roster-logic";
@@ -68,6 +68,23 @@ function AlertItem({ tone, icon, title, children, href, cta }: { tone: keyof typ
         </span>
       </Link>
     </li>
+  );
+}
+
+/**
+ * "Avery - Gridiron Gang, Blair - Harbor Hawks": teams in an alert line, each with its manager's first name (§4.4). The
+ * line is a 12px regular footnote, so the team names step up to 500 and the regular first names still read lighter.
+ */
+function TeamList({ teams }: { teams: { id: string; name: string }[] }) {
+  return (
+    <>
+      {teams.map((t, i) => (
+        <span key={t.id}>
+          {i ? ", " : ""}
+          <TeamName team={t} wrap className="font-medium" />
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -148,13 +165,35 @@ export default async function CommissionerHomePage() {
           )}
           {d.tradesVoting > 0 && <AlertItem tone="blue" icon={<ArrowLeftRight size={16} />} title={`${d.tradesVoting} trade${d.tradesVoting === 1 ? "" : "s"} in the league vote`} href="/commissioner/trades" cta="View" />}
           {d.teamAlerts.map((t) => (
-            <AlertItem key={t.teamId} tone="red" icon={<ShieldAlert size={16} />} title={`${t.team}: illegal roster`} href={`/commissioner/rosters?team=${t.teamId}`} cta="Fix">
+            <AlertItem
+              key={t.teamId}
+              tone="red"
+              icon={<ShieldAlert size={16} />}
+              title={
+                <>
+                  <TeamName team={{ id: t.teamId, name: t.team }} wrap />: illegal roster
+                </>
+              }
+              href={`/commissioner/rosters?team=${t.teamId}`}
+              cta="Fix"
+            >
               {t.problems.join(" ")}
               {settings.salaryCap.enabled ? ` Cap: ${fmtMoney(t.committed)} committed (${fmtMoney(t.space)} space).` : ""}
             </AlertItem>
           ))}
           {d.underFloor.map((t) => (
-            <AlertItem key={t.abbrev} tone="amber" icon={<DollarSign size={16} />} title={`${t.team} is under the ${fmtMoney(settings.salaryCap.floor)} floor`} href="/commissioner/rosters" cta="Rosters">
+            <AlertItem
+              key={t.teamId}
+              tone="amber"
+              icon={<DollarSign size={16} />}
+              title={
+                <>
+                  <TeamName team={{ id: t.teamId, name: t.team }} wrap /> is under the {fmtMoney(settings.salaryCap.floor)} floor
+                </>
+              }
+              href="/commissioner/rosters"
+              cta="Rosters"
+            >
               {fmtMoney(t.committed)} committed.{FLOOR_PENALTY[settings.salaryCap.floorPenalty]}
             </AlertItem>
           ))}
@@ -184,7 +223,7 @@ export default async function CommissionerHomePage() {
           )}
           {d.unclaimedTeams.length > 0 && (
             <AlertItem tone="amber" icon={<UserPlus size={16} />} title={`${d.unclaimedTeams.length} team${d.unclaimedTeams.length === 1 ? " has" : "s have"} no manager`} href="/commissioner/members" cta="Invite">
-              {d.unclaimedTeams.map((t) => t.name).join(", ")} · {d.openInvites} open invite{d.openInvites === 1 ? "" : "s"}
+              <TeamList teams={d.unclaimedTeams} /> · {d.openInvites} open invite{d.openInvites === 1 ? "" : "s"}
             </AlertItem>
           )}
           {d.failedJobs.map((j) => (
@@ -201,7 +240,7 @@ export default async function CommissionerHomePage() {
           {d.unpaidDues.length > 0 && (
             <AlertItem tone="blue" icon={<DollarSign size={16} />} title={`${d.unpaidDues.length} team${d.unpaidDues.length === 1 ? "" : "s"} owe ${fmtMoney(settings.general.leagueDues)} dues`} href="/commissioner/members#dues" cta="Dues">
               {settings.general.duesDueDate ? `Due ${fmtDateTime(settings.general.duesDueDate, tz, { dateOnly: true })} · ` : ""}
-              {d.unpaidDues.map((t) => t.name).join(", ")}
+              <TeamList teams={d.unpaidDues} />
             </AlertItem>
           )}
         </ul>
@@ -267,9 +306,7 @@ export default async function CommissionerHomePage() {
                   <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-headline text-ink" title={l.team}>
-                          {l.team}
-                        </span>
+                        <TeamName team={{ id: l.teamId, name: l.team }} title={l.team} className="text-headline text-ink" />
                         {l.forfeitRisk && <Badge tone="red">Forfeit risk</Badge>}
                       </span>
                       <span className="mt-0.5 block truncate text-footnote text-muted">
@@ -321,7 +358,7 @@ export default async function CommissionerHomePage() {
                   <tr key={l.teamId}>
                     <td className="whitespace-nowrap font-semibold">
                       <Link href={`/teams/${l.teamId}`} className="hover:underline">
-                        {l.team}
+                        <TeamName team={{ id: l.teamId, name: l.team }} wrap />
                       </Link>
                       {l.forfeitRisk && (
                         <Badge tone="red" className="ml-1.5">

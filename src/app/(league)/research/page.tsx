@@ -37,7 +37,7 @@ export default async function ResearchNewsPage({ searchParams }: { searchParams:
   const pills = [
     teamPill(f.nfl, (abbr) => href({ nfl: abbr })),
     positionPill(ctx.settings, f.pos, (p) => href({ pos: p })),
-    whoPill(availabilityOptions({ hasTeam: !!ctx.myTeam, teamName: ctx.myTeam?.name, myTeams: true }), f.scope, (v) => href({ scope: v as NewsFilters["scope"] })),
+    whoPill(availabilityOptions({ hasTeam: !!ctx.myTeam, team: ctx.myTeam && { id: ctx.myTeam.id, name: ctx.myTeam.name }, myTeams: true }), f.scope, (v) => href({ scope: v as NewsFilters["scope"] })),
     choicePill("type", "Story Type", f.category ?? "ALL", [
       { value: "ALL", label: "All Stories", sub: "News and injuries", href: href({ category: null }) },
       { value: "NEWS", label: "News", sub: "Everything but injury reports", href: href({ category: "NEWS" }) },

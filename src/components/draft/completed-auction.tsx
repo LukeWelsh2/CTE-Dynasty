@@ -3,15 +3,32 @@
 // and spending by team as ranked bars. Everything else (every sale, by team, by position) is one tap away in Results.
 import Link from "next/link";
 import type { Draft } from "@prisma/client";
-import { ButtonLink, Panel, RankBar, RankList, SummaryStrip, TeamLogo } from "@/components/ui/core";
+import { ButtonLink, Panel, RankBar, RankList, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
+import { teamLabel } from "@/lib/manager-label";
 import type { auctionResults } from "@/lib/draft/results";
 import { spendingByPosition } from "@/lib/draft/results";
 import { fmtDateTime } from "@/lib/draft/time";
 import { DraftControls } from "./draft-controls";
 import { PlayerCell, moneyShort } from "./bits";
 
-export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId = null }: { draft: Draft; results: Awaited<ReturnType<typeof auctionResults>>; isCommish: boolean; timezone: string; myTeamId?: string | null }) {
+export function CompletedAuction({
+  draft,
+  results,
+  isCommish,
+  timezone,
+  myTeamId = null,
+  managers,
+}: {
+  draft: Draft;
+  results: Awaited<ReturnType<typeof auctionResults>>;
+  isCommish: boolean;
+  timezone: string;
+  myTeamId?: string | null;
+  /** teamId → manager first name (loadManagerFirstNames): "Avery - Gridiron Gang" */
+  managers: Readonly<Record<string, string>>;
+}) {
+  const teamTitle = (t: { id: string; name: string }) => teamLabel(t.name, managers[t.id]);
   const rows = [...results.rows].sort((a, b) => b.price - a.price);
   const total = rows.reduce((a, r) => a + r.price, 0);
   const spend = spendingByPosition(rows);
@@ -50,8 +67,8 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
           items={[
             { label: "Sold", value: rows.length, sub: results.passed ? `${results.passed} passed` : "players" },
             { label: "Spent", value: moneyShort(total), sub: `$${(total / rows.length).toFixed(1)} avg`, title: `$${total.toLocaleString()} spent` },
-            { label: "Top sale", value: `$${rows[0].price}`, sub: rows[0].player.fullName, title: `${rows[0].player.fullName} · ${rows[0].team.name}` },
-            { label: "Spender", value: spend[0] ? `$${spend[0].total}` : "—", sub: spend[0]?.team.abbrev, title: spend[0]?.team.name },
+            { label: "Top sale", value: `$${rows[0].price}`, sub: rows[0].player.fullName, title: `${rows[0].player.fullName} · ${teamTitle(rows[0].team)}` },
+            { label: "Spender", value: spend[0] ? `$${spend[0].total}` : "—", sub: spend[0]?.team.abbrev, title: spend[0] ? teamTitle(spend[0].team) : undefined },
           ]}
         />
       )}
@@ -65,7 +82,7 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
                 <span className="min-w-0 flex-1">
                   <PlayerCell player={{ ...r.player, position: r.position }} size={36} short />
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={r.team.name}>
+                <span className="inline-flex shrink-0 items-center gap-1 text-footnote font-semibold text-ink" title={teamTitle(r.team)}>
                   <TeamLogo team={r.team} size={20} /> {r.team.abbrev}
                 </span>
                 <span className="numeral w-11 shrink-0 text-right text-title-2 font-semibold text-ink">${r.price}</span>
@@ -81,7 +98,8 @@ export function CompletedAuction({ draft, results, isCommish, timezone, myTeamId
                   key={s.team.id}
                   rank={i + 1}
                   leading={<TeamLogo team={s.team} size={28} />}
-                  title={s.team.name}
+                  title={<TeamName team={s.team} manager={managers[s.team.id] ?? null} />}
+                  titleText={teamTitle(s.team)}
                   sub={`${s.count} players`}
                   value={s.total}
                   max={topSpend}

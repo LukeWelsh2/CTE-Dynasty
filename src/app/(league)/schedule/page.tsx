@@ -14,7 +14,9 @@ import { loadPlayoffProjection, loadSchedule, type PlayoffProjection, type Sched
 import { loadScoreboard } from "@/lib/live/queries";
 import { fmtScore, playoffWeekInfo, regularSeasonLastWeek, wpPercent } from "@/lib/live/format";
 import { playoffSchedule, roundHeading } from "@/lib/playoffs/structure";
-import { BarTotal, ButtonCard, ButtonStack, EmptyRow, LiveDot, PageHeader, SectionBar, SeeAll, SegmentedLinks, SummaryStrip, TeamLogo, YouTag } from "@/components/ui/core";
+import { BarTotal, ButtonCard, ButtonStack, EmptyRow, LiveDot, PageHeader, SectionBar, SeeAll, SegmentedLinks, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { WeekBanner } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { LiveScoreboard } from "@/components/scoring/live-scoreboard";
@@ -86,7 +88,9 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
   const s = data.standings.get(teamId)!;
   const mine = teamId === myId;
   const decimals = settings.scoring.decimals;
-  const projection = await loadPlayoffProjection(ctx, data.standings);
+  const [projection, managerNames] = await Promise.all([loadPlayoffProjection(ctx, data.standings), loadManagerFirstNames(ctx.league.id)]);
+  // the plain "Avery - Gridiron Gang" (title attributes); rendered names use <TeamName>, which finds the first name itself
+  const label = (t: { id: string; name: string }) => teamLabel(t.name, managerNames[t.id]);
   const games = data.games.filter((g) => !!sidesFor(g, teamId));
   const byWeek = new Map<number, ScheduleGame[]>();
   for (const g of games) byWeek.set(g.week, [...(byWeek.get(g.week) ?? []), g]);
@@ -139,7 +143,7 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
               {regular.flatMap((w) => {
                 const list = byWeek.get(w.week) ?? [];
                 if (!list.length) return [<ByeRow key={w.week} w={w} tz={tz} current={w.week === ctx.week} />];
-                return list.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} />);
+                return list.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} label={label} />);
               })}
             </ul>
           </SectionBar>
@@ -159,14 +163,14 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
               <ul>
                 {ps.roundWeeks.flatMap((weeks, i) => {
                   const round = i + 1;
-                  const label = roundHeading(round, ps.plan.rounds);
+                  const roundName = roundHeading(round, ps.plan.rounds);
                   const mineIn = weeks.flatMap((wk) => byWeek.get(wk) ?? []);
-                  if (mineIn.length) return mineIn.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={weekBy.get(g.week)} tz={tz} current={g.week === ctx.week} decimals={decimals} prefix={g.label ?? label} />);
+                  if (mineIn.length) return mineIn.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={weekBy.get(g.week)} tz={tz} current={g.week === ctx.week} decimals={decimals} prefix={g.label ?? roundName} label={label} />);
                   const leagueHas = data.games.some((g) => weeks.includes(g.week));
                   const when = weeks.length > 1 ? `Weeks ${weeks[0]}–${weeks[weeks.length - 1]}` : `Week ${weeks[0]}`;
-                  if (leagueHas) return [<RoundRow key={round} title={label} sub={`${when} · No game for ${mine ? "you" : s.team.abbrev}`} />];
-                  if (round === 1) return [<ProjectionRow key={round} label={label} when={when} projection={projection} teamId={teamId} data={data} />];
-                  return [<RoundRow key={round} title={label} sub={`${when} · Set when the round before ends`} />];
+                  if (leagueHas) return [<RoundRow key={round} title={roundName} sub={`${when} · No game for ${mine ? "you" : s.team.abbrev}`} />];
+                  if (round === 1) return [<ProjectionRow key={round} label={roundName} when={when} projection={projection} teamId={teamId} data={data} teamLabel={label} />];
+                  return [<RoundRow key={round} title={roundName} sub={`${when} · Set when the round before ends`} />];
                 })}
               </ul>
             </SectionBar>
@@ -230,7 +234,26 @@ function WeekLine({ week, w, tz, current }: { week: number; w: WeekInfo | undefi
   );
 }
 
-function GameRow({ g, teamId, w, tz, current, decimals, prefix }: { g: ScheduleGame; teamId: string; w: WeekInfo | undefined; tz: string; current: boolean; decimals: number; prefix?: string | null }) {
+function GameRow({
+  g,
+  teamId,
+  w,
+  tz,
+  current,
+  decimals,
+  prefix,
+  label,
+}: {
+  g: ScheduleGame;
+  teamId: string;
+  w: WeekInfo | undefined;
+  tz: string;
+  current: boolean;
+  decimals: number;
+  prefix?: string | null;
+  /** the plain "Avery - Gridiron Gang" (the title attribute) */
+  label: (t: { id: string; name: string }) => string;
+}) {
   const sides = sidesFor(g, teamId)!;
   const opp = sides.opp;
   const name = opp ? `${sides.home ? "vs" : "at"} ${opp.team.name}` : "Bye";
@@ -300,10 +323,7 @@ function GameRow({ g, teamId, w, tz, current, decimals, prefix }: { g: ScheduleG
       <Link href={`/scoring/${g.id}`} aria-current={current ? "date" : undefined} aria-label={`Week ${g.week}${prefix ? `, ${prefix}` : ""}: ${name} — box score`} className={LINK_ROW}>
         {opp ? <TeamLogo team={opp.team} size={40} /> : <Disc icon={<CalendarDays aria-hidden />} />}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-headline text-ink" title={opp?.team.name}>
-            {prefix ? `${prefix} ` : ""}
-            {name}
-          </span>
+          <OppLine prefix={prefix} home={sides.home} opp={opp?.team ?? null} title={opp ? label(opp.team) : undefined} />
           <WeekLine week={g.week} w={w} tz={tz} current={current} />
         </span>
         {right}
@@ -316,6 +336,25 @@ function Disc({ icon, tone }: { icon: React.ReactNode; tone?: "gold" }) {
   return (
     <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sunken [&>svg]:h-[18px] [&>svg]:w-[18px]", tone === "gold" ? "text-gold-700 dark:text-gold-400" : "text-muted")} aria-hidden>
       {icon}
+    </span>
+  );
+}
+
+/**
+ * A game row's headline: "[Semifinals] vs Avery - Gridiron Gang" (or "at …"; "Bye" without an opponent). One line: the
+ * round and "vs" / "at" stay whole, the opponent's name is the kit's TeamName (its first name whole, the team name
+ * giving way with "…").
+ */
+function OppLine({ prefix, home, opp, title }: { prefix?: string | null; home: boolean; opp: { id: string; name: string } | null; title?: string }) {
+  const lead = prefix ? `${prefix} ` : "";
+  if (!opp) return <span className="block truncate text-headline text-ink">{lead}Bye</span>;
+  return (
+    <span className="flex min-w-0 items-baseline text-headline text-ink" title={title}>
+      <span className="shrink-0 whitespace-pre">
+        {lead}
+        {home ? "vs" : "at"}{" "}
+      </span>
+      <TeamName team={opp} />
     </span>
   );
 }
@@ -347,7 +386,21 @@ function RoundRow({ title, sub, lead, href = "/playoffs" }: { title: React.React
   );
 }
 
-function ProjectionRow({ label, when, projection, teamId, data }: { label: string; when: string; projection: PlayoffProjection | null; teamId: string; data: Data }) {
+function ProjectionRow({
+  label,
+  when,
+  projection,
+  teamId,
+  data,
+  teamLabel: tl,
+}: {
+  label: string;
+  when: string;
+  projection: PlayoffProjection | null;
+  teamId: string;
+  data: Data;
+  teamLabel: (t: { id: string; name: string }) => string;
+}) {
   const tag = projection?.seeded ? "seeded" : "if the season ended today";
   if (!projection || !projection.pairings) return <RoundRow title={label} sub={`${when} · Seeds are set when the regular season ends`} />;
   const out = playoffOutlook(projection.seeds, teamId, projection.pairings);
@@ -358,7 +411,7 @@ function ProjectionRow({ label, when, projection, teamId, data }: { label: strin
   return (
     <RoundRow
       lead={<TeamLogo team={opp.team} size={40} />}
-      title={`${label} ${out.home ? "vs" : "at"} ${opp.team.name}`}
+      title={<OppLine prefix={label} home={out.home} opp={opp.team} title={tl(opp.team)} />}
       sub={`${when} · #${out.seed} vs #${out.oppSeed} · ${tag}`}
     />
   );
@@ -484,7 +537,7 @@ function ProjectedRound({ projection, data, myId }: { projection: PlayoffProject
         <TeamLogo team={x.t} size={32} />
         <span className="flex min-w-0 flex-1 items-baseline">
           <span className="mr-1.5 shrink-0 font-label text-label text-muted">#{x.e.displaySeed}</span>
-          <span className="truncate text-headline text-ink">{x.t.name}</span>
+          <TeamName team={x.t} className="text-headline text-ink" />
           {x.t.id === myId && <YouTag />}
         </span>
         <span className="numeral shrink-0 text-footnote text-muted">{x.rec}</span>
@@ -525,7 +578,7 @@ function NextGames({ myId, data, tz }: { myId: string; data: Data; tz: string })
                 <Link href={`/scoring/${g.id}`} className={LINK_ROW}>
                   {s.opp ? <TeamLogo team={s.opp.team} size={40} /> : <Disc icon={<CalendarDays aria-hidden />} />}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-headline text-ink">{s.opp ? `${s.home ? "vs" : "at"} ${s.opp.team.name}` : "Bye"}</span>
+                    <OppLine home={s.home} opp={s.opp?.team ?? null} />
                     <span className="block truncate text-footnote text-muted">{[`Week ${g.week}`, g.label, d, s.opp?.team.record].filter(Boolean).join(" · ")}</span>
                   </span>
                   {g.status === "LIVE" ? (

@@ -16,13 +16,14 @@
 // │ The Moves header's trading line comes from loadTradeWindowInfo(ctx).line (@/lib/trades/views):                    │
 // │ "Trading open · deadline end of Week 11" / "Trading closed · reopens after Week 17".                              │
 // └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+import { Fragment } from "react";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
-import { Alert, Chip, EmptyRow, buttonClass } from "@/components/ui/core";
+import { Alert, Chip, EmptyRow, TeamName, buttonClass } from "@/components/ui/core";
 import { BarTotal, SectionBar, SectionHeader, SeeAll } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
 import { PlayerRow } from "@/components/players/player-row";
-import { PickIcon, TradeAssetShell, TradeCard } from "@/components/trades/trade-card";
+import { PickIcon, TradeAssetShell, TradeCard, pickOriginPhrase } from "@/components/trades/trade-card";
 import { CancelOfferButton, CommishTradeButton, RespondButtons, TradeLiveRefresh, VoteButtons } from "@/components/trades/trade-actions";
 import { tradeRulesSheetData, tradingClosedData } from "@/components/trades/trade-nav";
 import { TradeTiles } from "@/components/trades/trading-closed-sheet";
@@ -30,7 +31,7 @@ import { loadMyBlock, loadShopBench, loadTradeViews, loadTradeWindowInfo, tradeV
 import { acceptInfoFor, type AcceptInfo } from "@/lib/trades/respond";
 import { rulesSummary, tradeLocksFor, withViewerLocks } from "@/lib/trades/assets";
 import { draftHeldSeasons, rookieDraftsText } from "@/lib/trades/execute";
-import { contractEndLine, money, pickOrigin, pickTitle, timeLeft } from "@/lib/trades/format";
+import { contractEndLine, money, pickTitle, timeLeft } from "@/lib/trades/format";
 import { canVoteOnTrade } from "@/lib/trades/rules";
 import { shortName } from "@/lib/team/format";
 import Link from "next/link";
@@ -113,7 +114,16 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
       if (me?.accepted)
         return (
           <span className="text-footnote font-semibold text-win">
-            You accepted. Waiting on {t.teams.filter((x) => !x.accepted).map((x) => x.name).join(", ")}.
+            You accepted. Waiting on{" "}
+            {t.teams
+              .filter((x) => !x.accepted)
+              .map((x, i) => (
+                <Fragment key={x.teamId}>
+                  {i > 0 && ", "}
+                  <TeamName team={{ id: x.teamId, name: x.name }} manager={x.manager} wrap />
+                </Fragment>
+              ))}
+            .
           </span>
         );
       return (
@@ -274,7 +284,7 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
                       b.kind === "player" ? (
                         <ShopRow key={b.id} p={b.player} season={ctx.season} note={b.note} />
                       ) : b.kind === "pick" ? (
-                        <TradeAssetShell key={b.id} lead={<PickIcon round={b.pick.round} size={48} />} title={pickTitle(b.pick)} sub={b.note || pickOrigin(b.pick, myTeam.id, myTeam.name)} />
+                        <TradeAssetShell key={b.id} lead={<PickIcon round={b.pick.round} size={48} />} title={pickTitle(b.pick)} sub={b.note || pickOriginPhrase(b.pick, myTeam.id, myTeam.name)} />
                       ) : (
                         <TradeAssetShell
                           key={b.id}

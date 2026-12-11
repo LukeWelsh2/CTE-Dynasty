@@ -15,6 +15,14 @@ export interface JobDef {
 
 const LIVE_SECONDS = Math.max(10, Number(process.env.LIVE_POLL_SECONDS || 20));
 
+/** Re-sync these regular-season weeks' NFL games (never throws: a failure is reported in the job's message). */
+async function resyncGames(season: number, weeks: number[]): Promise<string> {
+  const { resyncWeekGames } = await import("@/lib/live/game-heal");
+  const out: string[] = [];
+  for (const w of weeks) out.push(await resyncWeekGames(season, w));
+  return out.join(", ");
+}
+
 export const JOBS: JobDef[] = [
   {
     name: "sync-players",
@@ -56,11 +64,15 @@ export const JOBS: JobDef[] = [
     run: async () => {
       const { syncWeekStats } = await import("@/lib/sync/sleeper");
       const s = await getNflState();
+      const weeks = [s.week - 1, s.week].filter((w) => w >= 1);
       let n = 0;
-      for (const w of [s.week - 1, s.week].filter((w) => w >= 1)) n += (await syncWeekStats(s.season, w, "REG", { batch: true })).count;
+      for (const w of weeks) n += (await syncWeekStats(s.season, w, "REG", { batch: true })).count;
+      // the same weeks' games too: a game row left at "pre" / "in" by a server that was down through the game would
+      // otherwise keep its week Upcoming / Live beside the fresh stats (game-heal; never fails the job)
+      const games = s.seasonType === "regular" ? await resyncGames(s.season, weeks) : "games: not in season";
       const { refreshAllLeagues } = await import("@/lib/jobs/league-refresh");
       await refreshAllLeagues({ includePreviousWeek: true });
-      return `stats rows: ${n}`;
+      return `stats rows: ${n} · ${games}`;
     },
   },
   {
@@ -69,8 +81,9 @@ export const JOBS: JobDef[] = [
     description: "Re-pull every week of this season's stats (late stat corrections, exact missed field goal distances)",
     run: async () => {
       // sync-stat-corrections only re-pulls the last two weeks; this weekly pass reaches the older ones, e.g. a site
-      // whose early weeks were synced before missed field goals carried exact distances (fgmiss_at_<yards>). It does
-      // not refresh matchups: past weeks' results stay as they are.
+      // whose early weeks were synced before missed field goals carried exact distances (fgmiss_at_<yards>). Past
+      // weeks' results stay as they are: only the current week's games are re-synced and its matchups refreshed (so
+      // the fresh stats never sit beside a game row still "pre" and a week still Upcoming).
       const { syncWeekStats } = await import("@/lib/sync/sleeper");
       const s = await getNflState();
       if (s.seasonType === "pre" || s.seasonType === "off") return "not in season";
@@ -84,7 +97,10 @@ export const JOBS: JobDef[] = [
         lines += r.missedFieldGoals.lines;
         exact += r.missedFieldGoals.exact;
       }
-      return `weeks 1-${through}: ${rows} stats rows; exact missed FG distances on ${exact}/${lines} kicker lines`;
+      const games = s.seasonType === "regular" ? await resyncGames(s.season, [s.week]) : "games: not in season";
+      const { refreshAllLeagues } = await import("@/lib/jobs/league-refresh");
+      const refreshed = await refreshAllLeagues();
+      return `weeks 1-${through}: ${rows} stats rows; exact missed FG distances on ${exact}/${lines} kicker lines · ${games} · current week ${refreshed}`;
     },
   },
   {

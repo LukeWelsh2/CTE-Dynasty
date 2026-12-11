@@ -36,7 +36,7 @@ export interface DashboardData {
   tradesAwaiting: number;
   tradesVoting: number;
   teamAlerts: TeamAlert[];
-  underFloor: { team: string; abbrev: string; committed: number }[];
+  underFloor: { teamId: string; team: string; abbrev: string; committed: number }[];
   /** soft cap: teams over the cap but within the allowed overage (they owe luxury tax) */
   overSoftCap: { teamId: string; team: string; abbrev: string; committed: number; over: number; tax: number }[];
   /** over the cap while the cap isn't enforced right now (capStatusNow): informational, not an illegal roster */
@@ -112,7 +112,7 @@ export async function loadDashboard(ctx: LeagueContext): Promise<DashboardData> 
       if (lim.min && n < lim.min) problems.push(`Needs at least ${lim.min} ${pos} (has ${n}).`);
     }
     if (problems.length) teamAlerts.push({ teamId: t.id, team: t.name, abbrev: t.abbrev, problems, committed, space: settings.salaryCap.cap - committed });
-    if (settings.salaryCap.enabled && settings.salaryCap.floor > 0 && committed < settings.salaryCap.floor) underFloor.push({ team: t.name, abbrev: t.abbrev, committed });
+    if (settings.salaryCap.enabled && settings.salaryCap.floor > 0 && committed < settings.salaryCap.floor) underFloor.push({ teamId: t.id, team: t.name, abbrev: t.abbrev, committed });
   }
 
   // lineups this week (getLineup carries forward / creates rows on first view, like every lineup page)

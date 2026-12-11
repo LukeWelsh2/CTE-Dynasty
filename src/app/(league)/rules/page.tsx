@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { expandSlots } from "@/lib/settings/schema";
-import { BarTotal, ButtonCard, ButtonStack, Collapsible, GreyBox, PageHeader, PosBadge, SectionBar, SectionHeader } from "@/components/ui/core";
+import { TEAM_MANAGER_SELECT, managerFirstName } from "@/lib/manager-label";
+import { BarTotal, ButtonCard, ButtonStack, Collapsible, GreyBox, PageHeader, PosBadge, SectionBar, SectionHeader, TeamName } from "@/components/ui/core";
 import { SlotPill, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { KeyTiles } from "@/components/community/bits";
@@ -50,7 +51,7 @@ export default async function RulesPage() {
   const { league, settings: s, season, isCommish } = ctx;
   const tz = s.general.timezone;
   const [teams, history, audit, undroppable, ledger, deadlineGame, openProposals] = await Promise.all([
-    db.team.findMany({ where: { leagueId: league.id }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.team.findMany({ where: { leagueId: league.id }, orderBy: { name: "asc" }, select: { id: true, name: true, ...TEAM_MANAGER_SELECT } }),
     db.leagueSettingsHistory.findMany({
       where: { leagueId: league.id },
       orderBy: { createdAt: "desc" },
@@ -75,6 +76,12 @@ export default async function RulesPage() {
 
   const rc: RulebookContext = { teamNames: new Map(teams.map((t) => [t.id, t.name])), teamCount: teams.length || s.general.teamCount, season };
   const lk: FormatLookups = { teams: rc.teamNames, players: new Map(undroppable.map((p) => [p.id, `${p.fullName} (${p.position})`])), tz };
+  // the settings tables name each team the kit way, "Avery - Gridiron Gang" (TeamMentions, §4.4)
+  const teamRefs = teams.map((t) => ({ id: t.id, name: t.name, manager: managerFirstName(t) }));
+  const RuleTeam = ({ id }: { id: string }) => {
+    const name = rc.teamNames.get(id);
+    return name ? <TeamName team={{ id, name }} wrap /> : <>?</>;
+  };
   const slots = expandSlots(s);
   const starters = slots.length;
   const statGroups = STAT_GROUPS.filter((g) => g !== "IDP" || s.roster.idpEnabled);
@@ -233,7 +240,7 @@ export default async function RulesPage() {
         <div className="border-b border-line">
           <Chapter id="basics" title="League Basics" meta={`${leagueType} · ${rc.teamCount} teams`}>
             <Prose lines={basicsProse(s, rc)} />
-            <AllSettings section="general" value={s.general} lk={lk} only={["identity", "season", "divisions", "managers"]} />
+            <AllSettings section="general" value={s.general} lk={lk} teams={teamRefs} only={["identity", "season", "divisions", "managers"]} />
           </Chapter>
 
           <Chapter id="rosters" title="Rosters and Lineups" meta={`${starters} starters`}>
@@ -301,8 +308,8 @@ export default async function RulesPage() {
               </div>
             </div>
             <Prose className="mt-4" lines={[...rosterProse(s), ...lineupProse(s)]} />
-            <AllSettings section="roster" value={s.roster} lk={lk} />
-            <AllSettings section="lineup" value={s.lineup} lk={lk} />
+            <AllSettings section="roster" value={s.roster} lk={lk} teams={teamRefs} />
+            <AllSettings section="lineup" value={s.lineup} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="scoring" title="Scoring" meta={presetShort}>
@@ -473,22 +480,28 @@ export default async function RulesPage() {
             <Prose lines={matchupProse(s, rc)} />
             {s.matchups.rivalries.length > 0 && (
               <p className="mt-2 text-callout">
-                <span className="font-bold">Rivalries:</span> {s.matchups.rivalries.map(([a, b]) => `${rc.teamNames.get(a) ?? "?"} vs ${rc.teamNames.get(b) ?? "?"}`).join(" · ")}
+                <span className="font-bold">Rivalries:</span>{" "}
+                {s.matchups.rivalries.map(([a, b], i) => (
+                  <span key={`${a}-${b}-${i}`}>
+                    {i ? " · " : ""}
+                    <RuleTeam id={a} /> vs <RuleTeam id={b} />
+                  </span>
+                ))}
               </p>
             )}
-            <AllSettings section="matchups" value={s.matchups} lk={lk} />
-            <AllSettings section="standings" value={s.standings} lk={lk} />
+            <AllSettings section="matchups" value={s.matchups} lk={lk} teams={teamRefs} />
+            <AllSettings section="standings" value={s.standings} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="playoffs" title="Playoffs" meta={s.playoffs.teams ? `${s.playoffs.teams} teams` : "None"}>
             <Prose lines={playoffProse(s, rc)} />
             <p className="mt-2 text-footnote text-muted">Fantasy season ends in Week {lastWeek}.</p>
-            <AllSettings section="playoffs" value={s.playoffs} lk={lk} />
+            <AllSettings section="playoffs" value={s.playoffs} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="cap" title="Salary Cap and Dead Money" meta={capOn ? money(s.salaryCap.cap) : "Off"}>
             <Prose lines={capProse(s)} />
-            <AllSettings section="salaryCap" value={s.salaryCap} lk={lk} />
+            <AllSettings section="salaryCap" value={s.salaryCap} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="contracts" title="Contracts and Rookie Scale" meta={s.contracts.enabled ? `${s.contracts.minYears}–${s.contracts.maxYears} years` : "Off"}>
@@ -524,7 +537,7 @@ export default async function RulesPage() {
                 </div>
               </div>
             )}
-            <AllSettings section="contracts" value={s.contracts} lk={lk} />
+            <AllSettings section="contracts" value={s.contracts} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="keepers" title="Keepers">
@@ -535,7 +548,7 @@ export default async function RulesPage() {
                 {s.keepers.deadline && <>Deadline {fmtDateTime(s.keepers.deadline, tz, { withYear: true })}.</>}
               </p>
             )}
-            <AllSettings section="keepers" value={s.keepers} lk={lk} />
+            <AllSettings section="keepers" value={s.keepers} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="waivers" title="Waivers and Free Agency" meta={fab ? `Budget ${money(s.waivers.faabBudget)}` : s.waivers.type === "PRIORITY" ? "Priority" : "Open"}>
@@ -545,12 +558,12 @@ export default async function RulesPage() {
                 <span className="font-bold">Undroppable:</span> {undroppable.map((p) => p.fullName).join(", ")}
               </p>
             )}
-            <AllSettings section="waivers" value={s.waivers} lk={lk} />
+            <AllSettings section="waivers" value={s.waivers} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="trades" title="Trades and Pick Trading" meta={s.trades.enabled ? (s.trades.deadlineWeek ? `Deadline Week ${s.trades.deadlineWeek}` : "No deadline") : "Off"}>
             <Prose lines={tradeProse(s)} />
-            <AllSettings section="trades" value={s.trades} lk={lk} />
+            <AllSettings section="trades" value={s.trades} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="draft" title="Rookie Draft and Auction">
@@ -582,14 +595,20 @@ export default async function RulesPage() {
                 {s.draft.auction.scheduledFor && <>Salary auction: {fmtDateTime(s.draft.auction.scheduledFor, tz, { withYear: true })}.</>}
               </p>
             )}
-            <AllSettings section="draft" value={s.draft} lk={lk} />
+            <AllSettings section="draft" value={s.draft} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="fun" title="Fun and Custom Rules" meta={customRules.length ? `${customRules.length} custom` : undefined}>
             {niche.length > 0 ? <Prose lines={niche} /> : <p className="text-callout text-muted">No side games or special weeks this season.</p>}
             {s.niche.rivalryTrophies.length > 0 && (
               <p className="mt-2 text-callout">
-                <span className="font-bold">Rivalry trophies:</span> {s.niche.rivalryTrophies.map((t) => `${t.name} (${rc.teamNames.get(t.teamA) ?? "?"} vs ${rc.teamNames.get(t.teamB) ?? "?"})`).join(" · ")}
+                <span className="font-bold">Rivalry trophies:</span>{" "}
+                {s.niche.rivalryTrophies.map((t, i) => (
+                  <span key={`${t.name}-${i}`}>
+                    {i ? " · " : ""}
+                    {t.name} (<RuleTeam id={t.teamA} /> vs <RuleTeam id={t.teamB} />)
+                  </span>
+                ))}
               </p>
             )}
             <ChapterLabel className="mt-4">League Rules</ChapterLabel>
@@ -609,7 +628,7 @@ export default async function RulesPage() {
               <p className="text-callout text-muted">No custom rules yet.</p>
             )}
             {retiredRules.length > 0 && <p className="mt-2 text-footnote text-muted">Retired rules: {retiredRules.map((r) => r.title).join(", ")}.</p>}
-            <AllSettings section="niche" value={s.niche} lk={lk} />
+            <AllSettings section="niche" value={s.niche} lk={lk} teams={teamRefs} />
           </Chapter>
 
           <Chapter id="dues" title="Dues and Payouts" meta={dues > 0 ? money(dues) : "Free"}>
@@ -674,8 +693,8 @@ export default async function RulesPage() {
                 "Every commissioner action is logged, and every settings change is saved as a new version.",
               ]}
             />
-            <AllSettings section="commissioner" value={s.commissioner} lk={lk} />
-            <AllSettings section="notifications" value={s.notifications} lk={lk} />
+            <AllSettings section="commissioner" value={s.commissioner} lk={lk} teams={teamRefs} />
+            <AllSettings section="notifications" value={s.notifications} lk={lk} teams={teamRefs} />
             {s.commissioner.auditLogVisibleToLeague && (
               <div className="mt-4">
                 <ChapterLabel>Recent Commissioner Actions</ChapterLabel>

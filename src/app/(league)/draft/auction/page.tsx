@@ -6,6 +6,7 @@ import { getAuctionRoomState } from "@/lib/draft/state";
 import { AuctionRoom } from "@/components/draft/auction-room";
 import { CompletedAuction } from "@/components/draft/completed-auction";
 import { auctionResults } from "@/lib/draft/results";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 
 export const metadata: Metadata = { title: "Salary Auction Room" };
 
@@ -30,11 +31,11 @@ export default async function AuctionRoomPage({ searchParams }: { searchParams: 
   }
   const tabs = all.length > 1 ? <TabLinks className="!mb-4" active={draft.id} tabs={all.map((d) => ({ key: d.id, label: d.name, href: `/draft/auction?id=${d.id}` }))} /> : null;
   if (draft.status === "COMPLETE") {
-    const results = await auctionResults(draft, ctx.league.season);
+    const [results, managers] = await Promise.all([auctionResults(draft, ctx.league.season), loadManagerFirstNames(ctx.league.id)]);
     return (
       <div>
         {tabs}
-        <CompletedAuction draft={draft} results={results} isCommish={ctx.isCommish} timezone={ctx.settings.general.timezone} myTeamId={ctx.myTeam?.id ?? null} />
+        <CompletedAuction draft={draft} results={results} isCommish={ctx.isCommish} timezone={ctx.settings.general.timezone} myTeamId={ctx.myTeam?.id ?? null} managers={managers} />
       </div>
     );
   }

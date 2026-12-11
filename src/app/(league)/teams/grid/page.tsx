@@ -1,15 +1,18 @@
 // Roster Grid — "What does every roster look like, side by side?" (v4 sub-page): every team's players bucketed by
 // position (IR and taxi as their own rows), starters first, with NFL team, injury letter, contract and season points
 // in league scoring. Phones: team chips, then one team per swipe card (a bordered card per team, grey position bars
-// inside). md+: one wide table, positions down a frozen first column, teams across.
+// inside). md+: one wide table, positions down a frozen first column, teams across. Team names carry the manager's
+// first name in front (TeamName, docs/DESIGN.md §4.4), except a phone card whose sub-line already names the manager.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, InfoButton, PageHeader, TeamLogo, YouTag, chipClass } from "@/components/ui/core";
+import { EmptyState, InfoButton, PageHeader, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { shortName } from "@/components/players/research-bits";
 import { getLeagueContext } from "@/lib/league";
+import { teamLabel } from "@/lib/manager-label";
+import { loadManagerFirstNames } from "@/lib/manager-names";
 import { loadRosterGrid, type GridPlayer, type GridTeam } from "@/lib/team/grid-data";
 import { cn, fmtMoney, fmtPts } from "@/lib/utils";
 
@@ -19,7 +22,8 @@ const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 
 export default async function RosterGridPage() {
   const ctx = await getLeagueContext();
-  const data = await loadRosterGrid(ctx);
+  // the manager first names (the shell's map, cached per request) for the plain-text titles
+  const [data, names] = await Promise.all([loadRosterGrid(ctx), loadManagerFirstNames(ctx.league.id)]);
   const capOn = ctx.settings.salaryCap.enabled;
   const sections = data.sections.filter((s) => s.max > 0 || s.key !== "OTHER");
   const label = (key: string, fallback: string) => (key === "TAXI" ? "Taxi Squad" : key === "IR" ? "Injured Reserve" : key === "OTHER" ? "Other" : fallback);
@@ -101,11 +105,11 @@ export default async function RosterGridPage() {
                   <th className="tbl-sticky !z-20 w-16">Pos</th>
                   {data.teams.map((t) => (
                     <th key={t.team.id} className="min-w-[188px] align-bottom normal-case tracking-normal">
-                      <Link href={t.mine ? "/team" : `/teams/${t.team.id}`} className="flex items-center gap-2 hover:underline" title={t.team.name}>
+                      <Link href={t.mine ? "/team" : `/teams/${t.team.id}`} className="flex items-center gap-2 hover:underline" title={teamLabel(t.team.name, names[t.team.id])}>
                         <TeamLogo team={t.team} size={24} />
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-baseline font-sans text-footnote font-bold text-ink">
-                            <span className="truncate">{t.team.name}</span>
+                            <TeamName team={t.team} />
                             {t.mine && <YouTag />}
                           </span>
                           <span className="block font-sans text-footnote font-normal text-muted">
@@ -158,7 +162,8 @@ function TeamHead({ t, capOn }: { t: GridTeam; capOn: boolean }) {
       <TeamLogo team={t.team} size={36} />
       <span className="min-w-0">
         <span className="flex min-w-0 items-baseline">
-          <span className="truncate text-headline-lg text-ink">{t.team.name}</span>
+          {/* the sub-line starts with the manager when the team has one: then no first name in front (DESIGN.md §4.4) */}
+          <TeamName team={t.team} manager={t.owner ? null : undefined} className="text-headline-lg text-ink" />
           {t.mine && <YouTag />}
         </span>
         <span className="block truncate text-footnote text-muted">

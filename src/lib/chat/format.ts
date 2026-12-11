@@ -45,7 +45,8 @@ export type ChatCard =
       tradeId: string;
       url: string;
       status: string;
-      sides: { team: CardTeam; received: { label: string; player: CardPlayer | null; kind: string }[] }[];
+      /** `pickTeam`: a draft pick's original team, so the card can put the manager's first name in front of it */
+      sides: { team: CardTeam; received: { label: string; player: CardPlayer | null; kind: string; pickTeam?: { id: string; name: string } | null }[] }[];
     }
   | { type: "transaction"; url: string | null; team: CardTeam | null; added: CardPlayer | null; dropped: CardPlayer | null; txType: string | null }
   | { type: "score"; url: string | null; team: CardTeam | null; player: CardPlayer | null; points: number | null };
