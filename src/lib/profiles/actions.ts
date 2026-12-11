@@ -82,16 +82,25 @@ export async function setProfileImageAction(input: z.input<typeof imageSchema>):
     const ctx = await assertLeagueMember();
     const { kind, url } = imageSchema.parse(input);
     let previous: string | null | undefined;
+    // one image per manager: the profile photo is also the logo of their team in this league (and the reverse,
+    // setTeamLogoAction), so a manager uploads it once
+    let team: { id: string; logoUrl: string | null } | null = null;
     if (kind === "avatar") {
       previous = (await db.user.findUnique({ where: { id: ctx.user.id }, select: { avatarUrl: true } }))?.avatarUrl;
-      await db.user.update({ where: { id: ctx.user.id }, data: { avatarUrl: url } });
+      team = ctx.myTeam ? await db.team.findUnique({ where: { id: ctx.myTeam.id }, select: { id: true, logoUrl: true } }) : null;
+      await db.$transaction([
+        db.user.update({ where: { id: ctx.user.id }, data: { avatarUrl: url } }),
+        ...(team ? [db.team.update({ where: { id: team.id }, data: { logoUrl: url } })] : []),
+      ]);
+      if (team && team.logoUrl !== url && team.logoUrl !== previous) await removeUnusedUpload(team.logoUrl);
     } else {
       previous = (await db.managerProfile.findUnique({ where: { userId: ctx.user.id }, select: { coverUrl: true } }))?.coverUrl;
       await db.managerProfile.upsert({ where: { userId: ctx.user.id }, create: { userId: ctx.user.id, coverUrl: url }, update: { coverUrl: url } });
     }
     if (previous !== url) await removeUnusedUpload(previous);
     revalidateManager(ctx.user.id);
-    return { ok: true, message: url ? (kind === "avatar" ? "Profile photo updated" : "Cover image updated") : kind === "avatar" ? "Profile photo removed" : "Cover image removed" };
+    const photo = team ? "Photo and team logo" : "Profile photo";
+    return { ok: true, message: url ? (kind === "avatar" ? `${photo} updated` : "Cover image updated") : kind === "avatar" ? `${photo} removed` : "Cover image removed" };
   } catch (e) {
     return fail(e);
   }
@@ -146,12 +155,18 @@ export async function setTeamLogoAction(input: z.input<typeof logoSchema>): Prom
     const ctx = await assertTeamManager(d.teamId);
     const team = await db.team.findUniqueOrThrow({ where: { id: d.teamId } });
     if (team.leagueId !== ctx.league.id) throw new Error("Team not found");
-    await db.team.update({ where: { id: team.id }, data: { logoUrl: d.url } });
+    // one image per manager: the team logo is also its manager's profile photo (setProfileImageAction does the reverse)
+    const owner = team.ownerId ? await db.user.findUnique({ where: { id: team.ownerId }, select: { id: true, avatarUrl: true } }) : null;
+    await db.$transaction([
+      db.team.update({ where: { id: team.id }, data: { logoUrl: d.url } }),
+      ...(owner ? [db.user.update({ where: { id: owner.id }, data: { avatarUrl: d.url } })] : []),
+    ]);
     if (team.logoUrl !== d.url) await removeUnusedUpload(team.logoUrl);
+    if (owner && owner.avatarUrl !== d.url && owner.avatarUrl !== team.logoUrl) await removeUnusedUpload(owner.avatarUrl);
     if (ctx.myTeam?.id !== team.id)
       await db.auditLog.create({ data: { leagueId: ctx.league.id, actorId: ctx.user.id, action: "team.logo", targetType: "team", targetId: team.id, details: { from: team.logoUrl, to: d.url } } });
     revalidatePath("/", "layout");
-    return { ok: true, message: d.url ? "Team logo updated" : "Team logo removed — the monogram shield is back" };
+    return { ok: true, message: d.url ? (owner ? "Team logo and manager photo updated" : "Team logo updated") : "Team logo removed — the monogram shield is back" };
   } catch (e) {
     return fail(e);
   }

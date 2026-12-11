@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Button, TeamLogo } from "@/components/ui/core";
 import { updateTeamBrandingAction } from "@/lib/profiles/actions";
 import { contrastRatio } from "@/lib/profiles/schema";
-import { ImageUpload } from "@/components/community/image-upload";
 
 export interface BrandingValues {
   teamId: string;
@@ -109,14 +108,13 @@ export function BrandingForm({ initial, record }: { initial: BrandingValues; rec
         </div>
       </div>
 
-      <ImageUpload
-        target={{ kind: "logo", teamId: v.teamId }}
-        current={initial.logoUrl}
-        label="Team logo"
-        fallback={<TeamLogo team={shield} size={72} />}
-        size={72}
-        hint="Square images look best · up to 2 MB. Without a logo your monogram shield is used."
-      />
+      <p className="text-footnote text-muted">
+        Your team logo is your profile photo: change it under{" "}
+        <a href="#photos" className="link">
+          Photos
+        </a>
+        . Without one your monogram shield is used.
+      </p>
 
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-[1fr_88px] gap-2">

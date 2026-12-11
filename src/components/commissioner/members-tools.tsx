@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, Copy, KeyRound, Loader2, Mail, Pencil, Plus, RefreshCw, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
 import { Alert, buttonClass, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
+import { ImageUpload } from "@/components/community/image-upload";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import {
@@ -19,6 +20,7 @@ import {
   resendInvite,
   resetLeagueInviteCode,
   revokeInvite,
+  updateMemberName,
   updateTeam,
 } from "@/lib/commissioner/members-actions";
 import { setDuesPaid } from "@/lib/commissioner/settings-actions";
@@ -352,6 +354,8 @@ interface TeamInfo {
   secondaryColor: string;
   division: string | null;
   motto: string | null;
+  /** uploaded logo, which is also the manager's profile photo (one image) */
+  logoUrl: string | null;
 }
 
 export function TeamActions({
@@ -381,6 +385,9 @@ export function TeamActions({
   const [replace, setReplace] = useState({ email: "", removeFromLeague: true, sendEmail: true });
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const protectedMember = member?.role === "COMMISSIONER" || isSelf;
+  const [managerName, setManagerName] = useState(member?.name ?? "");
+  // only a commissioner with full powers renames the commissioner (the server checks too)
+  const canRename = !!member && (canFull || isSelf || member.role !== "COMMISSIONER");
 
   return (
     <div className={cn("flex flex-wrap justify-end gap-1.5", className)}>
@@ -426,14 +433,42 @@ export function TeamActions({
               type="button"
               className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")}
               disabled={pending}
-              onClick={() => run(() => updateTeam({ teamId: team.id, ...form, division: form.division || null, motto: form.motto || null }), () => setModal(null))}
+              onClick={() =>
+                run(async () => {
+                  // the manager's name first, so the team's saved message already carries their new first name
+                  let renamed: Result | null = null;
+                  if (member && canRename && managerName.trim() !== member.name) {
+                    renamed = await updateMemberName({ memberId: member.id, name: managerName });
+                    if (!renamed.ok) return renamed;
+                  }
+                  const r = await updateTeam({ teamId: team.id, ...form, division: form.division || null, motto: form.motto || null });
+                  return r.ok && renamed && r.message === "No changes." ? renamed : r;
+                }, () => setModal(null))
+              }
             >
-              {pending && <Loader2 size={13} className="animate-spin" />} Save team
+              {pending && <Loader2 size={13} className="animate-spin" />} Save
             </button>
           </>
         }
       >
         <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <ImageUpload
+              target={{ kind: "logo", teamId: team.id }}
+              current={team.logoUrl}
+              label={member ? "Logo & Manager Photo" : "Team Logo"}
+              fallback={<TeamLogo team={{ name: form.name, abbrev: form.abbrev || "?", primaryColor: form.primaryColor, secondaryColor: form.secondaryColor }} size={64} />}
+              size={64}
+              hint={member ? `One image: the team logo and ${member.name}'s profile photo. Saves right away · up to 2 MB.` : "Saves right away · up to 2 MB."}
+            />
+          </div>
+          {member && (
+            <label className="block sm:col-span-2">
+              <span className="label">Manager name</span>
+              <input className="input" value={managerName} maxLength={60} autoComplete="off" disabled={!canRename} onChange={(e) => setManagerName(e.target.value)} />
+              <span className="mt-1 block text-footnote text-muted">{canRename ? "Their first name shows before the team name everywhere." : "Only the commissioner can rename the commissioner."}</span>
+            </label>
+          )}
           <label className="block sm:col-span-2">
             <span className="label">Team name</span>
             <input className="input" value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -471,10 +506,6 @@ export function TeamActions({
             <span className="label">Motto</span>
             <input className="input" value={form.motto} maxLength={120} onChange={(e) => setForm({ ...form, motto: e.target.value })} />
           </label>
-          <div className="flex items-center gap-3 sm:col-span-2">
-            <TeamLogo team={{ name: form.name, abbrev: form.abbrev || "?", primaryColor: form.primaryColor, secondaryColor: form.secondaryColor }} size={40} />
-            <span className="text-footnote text-muted">Logo preview</span>
-          </div>
         </div>
       </Modal>
 

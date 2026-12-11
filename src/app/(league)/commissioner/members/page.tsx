@@ -71,7 +71,7 @@ export default async function MembersPage() {
     return { expired, taken, usable, badge };
   };
   const openInvites = invites.filter((i) => inviteState(i).usable).length;
-  const teamInfo = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto });
+  const teamInfo = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto, logoUrl: t.logoUrl });
 
   return (
     <div>

@@ -9,7 +9,7 @@ import { teamLabelOf } from "@/lib/manager-names";
 import { sendEmail, emailLayout } from "@/lib/email";
 import { adjustFaab } from "@/lib/roster-ops";
 import { ensureDraftPicks, firstOpenDraftSeason } from "@/lib/picks";
-import { audit, fail, idSchema, leagueTeam, requireCommish, requireFullPowers, type ActionResult } from "@/lib/commissioner/server";
+import { audit, fail, hasFullPowers, idSchema, leagueTeam, requireCommish, requireFullPowers, type ActionResult } from "@/lib/commissioner/server";
 import type { LeagueContext } from "@/lib/league";
 import { appBaseUrl } from "@/lib/site";
 import { fmtDateTime } from "@/lib/commissioner/time";
@@ -312,6 +312,34 @@ export async function updateTeam(raw: z.input<typeof teamSchema>): Promise<Actio
     });
     revalidateMembers();
     return { ok: true, message: `${await teamLabelOf(ctx.league.id, { id: team.id, name: input.name })} updated.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const memberNameSchema = z.object({
+  memberId: idSchema,
+  name: z.string().trim().min(2, "Enter the manager's name").max(60, "Names are limited to 60 characters"),
+});
+
+/**
+ * Rename a league member (their display name everywhere, and the first name shown before their team's name).
+ * Commissioners; only one with full powers may rename the commissioner. Audit-logged.
+ */
+export async function updateMemberName(raw: z.input<typeof memberNameSchema>): Promise<ActionResult> {
+  try {
+    const ctx = await requireCommish();
+    const input = memberNameSchema.parse(raw);
+    const member = await db.leagueMember.findFirst({ where: { id: input.memberId, leagueId: ctx.league.id }, include: { user: { select: { id: true, name: true } } } });
+    if (!member) return { ok: false, error: "That member isn't in this league." };
+    if (member.role === "COMMISSIONER" && member.userId !== ctx.user.id && !hasFullPowers(ctx)) return { ok: false, error: "Only the commissioner can rename the commissioner." };
+    if (member.user.name === input.name) return { ok: true, message: "No changes." };
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: member.userId }, data: { name: input.name } });
+      await audit(tx, ctx, "member.rename", { targetType: "user", targetId: member.userId, details: { summary: `${member.user.name} → ${input.name}` } });
+    });
+    revalidateMembers();
+    return { ok: true, message: `Saved: ${input.name}.` };
   } catch (e) {
     return fail(e);
   }

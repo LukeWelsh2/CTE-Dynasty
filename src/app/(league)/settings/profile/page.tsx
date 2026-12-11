@@ -105,14 +105,14 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
             id="photos"
             title="Photos"
             className="scroll-mt-16"
-            info={<p>Your photo appears in chat, standings and the scoreboard; the cover on your manager page. PNG, JPEG, WebP or GIF up to 2 MB — wide images (about 3:1) work best for the cover.</p>}
+            info={<p>Your photo appears in chat, standings and the scoreboard{team ? ", and it is also your team logo, so one upload sets both" : ""}; the cover on your manager page. PNG, JPEG, WebP or GIF up to 2 MB — wide images (about 3:1) work best for the cover.</p>}
           >
             <CoverUpload current={p?.coverUrl ?? null} fallbackStyle={{}} />
             <div className="relative -mt-12 ml-3 w-fit sm:ml-4">
               <ImageUpload
                 target={{ kind: "avatar" }}
-                current={user.avatarUrl}
-                label="Profile photo"
+                current={user.avatarUrl ?? team?.logoUrl ?? null}
+                label={team ? "Photo & Team Logo" : "Profile Photo"}
                 round
                 size={92}
                 fallback={<Avatar name={displayName} size={92} />}
@@ -120,7 +120,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
                 textClassName="pt-12"
               />
             </div>
-            <p className="mt-2 text-footnote text-muted">Tap your photo or the cover to change it · up to 2 MB.</p>
+            <p className="mt-2 text-footnote text-muted">{team ? "Your photo is also your team logo, so one upload sets both" : "Tap your photo or the cover to change it"} · up to 2 MB.</p>
           </Panel>
 
           <Panel id="about" title="About you" subtitle="Shows on your manager profile" className="scroll-mt-16 overflow-visible">
@@ -130,7 +130,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
         </div>
 
         <div className="min-w-0 space-y-4">
-          <Panel id="team" title="Team branding" subtitle={team ? "Name, colors and logo across the site" : undefined} className="scroll-mt-16">
+          <Panel id="team" title="Team branding" subtitle={team ? "Name and colors across the site" : undefined} className="scroll-mt-16">
             {team ? (
               <BrandingForm
                 key={JSON.stringify([team.name, team.abbrev, team.motto, team.primaryColor, team.secondaryColor])}
