@@ -11,10 +11,19 @@
 //  - at most 5 rule proposals a year, due the first Sunday in May; lineup / core scoring can't be voted on;
 //  - the constitution's playoff tiebreaker (total TDs, offensive TDs, defensive TDs, …): the higher seed advances
 //    unless a commissioner adjusts the score (CBS: "broken by the commissioner");
-//  - kicking: the stat feed buckets missed field goals 40-49, so a 46-49 yard miss scores -1 (CBS: 0 past 45);
-//    special-teams one-point safeties and fumble-recovery two-point conversions have no stat and score 0;
+//  - kicking: special-teams one-point safeties and fumble-recovery two-point conversions have no stat and score 0;
 //  - "illegal rosters score zero": the app counts IR players toward position limits (CBS doesn't), so the preset
 //    blocks illegal moves instead of zeroing a week's score.
+//
+// Scoring notes (CBS wording in quotes):
+//  - "0+ PaYds / RuYds / ReYds": passing, rushing and receiving yards count from zero, so a game below 0 yards scores
+//    0 for that stat (scoring.countFromZero); every other stat scores negative values as they are;
+//  - "DFR Defensive/ST Fumble Recovered (ID/DT/DST) 2 points": the stat feed keeps the team's special-teams
+//    recoveries (def_st_fum_rec) apart from its defensive ones (fum_rec), so both score 2;
+//  - missed field goals: -3 from 0-19 yards, -2 from 20-29, -1 from 30-45, 0 from 46+. Exact kick distances come from
+//    the NFL play-by-play (fgmiss_at_<yards> on the stat line, scoring.missedFieldGoalsByDistance); the per-stat
+//    fgmiss_* bucket rules are the fallback when it is unavailable (projections, or a game the play-by-play doesn't
+//    account for), and there a 46-49 yard miss scores -1 like the rest of the 40-49 bucket.
 //
 // Commissioner steps every offseason (dates change each year, so the preset leaves them unset):
 //  - set keepers.deadline and salaryCap.complianceDate to the keeper deadline (7 days before the auction). Until
@@ -121,7 +130,8 @@ export const CTE_CBS_RULES = {
       fum_lost: -2,
       fum_rec_td: 0,
       st_td: 0,
-      // kicking: 3 per FG + 0.1 per yard past 30 (capped at +2 by fieldGoalYardBonusMax); misses by distance
+      // kicking: 3 per FG + 0.1 per yard past 30 (capped at +2 by fieldGoalYardBonusMax); misses by distance (these
+      // buckets apply only without exact distances: see missedFieldGoalsByDistance)
       fgm: 3,
       fgm_yds_over_30: 0.1,
       fgmiss: 0,
@@ -138,6 +148,7 @@ export const CTE_CBS_RULES = {
       sack: 1,
       int: 2,
       fum_rec: 2,
+      def_st_fum_rec: 2,
       def_td: 6,
       def_st_td: 6,
       safe: 2,
@@ -165,6 +176,14 @@ export const CTE_CBS_RULES = {
     useFieldGoalDistance: false,
     fieldGoalsByDistance: [],
     fieldGoalYardBonusMax: 2,
+    // "0+ PaYds / RuYds / ReYds": a game below 0 yards scores 0 for that stat
+    countFromZero: ["pass_yd", "rush_yd", "rec_yd"],
+    // exact miss distances (46+ matches no range: 0)
+    missedFieldGoalsByDistance: [
+      { min: 0, max: 19, points: -3 },
+      { min: 20, max: 29, points: -2 },
+      { min: 30, max: 45, points: -1 },
+    ],
     // points against the DST (DSTPA)
     pointsAllowedTiers: [
       { max: 0, points: 10 },

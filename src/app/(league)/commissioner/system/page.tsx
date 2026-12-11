@@ -16,7 +16,7 @@ import { cn, timeAgo } from "@/lib/utils";
 
 export const metadata = { title: "System" };
 
-const HEAVY = new Set(["sync-players", "sync-stat-corrections", "sync-projections", "playoff-odds", "rookie-rankings", "sync-news", "sync-games"]);
+const HEAVY = new Set(["sync-players", "sync-stat-corrections", "sync-season-stats", "sync-projections", "playoff-odds", "rookie-rankings", "sync-news", "sync-games"]);
 const EMAIL_PAGE = 25;
 const AUDIT_PAGE = 30;
 

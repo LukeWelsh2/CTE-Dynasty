@@ -64,6 +64,8 @@ export const BIG_PLAY_COUNT_KEYS: { key: string; kind: PlayKind }[] = [
   { key: "fgm_50p", kind: "BIG" },
   { key: "int", kind: "BIG" },
   { key: "fum_rec", kind: "BIG" },
+  // a team defense's special-teams recovery (muffed punt / kick return): Sleeper keeps it out of fum_rec
+  { key: "def_st_fum_rec", kind: "BIG" },
   { key: "safe", kind: "BIG" },
   { key: "blk_kick", kind: "BIG" },
   { key: "idp_int", kind: "BIG" },
@@ -110,11 +112,13 @@ export function detectPlays(playerId: string, prevStats: StatMap | null | undefi
     if (d > 0) out.push({ playerId, statKey: key, delta: d, yards: touchdownYards(prev, next, key), kind: "TD" });
   }
   const defTd = num(next.def_td) - num(prev.def_td) > 0;
+  const stTd = num(next.def_st_td) - num(prev.def_st_td) > 0;
   for (const { key, kind } of BIG_PLAY_COUNT_KEYS) {
     const d = key === "fgm_50p" ? fg50(next) - fg50(prev) : num(next[key]) - num(prev[key]);
     if (d <= 0) continue;
     // a pick-six / scoop-and-score is already described by the defensive TD
     if (defTd && (key === "int" || key === "fum_rec")) continue;
+    if ((defTd || stTd) && key === "def_st_fum_rec") continue;
     let yards: number | null = null;
     if (key === "fgm_50p" && d === 1 && num(next.fgm_lng) >= 50 && num(next.fgm_lng) > num(prev.fgm_lng)) yards = num(next.fgm_lng);
     out.push({ playerId, statKey: key, delta: d, yards, kind });
@@ -203,6 +207,8 @@ export function describePlay(play: DetectedPlay, names: Map<string, PlayerName>)
       return many ? `${name} ${many} interceptions` : `${name} interception`;
     case "fum_rec":
       return `${name} fumble recovery`;
+    case "def_st_fum_rec":
+      return `${name} special teams fumble recovery`;
     case "safe":
     case "idp_safe":
       return `${name} safety`;
@@ -236,6 +242,7 @@ export function playLabel(statKey: string): string {
     int: "Interception",
     idp_int: "Interception",
     fum_rec: "Fumble recovery",
+    def_st_fum_rec: "Special teams fumble recovery",
     safe: "Safety",
     idp_safe: "Safety",
     blk_kick: "Blocked kick",

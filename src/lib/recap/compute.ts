@@ -905,7 +905,7 @@ export function statLine(stats: Record<string, number> | null | undefined, posit
   else if (pos === "WR" || pos === "TE") parts.push(receiving(), rushing(9));
   else if (pos === "K") parts.push(join(v("fga") ? `${v("fgm")}/${v("fga")} FG` : v("fgm") ? `${v("fgm")} FG` : "", v("xpm") ? `${v("xpm")} XP` : ""));
   else if (pos === "DEF")
-    parts.push(join(v("sack") ? `${v("sack")} sacks` : "", v("int") ? `${v("int")} INT` : "", v("fum_rec") ? `${v("fum_rec")} FR` : "", v("def_td") + v("def_st_td") ? `${v("def_td") + v("def_st_td")} TD` : "", `${Math.round(v("pts_allow"))} PA`));
+    parts.push(join(v("sack") ? `${v("sack")} sacks` : "", v("int") ? `${v("int")} INT` : "", v("fum_rec") + v("def_st_fum_rec") ? `${v("fum_rec") + v("def_st_fum_rec")} FR` : "", v("def_td") + v("def_st_td") ? `${v("def_td") + v("def_st_td")} TD` : "", `${Math.round(v("pts_allow"))} PA`));
   else parts.push(join(v("idp_tkl") || v("idp_tkl_solo") ? `${v("idp_tkl") || v("idp_tkl_solo") + v("idp_tkl_ast")} tkl` : "", v("idp_sack") ? `${v("idp_sack")} sacks` : "", v("idp_int") ? `${v("idp_int")} INT` : ""));
   if (v("st_td")) parts.push(`${v("st_td")} return TD`);
   return parts.filter(Boolean).join(" · ");

@@ -427,6 +427,17 @@ const pts = (label: string) => z.number({ message: `${label}: enter a number` })
 
 const tier = z.object({ max: z.number().int().min(0).max(99_999), points: pts("Tier points") });
 
+/** Longest exact missed field goal distance a range can cover (CBS-style miss tables stop well short of it) */
+export const MISSED_FG_MAX_YARDS = 80;
+const yards = (label: string, max: number) =>
+  z
+    .number({ message: `${label}: enter a number` })
+    .int({ message: `${label}: whole yards only` })
+    .min(0, { message: `${label}: at least 0` })
+    .max(max, { message: `${label}: at most ${max}` });
+/** Stats a per-game value can count from zero for: catalog stats scored per unit, plus the combined stats. */
+const isCountFromZeroStat = (k: string) => isBonusStat(k) && k !== "pts_allow" && k !== "yds_allow";
+
 export const scoringSchema = z.object({
   preset: z.enum(["PPR", "HALF_PPR", "STANDARD", "CUSTOM"]),
   decimals: z.number().int().min(0).max(3),
@@ -456,6 +467,18 @@ export const scoringSchema = z.object({
   negativePointsFloor: z.number().min(-100).max(0).nullable(),
   roundToDecimals: z.boolean(),
   fieldGoalYardBonusMax: z.number().min(0).max(50).nullable().optional().transform((v) => v ?? null),
+  // settings saved before these existed (or an older client) leave them out: off
+  countFromZero: z
+    .array(z.string().refine(isCountFromZeroStat, { message: "Count from zero: choose a stat scored per unit" }))
+    .max(40)
+    .refine(unique, { message: "Count from zero: a stat is listed twice" })
+    .optional()
+    .transform((v) => v ?? []),
+  missedFieldGoalsByDistance: z
+    .array(z.object({ min: yards("Missed FG from", MISSED_FG_MAX_YARDS), max: yards("Missed FG to", MISSED_FG_MAX_YARDS), points: pts("Missed FG points") }))
+    .max(12, { message: "Missed FG distance: at most 12 ranges" })
+    .optional()
+    .transform((v) => v ?? []),
 });
 
 /**
@@ -517,6 +540,11 @@ export function scoringIssues(s: LeagueSettings["scoring"]): CheckResult {
     }
     if (fg.length && fg[0].min > 0) warnings.push(`Field goals under ${fg[0].min} yards fall back to the flat FG value.`);
   }
+  // missed field goals by exact distance: a miss scores the first range it falls in, so ranges must not overlap
+  const miss = [...(s.missedFieldGoalsByDistance ?? [])].sort((a, b) => a.min - b.min || a.max - b.max);
+  for (const r of miss) if (r.min > r.max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed FG range ${r.min}-${r.max} is backwards.` });
+  for (let i = 1; i < miss.length; i++)
+    if (miss[i].min <= miss[i - 1].max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed FG ranges ${miss[i - 1].min}-${miss[i - 1].max} and ${miss[i].min}-${miss[i].max} overlap.` });
   if (!unique(s.longTdBonuses.map((l) => l.minYards))) errors.push({ path: "longTdBonuses", message: "Only one long-TD bonus per distance." });
   if (!unique(s.bonuses.map((b) => b.id))) errors.push({ path: "bonuses", message: "Duplicate bonus id." });
   for (const [pos, m] of Object.entries(s.positionOverrides)) for (const k of Object.keys(m)) if (!(k in STAT_BY_KEY)) warnings.push(`${pos} override for unknown stat "${k}".`);

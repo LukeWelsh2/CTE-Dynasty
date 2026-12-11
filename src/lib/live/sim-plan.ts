@@ -261,7 +261,8 @@ export function buildSimPlan(games: SimGameInput[], players: SimPlayerInput[], s
         const pMake = dist < 40 ? 0.94 : dist < 50 ? 0.82 : dist < 60 ? 0.66 : 0.45;
         const made = rand() < pMake;
         if (kicker) {
-          const s: StatMap = made ? { fga: 1, fgm: 1, fgm_yds: dist, fgm_lng: dist, [fgBucket(dist, true)]: 1 } : { fga: 1, fgmiss: 1, [fgBucket(dist, false)]: 1 };
+          // a miss also carries its exact distance, as the stats sync writes it from the play-by-play (one miss = one key)
+          const s: StatMap = made ? { fga: 1, fgm: 1, fgm_yds: dist, fgm_lng: dist, [fgBucket(dist, true)]: 1 } : { fga: 1, fgmiss: 1, [fgBucket(dist, false)]: 1, [`fgmiss_at_${dist}`]: 1 };
           if (made && dist >= 50) s.fgm_50p = 1;
           plays.push({ t, p: kicker.id, s });
         }

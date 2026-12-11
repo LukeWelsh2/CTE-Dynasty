@@ -1513,6 +1513,8 @@ const SCORING_LABELS: Record<string, string> = {
   negativePointsFloor: "Negative points floor",
   fieldGoalYardBonusMax: "Field goal yardage bonus cap",
   roundToDecimals: "Round to decimal places",
+  countFromZero: "Stats that count from zero",
+  missedFieldGoalsByDistance: "Missed field goal distance tiers",
 };
 
 export function scoringPathLabel(fullPath: string): string {

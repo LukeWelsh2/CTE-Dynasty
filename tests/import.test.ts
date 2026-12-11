@@ -384,6 +384,10 @@ test("importSettings: the CTE preset with the file's teams, divisions, conferenc
   const s4 = importSettings(bundle4());
   assert.equal(s4.general.teamCount, 4);
   assert.equal(s4.playoffs.teams, 4);
+  // the CBS scoring rules come with the preset: 0+ yards, special-teams recoveries, missed FGs by exact distance
+  assert.deepEqual(s4.scoring.countFromZero, ["pass_yd", "rush_yd", "rec_yd"]);
+  assert.equal(s4.scoring.rules.def_st_fum_rec, 2);
+  assert.deepEqual(s4.scoring.missedFieldGoalsByDistance.map((r) => `${r.min}-${r.max}:${r.points}`), ["0-19:-3", "20-29:-2", "30-45:-1"]);
   // no conferences: seeding falls back to record
   const flat = bundle4();
   flat.league.conferences = [];

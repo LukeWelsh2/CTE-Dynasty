@@ -3,6 +3,8 @@
 
 import { DEFAULT_SETTINGS, SCORING_PRESETS, diffSettings, resolveSettings, withTombstones, type LeagueSettings, type RosterSlotDef } from "@/lib/settings/schema";
 import { fieldForPath, formatFieldValue, labelForPath, type FormatLookups, type SettingsSection } from "@/lib/commissioner/settings-meta";
+import { COMBO_STATS } from "@/lib/commissioner/settings-validate";
+import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 
 export interface SettingsChange {
   path: string;
@@ -65,6 +67,7 @@ export function slotsEligibilityChanged(a: RosterSlotDef[], b: RosterSlotDef[]):
 const LIST_NOUN: Record<string, string> = {
   "scoring.bonuses": "bonus",
   "scoring.fieldGoalsByDistance": "distance range",
+  "scoring.missedFieldGoalsByDistance": "distance range",
   "scoring.pointsAllowedTiers": "tier",
   "scoring.yardsAllowedTiers": "tier",
   "scoring.longTdBonuses": "long-TD bonus",
@@ -76,7 +79,10 @@ function scoringValue(path: string, v: unknown): string | null {
   if (path === "scoring.longTdBonuses" && Array.isArray(v)) return v.length ? (v as { minYards: number; points: number }[]).map((b) => `${b.minYards}+ yd +${b.points}`).join(", ") : "none";
   if ((path === "scoring.pointsAllowedTiers" || path === "scoring.yardsAllowedTiers") && Array.isArray(v))
     return (v as { max: number; points: number }[]).map((t) => `≤${t.max}: ${t.points}`).join(", ") || "none";
-  if (path === "scoring.fieldGoalsByDistance" && Array.isArray(v)) return (v as { min: number; max: number; points: number }[]).map((t) => `${t.min}-${t.max}: ${t.points}`).join(", ") || "none";
+  if ((path === "scoring.fieldGoalsByDistance" || path === "scoring.missedFieldGoalsByDistance") && Array.isArray(v))
+    return (v as { min: number; max: number; points: number }[]).map((t) => `${t.min}-${t.max}: ${t.points}`).join(", ") || "none";
+  if (path === "scoring.countFromZero" && Array.isArray(v))
+    return (v as string[]).map((k) => STAT_BY_KEY[k]?.label ?? COMBO_STATS.find((c) => c.key === k)?.label ?? k).join(", ") || "none";
   if (path.startsWith("scoring.positionOverrides") && v && typeof v === "object")
     return Object.entries(v as Record<string, unknown>).map(([k, x]) => (x && typeof x === "object" ? `${k}: ${Object.entries(x as Record<string, number>).map(([a, b]) => `${a} ${b}`).join(", ")}` : `${k} ${x}`)).join("; ") || "none";
   if (Array.isArray(v) && LIST_NOUN[path]) return `${v.length} ${LIST_NOUN[path]}${v.length === 1 ? "" : "s"}`;

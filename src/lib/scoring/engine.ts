@@ -30,6 +30,26 @@ const FG_BUCKETS: { key: string; distance: number }[] = [
 /** Keys that are computed by special handling and must not also be scored via `rules` */
 const SPECIAL_KEYS = new Set(["pts_allow", "yds_allow"]);
 
+/** Exact missed field goal distance on a stat line: fgmiss_at_<yards> = misses from exactly that many yards. */
+const MISS_AT_RE = /^fgmiss_at_(\d{1,3})$/;
+/** Per-stat missed-FG bucket rules (fgmiss, fgmiss_0_19, fgmiss_40_49, fgmiss_50p, fgmiss_60p, …). */
+const MISS_BUCKET_RE = /^fgmiss(?:_\d+_\d+|_\d+p)?$/;
+
+/**
+ * Exact missed field goals on a stat line, shortest first: [{ yards, count }] from its fgmiss_at_<yards> keys (only
+ * keys with a count above 0). Written by the stats sync when the play-by-play accounts for every miss of the line.
+ */
+export function exactMissedFieldGoals(stats: StatMap): { yards: number; count: number }[] {
+  const out: { yards: number; count: number }[] = [];
+  for (const [key, v] of Object.entries(stats)) {
+    const m = MISS_AT_RE.exec(key);
+    if (!m) continue;
+    const count = num(v);
+    if (count > 0) out.push({ yards: Number(m[1]), count });
+  }
+  return out.sort((a, b) => a.yards - b.yards);
+}
+
 function num(v: unknown): number {
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -144,12 +164,26 @@ export function calcPoints(
     }
   }
 
+  // Missed field goals by exact distance (fgmiss_at_<yards> on the line) replace every missed-FG bucket rule
+  const missRanges = scoring.missedFieldGoalsByDistance ?? [];
+  const exactMisses = missRanges.length ? exactMissedFieldGoals(s) : [];
+  const useExactMisses = exactMisses.length > 0;
+  for (const m of exactMisses) {
+    const rule = missRanges.find((r) => m.yards >= r.min && m.yards <= r.max);
+    add(`fgmiss_at_${m.yards}`, `Missed FG (${m.yards} yds)`, m.count, m.count * (rule ? rule.points : 0));
+  }
+
   const fgCap = scoring.fieldGoalYardBonusMax;
+  const fromZero = scoring.countFromZero ?? [];
   for (const [key, per] of Object.entries(rules)) {
     if (!per) continue;
     if (SPECIAL_KEYS.has(key)) continue;
     if (useDistance && key === "fgm") continue;
-    const value = statValue(s, key);
+    if (key.startsWith("fgmiss_at_")) continue;
+    if (useExactMisses && MISS_BUCKET_RE.test(key)) continue;
+    let value = statValue(s, key);
+    // CBS "0+" yardage: a negative game total scores 0 for a stat that counts from zero
+    if (value < 0 && fromZero.length && fromZero.includes(key)) value = 0;
     if (!value) continue;
     if (key === "fgm_yds_over_30" && fgCap !== null && fgCap !== undefined && per > 0) {
       // per-kick cap on the yardage bonus (CBS: +0.1 per yard from 31 to 49, +2 at 50+)

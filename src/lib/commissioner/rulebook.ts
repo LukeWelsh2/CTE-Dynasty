@@ -4,7 +4,7 @@
 // so the published rulebook never promises a rule nothing applies. Settings flagged `notEnforced` in the catalog
 // (settings-meta.ts) are left out; option values that aren't applied yet are described by what really happens.
 import type { LeagueSettings } from "@/lib/settings/schema";
-import { lastRegularWeek, playoffEndWeek } from "@/lib/commissioner/settings-validate";
+import { COMBO_STATS, lastRegularWeek, playoffEndWeek } from "@/lib/commissioner/settings-validate";
 import { WEEKDAY_LABELS } from "@/lib/commissioner/settings-meta";
 import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 import { tiebreakChain, type TieBreak } from "@/lib/scoreboard-rules";
@@ -207,6 +207,26 @@ export function scoringProse(s: LeagueSettings): string[] {
   // scoring/engine.ts calcPoints → fieldGoalExcessYards
   const fgYd = sc.rules.fgm_yds_over_30 ?? 0;
   if (fgYd > 0 && sc.fieldGoalYardBonusMax != null) out.push(`Made field goals earn ${fgYd} per yard past 30, at most +${sc.fieldGoalYardBonusMax} per kick (reached at ${30 + Math.round(sc.fieldGoalYardBonusMax / fgYd)} yards).`);
+  // scoring/engine.ts calcPoints: exact missed field goal distances (fgmiss_at_<yards>) replace the bucket rules
+  const miss = [...(sc.missedFieldGoalsByDistance ?? [])].sort((a, b) => a.min - b.min);
+  if (miss.length)
+    out.push(
+      `Missed field goals are scored by the exact kick distance: ${list(miss.map((r) => `${r.min === r.max ? r.min : `${r.min}-${r.max}`} yards ${r.points > 0 ? "+" : ""}${r.points}`))}; any other distance scores 0. When a game's exact kick distances aren't available (projections, for example), misses score the “FG Missed” values in the Kicking table instead.`,
+    );
+  // scoring/engine.ts calcPoints: countFromZero
+  out.push(...countFromZeroProse(sc.countFromZero ?? []));
+  return out;
+}
+
+const YARD_WORDS: Record<string, string> = { pass_yd: "passing", rush_yd: "rushing", rec_yd: "receiving" };
+
+/** "Negative passing, rushing or receiving yards in a game count as 0." (+ any other stat that counts from zero) */
+function countFromZeroProse(keys: string[]): string[] {
+  const out: string[] = [];
+  const words = Object.keys(YARD_WORDS).filter((k) => keys.includes(k)).map((k) => YARD_WORDS[k]);
+  if (words.length) out.push(`Negative ${list(words, "or")} yards in a game count as 0.`);
+  const others = keys.filter((k) => !(k in YARD_WORDS)).map((k) => (STAT_BY_KEY[k]?.label ?? COMBO_STATS.find((c) => c.key === k)?.label ?? k.replace(/_/g, " ")).toLowerCase());
+  if (others.length) out.push(`A negative game total of ${list(others, "or")} counts as 0.`);
   return out;
 }
 

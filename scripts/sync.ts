@@ -22,8 +22,9 @@ async function main() {
   if (what === "stats" || what === "all") {
     const through = state.seasonType === "regular" ? state.week : 18;
     for (let w = 1; w <= through; w++) {
-      const r = await syncWeekStats(state.season, w);
-      console.log(`stats week ${w}: ${r.count}`);
+      const r = await syncWeekStats(state.season, w, "REG", { batch: true });
+      const fg = r.missedFieldGoals;
+      console.log(`stats week ${w}: ${r.count}${fg.lines ? ` (exact missed FG distances: ${fg.exact}/${fg.lines} kicker lines)` : ""}`);
     }
   }
   if (what === "projections" || what === "all") {

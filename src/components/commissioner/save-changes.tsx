@@ -1,6 +1,6 @@
 "use client";
 // The settings / scoring editors' save flow. While there are unsaved changes a bar floats above the phone tab bar
-// (sticky at the bottom of the form on md+): "3 changes" · Reset · Review & save. "Review & save" opens a sheet
+// (sticky at the bottom of the form on md+): "3 changes" · Reset · Review & Save. "Review & Save" opens a sheet
 // with the list of changes, the extra inputs the save needs (league vote, re-score mode), a history note and the
 // "notify managers" switch, and the final Save button.
 import { useState } from "react";
@@ -61,7 +61,7 @@ export function SaveChangesBar({
           <RotateCcw size={14} aria-hidden /> Reset
         </button>
         <button type="button" className={buttonClass("primary", "md", "shrink-0")} onClick={() => setOpen(true)} disabled={pending || issues > 0}>
-          Review &amp; save
+          Review &amp; Save
         </button>
       </StickyActionBar>
       <Modal

@@ -155,6 +155,20 @@ export interface LeagueSettings {
      * one game (the stat feed gives the longest make only; the others are estimated).
      */
     fieldGoalYardBonusMax: number | null;
+    /**
+     * Stat keys whose per-game value counts from 0 (CBS "0+ PaYds"): a negative game total scores 0 for that stat
+     * (e.g. ["pass_yd", "rush_yd", "rec_yd"]: -4 rushing yards score 0, not -0.4). Applies to the value each per-stat
+     * rule reads, position overrides included; a derived key (rush_rec_yd, …) counts from 0 only when it is listed
+     * itself. Empty = negative values score as they are.
+     */
+    countFromZero: string[];
+    /**
+     * Missed field goals by exact distance: each miss scores the first range its distance falls in (no range = 0).
+     * Used for a stat line that carries exact miss distances (fgmiss_at_<yards> keys, from the NFL play-by-play);
+     * that line then skips every per-stat missed-FG rule (fgmiss, fgmiss_0_19, …, fgmiss_50p). Lines without exact
+     * distances (projections, unmatched games) keep the per-stat bucket rules. Empty = off.
+     */
+    missedFieldGoalsByDistance: DistanceRule[];
   };
   lineup: {
     lockType: "PER_GAME" | "FIRST_GAME_OF_WEEK" | "SUNDAY_FIRST_GAME";
@@ -710,6 +724,8 @@ export const DEFAULT_SETTINGS: LeagueSettings = {
     negativePointsFloor: null,
     roundToDecimals: true,
     fieldGoalYardBonusMax: null,
+    countFromZero: [],
+    missedFieldGoalsByDistance: [],
   },
   lineup: {
     lockType: "PER_GAME",

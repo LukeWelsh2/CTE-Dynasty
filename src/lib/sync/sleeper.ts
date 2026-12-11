@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { fetchJson } from "@/lib/sync/http";
 import { searchName } from "@/lib/utils";
 import { normalizeInjuryStatus } from "@/lib/players/logic";
+import { enrichMissedFieldGoals, MISS_AT_PREFIX, totalMissedFieldGoals } from "@/lib/sync/espn-kicks";
 
 const FANTASY_POSITIONS = new Set(["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB", "DE", "DT", "CB", "S", "SS", "FS", "OLB", "ILB", "NT", "FB"]);
 
@@ -141,7 +142,7 @@ export async function syncPlayers(): Promise<number> {
   return rows.length;
 }
 
-type SleeperStatRow = {
+export type SleeperStatRow = {
   player_id: string;
   week: number | null;
   season: string;
@@ -149,6 +150,8 @@ type SleeperStatRow = {
   opponent?: string | null;
   game_id?: string | null;
   stats: Record<string, number>;
+  /** the stats endpoint embeds a player summary (used to tell kickers apart by last name) */
+  player?: { last_name?: string | null } | null;
 };
 
 function seasonTypeParam(t: SeasonType) {
@@ -168,6 +171,8 @@ function cleanStats(stats: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(stats ?? {})) {
     if (k.startsWith("pos_rank") || k.startsWith("adp_") || k.startsWith("pos_adp") || k.startsWith("fan_pts_allow")) continue;
+    // exact missed-FG distances are ours (written by addMissedFieldGoalDistances), never the provider's
+    if (k.startsWith(MISS_AT_PREFIX)) continue;
     if (typeof v !== "number" || !Number.isFinite(v)) continue;
     out[k] = v;
   }
@@ -177,8 +182,13 @@ function cleanStats(stats: Record<string, number>): Record<string, number> {
 /**
  * Pull weekly stats for every player. Returns the previous + new stat maps so callers (the live
  * scoring poller) can diff them to detect touchdowns and point changes.
+ *
+ * `batch`: a one-off pass (backfill, sync:all, the daily stat corrections) rather than a live tick — exact missed
+ * field goal distances then get their own ESPN cache (no outage window carried over from another week), a failed
+ * fetch is retried once, every game that has ended is checked again, and kicker lines left without exact distances
+ * are logged.
  */
-export async function syncWeekStats(season: number, week: number, seasonType: SeasonType = "REG") {
+export async function syncWeekStats(season: number, week: number, seasonType: SeasonType = "REG", opts: { batch?: boolean } = {}) {
   const url = `https://api.sleeper.app/stats/nfl/${season}/${week}?season_type=${seasonTypeParam(seasonType)}`;
   const rows = await fetchJson<SleeperStatRow[]>(url, { timeoutMs: 45_000 });
   const ids = await knownPlayerIds();
@@ -186,12 +196,19 @@ export async function syncWeekStats(season: number, week: number, seasonType: Se
   const prevRows = await db.playerWeekStat.findMany({ where: { season, week, seasonType }, select: { playerId: true, stats: true } });
   for (const r of prevRows) previous.set(r.playerId, r.stats as Record<string, number>);
 
-  const data: Prisma.PlayerWeekStatCreateManyInput[] = [];
-  const next = new Map<string, Record<string, number>>();
+  const lines: { row: SleeperStatRow; stats: Record<string, number> }[] = [];
   for (const r of rows) {
     if (!ids.has(r.player_id)) continue;
     const stats = cleanStats(r.stats);
     if (!Object.keys(stats).length) continue;
+    lines.push({ row: r, stats });
+  }
+  // before the comparison + write, so the live poller sees the exact distances as part of this snapshot
+  const missedFieldGoals = await addMissedFieldGoalDistances(season, week, seasonType, lines, previous, opts);
+
+  const data: Prisma.PlayerWeekStatCreateManyInput[] = [];
+  const next = new Map<string, Record<string, number>>();
+  for (const { row: r, stats } of lines) {
     next.set(r.player_id, stats);
     data.push({ playerId: r.player_id, season, week, seasonType, team: r.team ?? null, opponent: r.opponent ?? null, gameId: r.game_id ?? null, stats });
   }
@@ -199,7 +216,61 @@ export async function syncWeekStats(season: number, week: number, seasonType: Se
     db.playerWeekStat.deleteMany({ where: { season, week, seasonType } }),
     db.playerWeekStat.createMany({ data, skipDuplicates: true }),
   ]);
-  return { previous, next, count: data.length };
+  return { previous, next, count: data.length, missedFieldGoals };
+}
+
+/**
+ * Kicker lines with missed field goals get exact distances (fgmiss_at_<yards>) from ESPN's play-by-play of their
+ * game, only when the misses found for the kicker add up to the line's total (see espn-kicks.ts). Mutates the stats
+ * in place. Never throws and never blocks the sync for long: any problem just leaves the lines as Sleeper sent them.
+ * Returns how many kicker lines had misses and how many of them got exact distances; a batch pass logs the gaps.
+ */
+export async function addMissedFieldGoalDistances(
+  season: number,
+  week: number,
+  seasonType: SeasonType,
+  lines: { row: SleeperStatRow; stats: Record<string, number> }[],
+  previous: Map<string, Record<string, number>>,
+  opts: { batch?: boolean } = {},
+): Promise<{ lines: number; exact: number }> {
+  const withMisses = lines.filter((l) => totalMissedFieldGoals(l.stats) > 0);
+  const summary = { lines: withMisses.length, exact: 0 };
+  if (!withMisses.length) return summary;
+  const label = `${season} week ${week}${seasonType === "REG" ? "" : ` ${seasonType}`}`;
+  try {
+    const games = await db.nflGame.findMany({ where: { season, week, seasonType }, select: { id: true, homeTeam: true, awayTeam: true, state: true } });
+    if (!games.length) {
+      if (opts.batch) console.warn(`[sync] ${label}: no NFL games stored, so ${withMisses.length} kicker lines with missed field goals have no exact distances (sync the schedule, then the stats again)`);
+      return summary;
+    }
+    const unnamed = withMisses.filter((l) => !l.row.player?.last_name).map((l) => l.row.player_id);
+    const dbNames = new Map(
+      unnamed.length ? (await db.player.findMany({ where: { id: { in: unnamed } }, select: { id: true, lastName: true } })).map((p) => [p.id, p.lastName]) : [],
+    );
+    const res = await enrichMissedFieldGoals({
+      lines: withMisses.map((l) => ({
+        playerId: l.row.player_id,
+        team: l.row.team ?? null,
+        stats: l.stats,
+        lastName: l.row.player?.last_name ?? dbNames.get(l.row.player_id) ?? null,
+      })),
+      games,
+      previous,
+      batch: opts.batch,
+    });
+    for (const l of withMisses) {
+      const keys = res.keys.get(l.row.player_id);
+      if (keys) Object.assign(l.stats, keys);
+    }
+    summary.exact = withMisses.length - res.missing.length;
+    if (opts.batch && res.missing.length)
+      console.warn(
+        `[sync] ${label}: ${res.missing.length} of ${withMisses.length} kicker lines with missed field goals have no exact distances (games ${res.missingGames.join(", ")}); they score by distance bucket until this week's stats are synced again`,
+      );
+  } catch (e) {
+    console.warn(`[sync] ${label}: exact missed field goal distances skipped: ${(e as Error).message}`);
+  }
+  return summary;
 }
 
 export async function syncWeekProjections(season: number, week: number, seasonType: SeasonType = "REG") {
@@ -226,7 +297,7 @@ export async function syncWeekProjections(season: number, week: number, seasonTy
 export async function backfillSeason(season: number, throughWeek: number, projThroughWeek = 18) {
   let stats = 0;
   let proj = 0;
-  for (let w = 1; w <= throughWeek; w++) stats += (await syncWeekStats(season, w)).count;
+  for (let w = 1; w <= throughWeek; w++) stats += (await syncWeekStats(season, w, "REG", { batch: true })).count;
   for (let w = 1; w <= projThroughWeek; w++) proj += await syncWeekProjections(season, w);
   return { stats, proj };
 }

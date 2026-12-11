@@ -1,6 +1,7 @@
 "use client";
 // Scoring rules editor: presets, every stat in the catalog with position overrides, milestone and long-TD
-// bonuses, FG distance tiers, DST points/yards allowed tiers, preview impact, save (+ optional re-score).
+// bonuses, FG distance tiers, missed FG exact-distance ranges, yards that count from zero, DST points/yards allowed
+// tiers, preview impact, save (+ optional re-score).
 // Phones: the per-stat table becomes a list with a column switcher (Base / QB / RB …: which value the boxes edit);
 // md+ keeps the full grid. Explanations sit in each card's ⓘ; saving goes through the review sheet.
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
@@ -10,9 +11,9 @@ import { AlertTriangle, BarChart3, ChevronDown, Loader2, Plus, X } from "lucide-
 import { cn } from "@/lib/utils";
 import { Alert, Badge, buttonClass, chipClass, Panel, StatGrid } from "@/components/ui/core";
 import { SegmentedControl, Toggle } from "@/components/ui/client";
-import { DEFAULT_SETTINGS, type BonusRule, type LeagueSettings } from "@/lib/settings/schema";
+import { DEFAULT_SETTINGS, type BonusRule, type DistanceRule, type LeagueSettings } from "@/lib/settings/schema";
 import { STAT_CATALOG, STAT_GROUPS, type StatGroup } from "@/lib/settings/stat-catalog";
-import { COMBO_STATS, detectPreset, parseScoring, scoringIssues } from "@/lib/commissioner/settings-validate";
+import { COMBO_STATS, detectPreset, MISSED_FG_MAX_YARDS, parseScoring, scoringIssues } from "@/lib/commissioner/settings-validate";
 import { applyScoringPreset, describeChange, groupChanges, settingsChanges, uniqueId } from "@/lib/commissioner/settings-logic";
 import { previewScoringImpact, saveScoringSettings } from "@/lib/commissioner/settings-actions";
 import type { ScoringPreview } from "@/lib/commissioner/scoring-preview";
@@ -35,6 +36,17 @@ const GROUP_POSITIONS: Record<StatGroup, string[]> = {
 const TIER_KEYS = new Set(["pts_allow", "yds_allow"]);
 const ALL_POS = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"];
 const posLabel = (p: string) => (p === "DEF" ? "DST" : p);
+/** The yards that count from zero with the "Negative yards count as 0" switch (CBS "0+ PaYds / RuYds / ReYds") */
+const YARD_KEYS = ["pass_yd", "rush_yd", "rec_yd"];
+const statName = (k: string) => STAT_CATALOG.find((s) => s.key === k)?.label ?? COMBO_STATS.find((c) => c.key === k)?.label ?? k;
+/** Per-stat missed-FG buckets → the exact-distance ranges that score the same (a miss also scores the flat fgmiss) */
+const MISS_BUCKETS: [number, number, string][] = [
+  [0, 19, "fgmiss_0_19"],
+  [20, 29, "fgmiss_20_29"],
+  [30, 39, "fgmiss_30_39"],
+  [40, 49, "fgmiss_40_49"],
+  [50, MISSED_FG_MAX_YARDS, "fgmiss_50p"],
+];
 // 36px on phones, 28px from sm
 const iconBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-panel text-muted shadow-[inset_0_0_0_1px_rgb(var(--c-line))] transition-colors hover:bg-sunken hover:text-loss sm:h-7 sm:w-7 dark:bg-white/[0.04]";
 
@@ -89,7 +101,73 @@ function TierEditor({
       </ul>
       {!disabled && tiers.length < 20 && (
         <button type="button" className={addBtnClass} onClick={() => onChange([...tiers, { max: (sorted[sorted.length - 1]?.max ?? 0) + 7, points: 0 }])}>
-          <Plus size={13} /> Add tier
+          <Plus size={13} /> Add Tier
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Distance rows (made / missed field goals): "From · To · Points · ×" — fits a 360px phone. */
+function DistanceEditor({
+  rows,
+  onChange,
+  what,
+  maxYards,
+  nextPoints,
+  disabled,
+}: {
+  rows: DistanceRule[];
+  onChange: (r: DistanceRule[]) => void;
+  /** aria label prefix ("FG", "Missed FG") */
+  what: string;
+  maxYards: number;
+  /** points of a newly added range, from the longest range so far */
+  nextPoints: (last: DistanceRule | undefined) => number;
+  disabled?: boolean;
+}) {
+  const edit = (i: number, patch: Partial<DistanceRule>) => onChange(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  // the range reaching furthest; when it already ends at the limit, Add Range splits it so no two rows overlap
+  const lastIdx = rows.reduce((best, r, i) => (best < 0 || r.max > rows[best]!.max ? i : best), -1);
+  const last = lastIdx >= 0 ? rows[lastIdx] : undefined;
+  const atLimit = !!last && last.max >= maxYards;
+  const canAdd = rows.length < 12 && (!last || !atLimit || last.max > last.min);
+  const add = () => {
+    if (last && atLimit) {
+      const cut = Math.min(last.min + 9, last.max - 1);
+      onChange([...rows.map((x, j) => (j === lastIdx ? { ...x, max: cut } : x)), { min: cut + 1, max: last.max, points: nextPoints(last) }]);
+      return;
+    }
+    const min = (last?.max ?? -1) + 1;
+    onChange([...rows, { min, max: Math.min(maxYards, min + 9), points: nextPoints(last) }]);
+  };
+  return (
+    <div className="space-y-2">
+      <div className="eyebrow grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 sm:grid-cols-[6rem_6rem_7rem_1.75rem]" aria-hidden>
+        <span>From</span>
+        <span>To</span>
+        <span>Points</span>
+        <span />
+      </div>
+      <ul className="space-y-1.5">
+        {rows.map((r, i) => (
+          <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[6rem_6rem_7rem_1.75rem]">
+            <NumberInput ariaLabel={`${what} from yards`} value={r.min} min={0} max={maxYards} int disabled={disabled} onChange={(n) => edit(i, { min: n })} />
+            <NumberInput ariaLabel={`${what} to yards`} value={r.max} min={0} max={maxYards} int disabled={disabled} onChange={(n) => edit(i, { max: n })} />
+            <NumberInput ariaLabel={`${what} points`} value={r.points} min={-100} max={100} step={0.5} disabled={disabled} onChange={(n) => edit(i, { points: n })} />
+            {!disabled ? (
+              <button type="button" className={iconBtn} onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={`Remove ${what} range`}>
+                <X size={13} />
+              </button>
+            ) : (
+              <span />
+            )}
+          </li>
+        ))}
+      </ul>
+      {!disabled && canAdd && (
+        <button type="button" className={addBtnClass} onClick={add}>
+          <Plus size={13} /> Add Range
         </button>
       )}
     </div>
@@ -134,6 +212,8 @@ export function ScoringEditor({
   const [saving, startSave] = useTransition();
   const [newOverride, setNewOverride] = useState({ pos: "TE", stat: "rec", value: 1.5 });
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  // the last exact-distance missed FG ranges, so switching the table off and on again brings them back
+  const [missMemo, setMissMemo] = useState<DistanceRule[]>(initial.missedFieldGoalsByDistance ?? []);
   const editable = canEdit && !locked;
 
   const groups = STAT_GROUPS.filter((g) => g !== "IDP" || idpEnabled);
@@ -225,6 +305,24 @@ export function ScoringEditor({
     set({ longTdBonuses: pts === null ? rest : [...rest, { minYards: yards, points: pts }].sort((a, b) => a.minYards - b.minYards) });
   };
 
+  // count from zero: the switch covers passing / rushing / receiving yards; any other listed stat shows as a chip
+  const fromZero = value.countFromZero ?? [];
+  const yardsFromZero = YARD_KEYS.every((k) => fromZero.includes(k));
+  const fromZeroOthers = yardsFromZero ? fromZero.filter((k) => !YARD_KEYS.includes(k)) : fromZero;
+  const setYardsFromZero = (on: boolean) =>
+    set({ countFromZero: on ? [...fromZero, ...YARD_KEYS.filter((k) => !fromZero.includes(k))] : fromZero.filter((k) => !YARD_KEYS.includes(k)) });
+  // missed field goals by exact distance: on = at least one range; switching on starts from the last ranges, else
+  // from the per-stat bucket values (fgmiss + fgmiss_<range>), so scoring doesn't change until a range is edited
+  const missRows = value.missedFieldGoalsByDistance ?? [];
+  const setMissByDistance = (on: boolean) => {
+    if (!on) {
+      setMissMemo(missRows);
+      return set({ missedFieldGoalsByDistance: [] });
+    }
+    const fromBuckets = MISS_BUCKETS.map(([min, max, k]) => ({ min, max, points: Math.round(((value.rules.fgmiss ?? 0) + (value.rules[k] ?? 0)) * 100) / 100 }));
+    set({ missedFieldGoalsByDistance: missMemo.length ? missMemo : fromBuckets });
+  };
+
   // phones: the column switcher (Base + this group's positions); a stale choice falls back to Base
   const phoneCol = col === "base" || groupPositions.includes(col) ? col : "base";
 
@@ -294,12 +392,43 @@ export function ScoringEditor({
                 </label>
               </div>
             </div>
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="min-w-0 text-headline text-ink">
+                Negative yards count as 0
+                <span className="block text-footnote font-normal text-muted">Passing, rushing or receiving yards below 0 in a game score 0</span>
+              </span>
+              <span className={cn("shrink-0", !editable && "pointer-events-none opacity-50")}>
+                <Toggle checked={yardsFromZero} onChange={setYardsFromZero} label={<span className="sr-only">Negative passing, rushing and receiving yards count as 0</span>} />
+              </span>
+            </div>
+            {fromZeroOthers.length > 0 && (
+              <div className="sm:col-span-2">
+                <div className="label">{yardsFromZero ? "Also counted from 0" : "Counted from 0"}</div>
+                <div className="flex flex-wrap gap-2">
+                  {fromZeroOthers.map((k) => (
+                    <span key={k} className="chip max-w-full py-1 text-footnote font-medium">
+                      <span className="min-w-0 truncate">{statName(k)}</span>
+                      {editable && (
+                        <button
+                          type="button"
+                          className="-my-1 -mr-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss"
+                          onClick={() => set({ countFromZero: fromZero.filter((x) => x !== k) })}
+                          aria-label={`Stop counting ${statName(k)} from 0`}
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </Section>
 
       <Section
-        title="Points per stat"
+        title="Points per Stat"
         id="stats"
         info="Base points for every stat. A position column overrides the base for that position only (blank = use the base). Decimals and negatives are allowed. On a phone, pick the column to edit with the Base / position switch."
       >
@@ -314,6 +443,7 @@ export function ScoringEditor({
         {group === "Kicking" && (
           <p className="mb-2 text-footnote text-muted">
             {value.useFieldGoalDistance ? "Field goals are scored by distance (table below); the flat “Field Goals Made” value only applies without a distance." : "Distance scoring is off: every made field goal earns the flat “Field Goals Made” value plus any distance-bucket values."}
+            {missRows.length > 0 && " Misses with an exact distance use the Missed Field Goals table below; the “FG Missed” values only apply without one."}
           </p>
         )}
         {group === "Team Defense" && <p className="mb-2 text-footnote text-muted">Points and yards allowed are scored with the tier tables below.</p>}
@@ -431,7 +561,7 @@ export function ScoringEditor({
         </div>
       </Section>
 
-      <Section title="Position overrides" info="Every position-specific value in one place (TE premium, 6-point QB touchdowns, RB carry points…).">
+      <Section title="Position Overrides" info="Every position-specific value in one place (TE premium, 6-point QB touchdowns, RB carry points…).">
         {overrideList.length ? (
           <div className="mb-3 flex flex-wrap gap-2">
             {overrideList.map((o) => (
@@ -477,13 +607,13 @@ export function ScoringEditor({
               <NumberInput ariaLabel="Override points" value={newOverride.value} min={-100} max={100} step={0.01} className="sm:w-28" onChange={(n) => setNewOverride((o) => ({ ...o, value: n }))} />
             </label>
             <button type="button" className={buttonClass("secondary", "md", "self-end")} disabled={Number.isNaN(newOverride.value)} onClick={() => setOverride(newOverride.pos, newOverride.stat, newOverride.value)}>
-              <Plus size={14} /> Add override
+              <Plus size={14} /> Add Override
             </button>
           </div>
         )}
       </Section>
 
-      <Section title="Milestone bonuses" actions={value.bonuses.length ? <span className="text-footnote text-muted">Tap one to edit</span> : undefined} info="One-time (or repeating) bonuses for reaching a stat threshold in a game. Combined stats like rushing + receiving yards are supported. With no positions selected a bonus applies to every position.">
+      <Section title="Milestone Bonuses" actions={value.bonuses.length ? <span className="text-footnote text-muted">Tap one to edit</span> : undefined} info="One-time (or repeating) bonuses for reaching a stat threshold in a game. Combined stats like rushing + receiving yards are supported. With no positions selected a bonus applies to every position.">
         {value.bonuses.length ? (
           <div className="space-y-2">
             {value.bonuses.map((b, i) => (
@@ -560,85 +690,80 @@ export function ScoringEditor({
               set({ bonuses: [...value.bonuses, { id, label: "100+ rush + rec yards", stat: "rush_rec_yd", threshold: 100, points: 1, positions: [], repeatEvery: null }] });
             }}
           >
-            <Plus size={13} /> Add bonus
+            <Plus size={13} /> Add Bonus
           </button>
         )}
       </Section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section title="Long touchdown bonuses" info="Extra points for any offensive TD of 40+ or 50+ yards, on top of the TD itself. A 55-yard TD earns both bonuses when both are on.">
-          <div className="divide-y divide-line/70">
-            {([40, 50] as const).map((y) => {
-              const lt = longTd(y);
-              return (
-                <div key={y} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5">
-                  <span className={cn("flex items-center gap-3", !editable && "pointer-events-none opacity-60")}>
-                    <Toggle checked={!!lt} onChange={(v) => setLongTd(y, v ? 1 : null)} label={<span className="text-headline text-ink sm:text-sm">{y}+ yard TD</span>} />
-                  </span>
-                  {lt && <NumberInput ariaLabel={`${y}+ yard TD bonus`} value={lt.points} min={-100} max={100} step={0.5} suffix="pts" className="w-32 shrink-0" disabled={!editable} onChange={(n) => setLongTd(y, n)} />}
-                </div>
-              );
-            })}
-          </div>
-        </Section>
+      <Section title="Long Touchdown Bonuses" info="Extra points for any offensive TD of 40+ or 50+ yards, on top of the TD itself. A 55-yard TD earns both bonuses when both are on.">
+        <div className="divide-y divide-line/70">
+          {([40, 50] as const).map((y) => {
+            const lt = longTd(y);
+            return (
+              <div key={y} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5">
+                <span className={cn("flex items-center gap-3", !editable && "pointer-events-none opacity-60")}>
+                  <Toggle checked={!!lt} onChange={(v) => setLongTd(y, v ? 1 : null)} label={<span className="text-headline text-ink sm:text-sm">{y}+ yard TD</span>} />
+                </span>
+                {lt && <NumberInput ariaLabel={`${y}+ yard TD bonus`} value={lt.points} min={-100} max={100} step={0.5} suffix="pts" className="w-32 shrink-0" disabled={!editable} onChange={(n) => setLongTd(y, n)} />}
+              </div>
+            );
+          })}
+        </div>
+      </Section>
 
-        <Section title="Field goal distance" info="Points for made field goals by distance. When off, every made field goal earns the flat “Field Goals Made” value.">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Section title="Field Goal Distance" info="Points for made field goals by distance. When off, every made field goal earns the flat “Field Goals Made” value.">
           <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-60")}>
             <Toggle checked={value.useFieldGoalDistance} onChange={(v) => set({ useFieldGoalDistance: v })} label={<span className="text-headline text-ink sm:text-sm">Score field goals by distance</span>} />
           </div>
           {value.useFieldGoalDistance && (
-            <div className="space-y-2">
-              <div className="eyebrow grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 sm:grid-cols-[6rem_6rem_7rem_1.75rem]" aria-hidden>
-                <span>From</span>
-                <span>To</span>
-                <span>Points</span>
-                <span />
-              </div>
-              <ul className="space-y-1.5">
-                {value.fieldGoalsByDistance.map((r, i) => (
-                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[6rem_6rem_7rem_1.75rem]">
-                    <NumberInput ariaLabel="FG from yards" value={r.min} min={0} max={99} int disabled={!editable} onChange={(n) => set({ fieldGoalsByDistance: value.fieldGoalsByDistance.map((x, j) => (j === i ? { ...x, min: n } : x)) })} />
-                    <NumberInput ariaLabel="FG to yards" value={r.max} min={0} max={99} int disabled={!editable} onChange={(n) => set({ fieldGoalsByDistance: value.fieldGoalsByDistance.map((x, j) => (j === i ? { ...x, max: n } : x)) })} />
-                    <NumberInput ariaLabel="FG points" value={r.points} min={-100} max={100} step={0.5} disabled={!editable} onChange={(n) => set({ fieldGoalsByDistance: value.fieldGoalsByDistance.map((x, j) => (j === i ? { ...x, points: n } : x)) })} />
-                    {editable ? (
-                      <button type="button" className={iconBtn} onClick={() => set({ fieldGoalsByDistance: value.fieldGoalsByDistance.filter((_, j) => j !== i) })} aria-label="Remove range">
-                        <X size={13} />
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {editable && value.fieldGoalsByDistance.length < 12 && (
-                <button
-                  type="button"
-                  className={addBtnClass}
-                  onClick={() => {
-                    const last = [...value.fieldGoalsByDistance].sort((a, b) => a.max - b.max).pop();
-                    const min = Math.min(98, (last?.max ?? -1) + 1);
-                    set({ fieldGoalsByDistance: [...value.fieldGoalsByDistance, { min, max: Math.min(99, min + 9), points: (last?.points ?? 2) + 1 }] });
-                  }}
-                >
-                  <Plus size={13} /> Add range
-                </button>
-              )}
-            </div>
+            <DistanceEditor
+              rows={value.fieldGoalsByDistance}
+              onChange={(rows) => set({ fieldGoalsByDistance: rows })}
+              what="FG"
+              maxYards={99}
+              nextPoints={(last) => (last?.points ?? 2) + 1}
+              disabled={!editable}
+            />
+          )}
+        </Section>
+
+        <Section
+          title="Missed Field Goals"
+          info="Score each missed field goal by its exact distance, taken from the NFL play-by-play; a miss outside every range scores 0. Without an exact distance (projections, or a game the play-by-play doesn't fully account for) misses score the per-stat “FG Missed” values under Kicking instead."
+        >
+          <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-60")}>
+            <Toggle checked={missRows.length > 0} onChange={setMissByDistance} label={<span className="text-headline text-ink">Score misses by exact distance</span>} />
+          </div>
+          {missRows.length > 0 ? (
+            <>
+              <DistanceEditor
+                rows={missRows}
+                onChange={(rows) => set({ missedFieldGoalsByDistance: rows })}
+                what="Missed FG"
+                maxYards={MISSED_FG_MAX_YARDS}
+                nextPoints={(last) => Math.min(0, (last?.points ?? -4) + 1)}
+                disabled={!editable}
+              />
+              <p className="mt-2 text-footnote text-muted">Other distances score 0.</p>
+            </>
+          ) : (
+            <p className="text-callout text-muted">Off: misses score the per-stat “FG Missed” values.</p>
           )}
         </Section>
       </div>
 
       <div id="def-tiers" className="grid scroll-mt-4 grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section title="DST points allowed" info="Points awarded to a team defense based on points allowed (inclusive upper bounds).">
+        <Section title="DST Points Allowed" info="Points awarded to a team defense based on points allowed (inclusive upper bounds).">
           <TierEditor tiers={value.pointsAllowedTiers} unit="Points allowed" disabled={!editable} onChange={(t) => set({ pointsAllowedTiers: t })} />
         </Section>
-        <Section title="DST yards allowed" info="Points awarded to a team defense based on total yards allowed (inclusive upper bounds).">
+        <Section title="DST Yards Allowed" info="Points awarded to a team defense based on total yards allowed (inclusive upper bounds).">
           <TierEditor tiers={value.yardsAllowedTiers} unit="Yards allowed" disabled={!editable} onChange={(t) => set({ yardsAllowedTiers: t })} />
         </Section>
       </div>
 
       <Section
-        title="Preview impact"
+        title="Preview Impact"
         id="preview"
         info={`Re-scores this season's real stats (Weeks 1-${week}) under the current and proposed rules: top players, every position and completed matchups.`}
         actions={
@@ -670,8 +795,8 @@ export function ScoringEditor({
           count={changes}
           issues={errors.length}
           pending={saving}
-          title="Save scoring"
-          saveLabel={applyMode === "WHOLE_SEASON" ? "Save & re-score" : "Save scoring"}
+          title="Save Scoring"
+          saveLabel={applyMode === "WHOLE_SEASON" ? "Save & Re-Score" : "Save Scoring"}
           changes={changeList}
           note={note}
           onNote={setNote}

@@ -57,10 +57,34 @@ export const JOBS: JobDef[] = [
       const { syncWeekStats } = await import("@/lib/sync/sleeper");
       const s = await getNflState();
       let n = 0;
-      for (const w of [s.week - 1, s.week].filter((w) => w >= 1)) n += (await syncWeekStats(s.season, w)).count;
+      for (const w of [s.week - 1, s.week].filter((w) => w >= 1)) n += (await syncWeekStats(s.season, w, "REG", { batch: true })).count;
       const { refreshAllLeagues } = await import("@/lib/jobs/league-refresh");
       await refreshAllLeagues({ includePreviousWeek: true });
       return `stats rows: ${n}`;
+    },
+  },
+  {
+    name: "sync-season-stats",
+    schedule: "10 6 * * 2",
+    description: "Re-pull every week of this season's stats (late stat corrections, exact missed field goal distances)",
+    run: async () => {
+      // sync-stat-corrections only re-pulls the last two weeks; this weekly pass reaches the older ones, e.g. a site
+      // whose early weeks were synced before missed field goals carried exact distances (fgmiss_at_<yards>). It does
+      // not refresh matchups: past weeks' results stay as they are.
+      const { syncWeekStats } = await import("@/lib/sync/sleeper");
+      const s = await getNflState();
+      if (s.seasonType === "pre" || s.seasonType === "off") return "not in season";
+      const through = s.seasonType === "regular" ? s.week : 18;
+      let rows = 0;
+      let lines = 0;
+      let exact = 0;
+      for (let w = 1; w <= through; w++) {
+        const r = await syncWeekStats(s.season, w, "REG", { batch: true });
+        rows += r.count;
+        lines += r.missedFieldGoals.lines;
+        exact += r.missedFieldGoals.exact;
+      }
+      return `weeks 1-${through}: ${rows} stats rows; exact missed FG distances on ${exact}/${lines} kicker lines`;
     },
   },
   {

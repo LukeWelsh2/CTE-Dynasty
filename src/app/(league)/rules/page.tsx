@@ -80,6 +80,7 @@ export default async function RulesPage() {
   const statGroups = STAT_GROUPS.filter((g) => g !== "IDP" || s.roster.idpEnabled);
   const overridesFor = (key: string) => Object.entries(s.scoring.positionOverrides).filter(([, m]) => key in m).map(([pos, m]) => ({ pos, v: m[key] }));
   const statLabel = (k: string) => STAT_CATALOG.find((x) => x.key === k)?.label ?? COMBO_STATS.find((x) => x.key === k)?.label ?? k;
+  const missRanges = [...(s.scoring.missedFieldGoalsByDistance ?? [])].sort((a, b) => a.min - b.min);
   const constitution = s.general.constitution.trim() ? s.general.constitution.trim().split(/\n\s*\n/) : [];
   const customRules = s.niche.custom.filter((r) => r.enabled);
   const retiredRules = s.niche.custom.filter((r) => !r.enabled);
@@ -330,6 +331,7 @@ export default async function RulesPage() {
                               <td>
                                 {st.label}
                                 {g === "Kicking" && st.key === "fgm" && s.scoring.useFieldGoalDistance && <span className="ml-1 text-footnote text-muted">(no distance recorded)</span>}
+                                {g === "Kicking" && st.key.startsWith("fgmiss") && missRanges.length > 0 && <span className="ml-1 text-footnote text-muted">(no exact distance)</span>}
                                 {ov.length > 0 && (
                                   <span className="ml-1.5 inline-flex flex-wrap gap-1">
                                     {ov.map((o) => (
@@ -407,6 +409,28 @@ export default async function RulesPage() {
                         ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {missRanges.length > 0 && (
+                <div>
+                  <ChapterLabel>Missed Field Goals by Distance</ChapterLabel>
+                  <table className="tbl tbl-compact">
+                    <thead>
+                      <tr>
+                        <th>Distance</th>
+                        <th className="num">Points</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {missRanges.map((r) => (
+                        <tr key={`${r.min}-${r.max}`}>
+                          <td>{r.min === r.max ? `${r.min} yards` : `${r.min}-${r.max} yards`}</td>
+                          <td className="num font-bold">{r.points > 0 ? `+${r.points}` : r.points}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-1 text-footnote text-muted">Exact kick distance from the NFL play-by-play; other distances score 0.</p>
                 </div>
               )}
               {(

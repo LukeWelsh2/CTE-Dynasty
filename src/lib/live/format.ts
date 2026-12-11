@@ -131,7 +131,9 @@ export function statLine(stats: StatMap | null | undefined, position: string): s
   } else if (pos === "DEF") {
     if (n(s.sack)) parts.push(`${n(s.sack)} sk`);
     if (n(s.int)) parts.push(`${n(s.int)} INT`);
-    if (n(s.fum_rec)) parts.push(`${n(s.fum_rec)} FR`);
+    // defensive + special-teams recoveries, as in the recap line
+    const fr = n(s.fum_rec) + n(s.def_st_fum_rec);
+    if (fr) parts.push(`${fr} FR`);
     const tds = n(s.def_td) + n(s.def_st_td);
     if (tds) parts.push(`${tds} TD`);
     if (n(s.safe)) parts.push(`${n(s.safe)} SAF`);

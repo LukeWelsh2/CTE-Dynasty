@@ -105,7 +105,9 @@ export const STAT_CATALOG: StatDef[] = [
   { key: "def_kr_yd", label: "Team Kick Return Yards", short: "KRYd", group: "Special Teams" },
   { key: "def_pr_yd", label: "Team Punt Return Yards", short: "PRYd", group: "Special Teams" },
   { key: "st_ff", label: "Special Teams Forced Fumble", short: "STFF", group: "Special Teams" },
-  { key: "st_fum_rec", label: "Special Teams Fumble Recovery", short: "STFR", group: "Special Teams" },
+  { key: "st_fum_rec", label: "Special Teams Fumble Recovery (player)", short: "STFR", group: "Special Teams" },
+  // the team defense's special-teams recoveries (a muffed punt or kick return): Sleeper keeps them out of fum_rec
+  { key: "def_st_fum_rec", label: "Special Teams Fumble Recovery (team)", short: "STFR", group: "Special Teams", positions: ["DEF"] },
   // IDP
   { key: "idp_tkl", label: "Tackles", short: "Tkl", group: "IDP" },
   { key: "idp_tkl_solo", label: "Solo Tackles", short: "Solo", group: "IDP" },
