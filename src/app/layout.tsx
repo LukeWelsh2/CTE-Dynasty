@@ -38,6 +38,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             never flash the fallback */}
         <link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/saira-extra-condensed-latin-800.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/barlow-semi-condensed-latin-700.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/barlow-semi-condensed-latin-700-italic.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen bg-surface font-sans text-ink">
         {children}
