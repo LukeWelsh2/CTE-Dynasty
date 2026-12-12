@@ -351,3 +351,12 @@ export function recapTeamManager(team: Pick<RecapTeam, "owner" | "manager">): st
   if (team.manager !== undefined) return team.manager?.trim() || null;
   return firstNameOf(team.owner);
 }
+
+/**
+ * A stored recap's teams, each with its logo as it is today (`liveLogos`: team id → logo URL). A logo is the team's
+ * identity, not part of the week's story, and the image a recap was written with is deleted once it is replaced and
+ * nothing else uses it (a broken image otherwise). A team missing from `liveLogos` keeps what the recap stored.
+ */
+export function withLiveLogos(teams: Record<string, RecapTeam>, liveLogos: ReadonlyMap<string, string | null>): Record<string, RecapTeam> {
+  return Object.fromEntries(Object.entries(teams).map(([id, t]) => [id, liveLogos.has(id) ? { ...t, logoUrl: liveLogos.get(id) ?? null } : t]));
+}

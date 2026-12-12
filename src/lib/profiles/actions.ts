@@ -1,7 +1,5 @@
 "use server";
 // Profile, team branding, notification preferences, devices and notification inbox actions.
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -11,6 +9,7 @@ import { requireFullPowers } from "@/lib/commissioner/server";
 import { NOTIFICATION_DEFAULTS, pushEnabled, sendPushToUser } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
 import { isUploadUrl } from "@/lib/profiles/images";
+import { deleteUploadIfUnused } from "@/lib/profiles/upload-store";
 import { brandingSchema, notificationPrefsSchema, profileSchema, resolvePrefs, type ProfileInput } from "@/lib/profiles/schema";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -20,18 +19,14 @@ function fail(e: unknown): { ok: false; error: string } {
   return { ok: false, error: (e as Error)?.message || "Something went wrong" };
 }
 
-/** Delete a replaced / removed uploaded image once nothing references it any more. */
+/**
+ * Delete a replaced / removed uploaded image (its database row and any legacy file) once nothing references it any
+ * more: no profile photo, cover, team or league logo, or feedback screenshot (uploadsInUse). Best effort: the save it
+ * follows has already succeeded, and the nightly cleanup job removes anything left behind.
+ */
 async function removeUnusedUpload(url: string | null | undefined) {
   if (!url || !isUploadUrl(url)) return;
-  const [users, covers, teams, leagues] = await Promise.all([
-    db.user.count({ where: { avatarUrl: url } }),
-    db.managerProfile.count({ where: { coverUrl: url } }),
-    db.team.count({ where: { logoUrl: url } }),
-    db.league.count({ where: { logoUrl: url } }),
-  ]);
-  if (users + covers + teams + leagues > 0) return;
-  const name = url.split("/").pop()!;
-  await unlink(path.join(process.cwd(), "public", "uploads", name)).catch(() => null);
+  await deleteUploadIfUnused(url).catch((e) => console.warn(`[uploads] could not remove ${url}: ${(e as Error).message}`));
 }
 
 function revalidateManager(userId: string) {

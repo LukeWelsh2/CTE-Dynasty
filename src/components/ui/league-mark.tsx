@@ -1,12 +1,13 @@
 "use client";
 // The league's mark: the logo a commissioner uploads (League.logoUrl; Commissioner › League Settings › General), else
-// the blue "CTE" squircle (original CTE Dynasty branding). Uploads live on the server's disk (public/uploads, served by
-// /api/upload/<file>): a file that has gone missing shows the fallback, never a broken image.
+// the blue "CTE" squircle (original CTE Dynasty branding). Uploads are stored in the database (served by
+// /api/upload/<file>): an image that has gone missing shows the fallback, never a broken image.
 //
 //   - `LeagueMark logoUrl size? shape? fallback? className?` — desktop top bar (squircle), League hub header (disc, its
 //     own trophy fallback), the ⋯ sheet, the commissioner's logo picker.
 //   - `FallbackImg src alt className style fallback` — an <img> that swaps to `fallback` when the file fails to load
 //     (also before hydration: a load error that happened while the page was still server HTML is caught on mount).
+//     Also behind the kit's Avatar and TeamLogo (./core: initials / monogram) and the image picker's preview.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cnV4 } from "@/lib/ui/tw-merge";
 

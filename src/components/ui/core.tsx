@@ -6,6 +6,7 @@ import { CircleAlert } from "lucide-react";
 import { CutoutHeadshot, HeadshotImg } from "./headshot-img";
 import { Icon } from "./icons";
 import { InfoButton } from "./info-button";
+import { FallbackImg } from "./league-mark";
 import { ScrollRow } from "./scroll-row";
 import { PublishShellContext } from "./shell-context";
 import { SectionBar, TeamName, YouTag } from "./viz";
@@ -1104,6 +1105,7 @@ export function StatTile({ label, value, sub, className, tone }: { label: string
 // ───────── Identity ─────────
 const DISC_RING = "outline outline-[0.5px] -outline-offset-[0.5px] outline-black/[0.08] dark:outline-white/10";
 
+/** A person's photo, else (also when the image fails to load: a deleted or lost upload) their initials in a grey disc. */
 export function Avatar({ name, src, size = 32, className }: { name: string; src?: string | null; size?: number; className?: string }) {
   const initials = name
     .split(/\s+/)
@@ -1111,14 +1113,13 @@ export function Avatar({ name, src, size = 32, className }: { name: string; src?
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join("");
-  if (src)
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={name} width={size} height={size} className={cn("shrink-0 rounded-full object-cover", DISC_RING, className)} style={{ width: size, height: size }} />;
-  return (
+  const disc = (
     <span className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full bg-track font-bold text-ink", className)} style={{ width: size, height: size, fontSize: Math.max(10, size * 0.38) }}>
       {initials}
     </span>
   );
+  if (src) return <FallbackImg src={src} alt={name} className={cn("shrink-0 rounded-full object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={disc} />;
+  return disc;
 }
 
 export type TeamLike = { name: string; abbrev?: string | null; logoUrl?: string | null; primaryColor?: string | null; secondaryColor?: string | null };
@@ -1147,15 +1148,13 @@ function monogramFont(size: number, letters: number): number {
 }
 
 /**
- * Fantasy team logo: the uploaded logo, else a round monogram disc — the team colour muted until its white letters
- * pass 4.5:1 (`teamMonogramFill`). Always round in v4 (`round` is kept for older call sites).
+ * Fantasy team logo: the uploaded logo, else (also when the image fails to load: a deleted or lost upload) a round
+ * monogram disc — the team colour muted until its white letters pass 4.5:1 (`teamMonogramFill`). Always round in v4
+ * (`round` is kept for older call sites).
  */
 export function TeamLogo({ team, size = 32, className, round: _round }: { team: TeamLike; size?: number; className?: string; /** kept: every logo is round in v4 */ round?: boolean }) {
-  if (team.logoUrl)
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={team.logoUrl} alt={team.name} className={cn("shrink-0 rounded-full bg-sunken object-cover", DISC_RING, className)} style={{ width: size, height: size }} />;
   const label = (team.abbrev || team.name.slice(0, 3)).toUpperCase().slice(0, 4);
-  return (
+  const monogram = (
     <span
       className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-sans font-bold leading-none tracking-[-0.01em] text-white", DISC_RING, className)}
       style={{ width: size, height: size, fontSize: monogramFont(size, label.length), background: teamMonogramFill(team.primaryColor) }}
@@ -1163,6 +1162,9 @@ export function TeamLogo({ team, size = 32, className, round: _round }: { team: 
       {label}
     </span>
   );
+  if (team.logoUrl)
+    return <FallbackImg src={team.logoUrl} alt={team.name} className={cn("shrink-0 rounded-full bg-sunken object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={monogram} />;
+  return monogram;
 }
 
 /**

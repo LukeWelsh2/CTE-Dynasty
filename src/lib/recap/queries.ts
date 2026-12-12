@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { playoffGameContexts } from "@/lib/playoffs/bracket";
 import { completedWeeks, fmtNum } from "./compute";
 import { buildWeeklyRecap, recapGameOf, RecapError } from "./generate";
-import { isRecapContent, recapTeamManager, type RecapAward, type RecapContent, type RecapTeam } from "./types";
+import { isRecapContent, recapTeamManager, withLiveLogos, type RecapAward, type RecapContent, type RecapTeam } from "./types";
 import { managerFirstName, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
 
 export interface ArchiveCard {
@@ -70,6 +70,7 @@ export async function loadRecapArchive(leagueId: string, season: number, current
       },
     ]),
   );
+  const liveLogos = new Map(teams.map((t) => [t.id, t.logoUrl]));
   const done = completedWeeks(matchups);
   const games = playoffGameContexts(matchups.filter((m) => m.isPlayoff));
   const byWeek = new Map<number, WeeklyRecap>(recaps.map((r) => [r.week, r]));
@@ -133,7 +134,8 @@ export async function loadRecapArchive(leagueId: string, season: number, current
         content?.matchupOfWeek && motwM
           ? { reasonLabel: content.matchupOfWeek.reasonLabel, homeId: motwM.home.teamId, awayId: motwM.away.teamId, homeScore: motwM.home.score, awayScore: motwM.away.score, winnerTeamId: motwM.winnerTeamId }
           : null,
-      teams: { ...liveTeams, ...(content?.teams ?? {}) },
+      // the recap's snapshot of each team, with today's logo (a replaced image is deleted)
+      teams: content ? withLiveLogos({ ...liveTeams, ...content.teams }, liveLogos) : liveTeams,
     };
   });
   const weeksWithGames = [...new Set(matchups.map((m) => m.week))].sort((a, b) => a - b);
@@ -150,13 +152,17 @@ export type RecapView =
 
 /** One week's recap for the web page. Builds it on demand when the week is complete and no recap exists. */
 export async function loadRecapView(leagueId: string, season: number, week: number): Promise<RecapView> {
-  const [recap, matchups] = await Promise.all([
+  const [recap, matchups, logos] = await Promise.all([
     db.weeklyRecap.findUnique({ where: { leagueId_season_week: { leagueId, season, week } } }),
     db.matchup.findMany({ where: { leagueId, season }, select: { week: true, status: true } }),
+    db.team.findMany({ where: { leagueId }, select: { id: true, logoUrl: true } }),
   ]);
   const weeks = completedWeeks(matchups).sort((a, b) => a - b);
   if (recap && isRecapContent(recap.content)) {
-    return { state: "READY", recap: { id: recap.id, sentAt: recap.sentAt, createdAt: recap.createdAt }, content: recap.content as unknown as RecapContent, generatedNow: false, weeks };
+    const stored = recap.content as unknown as RecapContent;
+    // today's team logos: the images a stored recap names may have been replaced (and deleted) since
+    const content: RecapContent = { ...stored, teams: withLiveLogos(stored.teams, new Map(logos.map((t) => [t.id, t.logoUrl]))) };
+    return { state: "READY", recap: { id: recap.id, sentAt: recap.sentAt, createdAt: recap.createdAt }, content, generatedNow: false, weeks };
   }
   const wm = matchups.filter((m) => m.week === week);
   if (!wm.length) return { state: "NO_MATCHUPS", weeks };

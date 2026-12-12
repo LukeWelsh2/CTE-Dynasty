@@ -1308,3 +1308,20 @@ model KeyValue {
   value     Json
   updatedAt DateTime @updatedAt
 }
+
+/// An uploaded image: profile photo (User.avatarUrl), profile cover (ManagerProfile.coverUrl), team or league logo
+/// (Team.logoUrl, League.logoUrl) or feedback screenshot (Feedback.screenshotUrl). Kept in the database, not on the
+/// server's disk, so it survives redeploys (every deploy starts a fresh container). Those columns hold its URL,
+/// /api/upload/<name> (@/lib/profiles/images); POST /api/upload stores it and GET /api/upload/<name> serves it. Only
+/// that GET reads `data`: every other query selects the other columns. A row nothing references any more is deleted
+/// when it is replaced or removed, and by the nightly cleanup job (@/lib/profiles/uploads-cleanup).
+model UploadedImage {
+  name         String   @id // "<32 hex>.<ext>", ext = png | jpg | webp | gif
+  contentType  String // image/png | image/jpeg | image/webp | image/gif, from the file's magic bytes
+  size         Int // bytes (≤ 2 MB)
+  data         Bytes
+  uploadedById String? // User.id of the uploader (no relation, so deleting a user leaves the image to the cleanup job)
+  createdAt    DateTime @default(now())
+
+  @@index([uploadedById, createdAt]) // the uploader's daily quota (POST /api/upload)
+}

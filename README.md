@@ -94,7 +94,7 @@ The importer moves a whole league in from a league file (the `cte-league-bundle`
 
 From a terminal instead: `npm run import:league -- league.json --dry-run` to review, then `--user you@example.com` (required; demo accounts are refused) to import.
 
-Every push to the deployed branch redeploys. Add the optional `SMTP_*` and `VAPID_*` variables when you want email and phone alerts. To keep uploaded images (profile pictures, logos and feedback screenshots) across redeploys, attach a volume at `/app/public/uploads`.
+Every push to the deployed branch redeploys. Add the optional `SMTP_*` and `VAPID_*` variables when you want email and phone alerts. Uploaded images (profile pictures, logos and feedback screenshots) are stored in the database, so they survive redeploys without a volume. Images an older version saved in `/app/public/uploads` (on a volume) are copied into the database the first time they're shown, or by the nightly cleanup job. **Rolling back** to a commit from before images moved into the database: the start-up `prisma db push` refuses to drop the `UploadedImage` table once it holds images, so that deploy never starts. Keep `model UploadedImage` in `prisma/schema.prisma` in the commit you deploy, or set `SKIP_DB_PUSH=true` for that deploy. Never add `--accept-data-loss`.
 
 **Deploy-night checklist.**
 1. Before pushing: `SEED_PASSWORD` (12+ characters) is set on the app service, and `git ls-files preview` lists `preview/README.md` (the Dockerfile copies `preview/`, so the build fails without it).
