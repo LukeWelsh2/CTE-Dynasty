@@ -1,6 +1,6 @@
 // Serializable view models for the League Home dashboard (shared by the server loaders in ./data.ts
 // and the client widgets). No runtime imports.
-import type { KeyDate, LineupIssue, RecapTeaser, UpcomingOpponent, WeekStatus } from "./logic";
+import type { KeyDate, RecapTeaser, UpcomingOpponent, WeekStatus } from "./logic";
 
 export interface TeamLite {
   id: string;
@@ -109,23 +109,6 @@ export interface MatchupModule {
   matchup: MyMatchupData | null;
   /** next scheduled matchup (shown when this week is final or a bye) */
   nextUp: { week: number; opponent: TeamLite | null; matchupId: string } | null;
-}
-
-// ───────── Lineup alert ─────────
-export interface LineupAlertData {
-  week: number;
-  /** week differs from the league week (current week is final) */
-  isNextWeek: boolean;
-  href: string;
-  issues: LineupIssue[];
-  actionable: number;
-  watch: number;
-  summary: string;
-  emptySlotPenalty: number;
-  /** best-ball leagues set lineups automatically */
-  bestBall: boolean;
-  /** the whole week is locked (first-game lock passed) */
-  weekLocked: boolean;
 }
 
 // ───────── Scoreboard ─────────

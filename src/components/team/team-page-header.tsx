@@ -1,9 +1,9 @@
 "use client";
-// Another team's roster header (prototype "other team" branch of renderRoster, REF/10): S2-A's RosterHeader in its
-// "other" variant — the team disc, the name ▾ (Teams sheet), "manager · W-L · Nth place", "$X cap room · Division"
-// — with the other-team quick tiles: My Team · Message · Trades, plus Manage for a commissioner who can edit lineups.
-// Message opens (or creates) a direct-message channel with the team's manager; a tile that can't act stays dimmed
-// and says why on tap.
+// Another team's roster header: the RosterHeader in its "other" variant — the team disc, the name ▾ (Teams sheet),
+// "manager · W–L · Nth place", "$X cap room · Division" — with the other-team quick tiles: My Team · Message · Trades,
+// plus Manage for a commissioner who can edit lineups. Message opens (or creates) a direct-message channel with the
+// team's manager; a tile that can't act stays dimmed and says why on tap. Never the viewer's own team: /teams/<own id>
+// redirects to /team (I-124).
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
@@ -24,11 +24,9 @@ export interface OtherTeamHeaderProps {
   canTrade: boolean;
   /** why the Trades tile is dimmed */
   tradeReason?: string;
-  /** the viewer is signed in as this team's manager (this is "my team" seen from /teams/[id]) */
-  mine: boolean;
 }
 
-export function OtherTeamHeader({ data, teams, myTeamId, manageOthers, canTrade, tradeReason, mine }: OtherTeamHeaderProps) {
+export function OtherTeamHeader({ data, teams, myTeamId, manageOthers, canTrade, tradeReason }: OtherTeamHeaderProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const owner = data.owner;
@@ -55,16 +53,16 @@ export function OtherTeamHeader({ data, teams, myTeamId, manageOthers, canTrade,
 
   const tiles: QuickTile[] = [
     myTeamId
-      ? { label: mine ? "Lineup" : "My Team", icon: "jersey", href: "/team" }
+      ? { label: "My Team", icon: "jersey", href: "/team" }
       : { label: "My Team", icon: "jersey", disabled: true, disabledReason: "You don't manage a team in this league." },
-    owner && !mine
+    owner
       ? { label: busy ? "Opening…" : "Message", icon: "chatBubble", onClick: message }
-      : { label: "Message", icon: "chatBubble", disabled: true, disabledReason: mine ? "This is your team." : "This team has no manager to message yet." },
+      : { label: "Message", icon: "chatBubble", disabled: true, disabledReason: "This team has no manager to message yet." },
     canTrade
       ? { label: "Trades", icon: "movesCircle", href: `/trades/new?team=${encodeURIComponent(teamId)}` }
       : { label: "Trades", icon: "movesCircle", disabled: true, disabledReason: tradeReason ?? "You can't propose a trade to this team." },
   ];
-  if (manageOthers && !mine) tiles.push({ label: "Manage", icon: <Shield size={20} strokeWidth={1.75} aria-hidden />, href: `/team?team=${encodeURIComponent(teamId)}` });
+  if (manageOthers) tiles.push({ label: "Manage", icon: <Shield size={20} strokeWidth={1.75} aria-hidden />, href: `/team?team=${encodeURIComponent(teamId)}` });
 
   return <RosterHeader data={data} teams={teams} myTeamId={myTeamId} manageOthers={manageOthers} variant="other" tiles={tiles} />;
 }

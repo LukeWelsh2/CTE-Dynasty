@@ -4,6 +4,7 @@ import { deadMoneyCharges, isPreseasonPhase, type CapEnforcement } from "@/lib/r
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { DEFAULT_STAT_COLUMNS, normalizePosition } from "@/lib/settings/stat-catalog";
 import type { StatMap } from "@/lib/scoring/engine";
+import { scoreline } from "@/lib/utils";
 
 // ───────────────────────────── Positions ─────────────────────────────
 
@@ -191,13 +192,26 @@ export function opponentLabel(team: string, game: { homeTeam: string; awayTeam: 
   return { opp, home, label: `${home ? "vs" : "@"} ${opp}` };
 }
 
-/** Result from a team's perspective, e.g. "W 27-20", "L 13-30", "T 17-17" */
+/** Result from a team's perspective with an en dash, e.g. "W 27–20", "L 13–30", "T 17–17" */
 export function gameResult(team: string, game: { homeTeam: string; homeScore: number; awayScore: number; state: string }): string | null {
   if (game.state !== "post") return null;
   const home = game.homeTeam === team;
   const us = home ? game.homeScore : game.awayScore;
   const them = home ? game.awayScore : game.homeScore;
-  return `${us > them ? "W" : us < them ? "L" : "T"} ${us}-${them}`;
+  return `${us > them ? "W" : us < them ? "L" : "T"} ${scoreline(us, them)}`;
+}
+
+/**
+ * The order of a week's NFL games on a list grouped by game (Research › Injuries): live games first, then upcoming
+ * ones by kickoff, then the groups without a game (bye weeks, no NFL team), then the finished games in kickoff order.
+ * `played` marks the finished ones (folded under "Played").
+ */
+export function sortGameSections<T extends { title: string; game: { state: string; startTime: Date | string } | null }>(sections: T[]): { section: T; played: boolean }[] {
+  const rank = (s: T) => (!s.game ? 2 : s.game.state === "in" ? 0 : s.game.state === "post" ? 3 : 1);
+  const time = (s: T) => (s.game ? new Date(s.game.startTime).getTime() : Infinity);
+  return [...sections]
+    .sort((a, b) => rank(a) - rank(b) || time(a) - time(b) || a.title.localeCompare(b.title))
+    .map((section) => ({ section, played: section.game?.state === "post" }));
 }
 
 /** Point spread from a team's perspective ("-3.5", "+2", "PK") given the home spread */

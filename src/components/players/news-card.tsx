@@ -1,6 +1,7 @@
 // One news item as a list row (render inside a `card divide-y` list): category · time · source, the headline (links
 // to the source), a 2-line summary, the fantasy analysis behind a tap (no JS), and the linked players as chips.
-// "Your player" items get the blue "mine" edge.
+// "Your player" items get the blue "mine" edge. (Not rendered anywhere at the moment: @/lib/players/news imports only
+// its NewsCardItem / NewsCardPlayer types. Kept in the Press Box vocabulary so a reuse starts right.)
 import Link from "next/link";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { Badge, InjuryTag, PlayerHeadshot } from "@/components/ui/core";
@@ -42,17 +43,17 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
   const summary = summaryText(item);
   const maxChips = compact ? 3 : 6;
   return (
-    <article className={cn("flex gap-3 px-4 py-3", highlight && "bg-brand-600/[0.04] shadow-[inset_3px_0_0_rgb(var(--c-accent))] dark:bg-brand-400/[0.07]")}>
+    <article className={cn("flex gap-3 px-4 py-3", highlight && "bg-accent/[0.05] shadow-[inset_3px_0_0_rgb(var(--c-accent))]")}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-footnote text-muted">
           <CategoryBadge category={item.category} />
-          {highlight && <Badge tone="brand">Your player</Badge>}
-          <time dateTime={new Date(item.publishedAt).toISOString()} title={fmtDateTime(item.publishedAt, tz)}>
-            {timeAgo(item.publishedAt)}
+          {highlight && <Badge tone="brand">Your Player</Badge>}
+          <time dateTime={new Date(item.publishedAt).toISOString()} title={fmtDateTime(item.publishedAt, tz)} suppressHydrationWarning>
+            {timeAgo(item.publishedAt, tz)}
           </time>
           <span>· {sourceLabel(item.source)}</span>
         </div>
-        <h3 className="mt-1 text-headline leading-5 text-ink sm:text-sm">
+        <h3 className="mt-1 text-headline leading-5 text-ink">
           {item.url ? (
             <a href={item.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
               {item.headline}
@@ -65,9 +66,9 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
         {summary && <p className={cn("mt-1 max-w-[70ch] text-footnote leading-[18px] text-muted", compact ? "line-clamp-2" : "line-clamp-3")}>{summary}</p>}
         {item.analysis && (
           <details className="group mt-0.5">
-            <summary className="-my-1 inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400 [&::-webkit-details-marker]:hidden">
-              <span className="group-open:hidden">Fantasy analysis</span>
-              <span className="hidden group-open:inline">Hide analysis</span>
+            <summary className="-my-1 inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-accent hover:underline [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Fantasy Analysis</span>
+              <span className="hidden group-open:inline">Hide Analysis</span>
               <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <p className="mt-0.5 max-w-[70ch] text-footnote leading-5 text-ink/90">{item.analysis}</p>
@@ -76,7 +77,7 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
         {players.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {players.slice(0, maxChips).map((p) => (
-              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${teamLabel(p.owner.name, p.owner.manager)}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote text-ink hover:bg-ink/[0.07] dark:hover:bg-white/[0.08]">
+              <Link key={p.id} href={`/players/${p.id}`} title={p.owner ? `${p.fullName} · ${teamLabel(p.owner.name, p.owner.manager)}` : `${p.fullName} · free agent`} className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken pl-1 pr-2.5 text-footnote text-ink active:bg-pressed-fill [@media(hover:hover)]:hover:bg-track">
                 <PlayerHeadshot player={p} size={24} />
                 <span className="truncate font-semibold">{p.fullName}</span>
                 <span className="shrink-0 text-muted">
@@ -85,13 +86,13 @@ export function NewsCard({ item, players, highlight, tz, compact }: { item: News
                 </span>
                 <InjuryTag status={p.injuryStatus} />
                 {p.owner ? (
-                  <span className={cn("shrink-0 text-footnote font-semibold", p.owner.isMine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{p.owner.abbrev}</span>
+                  <span className={cn("shrink-0 text-footnote font-semibold", p.owner.isMine ? "text-accent" : "text-muted")}>{p.owner.abbrev}</span>
                 ) : (
                   <span className="shrink-0 text-footnote font-semibold text-win">FA</span>
                 )}
               </Link>
             ))}
-            {players.length > maxChips && <span className="inline-flex h-8 items-center rounded-full bg-sunken px-2.5 text-footnote text-muted">+{players.length - maxChips} more</span>}
+            {players.length > maxChips && <span className="inline-flex h-8 items-center rounded-full bg-sunken px-2.5 text-footnote text-muted">+{players.length - maxChips} More</span>}
           </div>
         )}
       </div>

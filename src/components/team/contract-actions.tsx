@@ -19,7 +19,7 @@ import { cn, fmtMoney } from "@/lib/utils";
 type Mode = "extend" | "tag" | "option" | null;
 
 const BTN =
-  "relative inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full bg-sunken px-2.5 text-footnote font-medium text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 sm:h-8 sm:min-w-0 sm:px-3 [@media(hover:hover)]:hover:bg-track";
+  "relative inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full bg-sunken px-2.5 text-footnote font-medium text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:h-8 sm:min-w-0 sm:px-3 [@media(hover:hover)]:hover:bg-track";
 
 /** Any action on this row worth showing (offered by the league's rules, whether or not it's open right now). */
 export function hasContractActions(row: Pick<ContractRow, "extension" | "tag" | "option">): boolean {
@@ -117,7 +117,7 @@ export function ContractActions({ teamId, row, capSeason, season }: { teamId: st
         )}
         {ext && ext.options.length > 0 && (
           <fieldset className="space-y-2" disabled={!ext.ok}>
-            <legend className="mb-2 font-label text-label uppercase text-muted">Years to Add</legend>
+            <legend className="mb-2 t-label text-muted">Years to Add</legend>
             {ext.options.map((o) => {
               const blocked = !!o.blocked;
               const on = years === o.years && ext.ok;
@@ -127,12 +127,12 @@ export function ContractActions({ teamId, row, capSeason, season }: { teamId: st
                   title={o.blocked ?? undefined}
                   className={cn(
                     "flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-bcard px-3 py-2 shadow-bcard transition-colors",
-                    on ? "bg-brand-600/[0.06] ring-2 ring-inset ring-brand-600 dark:bg-brand-400/10 dark:ring-brand-400" : "bg-raised",
+                    on ? "bg-accent/[0.06] ring-2 ring-inset ring-accent dark:bg-accent/10" : "bg-raised",
                     (blocked || !ext.ok) && "cursor-not-allowed",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <input type="radio" name={`years-${row.playerId}`} value={o.years} checked={on} disabled={blocked || !ext.ok} onChange={() => setYears(o.years)} className="h-4 w-4 accent-brand-600" />
+                    <input type="radio" name={`years-${row.playerId}`} value={o.years} checked={on} disabled={blocked || !ext.ok} onChange={() => setYears(o.years)} className="h-4 w-4 accent-accent" />
                     <span className="min-w-0">
                       <span className={cn("block text-headline", blocked ? "text-muted" : "text-ink")}>
                         +{o.years} Year{o.years === 1 ? "" : "s"} <span className="font-normal text-muted">· through {through(o.contractYears)}</span>

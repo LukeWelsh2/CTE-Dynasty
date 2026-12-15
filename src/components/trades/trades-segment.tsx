@@ -9,21 +9,24 @@
 // │     basePath?={string}             the segment's URL the chips link to (default "/moves?seg=trades"; chips append  │
 // │                                    "&tab=…")                                                                      │
 // │   />                                                                                                              │
-// │ Renders, top to bottom: the tile row (Propose · Calculator · Block · Rules · Review), Offers (ⓘ; Received · Sent │
-// │ · In Review · League chips over offer cards with Accept / Counter / Decline, Withdraw Offer, votes and the        │
-// │ commissioner pills), League Trades (THIS SEASON: n, trade cards, Every League Trade → /trades/history; anchor    │
-// │ #league-trades), Trade Block (Your Block + Shop Your Bench), and TradeLiveRefresh (trade.update / transaction).   │
-// │ The Moves header's trading line comes from loadTradeWindowInfo(ctx).line (@/lib/trades/views):                    │
-// │ "Trading open · deadline end of Week 11" / "Trading closed · reopens after Week 17".                              │
+// │ Renders, top to bottom: the tile row (Propose · Calculator · Block · Rules · Review; the 560px column of the     │
+// │ Moves header, I-159), Offers (ⓘ; Received · Sent · In Review · League chips over offer cards with Accept /       │
+// │ Counter / Decline, Withdraw Offer, votes and the commissioner pills), League Trades (THIS SEASON: n, the three   │
+// │ newest as compact TradeRows, Every League Trade → /trades/history, the one full list, I-082; anchor              │
+// │ #league-trades), Trade Block (Your Block + Shop Your Bench, 5 shown then Show More, I-157), and                  │
+// │ TradeLiveRefresh (trade.update / transaction). The Moves header's window fact comes from                         │
+// │ loadTradeWindowInfo(ctx) (@/lib/trades/views).                                                                    │
 // └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 import { Fragment } from "react";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { Alert, Chip, EmptyRow, TeamName, buttonClass } from "@/components/ui/core";
+import { ShowMore } from "@/components/ui/client";
 import { BarTotal, SectionBar, SectionHeader, SeeAll } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
 import { PlayerRow } from "@/components/players/player-row";
 import { PickIcon, TradeAssetShell, TradeCard, pickOriginPhrase } from "@/components/trades/trade-card";
+import { TradeRow } from "@/components/trades/trade-row";
 import { CancelOfferButton, CommishTradeButton, RespondButtons, TradeLiveRefresh, VoteButtons } from "@/components/trades/trade-actions";
 import { tradeRulesSheetData, tradingClosedData } from "@/components/trades/trade-nav";
 import { TradeTiles } from "@/components/trades/trading-closed-sheet";
@@ -34,6 +37,7 @@ import { draftHeldSeasons, rookieDraftsText } from "@/lib/trades/execute";
 import { contractEndLine, money, pickTitle, timeLeft } from "@/lib/trades/format";
 import { canVoteOnTrade } from "@/lib/trades/rules";
 import { shortName } from "@/lib/team/format";
+import { HISTORY_TRADE_STATUSES, loadRecentTradeRows } from "@/lib/waivers/transactions";
 import Link from "next/link";
 
 export interface TradesSegmentProps {
@@ -45,6 +49,8 @@ export interface TradesSegmentProps {
 type OfferTab = "received" | "sent" | "review";
 
 const SHOP_COUNT = 5;
+/** League Trades on Moves: the newest few as compact rows; /trades/history holds the full list (I-082) */
+const LEAGUE_SHOWN = 3;
 
 function withTab(basePath: string, tab: string, hash = "") {
   return `${basePath}${basePath.includes("?") ? "&" : "?"}tab=${tab}${hash}`;
@@ -68,7 +74,7 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
   const { league, settings, myTeam } = ctx;
   const tz = settings.general.timezone;
   const myId = myTeam?.id ?? null;
-  const [rules, win, receivedRows, sentRows, reviewRows, leagueRows, leagueCount, block, bench] = await Promise.all([
+  const [rules, win, receivedRows, sentRows, reviewRows, leagueTrades, block, bench] = await Promise.all([
     // league-state locks (my team out of the playoffs, pick seasons whose rookie draft is under way) applied to the rules
     db.team
       .findMany({ where: { leagueId: league.id }, select: { id: true, name: true } })
@@ -80,13 +86,8 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
       : Promise.resolve([]),
     myId ? db.trade.findMany({ where: { leagueId: league.id, status: "PROPOSED", proposerTeamId: myId }, include: tradeViewInclude, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
     db.trade.findMany({ where: { leagueId: league.id, status: "ACCEPTED" }, include: tradeViewInclude, orderBy: { acceptedAt: "asc" } }),
-    db.trade.findMany({
-      where: { leagueId: league.id, season: ctx.season, status: { in: ["COMPLETED", "REVERSED", "VETOED"] } },
-      include: tradeViewInclude,
-      orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
-      take: 10,
-    }),
-    db.trade.count({ where: { leagueId: league.id, season: ctx.season, status: { in: ["COMPLETED", "REVERSED", "VETOED"] } } }),
+    // this season's done, vetoed and undone trades (the states /trades/history lists), newest first
+    loadRecentTradeRows(league.id, tz, LEAGUE_SHOWN, { season: ctx.season, statuses: HISTORY_TRADE_STATUSES }),
     myId && settings.trades.showTradeBlock ? loadMyBlock(league.id, myId) : Promise.resolve([]),
     myId ? loadShopBench(league.id, myId, ctx.season, ctx.week) : Promise.resolve(null),
   ]);
@@ -95,9 +96,7 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
   const picked = (["received", "sent", "review"] as const).includes(tabParam as OfferTab) ? (tabParam as OfferTab) : null;
   const tab: OfferTab = picked ?? (counts.received ? "received" : counts.review ? "review" : "sent");
   const offerRows = tab === "received" ? receivedRows : tab === "sent" ? sentRows : reviewRows;
-  const views = await loadTradeViews(league.id, [...offerRows, ...leagueRows], { settings, season: ctx.season, viewerTeamId: myId });
-  const offerViews = views.slice(0, offerRows.length);
-  const leagueViews = views.slice(offerRows.length);
+  const offerViews = await loadTradeViews(league.id, offerRows, { settings, season: ctx.season, viewerTeamId: myId });
 
   const lockedSeasons = (rules.lockedPickSeasons ?? []).map((l) => l.season);
   const now = Date.now();
@@ -199,9 +198,11 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
       {rules.offerExpirationHours} hours. League jumps to this season&apos;s completed trades.
     </>
   );
-  const offersValue = anyOffers
-    ? [counts.received && `Received: ${counts.received}`, counts.sent && `Sent: ${counts.sent}`].filter(Boolean).join(" · ") || null
-    : null;
+  // the bar value: "RECEIVED: 1 · SENT: 2" (whichever are not zero)
+  const offerPairs = [counts.received ? { label: "Received", value: counts.received } : null, counts.sent ? { label: "Sent", value: counts.sent } : null].filter(
+    (x): x is { label: string; value: number } => !!x,
+  );
+  const offersValue = offerPairs.length ? <BarTotal label={offerPairs[0].label} value={offerPairs[0].value} second={offerPairs[1] ?? null} /> : undefined;
 
   // tile row + sheets
   const rulesData = tradeRulesSheetData(rules, win, settings, ctx.week);
@@ -210,7 +211,6 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
   const canPropose = !!myTeam && rules.windowOpen;
   const proposeReason = !myTeam ? "You don't manage a team in this league." : viewerBlocked ? rules.windowReason : null;
 
-  const benchShown = bench ? bench.players.slice(0, SHOP_COUNT) : [];
   const chips: { key: string; label: string; count: number | null; href: string; active: boolean }[] = [
     { key: "received", label: "Received", count: counts.received || null, href: withTab(basePath, "received"), active: tabParam !== "recent" && tab === "received" },
     { key: "sent", label: "Sent", count: counts.sent || null, href: withTab(basePath, "sent"), active: tabParam !== "recent" && tab === "sent" },
@@ -224,15 +224,16 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
       <TradeTiles
         canPropose={canPropose}
         proposeReason={proposeReason}
-        closed={closedData ?? (viewerBlocked ? { subtitle: null, tiles: [], sentence: rules.windowReason ?? "Your team can't trade right now." } : null)}
+        closed={closedData ?? (viewerBlocked ? { tiles: [], sentence: rules.windowReason ?? "Your team can't trade right now." } : null)}
         rules={rulesData}
         showBlock={settings.trades.showTradeBlock}
         isCommish={ctx.isCommish}
         reviewCount={ctx.isCommish && settings.trades.reviewType === "COMMISSIONER" ? counts.review : 0}
+        className="sm:max-w-[560px]"
       />
       {!myTeam && <Alert tone="info">You don&apos;t manage a team here, so you can follow trades but not make them.</Alert>}
 
-      <SectionBar title="Offers" info={offersInfo} value={offersValue ? <span className="font-label text-label uppercase text-muted">{offersValue}</span> : undefined} id="offers">
+      <SectionBar title="Offers" info={offersInfo} value={offersValue} id="offers">
         {anyOffers || picked ? (
           <>
             <nav aria-label="Offer lists" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
@@ -257,19 +258,17 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
         )}
       </SectionBar>
 
-      <SectionBar title="League Trades" value={<BarTotal label="This Season" value={leagueCount} />} id="league-trades">
-        {leagueViews.length ? (
-          <div className="space-y-3 pt-3">
-            {leagueViews.map((t) => (
-              <TradeCard key={t.id} trade={t} tz={tz} viewerTeamId={myId} showValues={false} />
+      <SectionBar title="League Trades" value={<BarTotal label="This Season" value={leagueTrades.total} />} id="league-trades">
+        {leagueTrades.rows.length ? (
+          <ul>
+            {leagueTrades.rows.map((t) => (
+              <TradeRow key={t.id} trade={t} myTeamId={myId} />
             ))}
-          </div>
+          </ul>
         ) : (
           <EmptyRow icon={<Icon name="moves" size={20} />} title="No Trades Yet" sub={`Completed league trades from ${ctx.season} show up here.`} />
         )}
-        <SeeAll href="/trades/history" className={leagueViews.length ? "mt-3 border-t-0" : undefined}>
-          Every League Trade
-        </SeeAll>
+        <SeeAll href="/trades/history">Every League Trade</SeeAll>
       </SectionBar>
 
       {myTeam && (
@@ -318,19 +317,15 @@ export async function TradesSegment({ ctx, tab: tabParam, basePath = "/moves?seg
           {bench && bench.players.length > 0 && (
             <SectionBar
               title={bench.lineupKnown ? "Shop Your Bench" : "Shop Your Roster"}
-              info={bench.lineupKnown ? "Your highest-paid bench players, by salary: the contracts other teams might take on in a trade." : "Your highest-paid players, by salary (no lineup is set yet this season)."}
-              value={
-                <span className="numeral text-footnote text-muted">
-                  <b className="font-bold text-ink">{benchShown.length}</b> <span className="font-label text-label uppercase">of</span> {bench.players.length}
-                </span>
-              }
+              info={bench.lineupKnown ? "Your bench players, highest salary first: the contracts other teams might take on in a trade." : "Your players, highest salary first (no lineup is set yet this season)."}
+              value={<BarTotal label="Players" value={bench.players.length} />}
               id="shop-bench"
             >
-              <div>
-                {benchShown.map((p) => (
+              <ShowMore initial={SHOP_COUNT} moreLabel={bench.players.length > SHOP_COUNT ? `Show ${bench.players.length - SHOP_COUNT} More` : undefined}>
+                {bench.players.map((p) => (
                   <ShopRow key={p.id} p={p} season={ctx.season} />
                 ))}
-              </div>
+              </ShowMore>
             </SectionBar>
           )}
         </section>

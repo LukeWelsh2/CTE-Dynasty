@@ -7,7 +7,7 @@ import type { NflGame, Player } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { LeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
-import { managerFirstName } from "@/lib/manager-label";
+import { managerFirstName, teamLabel } from "@/lib/manager-label";
 import { NFL_TEAM_BY_ABBR, teamFullName } from "@/lib/nfl/teams";
 import { getDefenseVsPosition } from "@/lib/insights/data";
 import { ODDS_STYLE } from "@/lib/playoffs/odds-format";
@@ -21,6 +21,8 @@ import { loadTeamPage } from "@/lib/team/data";
 import type { LineupEditorData } from "@/lib/team/types";
 import { bidVisible } from "@/lib/waivers/logic";
 import { budgetWords, txTypeLabel } from "@/lib/waivers/tx-logic";
+import { slotWord } from "@/lib/ui/words";
+import { dashRecords, record } from "@/lib/utils";
 import { availabilityFor, loadFantasyContext, ownerWordFor, tradeBlockFor, type FantasyContext } from "@/lib/players/context";
 import { fmtKickoff } from "@/lib/players/format";
 import { gameStatusLabel, kickoffOrTbd, kickoffTbd } from "@/lib/live/format";
@@ -124,8 +126,6 @@ async function loadBase(ctx: LeagueContext, playerId: string): Promise<Base | nu
 
 const gameOf = (games: NflGame[], week: number, team: string | null | undefined) => (team ? games.find((g) => g.week === week && (g.homeTeam === team || g.awayTeam === team)) : undefined);
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
-
 function fmtLong(d: Date, tz: string): string {
   try {
     const day = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(d);
@@ -181,26 +181,30 @@ function nflRecord(games: NflGame[], team: string): { w: number; l: number; t: n
   return { w, l, t, pf, pa, gp: w + l + t };
 }
 
-const recordText = (r: { w: number; l: number; t: number }) => `${r.w}–${r.l}${r.t ? `–${r.t}` : ""}`;
+/** A slot written as a word for the owner line: slotWord() for the known keys and stored labels ("Flex",
+ *  "Superflex", "DEF"), a position code as it is, anything else title-cased from the league's own label. */
+function slotPhrase(ctx: LeagueContext, slot: string): string {
+  const def = ctx.settings.roster.slots.find((s) => s.key === slot);
+  const key = slot.toUpperCase();
+  if (key === "IDP_FLEX" || key === "IDPFLEX") return "IDP Flex";
+  const known = (raw: string) => slotWord(raw) !== raw.trim();
+  if (known(key)) return slotWord(key);
+  if (/^[A-Z]{1,3}$/.test(key)) return posCode(key);
+  if (def?.label && known(def.label)) return slotWord(def.label);
+  return (def?.label ?? key).replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-/** "Starting at Flex" / "On the Bench" / "On Injured Reserve" / "On the Taxi Squad" */
-function slotWords(ctx: LeagueContext, status: string, slot: string | null): string {
+/**
+ * The owner line's slot words: "Starter" when he starts in his own position's slot (the band already says "Position:
+ * QB"), "Starting at Flex" in a shared slot, else "On the Bench" / "On Injured Reserve" / "On the Taxi Squad".
+ */
+function slotWords(ctx: LeagueContext, status: string, slot: string | null, pos: string): string {
   if (status === "IR") return "On Injured Reserve";
   if (status === "TAXI") return "On the Taxi Squad";
   if (!slot) return "On the Bench";
   const def = ctx.settings.roster.slots.find((s) => s.key === slot);
-  const key = slot.toUpperCase();
-  const word =
-    key === "FLEX"
-      ? "Flex"
-      : key === "SFLEX" || key === "SUPERFLEX"
-        ? "Superflex"
-        : key === "IDP_FLEX" || key === "IDPFLEX"
-          ? "IDP Flex"
-          : /^[A-Z]{1,3}$/.test(key)
-            ? posCode(key)
-            : (def?.label ?? key).replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-  return `Starting at ${word}`;
+  const own = def?.eligible?.length ? def.eligible.length === 1 && normalizePosition(def.eligible[0]) === pos : normalizePosition(slotWord(slot)) === pos;
+  return own ? "Starter" : `Starting at ${slotPhrase(ctx, slot)}`;
 }
 
 // ───────────────────────────── Head ─────────────────────────────
@@ -224,7 +228,7 @@ async function buildHead(b: Base): Promise<CardHead> {
         manager: managerFirstName(spot.team),
         abbrev: spot.team.abbrev,
         isMine: a.isMine,
-        slotWords: slotWords(ctx, spot.status, slot?.slot ?? null),
+        slotWords: slotWords(ctx, spot.status, slot?.slot ?? null, b.pos),
         salary: spot.salary,
         contractYears: spot.contractYears,
         thru: ctx.season + spot.contractYears - 1,
@@ -380,7 +384,8 @@ async function newsFor(b: Base, take: number): Promise<{ items: NewsLite[]; tota
           : h.includes(last) || (e.players.length === 1 && e.players[0]!.id === player.id);
       return {
         id: e.item.id,
-        headline: stripOutletCredit(e.item.headline) || e.item.headline,
+        // scores read with an en dash, as everywhere else on the card ("10–9")
+        headline: dashRecords(stripOutletCredit(e.item.headline) || e.item.headline),
         summary: e.item.summary ? stripOutletCredit(e.item.summary) || null : null,
         body: bodyOf.get(e.item.id) ?? null,
         analysis: e.item.analysis ? stripOutletCredit(e.item.analysis) || null : null,
@@ -451,7 +456,8 @@ async function buildOverview(b: Base, head: CardHead): Promise<CardOverview> {
       fromWeek = w + 1;
     }
     const c = startedCount({ playedWeeks: b.played, startedWeeks: startedWeeks.map((s) => s.week), fromWeek, throughWeek: ctx.week });
-    started = { label: startedLabel(head.owner), ...c };
+    // the owner as the band writes it ("Started by Avery - Gridiron Gang"), so the chip and the band name one team
+    started = { label: head.owner.isMine ? startedLabel(head.owner) : `Started by ${teamLabel(head.owner.name, head.owner.manager)}`, ...c };
   }
 
   // 3 · this week's matchup
@@ -461,7 +467,7 @@ async function buildOverview(b: Base, head: CardHead): Promise<CardOverview> {
     const raw = gameOf(games, ctx.week, team);
     const opp = g.opp;
     const rec = nflRecord(games, opp);
-    matchup.oppRecord = rec.gp ? recordText(rec) : null;
+    matchup.oppRecord = rec.gp ? record(rec.w, rec.l, rec.t) : null;
     const e = dvp?.get(pos, opp);
     const of = dvp?.teamCount[pos] ?? 0;
     if (e && of) matchup.oprk = { rank: e.rank, of, perGame: e.perGame, tone: rankTone(e.rank, of), words: rankWords(e.rank, of), allowed: allowedWords(e.rank, of) };
@@ -521,7 +527,7 @@ async function buildOverview(b: Base, head: CardHead): Promise<CardOverview> {
       thru: head.owner.thru,
       deadNow: dead.now,
       deadTotal: dead.total,
-      words: dropWords({ dead, mine: head.owner.isMine, ownerAbbrev: head.owner.abbrev, salary: head.owner.salary, capRoom, capAfter }),
+      words: dropWords({ dead, mine: head.owner.isMine, ownerAbbrev: teamLabel(head.owner.name, head.owner.manager), salary: head.owner.salary, capRoom, capAfter }),
     };
   }
 
@@ -543,7 +549,7 @@ async function buildOverview(b: Base, head: CardHead): Promise<CardOverview> {
   if (b.pos === "DEF" && team) {
     const r = nflRecord(games, team);
     defense = {
-      record: r.gp ? recordText(r) : "0–0",
+      record: r.gp ? record(r.w, r.l, r.t) : record(0, 0),
       scored: r.gp ? (r.pf / r.gp).toFixed(1) : "–",
       allowed: r.gp ? (r.pa / r.gp).toFixed(1) : "–",
       bye: head.byeWeek ? String(head.byeWeek) : "–",
@@ -844,7 +850,7 @@ async function buildContract(b: Base, head: CardHead): Promise<CardContract> {
       total: split.total,
       capNow,
       capAfter,
-      words: dropWords({ dead: split, mine: o.isMine, ownerAbbrev: o.abbrev, salary: o.salary, capRoom: capNow, capAfter }),
+      words: dropWords({ dead: split, mine: o.isMine, ownerAbbrev: teamLabel(o.name, o.manager), salary: o.salary, capRoom: capNow, capAfter }),
     };
     chips.push(`Salary: $${o.salary}`);
     chips.push(`${o.contractYears} Yr${o.contractYears === 1 ? "" : "s"} Left`);
@@ -868,7 +874,7 @@ async function buildContract(b: Base, head: CardHead): Promise<CardContract> {
       type: t.type,
       typeLabel: txTypeLabel(t.type),
       team: t.team,
-      description: dash(budgetWords(t.description)),
+      description: dashRecords(budgetWords(t.description)),
       trade: t.trade,
       tradeId: t.tradeId,
       salary: t.salary,

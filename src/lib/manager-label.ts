@@ -20,10 +20,16 @@ export function managerLabel(t: { placeholderManager?: string | null } | null | 
   return owner?.name ?? placeholderLabel(t) ?? "No manager";
 }
 
-/** The first word of a person's name ("Avery Quinn" → "Avery"), or null for an empty / missing name. */
+/**
+ * The first word of a person's name ("Avery Quinn" → "Avery"), or null for an empty / missing name. A name that
+ * starts with "The" and goes on ("The Commish") is a nickname: the whole name is the first name, never "The" (I-047).
+ * No other words are special: Al, Bo, Ed, Jo and An are real first names.
+ */
 export function firstNameOf(name: string | null | undefined): string | null {
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? first : null;
+  const words = name?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (!words.length) return null;
+  if (words.length > 1 && words[0]!.toLowerCase() === "the") return words.join(" ");
+  return words[0]!;
 }
 
 /** What managerFirstName reads: a team with its owner's name (TEAM_MANAGER_SELECT) and the import placeholder. */

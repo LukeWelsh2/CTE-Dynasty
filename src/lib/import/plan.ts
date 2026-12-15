@@ -35,20 +35,20 @@ export function importSettings(b: LeagueBundle): LeagueSettings {
 /** Plain-language lines for the review's "Settings" section. */
 export function settingsSummary(s: LeagueSettings): { label: string; value: string }[] {
   const slots = s.roster.slots.map((x) => (x.count > 1 ? `${x.count} ${x.label}` : x.label)).join(", ");
-  const scoring = s.scoring.rules.rec ? `${s.scoring.rules.rec} per reception` : "non-PPR";
+  const scoring = s.scoring.rules.rec ? `${s.scoring.rules.rec} per reception` : "no points per reception";
   return [
-    { label: "Rules preset", value: "CTE rules" },
+    { label: "Rules Preset", value: "CTE rules" },
     { label: "Teams", value: `${s.general.teamCount} · ${s.general.divisions.length} divisions${s.general.conferences.length ? ` in ${s.general.conferences.length} conferences` : ""}` },
     { label: "Starters", value: `${slots} · bench ${s.roster.benchSize} · IR ${s.roster.irSlots}` },
-    { label: "Scoring", value: `${scoring}, ${s.scoring.rules.pass_td ?? 0}-pt passing TDs` },
-    { label: "Salary cap", value: `$${s.salaryCap.cap}${s.salaryCap.enforceInSeason ? "" : " (soft in season: trades and pickups may go over)"}` },
-    { label: "FAB", value: `$${s.waivers.faabBudget} per team, ${s.waivers.priorityType === "RESET_WEEKLY_BY_RECORD" ? "priority by reverse standings" : "rolling priority"}` },
-    { label: "Regular season", value: `Weeks ${s.general.firstWeek}-${s.general.regularSeasonWeeks}, trade deadline Week ${s.trades.deadlineWeek ?? "—"}` },
+    { label: "Scoring", value: `${scoring}, ${s.scoring.rules.pass_td ?? 0}-point passing touchdowns` },
+    { label: "Salary Cap", value: `$${s.salaryCap.cap}${s.salaryCap.enforceInSeason ? "" : " (soft in season: trades and pickups may go over)"}` },
+    { label: "Waiver Budget", value: `$${s.waivers.faabBudget} per team, ${s.waivers.priorityType === "RESET_WEEKLY_BY_RECORD" ? "priority by reverse standings" : "rolling priority"}` },
+    { label: "Regular Season", value: `Weeks ${s.general.firstWeek}–${s.general.regularSeasonWeeks}, trade deadline Week ${s.trades.deadlineWeek ?? "—"}` },
     {
       label: "Playoffs",
       value: `${s.playoffs.teams} teams from Week ${s.playoffs.startWeek}${s.playoffs.seeding === "CONFERENCE" ? `, ${Math.floor(s.playoffs.teams / Math.max(1, s.general.conferences.length))} per conference` : ""}${s.playoffs.thirdPlaceGame ? ", 3rd-place game" : ""}`,
     },
-    { label: "Rookie draft", value: `${s.draft.rookie.rounds} rounds, picks tradable ${s.trades.futurePickYears} years ahead` },
+    { label: "Rookie Draft", value: `${s.draft.rookie.rounds} rounds, picks tradable ${s.trades.futurePickYears} years ahead` },
   ];
 }
 
@@ -543,7 +543,7 @@ export function importBlockers(plan: ImportPlan, res: ImportResolutions, resolve
   }
   if (!res.myTeamKey || !plan.teams.some((t) => t.key === res.myTeamKey)) out.push("Choose which team is yours.");
   out.push(...waiverOrderProblems(res.waiver, plan.teams.map((t) => t.key)));
-  for (const [k, v] of Object.entries(res.fab)) if (v !== null && v !== undefined && (!Number.isInteger(v) || v < 0 || v > 100000)) out.push(`Remaining FAB for ${plan.teams.find((t) => t.key === k)?.teamName ?? k} must be a whole number of dollars.`);
+  for (const [k, v] of Object.entries(res.fab)) if (v !== null && v !== undefined && (!Number.isInteger(v) || v < 0 || v > 100000)) out.push(`Remaining waiver budget for ${plan.teams.find((t) => t.key === k)?.teamName ?? k} must be a whole number of dollars.`);
   const badRecords = plan.standings.filter((s) => !s.recordOk || !s.pointsOk);
   if (badRecords.length && !res.acceptStandings) out.push(`${badRecords.length} team${badRecords.length === 1 ? "'s" : "s'"} standings don't match the file: check them, then confirm.`);
   return out;

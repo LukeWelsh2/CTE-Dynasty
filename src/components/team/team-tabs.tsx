@@ -2,7 +2,7 @@
 // Roster Grid as the kit's chip row (seven labels never fit a 360px segmented control, so TabLinks scrolls them and
 // centres the active chip). `teamId` keeps a commissioner on the team they're managing (?team=) on every tab that
 // reads it; Keepers appears only when the league uses keepers. Every tab is also in the Roster tab's More sheet.
-import { Skeleton, TabLinks } from "@/components/ui/core";
+import { SectionBarSkeleton, Skeleton, TabLinks, TabStripSkeleton } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 
 export type TeamTab = "roster" | "insights" | "contracts" | "picks" | "keepers" | "teams" | "grid";
@@ -26,24 +26,19 @@ export function TeamTabs({ active, teamId, keepers = true, className }: { active
 }
 
 /**
- * The loading state of a team sub-page (v4 anatomy): the large title, the chip row, a KPI trio and grey section
- * bars over flat rows. Same sizes as the real pages so nothing jumps when they stream in.
+ * The loading state of a team sub-page (Press Box anatomy): the kicker line over the italic caps title, the tab strip,
+ * the KPI strip and ruled section heads over flat rows. Same sizes as the real pages so nothing jumps when they stream
+ * in.
  */
 export function TeamSubPageSkeleton({ title, kpis = 3, sections = 2, rows = 4, chips = true }: { title: string; kpis?: number; sections?: number; rows?: number; chips?: boolean }) {
   return (
     <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Loading {title}…</span>
-      <div className="mb-4 sm:mb-6">
-        <div className="text-large-title text-ink">{title}</div>
-        <Skeleton className="mt-2 h-3.5 w-48 max-w-full" />
+      <div className="mb-4">
+        <Skeleton className="mb-1 h-4 w-48 max-w-full" />
+        <div className="t-display t-italic-pad text-ink">{title}</div>
       </div>
-      {chips && (
-        <div className="mb-4 flex gap-2 overflow-hidden">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-8 w-20 shrink-0 rounded-full" />
-          ))}
-        </div>
-      )}
+      {chips && <TabStripSkeleton tabs={5} className="mb-4" />}
       {kpis > 0 && (
         <div className={cn("mb-5 grid gap-2", kpis === 2 ? "grid-cols-2" : kpis === 3 ? "grid-cols-3" : "grid-cols-4")}>
           {Array.from({ length: kpis }, (_, i) => (
@@ -56,7 +51,7 @@ export function TeamSubPageSkeleton({ title, kpis = 3, sections = 2, rows = 4, c
       )}
       {Array.from({ length: sections }, (_, s) => (
         <div key={s} className="mb-5">
-          <Skeleton className="h-8 w-full rounded-md" />
+          <SectionBarSkeleton />
           <ul>
             {Array.from({ length: rows }, (_, i) => (
               <li key={i} className="flex min-h-14 items-center gap-3 border-b border-line py-2 last:border-b-0">

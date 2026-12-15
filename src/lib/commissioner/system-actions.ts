@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { JOBS, runJob } from "@/lib/jobs/registry";
+import { JOBS, jobTitle, runJob } from "@/lib/jobs/registry";
+import { jobOutputWords } from "@/lib/commissioner/audit-labels";
 import { emailLayout, sendEmail } from "@/lib/email";
 import { leagueUserIds, notify, pushEnabled, sendPushToUser } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
@@ -23,11 +24,15 @@ export async function runJobNow(raw: { name: string }): Promise<ActionResult<{ o
     const started = Date.now();
     const output = await runJob(name);
     const secs = ((Date.now() - started) / 1000).toFixed(1);
+    // the audit summary keeps the job's id: auditDetail (audit-labels.ts) reads "id (secs): output" and names the job
+    // with jobTitle when it shows the row; the toasts name it here ("Player News finished in 1.4s: news 2, injuries 5")
     await audit(db, ctx, "job.run", { targetType: "job", targetId: name, details: { summary: `${name} (${secs}s): ${output.slice(0, 160)}` } });
     revalidateSystem();
-    if (output.startsWith("error:")) return { ok: false, error: `${name} failed after ${secs}s — ${output.slice(7, 300)}` };
-    if (output.startsWith("skipped")) return { ok: false, error: `${name} is already running.` };
-    return { ok: true, message: `${name} finished in ${secs}s: ${output.slice(0, 200)}`, data: { output } };
+    const title = jobTitle(name);
+    if (output.startsWith("error:")) return { ok: false, error: `${title} failed after ${secs}s — ${output.slice(7, 300)}` };
+    if (output.startsWith("skipped")) return { ok: false, error: `${title} is already running.` };
+    const words = jobOutputWords(output);
+    return { ok: true, message: `${title} finished in ${secs}s${words ? `: ${words}` : ""}`, data: { output } };
   } catch (e) {
     return fail(e);
   }

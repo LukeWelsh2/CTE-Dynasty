@@ -6,13 +6,14 @@ import { designationApplies, experienceNextSeason, keeperContractYears, keeperSa
 export const PHASES = ["PRESEASON", "REGULAR", "PLAYOFFS", "OFFSEASON", "KEEPER"] as const;
 export type Phase = (typeof PHASES)[number];
 
+/** Each phase's name (Title Case: the phase picker and the rollover warning show it) and what it means. */
 export const PHASE_INFO: Record<Phase, { label: string; description: string }> = {
   PRESEASON: {
     label: "Preseason",
     description: "Before Week 1. Salary auction and rookie draft happen here; lineups don't score yet.",
   },
   REGULAR: {
-    label: "Regular season",
+    label: "Regular Season",
     description: "Weekly matchups count toward the standings. Waivers run on schedule and the trade deadline applies.",
   },
   PLAYOFFS: {
@@ -24,7 +25,7 @@ export const PHASE_INFO: Record<Phase, { label: string; description: string }> =
     description: "The season is over. Offseason trades and adds follow league rules. Roll over when you're ready to start the next league year.",
   },
   KEEPER: {
-    label: "Keeper window",
+    label: "Keeper Window",
     description: "Managers designate which expiring players to keep before the keeper deadline. Roll over after the deadline.",
   },
 };
@@ -37,7 +38,7 @@ export function isPhase(v: string): v is Phase {
 export function rolloverPhaseProblem(phase: string, force: boolean): string | null {
   if (phase === "OFFSEASON" || phase === "KEEPER") return null;
   if (force) return null;
-  return `The league is in the ${PHASE_INFO[phase as Phase]?.label ?? phase} phase. Move it to Offseason or Keeper window first, or force the rollover.`;
+  return `The league is in the ${PHASE_INFO[phase as Phase]?.label ?? phase} phase. Move it to Offseason or Keeper Window first, or force the rollover.`;
 }
 
 export interface RolloverSpot {

@@ -26,13 +26,14 @@ export function FallbackImg({ src, alt, className, style, fallback }: { src: str
   return <img ref={ref} src={src} alt={alt} className={className} style={style} onError={() => setFailedSrc(src)} />;
 }
 
-/** The blue "CTE" squircle (r9 at 32px, scaled). */
+/** The blue "CTE" squircle (r9 at 32px, scaled): the letters in the voice face at 700 (the Press Box lockup's wordmark
+ *  face), sized with the mark; the fixed brand blue in both themes (it is the logo, not the interactive accent). */
 export function CteMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cx("flex shrink-0 items-center justify-center bg-brand-600 font-extrabold tracking-[-0.04em] text-white", className)}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.34), borderRadius: Math.round((size * 9) / 32) }}
+      className={cx("flex shrink-0 items-center justify-center bg-brand-600 font-voice font-bold leading-none text-white", className)}
+      style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * 0.38)), borderRadius: Math.round((size * 9) / 32) }}
     >
       CTE
     </span>

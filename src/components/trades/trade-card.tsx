@@ -43,11 +43,12 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-/** Round glyph for a draft pick ("R2"): a grey disc the size of a headshot so rows line up. */
+/** Round glyph for a draft pick ("R2"): a grey disc the size of a headshot so rows line up. PickIcon and FabIcon stay
+ *  voice asset glyphs (the label face, scaled with the disc): they are assets, not team crests (Press Box C6). */
 export function PickIcon({ round, size = 40 }: { round: number | string | null | undefined; size?: number }) {
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-label font-bold leading-none text-muted"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-voice font-bold leading-none text-muted"
       style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.28)) }}
       aria-hidden
     >
@@ -60,7 +61,7 @@ export function PickIcon({ round, size = 40 }: { round: number | string | null |
 export function FabIcon({ size = 40 }: { size?: number }) {
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-label font-bold leading-none text-muted"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-voice font-bold leading-none text-muted"
       style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.3)) }}
       aria-hidden
     >
@@ -185,7 +186,7 @@ export function AssetLine({
     meta = asset.pick?.usedBy ? (
       <span className="min-w-0 truncate">
         Used{asset.pick.pickInRound ? ` at ${asset.pick.round}.${String(asset.pick.pickInRound).padStart(2, "0")}` : ""}:{" "}
-        <Link href={`/players/${asset.pick.usedBy.id}`} className="font-semibold text-brand-600 hover:underline dark:text-brand-400">
+        <Link href={`/players/${asset.pick.usedBy.id}`} className="font-semibold text-accent hover:underline">
           {asset.pick.usedBy.fullName}
         </Link>{" "}
         ({asset.pick.usedBy.position})
@@ -196,7 +197,7 @@ export function AssetLine({
     if (from) note = <TeamPhrase before="from" team={from} className="mt-0.5 text-footnote text-muted" />;
   } else {
     icon = <FabIcon size={size} />;
-    title = <span className="numeral text-headline text-ink">${asset.faabAmount ?? 0}</span>;
+    title = <span className="t-figure text-figure text-ink">${asset.faabAmount ?? 0}</span>;
     meta = <span>Waiver Budget</span>;
     if (from) note = <TeamPhrase before="from" team={from} className="mt-0.5 text-footnote text-muted" />;
   }
@@ -396,7 +397,7 @@ export function TradeCard({
         <StatusBadge status={trade.status} />
         {trade.parentTradeId && <Badge tone="purple">Counter</Badge>}
         <span className="min-w-0 flex-1 truncate text-callout text-ink">{when}</span>
-        <span className="shrink-0 text-callout text-brand-600 dark:text-brand-400">Details</span>
+        <span className="shrink-0 text-callout text-accent">Details</span>
       </Link>
       {open && (proposer || (left && left !== "ended")) && (
         <p className="flex flex-wrap items-center gap-x-1 px-4 pt-2 text-footnote">
@@ -425,10 +426,11 @@ export function TradeCard({
                   <TeamLogo team={t} size={32} />
                 </span>
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} title={teamLabel(t.name, t.manager)} className="text-headline text-ink" />
+                  {/* the full name on up to two lines (a phone card has room for two beside Salary In), never cut to "Blindside Ban…" */}
+                  <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} wrap title={teamLabel(t.name, t.manager)} className="line-clamp-2 min-w-0 text-headline text-ink" />
                   {mine && <YouTag />}
                   {trade.status === "PROPOSED" && (
-                    <span className={cn("shrink-0 font-label text-label uppercase", t.accepted ? "text-win" : "text-muted")}>{t.accepted ? "Accepted" : "Waiting"}</span>
+                    <span className={cn("shrink-0 t-label", t.accepted ? "text-win" : "text-muted")}>{t.accepted ? "Accepted" : "Waiting"}</span>
                   )}
                 </span>
                 <BarTotal label="Salary In" value={money(salaryIn(trade, t.teamId))} />

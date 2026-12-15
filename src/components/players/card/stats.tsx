@@ -1,12 +1,46 @@
 "use client";
-// Player card (S4-F) Stats tab: Stats & Projections, Ranks, Splits, the season's stats by group, every week's stat
-// line and the rest-of-season projections (the old Projections tab). Tables scroll sideways inside their box with a
-// sticky first column; the page never scrolls sideways.
+// Player card (S4-F) Stats tab: Stats & Projections (the home of the YTD / this week / rest-of-season lines; Overview
+// keeps only the ROS total), Ranks, Splits, the season's stats by group, every week's stat line and the
+// rest-of-season projections (the old Projections tab). Tables scroll sideways inside their box with a sticky first
+// column; the page never scrolls sideways.
 import { SectionHeader, StatTile } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 import { KV, pts, statText } from "./bits";
-import { StatsTable } from "./overview";
-import type { CardHead, CardStats } from "./types";
+import type { CardHead, CardOverview, CardStats } from "./types";
+
+/** This season's totals, this week's projection and the rest of the season's, in league points and stat columns. */
+export function StatsTable({ cols, rows, first = "Stats" }: { cols: CardOverview["table"]["cols"]; rows: CardOverview["table"]["rows"]; first?: string }) {
+  return (
+    <div className="scroll-thin -mx-4 overflow-x-auto" data-no-sheet-drag="">
+      <table className="tbl min-w-full whitespace-nowrap">
+        <thead>
+          <tr>
+            <th className="tbl-sticky pl-4">{first}</th>
+            <th className="num">Fpts</th>
+            {cols.map((c) => (
+              <th key={c.key} className="num" title={c.label}>
+                {c.short}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className={cn(r.proj && "text-muted")}>
+              <td className="tbl-sticky pl-4 text-ink">{r.label}</td>
+              <td className="num font-semibold text-ink">{pts(r.pts)}</td>
+              {r.values.map((v, i) => (
+                <td key={cols[i]!.key} className="num">
+                  {statText(v)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function StatsTab({ head, data }: { head: CardHead; data: CardStats }) {
   const table = data.table;
@@ -27,16 +61,7 @@ export function StatsTab({ head, data }: { head: CardHead; data: CardStats }) {
         />
         <div className="grid grid-cols-3 gap-1">
           {data.ranks.map((r) => (
-            <StatTile
-              key={r.label}
-              label={r.label}
-              className="text-center"
-              value={
-                <span className="text-headline-lg">
-                  {r.value} <span className="text-footnote font-normal text-muted">{r.sub}</span>
-                </span>
-              }
-            />
+            <StatTile key={r.label} label={r.label} className="text-center" size="md" value={r.value} sub={r.sub || undefined} />
           ))}
         </div>
       </section>
@@ -53,7 +78,7 @@ export function StatsTab({ head, data }: { head: CardHead; data: CardStats }) {
         )}
         {data.splitList.length > 0 && (
           <div className="mt-3">
-            <p className="mb-1 font-label text-label uppercase text-muted">Per Game</p>
+            <p className="mb-1 t-label text-muted">Per Game</p>
             <Table first="Split" cols={data.splits.cols} rows={data.splits.rows.map((r) => ({ key: r.label, label: r.label, pts: r.pts, values: r.values }))} />
           </div>
         )}
@@ -100,7 +125,7 @@ export function StatsTab({ head, data }: { head: CardHead; data: CardStats }) {
           infoTitle="Projections"
           action={
             <span className="text-footnote text-muted">
-              ROS <b className="numeral text-headline text-ink">{pts(data.projections.rosTotal)}</b> · Wk {data.projections.rosFrom}–{data.projections.rosTo}
+              <span className="t-label">ROS</span> <b className="t-figure text-figure-md text-ink">{pts(data.projections.rosTotal)}</b> · Wk {data.projections.rosFrom}–{data.projections.rosTo}
             </span>
           }
         />

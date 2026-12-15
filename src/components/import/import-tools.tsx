@@ -1,6 +1,6 @@
 "use client";
 // Client widgets for /commissioner/import: the bundle upload, a draft's roster-CSV replacement, discard / delete /
-// open-league buttons, and the imported league's accuracy tools (remaining FAB, pick confirmation).
+// open-league buttons, and the imported league's accuracy tools (remaining waiver budget, pick confirmation).
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -49,22 +49,23 @@ async function readFile(f: File): Promise<string> {
 }
 
 /**
- * "Create your own account to import with" — for a demo commissioner, who can't import: makes (or shows again) a
- * one-use co-commissioner sign-up link to this league with no team, valid 24 hours, with a Copy button.
+ * "Create Your Own Account to Import With" — for a demo commissioner, who can't import: makes (or shows again) a
+ * one-use co-commissioner sign-up link to this league with no team, valid 24 hours, with a Copy button. Flat on the
+ * page (no box of its own): a heading, the numbered steps and the button.
  */
 export function OwnerSignupLink({ initial }: { initial: { link: string; expires: string } | null }) {
   const [pending, start] = useTransition();
   const [link, setLink] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="mt-3 space-y-3 rounded-lg border border-line bg-sunken p-3">
+    <div className="space-y-3">
       <div>
-        <p className="text-headline text-ink sm:text-sm">Create your own account to import with</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-footnote text-muted">
+        <h3 className="text-headline text-ink">Create Your Own Account to Import With</h3>
+        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-callout text-muted">
           <li>Make a sign-up link below. It works once, for 24 hours.</li>
           <li>Open the link in a private window, or here after signing out.</li>
           <li>Create your account with your own email. It joins this league as a co-commissioner without a team.</li>
-          <li>Signed in as yourself, come back to Commish › Import league and upload the file.</li>
+          <li>Signed in as yourself, come back to Commish › Import League and upload the file.</li>
         </ol>
       </div>
       {error && (
@@ -76,7 +77,7 @@ export function OwnerSignupLink({ initial }: { initial: { link: string; expires:
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <input readOnly value={link.link} aria-label="Your sign-up link" className="input h-10 min-w-0 flex-1 font-mono text-footnote" onFocus={(e) => e.currentTarget.select()} />
-            <CopyButton text={link.link} label="Copy link" />
+            <CopyButton text={link.link} label="Copy Link" />
           </div>
           <p className="text-footnote text-muted">One use · expires {link.expires}</p>
         </div>
@@ -99,7 +100,7 @@ export function OwnerSignupLink({ initial }: { initial: { link: string; expires:
           }
         >
           {pending ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />}
-          {pending ? "Making the link…" : "Make my sign-up link"}
+          {pending ? "Making the Link…" : "Make My Sign-Up Link"}
         </button>
       )}
     </div>
@@ -129,7 +130,7 @@ export function BundleUpload() {
     <div className="space-y-3">
       <label className={cn(buttonClass("primary", "md"), "w-full cursor-pointer justify-center sm:w-auto", pending && "pointer-events-none opacity-60")}>
         {pending ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />}
-        {pending ? "Checking the file…" : "Choose league file (.json)"}
+        {pending ? "Checking the File…" : "Choose League File (.json)"}
         <input
           ref={input}
           type="file"
@@ -146,11 +147,11 @@ export function BundleUpload() {
       </label>
       {fileName && <p className="text-footnote text-muted">{fileName}</p>}
       <details className="group">
-        <summary className="cursor-pointer list-none text-callout font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">Or paste the file&apos;s text</summary>
+        <summary className="cursor-pointer list-none text-callout font-semibold text-accent [&::-webkit-details-marker]:hidden">Or Paste the File&apos;s Text</summary>
         <div className="mt-2 space-y-2">
           <textarea className="input min-h-[120px] font-mono text-footnote" value={text} onChange={(e) => setText(e.target.value)} placeholder='{"format":"cte-league-bundle","version":1,…}' aria-label="League file JSON" />
           <button type="button" className={buttonClass("secondary", "sm")} disabled={pending || text.trim().length < 2} onClick={() => submit(text)}>
-            Check pasted file
+            Check Pasted File
           </button>
         </div>
       </details>
@@ -169,7 +170,7 @@ export function RosterCsvReplace({ runId }: { runId: string }) {
   return (
     <label className={cn(buttonClass("secondary", "sm"), "cursor-pointer", pending && "pointer-events-none opacity-60")}>
       {pending ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />}
-      Replace rosters from a roster CSV
+      Replace Rosters from a Roster CSV
       <input
         type="file"
         accept=".csv,text/csv"
@@ -200,7 +201,7 @@ export function DiscardDraftButton({ runId }: { runId: string }) {
       }}
     >
       {pending && <Loader2 size={14} className="animate-spin" />}
-      Discard draft
+      Discard Draft
     </button>
   );
 }
@@ -213,14 +214,14 @@ export function DeleteImportedLeague({ runId, leagueName, scope }: { runId: stri
   return (
     <>
       <button type="button" className={buttonClass("danger", "sm")} onClick={() => setOpen(true)}>
-        <Trash2 size={14} /> Delete imported league
+        <Trash2 size={14} /> Delete Imported League
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Delete imported league">
+      <Modal open={open} onClose={() => setOpen(false)} title="Delete Imported League">
         <div className="space-y-3 text-callout">
           <p>
             This permanently deletes <b>{leagueName}</b> and everything in it. Accounts are kept; members lose access to this league. Other leagues are not touched.
           </p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-footnote">
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-tile bg-sunken px-3 py-2 text-footnote">
             {scope.map((s) => (
               <li key={s.label} className="flex justify-between gap-2">
                 <span className="text-muted">{s.label}</span>
@@ -243,7 +244,7 @@ export function DeleteImportedLeague({ runId, leagueName, scope }: { runId: stri
               onClick={() => run(() => deleteImportedLeagueAction(runId, typed), () => setOpen(false))}
             >
               {pending && <Loader2 size={14} className="animate-spin" />}
-              Delete league
+              Delete League
             </button>
           </div>
         </div>
@@ -252,7 +253,7 @@ export function DeleteImportedLeague({ runId, leagueName, scope }: { runId: stri
   );
 }
 
-/** A team's unknown remaining FAB ("—") with an inline editor ($0 to the season budget `max`). */
+/** A team's unknown remaining waiver budget ("–") with an inline editor ($0 to the season budget `max`). */
 export function FabSetter({ teamId, value, unknown, max }: { teamId: string; value: number; unknown: boolean; max: number }) {
   const [amount, setAmount] = useState(unknown ? "" : String(value));
   const { pending, run } = useRun();
@@ -273,11 +274,11 @@ export function FabSetter({ teamId, value, unknown, max }: { teamId: string; val
         value={amount}
         onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
         placeholder="—"
-        aria-label="Remaining FAB"
+        aria-label="Remaining Waiver Budget"
         aria-invalid={amount !== "" && !valid}
         title={`$0 to $${max}`}
       />
-      <button type="submit" className={buttonClass("secondary", "xs")} disabled={!valid || pending || (!unknown && n === value)} aria-label="Save remaining FAB">
+      <button type="submit" className={buttonClass("secondary", "xs")} disabled={!valid || pending || (!unknown && n === value)} aria-label="Save Remaining Waiver Budget">
         {pending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
       </button>
     </form>
@@ -303,23 +304,23 @@ export function PickReview({ pickId, ownerId, teams, note, conditional }: { pick
         </select>
         {to !== ownerId ? (
           <button type="button" className={buttonClass("primary", "sm")} disabled={pending} onClick={() => run(() => changePickOwner({ pickId, toTeamId: to }))}>
-            Move pick
+            Move Pick
           </button>
         ) : (
           <button type="button" className={buttonClass("primary", "sm")} disabled={pending} onClick={() => run(() => confirmPickAction({ pickId }))}>
-            <Check size={14} /> Confirm owner
+            <Check size={14} /> Confirm Owner
           </button>
         )}
       </div>
       <details>
-        <summary className="cursor-pointer text-footnote font-semibold text-brand-600 dark:text-brand-400">Edit note</summary>
+        <summary className="cursor-pointer text-footnote font-semibold text-accent">Edit Note</summary>
         <div className="mt-2 space-y-2">
           <textarea className="input min-h-[64px] text-footnote" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Pick note" />
           <label className="flex items-center gap-2 text-footnote">
-            <input type="checkbox" checked={cond} onChange={(e) => setCond(e.target.checked)} /> Conditional
+            <input type="checkbox" className="accent-accent" checked={cond} onChange={(e) => setCond(e.target.checked)} /> Conditional
           </label>
           <button type="button" className={buttonClass("secondary", "sm")} disabled={pending} onClick={() => run(() => updatePickNoteAction({ pickId, note: text, conditional: cond }))}>
-            Save note
+            Save Note
           </button>
         </div>
       </details>

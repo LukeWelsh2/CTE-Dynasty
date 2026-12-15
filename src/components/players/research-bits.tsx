@@ -24,6 +24,8 @@ export interface CellPlayer {
 /**
  * Player identity: headshot (opens the quick card) · name (links to the profile) · position pill + NFL team + red
  * injury letter, then an optional extra line. `badge` uses the NFL-logo headshot of the Roster pattern (phone rows).
+ * The name's link stretches over the whole cell (I-164): give the table cell `relative` so the hit area is the row's
+ * height; the photo button and anything interactive in `extra` / `sub` sit above it (`relative z-[1]`).
  */
 export function PlayerCell({
   player,
@@ -50,15 +52,19 @@ export function PlayerCell({
   className?: string;
 }) {
   return (
-    <div className={cn("flex min-w-0 items-center gap-2.5", className)}>
-      <PlayerCardButton playerId={player.id} playerName={player.fullName}>
+    <div className={cn("group/cell flex min-w-0 items-center gap-2.5", className)}>
+      <PlayerCardButton playerId={player.id} playerName={player.fullName} className="relative z-[1]">
         {badge ? <HeadshotBadge player={player} nflTeam={player.team} size={size} /> : <PlayerHeadshot player={player} size={size} />}
       </PlayerCardButton>
       <div className="min-w-0 flex-1">
         <Link
           href={`/players/${player.id}`}
           title={player.fullName}
-          className={cn("block truncate font-semibold leading-5 hover:underline", badge ? "text-headline font-bold" : "text-callout", mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}
+          className={cn(
+            "block truncate font-semibold leading-5 after:absolute after:inset-0 after:content-[''] group-hover/cell:underline focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent",
+            badge ? "text-headline font-bold" : "text-callout",
+            mine ? "text-accent" : "text-ink",
+          )}
         >
           {short ? shortName(player.fullName, player.position) : player.fullName}
         </Link>

@@ -346,9 +346,10 @@ export function UrlSelect({ param, value, options, label, className }: { param: 
   const sp = useSearchParams();
   return (
     <label className={cn("flex min-w-0 items-center gap-2", className)}>
-      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
+      <span className="whitespace-nowrap t-label text-muted">{label}</span>
+      {/* 16px below lg so a phone never zooms on focus; 44px tall on phones */}
       <select
-        className="input h-10 min-w-0 flex-1 py-0 text-callout"
+        className="input h-11 min-w-0 flex-1 py-0 md:h-10 lg:text-callout"
         value={value}
         onChange={(e) => {
           const q = new URLSearchParams(sp.toString());

@@ -1,10 +1,14 @@
 // Background job registry. Jobs run in-process (started from src/instrumentation.ts) using croner.
 // Each job returns an optional status message. Run one manually with: npm run job -- <name>
+import { Cron } from "croner";
 import { db } from "@/lib/db";
 import { getNflState } from "@/lib/nfl/state";
 
 export interface JobDef {
+  /** the job's id (npm run job -- <name>; JobRun rows): shown only behind an ⓘ */
   name: string;
+  /** what the commissioner pages call it (Title Case) */
+  title: string;
   /** croner pattern (6 fields = with seconds). Times are in America/New_York. */
   schedule: string;
   description: string;
@@ -26,6 +30,7 @@ async function resyncGames(season: number, weeks: number[]): Promise<string> {
 export const JOBS: JobDef[] = [
   {
     name: "sync-players",
+    title: "Player Updates",
     schedule: "15 4 * * *",
     description: "Refresh every NFL player (team, injury, depth chart, bio) from Sleeper",
     run: async () => {
@@ -35,6 +40,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-games",
+    title: "NFL Games",
     schedule: "7 * * * *",
     description: "Refresh this week's and next week's NFL games, kickoff times and game lines",
     run: async () => {
@@ -47,6 +53,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-projections",
+    title: "Projections",
     schedule: "20 */6 * * *",
     description: "Refresh weekly projections for the current and next two weeks",
     run: async () => {
@@ -59,6 +66,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-stat-corrections",
+    title: "Stat Corrections",
     schedule: "30 5 * * *",
     description: "Re-pull last week's and this week's stats (stat corrections)",
     run: async () => {
@@ -77,6 +85,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-season-stats",
+    title: "Season Stats",
     schedule: "10 6 * * 2",
     description: "Re-pull every week of this season's stats (late stat corrections, exact missed field goal distances)",
     run: async () => {
@@ -105,13 +114,14 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-news",
+    title: "Player News",
     schedule: "*/10 * * * *",
     description: "Player news + injury reports",
     run: async () => {
       const { syncNewsAndInjuries } = await import("@/lib/sync/news");
       const result = await syncNewsAndInjuries();
       // "news.new" on every league's topic (Research › News: "↑ n New Stories"). The event bus is in-process, so only
-      // browsers connected to this server see it: a run from the dev server's schedule or Commissioner › Emails & Jobs
+      // browsers connected to this server see it: a run from the dev server's schedule or Commissioner › System
       // shows the pill, a CLI run (npm run job -- sync-news) never does.
       const { publishNewsArrivals } = await import("@/lib/players/news-live");
       await publishNewsArrivals(result).catch((e) => console.error("[sync-news] news.new", e));
@@ -120,6 +130,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "sync-trending",
+    title: "Trending Players",
     schedule: "25 * * * *",
     description: "Sleeper-wide most added / dropped players (last 24h) for the roster trends page",
     run: async () => {
@@ -129,6 +140,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "live-scoring",
+    title: "Live Scoring",
     schedule: `*/${LIVE_SECONDS} * * * * *`,
     description: "Live scoring poller: pulls in-game stats, updates matchups instantly, sends touchdown alerts",
     quiet: true,
@@ -139,6 +151,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "refresh-matchups",
+    title: "Matchup Projections",
     schedule: "*/15 * * * *",
     description: "Recompute projections and win probabilities for every league's current week",
     run: async () => {
@@ -148,6 +161,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "playoff-odds",
+    title: "Playoff Odds",
     schedule: "0 6 * * *",
     description: "Daily Monte Carlo playoff / championship odds and bracket update",
     run: async () => {
@@ -157,6 +171,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "process-waivers",
+    title: "Waivers",
     schedule: "1 * * * *",
     description: "Process waiver claims when a league's waiver run is due",
     run: async () => {
@@ -166,6 +181,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "trade-review",
+    title: "Trade Review",
     schedule: "*/5 * * * *",
     description: "Complete trades whose review period ended, expire stale offers",
     run: async () => {
@@ -175,6 +191,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "draft-clock",
+    title: "Draft Clock",
     schedule: "*/2 * * * * *",
     description: "Live draft timers: close auction lots, autopick expired rookie draft picks",
     quiet: true,
@@ -185,6 +202,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "rookie-rankings",
+    title: "Rookie Rankings",
     schedule: "45 6 * * *",
     description: "Recompute rookie rankings and snapshot movement (offseason)",
     run: async () => {
@@ -194,6 +212,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "keeper-deadlines",
+    title: "Keeper Deadlines",
     schedule: "5 * * * *",
     description: "Keeper window reminders and deadline lock",
     run: async () => {
@@ -203,6 +222,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "lineup-warnings",
+    title: "Lineup Warnings",
     schedule: "0 * * * *",
     description: "Warn managers starting injured / bye-week players before kickoff",
     run: async () => {
@@ -212,6 +232,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "weekly-recap",
+    title: "Weekly Recap",
     schedule: "10 * * * *",
     description: "Generate + email the weekly recap when the league's recap day/hour arrives",
     run: async () => {
@@ -221,6 +242,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "cleanup",
+    title: "Clean-Up",
     schedule: "40 3 * * *",
     description: "Delete expired sessions, old job logs, uploaded images nothing uses any more",
     run: async () => {
@@ -233,6 +255,7 @@ export const JOBS: JobDef[] = [
   },
   {
     name: "proposal-deadlines",
+    title: "Rule Vote Deadlines",
     schedule: "7 * * * *",
     description: "Announce rule-suggestion votes whose deadline passed and remind the commissioner to decide",
     run: async () => {
@@ -241,6 +264,35 @@ export const JOBS: JobDef[] = [
     },
   },
 ];
+
+/** A job's display name ("Player Updates") from its id ("sync-players"); an unknown id is returned as written. */
+export function jobTitle(name: string): string {
+  return JOBS.find((j) => j.name === name)?.title ?? name;
+}
+
+/** A job's usual gap between runs (ms), read from its cron: the gap between its next two firings after `from`, so a
+ *  weekly job reads 7 days and an hourly one 1 hour. null when the pattern can't be read. */
+export function jobIntervalMs(schedule: string, from: Date = new Date()): number | null {
+  try {
+    const runs = new Cron(schedule, { timezone: "America/New_York", paused: true }).nextRuns(2, from);
+    return runs.length === 2 ? runs[1].getTime() - runs[0].getTime() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Has the job missed its schedule? True when a job that records its runs has not started within about two of its
+ * intervals (plus 10 minutes for the scheduler's start-up), or has no recorded run at all. Quiet jobs record nothing,
+ * so they never count as overdue. Only meaningful while the scheduler is on.
+ */
+export function jobOverdue(job: Pick<JobDef, "schedule" | "quiet">, lastStartedAt: Date | null | undefined, now: Date = new Date()): boolean {
+  if (job.quiet) return false;
+  const gap = jobIntervalMs(job.schedule, now);
+  if (!gap) return false;
+  if (!lastStartedAt) return true;
+  return now.getTime() - lastStartedAt.getTime() > 2 * gap + 10 * 60_000;
+}
 
 const running = new Set<string>();
 

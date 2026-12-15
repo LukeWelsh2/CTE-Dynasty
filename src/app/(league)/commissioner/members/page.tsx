@@ -1,10 +1,12 @@
-// Members & invites — "Who runs each team, and is everyone in?". Summary strip (teams · managers · open teams ·
-// dues paid) → teams (phones: one row per team, tap for email, division, role and the manage buttons; md+: the
-// table) → dues ledger → invite form + league code → invites (phones: rows with their actions; md+: table).
+// Members & invites — "Who runs each team, and is everyone in?". Teams & Managers (its bar counts the open teams;
+// phones: one row per team, tap for email, division, role and the manage buttons; md+: the table with one Manage
+// button per row) → dues ledger (its bar counts who paid) → invite form + league code → invites (its bar counts the
+// open ones; phones: rows with their actions; md+: table). Each count lives on its own bar (no KPI strip).
+import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, EmptyState, MoreLink, PageHeader, Panel, TeamLogo, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { AddTeamForm, CopyButton, InviteForm, InviteRowActions, LeagueCodeReset, ResetLinkButton, RoleSelect, TeamActions } from "@/components/commissioner/members-tools";
 import { hasFullPowers } from "@/lib/commissioner/server";
@@ -15,10 +17,13 @@ import { cn, fmtMoney, timeAgo } from "@/lib/utils";
 import { appBaseUrl } from "@/lib/site";
 import { resetLinkBlockers } from "@/lib/commissioner/reset-link-data";
 import { managerLabel } from "@/lib/manager-label";
+import { CommishNav } from "@/components/commissioner/commish-nav";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 
-export const metadata = { title: "Members & Invites" };
+const PAGE = PAGE_TITLES["/commissioner/members"];
+export const metadata: Metadata = { title: PAGE.title };
 
-const ROLE: Record<string, string> = { COMMISSIONER: "Commissioner", CO_COMMISSIONER: "Co-commish", MANAGER: "Manager" };
+const ROLE: Record<string, string> = { COMMISSIONER: "Commissioner", CO_COMMISSIONER: "Co-Commissioner", MANAGER: "Manager" };
 
 export default async function MembersPage() {
   const ctx = await requireCommissioner();
@@ -58,81 +63,82 @@ export default async function MembersPage() {
     const usable = !i.usedAt && !expired && !taken;
     const usedBy = i.usedById ? members.find((m) => m.userId === i.usedById)?.user.name : null;
     const badge = i.usedAt ? (
-      <Badge tone="green">Used{usedBy ? ` · ${usedBy}` : ""}</Badge>
+      <Badge variant="status" tone="win">
+        Used{usedBy ? ` · ${usedBy}` : ""}
+      </Badge>
     ) : expired ? (
-      <Badge tone="neutral">Expired</Badge>
+      <Badge variant="status" tone="neutral">
+        Expired
+      </Badge>
     ) : taken ? (
-      <Badge tone="amber" title="This team already has a manager, so the invite can't be used">
-        Team taken
+      <Badge variant="status" tone="warn" title="This team already has a manager, so the invite can't be used">
+        Team Taken
       </Badge>
     ) : (
-      <Badge tone="brand">Open</Badge>
+      <Badge variant="status" tone="accent">
+        Open
+      </Badge>
     );
     return { expired, taken, usable, badge };
   };
   const openInvites = invites.filter((i) => inviteState(i).usable).length;
   const teamInfo = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto, logoUrl: t.logoUrl });
 
+  // the old KPI strip's counts, each on its own bar: open teams (Teams & Managers), dues paid (Dues), open invites
+  const teamsValue = openTeams.length ? `${openTeams.length} Open of ${teams.length}` : `${teams.length} of ${settings.general.teamCount} Teams`;
+
   return (
     <div>
-      <PageHeader title="Members" subtitle={`${league.name} · invites and dues`} />
-      <SummaryStrip
-        className={cn("mb-4", !showDues && "grid-cols-2 sm:grid-cols-4")}
-        items={[
-          { label: "Teams", value: teams.length, sub: `of ${settings.general.teamCount}`, href: "#teams" },
-          { label: "People", value: members.length, sub: teamless.length ? `${teamless.length} no team` : "members" },
-          { label: "Open", value: openTeams.length, tone: openTeams.length ? "bad" : undefined, sub: `${openInvites} invite${openInvites === 1 ? "" : "s"}`, href: "#invite" },
-          showDues
-            ? { label: "Dues", value: `${paid.size}/${teams.length}`, sub: "paid", href: "#dues", title: `${paid.size} of ${teams.length} teams paid ${fmtMoney(settings.general.leagueDues)} dues` }
-            : imported
-              ? { label: "Links", value: openInvites, sub: "team links open", href: "#invite" }
-              : { label: "Code", value: league.inviteCode, sub: "league code", href: "#code" },
-        ]}
-      />
+      <PageHeader title={PAGE.title} kicker={`${league.name} · Invites and Dues`} nav={<CommishNav active="/commissioner/members" />} />
+      <div className="space-y-8">
 
       <Panel
+        variant="bar"
         id="teams"
-        title="Teams & managers"
-        subtitle={`${teams.length} teams · every change is logged`}
-        info={<p>Rename a team, change a manager&apos;s role, give a team to a member without one, replace a manager with a fresh invite, or remove a manager. Every change is written to the action log.</p>}
-        noPad
-        className="mb-4"
+        title="Teams & Managers"
+        actions={<span className={cn(openTeams.length > 0 && "font-semibold text-warn")}>{teamsValue}</span>}
+        info={
+          <p>
+            Rename a team, change a manager&apos;s role, give a team to a member without one, replace a manager with a fresh invite, or remove a manager. Every change is written to
+            the action log.{members.length ? ` ${members.length} ${members.length === 1 ? "person is" : "people are"} in the league${teamless.length ? `, ${teamless.length} without a team` : ""}.` : ""}
+          </p>
+        }
       >
-        {/* phones: tap a team for its details and manage buttons */}
-        <ul className="divide-y divide-line/70 border-t border-line/70 md:hidden">
+        {/* phones and tablets: tap a team for its details and manage buttons (the table needs a desktop width) */}
+        <ul className="divide-y divide-line lg:hidden">
           {teams.map((t) => {
             const m = memberByTeam.get(t.id);
             const stale = m?.user.lastSeenAt ? now - m.user.lastSeenAt.getTime() > inactiveDays * 864e5 : false;
             return (
               <li key={t.id}>
                 <details className="group">
-                  <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
-                    <TeamLogo team={t} size={36} />
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
+                    <TeamLogo team={t} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-headline leading-5 text-ink" title={t.name}>
                         {t.name}
                       </span>
-                      <span className="block truncate text-footnote leading-[18px] text-muted">
+                      <span className="block truncate text-footnote text-muted">
                         {m ? (
                           <>
                             {m.user.name}
                             {m.role !== "MANAGER" ? ` · ${ROLE[m.role] ?? m.role}` : ""}
                             {" · "}
-                            <span className={cn(stale && "font-semibold text-amber-700 dark:text-amber-300")}>{m.user.lastSeenAt ? `${timeAgo(m.user.lastSeenAt)}${stale ? " · inactive" : ""}` : "never seen"}</span>
+                            <span className={cn(stale && "font-semibold text-warn")}>{m.user.lastSeenAt ? `${timeAgo(m.user.lastSeenAt, tz)}${stale ? " · inactive" : ""}` : "never seen"}</span>
                           </>
                         ) : (
-                          <span className="font-semibold text-amber-700 dark:text-amber-300">{managerLabel(t)}</span>
+                          <span className="font-semibold text-warn">{managerLabel(t)}</span>
                         )}
                       </span>
                     </span>
                     <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <div className="space-y-3 bg-sunken px-4 py-3">
-                    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-callout">
-                      <dt className="eyebrow pt-0.5">Abbrev</dt>
+                  <div className="mb-3 space-y-3 rounded-tile bg-sunken p-3">
+                    <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-callout">
+                      <dt className="eyebrow pt-0.5">Abbreviation</dt>
                       <dd className="font-semibold text-ink">{t.abbrev}</dd>
                       <dt className="eyebrow pt-0.5">Division</dt>
-                      <dd className="text-ink">{t.division ? divisionName.get(t.division) ?? <span className="text-amber-700 dark:text-amber-300">Unknown division</span> : <span className="text-muted">—</span>}</dd>
+                      <dd className="text-ink">{t.division ? divisionName.get(t.division) ?? <span className="text-warn">Unknown division</span> : <span className="text-muted">—</span>}</dd>
                       {m && (
                         <>
                           <dt className="eyebrow pt-0.5">Email</dt>
@@ -154,8 +160,8 @@ export default async function MembersPage() {
                       size="sm"
                       className="justify-start"
                     />
-                    <a href={`/teams/${t.id}`} className="link inline-flex min-h-8 items-center text-callout">
-                      Team page
+                    <a href={`/teams/${t.id}`} className="link inline-flex min-h-11 items-center text-callout">
+                      Team Page
                     </a>
                   </div>
                 </details>
@@ -163,16 +169,18 @@ export default async function MembersPage() {
             );
           })}
         </ul>
-        <div className="hidden overflow-x-auto border-t border-line/70 md:block">
-          <table className="tbl min-w-[860px]">
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="tbl min-w-[720px]">
             <thead>
               <tr>
                 <th className="tbl-sticky">Team</th>
                 <th>Division</th>
                 <th>Manager</th>
                 <th>Role</th>
-                <th>Last seen</th>
-                <th className="text-right">Actions</th>
+                <th>Last Seen</th>
+                <th className="text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -183,7 +191,7 @@ export default async function MembersPage() {
                   <tr key={t.id}>
                     <td className="tbl-sticky">
                       <span className="flex items-center gap-2">
-                        <TeamLogo team={t} size={28} />
+                        <TeamLogo team={t} size={24} />
                         <span className="min-w-0">
                           <a href={`/teams/${t.id}`} className="block truncate font-semibold hover:underline">
                             {/* the Manager column names an owner; an open team shows its manager to invite's first name */}
@@ -193,7 +201,7 @@ export default async function MembersPage() {
                         </span>
                       </span>
                     </td>
-                    <td className="text-footnote">{t.division ? divisionName.get(t.division) ?? <span className="text-amber-700 dark:text-amber-300">Unknown division</span> : <span className="text-muted">—</span>}</td>
+                    <td className="text-footnote">{t.division ? divisionName.get(t.division) ?? <span className="text-warn">Unknown division</span> : <span className="text-muted">—</span>}</td>
                     <td>
                       {m ? (
                         <span className="block min-w-0">
@@ -201,14 +209,16 @@ export default async function MembersPage() {
                           <span className="block truncate text-footnote text-muted">{m.user.email}</span>
                         </span>
                       ) : (
-                        <Badge tone="amber">Unowned</Badge>
+                        <Badge variant="status" tone="warn">
+                          Unowned
+                        </Badge>
                       )}
                     </td>
                     <td>{m ? <RoleSelect memberId={m.id} role={m.role} disabled={!canFull || m.userId === ctx.user.id} /> : <span className="text-footnote text-muted">—</span>}</td>
                     <td className="whitespace-nowrap text-footnote">
                       {m?.user.lastSeenAt ? (
-                        <span className={stale ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted"}>
-                          {timeAgo(m.user.lastSeenAt)}
+                        <span className={stale ? "font-semibold text-warn" : "text-muted"}>
+                          {timeAgo(m.user.lastSeenAt, tz)}
                           {stale ? " · inactive" : ""}
                         </span>
                       ) : (
@@ -223,6 +233,7 @@ export default async function MembersPage() {
                         divisions={settings.general.divisions}
                         canFull={canFull}
                         isSelf={m?.userId === ctx.user.id}
+                        variant="sheet"
                       />
                     </td>
                   </tr>
@@ -232,7 +243,7 @@ export default async function MembersPage() {
           </table>
         </div>
         {teams.length < settings.general.teamCount && canFull && (
-          <div className="border-t border-line/70 px-4 py-3">
+          <div className="border-t border-line py-3">
             <div className="eyebrow mb-2">
               {settings.general.teamCount - teams.length} open spot{settings.general.teamCount - teams.length === 1 ? "" : "s"} (league set to {settings.general.teamCount} teams)
             </div>
@@ -243,24 +254,24 @@ export default async function MembersPage() {
 
       {ledger.active && (
         <Panel
+          variant="bar"
           id="dues"
-          title="Dues, fines & fees"
+          title="Dues, Fines & Fees"
+          actions={showDues ? <span title={`${paid.size} of ${teams.length} teams paid ${fmtMoney(settings.general.leagueDues)} dues`}>{`${paid.size} of ${teams.length} Paid`}</span> : undefined}
           subtitle={`${ctx.season}${settings.general.duesDueDate ? ` · due ${fmtDateTime(settings.general.duesDueDate, tz, { dateOnly: true })}` : ""}`}
           info={<p>Fines and fees are collected with dues. Tap a team&apos;s Paid / Unpaid pill to record a payment.</p>}
-          noPad
-          className="mb-4"
         >
-          <LedgerTable ledger={ledger} settings={settings} editable topRule />
+          <LedgerTable ledger={ledger} settings={settings} editable flush />
         </Panel>
       )}
 
       {teamless.length > 0 && (
-        <Panel title="Members without a team" info={<p>Use Assign on a team to give one of them a franchise.</p>} className="mb-4" noPad>
-          <ul className="divide-y divide-line/70 border-t border-line/70">
+        <Panel variant="bar" title="Members Without a Team" actions={`${teamless.length}`} info={<p>Use Assign on a team (Manage on a computer) to give one of them a franchise.</p>}>
+          <ul className="divide-y divide-line">
             {teamless.map((m) => (
-              <li key={m.id} className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+              <li key={m.id} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
                 <span className="min-w-0">
-                  <span className="block truncate text-headline text-ink sm:text-sm">{m.user.name}</span>
+                  <span className="block truncate text-headline text-ink">{m.user.name}</span>
                   <span className="block truncate text-footnote text-muted">{m.user.email}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5">
@@ -273,21 +284,28 @@ export default async function MembersPage() {
         </Panel>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Panel id="invite" title="Invite a manager" className="scroll-mt-4 lg:col-span-3" info={<p>A personal invite can be tied to an unclaimed team and a role, expire after a few days, and be emailed. Safer than the league code for replacing a manager.</p>}>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+        <Panel id="invite" title="Invite a Manager" className="scroll-mt-4 lg:col-span-3" info={<p>A personal invite can be tied to an unclaimed team and a role, expire after a few days, and be emailed. Safer than the league code for replacing a manager.</p>}>
           <InviteForm openTeams={openTeams.map((t) => ({ id: t.id, name: t.name }))} canInviteCo={canFull} />
         </Panel>
         {imported ? (
-          <Panel id="code" title="Team invite links" className="scroll-mt-4 lg:col-span-2" info={<p>This league was imported: each team has its own invite link, so each manager claims the right team. The league code isn&apos;t used here.</p>}>
-            <p className="text-callout text-muted sm:text-sm">Send each manager their team&apos;s link from the accuracy report.</p>
+          <Panel
+            id="code"
+            title="Team Invite Links"
+            className="scroll-mt-4 lg:col-span-2"
+            info={<p>This league was imported: each team has its own invite link, so each manager claims the right team. The league code isn&apos;t used here.</p>}
+          >
+            <p className="text-callout text-muted">
+              Send each manager their team&apos;s link from the accuracy report. {openInvites} team {openInvites === 1 ? "link is" : "links are"} open.
+            </p>
             <div className="mt-3">
-              <MoreLink href="/commissioner/import/accuracy#invites">Team invite links</MoreLink>
+              <MoreLink href="/commissioner/import/accuracy#invites">Team Invite Links</MoreLink>
             </div>
           </Panel>
         ) : (
-          <Panel id="code" title="League code" className="scroll-mt-4 lg:col-span-2" info={<p>Anyone with this code can join and claim the first unclaimed team. Personal invites are safer for replacing a manager.</p>}>
+          <Panel id="code" title="League Code" className="scroll-mt-4 lg:col-span-2" info={<p>Anyone with this code can join and claim the first unclaimed team. Personal invites are safer for replacing a manager.</p>}>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded-lg bg-sunken px-3 py-2 font-mono text-title-2 font-bold tracking-wider">{league.inviteCode}</code>
+              <code className="rounded-tile bg-sunken px-3 py-2 font-mono text-title-2 font-bold">{league.inviteCode}</code>
               <CopyButton text={league.inviteCode} label="Code" />
               <CopyButton text={`${appUrl}/signup?code=${league.inviteCode}`} label="Link" />
               {canFull && <LeagueCodeReset />}
@@ -296,23 +314,23 @@ export default async function MembersPage() {
         )}
       </div>
 
-      <Panel title="Invites" subtitle={invites.length ? `${openInvites} open · ${invites.length} total` : undefined} noPad className="mt-4">
+      <Panel variant="bar" title="Invites" actions={invites.length ? `${openInvites} Open · ${invites.length} Total` : undefined}>
         {invites.length ? (
           <>
-            <div className="md:hidden">
-            <ShowMore as="ul" initial={4} className="divide-y divide-line/70 border-t border-line/70">
+            <div className="lg:hidden">
+            <ShowMore as="ul" initial={4} className="divide-y divide-line">
               {invites.map((i) => {
                 const st = inviteState(i);
                 return (
-                  <li key={i.id} className="space-y-2 px-4 py-3">
+                  <li key={i.id} className="space-y-2 py-3">
                     <div className="flex items-center justify-between gap-3">
                       <span className="font-mono text-headline text-ink">{i.code}</span>
                       {st.badge}
                     </div>
-                    <div className="text-footnote leading-[18px] text-muted">
+                    <div className="text-footnote text-muted">
                       <span className="block truncate">{i.email ?? "Anyone with the link"}</span>
                       <span className="block truncate">
-                        {i.teamId ? <InviteTeam id={i.teamId} /> : "First unclaimed team"} · {i.role === "CO_COMMISSIONER" ? "Co-commish" : "Manager"} · {timeAgo(i.createdAt)}
+                        {i.teamId ? <InviteTeam id={i.teamId} /> : "First unclaimed team"} · {ROLE[i.role] ?? "Manager"} · {timeAgo(i.createdAt, tz)}
                         {st.usable ? ` · ${i.expiresAt ? `until ${fmtDateTime(i.expiresAt, tz, { dateOnly: true })}` : "no expiry"}` : ""}
                       </span>
                     </div>
@@ -322,7 +340,7 @@ export default async function MembersPage() {
               })}
             </ShowMore>
             </div>
-            <div className="hidden overflow-x-auto border-t border-line/70 md:block">
+            <div className="hidden overflow-x-auto lg:block">
               <table className="tbl min-w-[760px]">
                 <thead>
                   <tr>
@@ -343,12 +361,12 @@ export default async function MembersPage() {
                         <td className="font-mono text-footnote font-bold">{i.code}</td>
                         <td className="text-footnote">{i.email ?? <span className="text-muted">Anyone with the link</span>}</td>
                         <td className="text-footnote">{i.teamId ? <InviteTeam id={i.teamId} /> : <span className="text-muted">First unclaimed</span>}</td>
-                        <td className="text-footnote">{i.role === "CO_COMMISSIONER" ? "Co-commish" : "Manager"}</td>
+                        <td className="text-footnote">{ROLE[i.role] ?? "Manager"}</td>
                         <td className="whitespace-nowrap text-footnote">
                           {st.badge}
                           {st.usable && <span className="ml-1 text-muted">{i.expiresAt ? `until ${fmtDateTime(i.expiresAt, tz, { dateOnly: true })}` : "no expiry"}</span>}
                         </td>
-                        <td className="whitespace-nowrap text-footnote text-muted">{timeAgo(i.createdAt)}</td>
+                        <td className="whitespace-nowrap text-footnote text-muted">{timeAgo(i.createdAt, tz)}</td>
                         <td>
                           <InviteRowActions inviteId={i.id} link={`${appUrl}/signup?code=${i.code}`} hasEmail={!!i.email} usable={st.usable} revocable={!i.usedAt} />
                         </td>
@@ -360,11 +378,10 @@ export default async function MembersPage() {
             </div>
           </>
         ) : (
-          <div className="px-4 pb-4">
-            <EmptyState title="No invites yet">Create one above to bring in a new manager.</EmptyState>
-          </div>
+          <EmptyState title="No Invites Yet">Create one above to bring in a new manager.</EmptyState>
         )}
       </Panel>
+      </div>
     </div>
   );
 }

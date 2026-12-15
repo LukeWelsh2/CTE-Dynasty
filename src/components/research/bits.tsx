@@ -1,56 +1,86 @@
-// Research's shared server-safe pieces: the meta line, the grey bars that stick under the sub-tab strip, bar counts,
-// the "No Players Match" rows and the skeletons. (Client pieces: research-tabs, filter-pills, news-feed, load-failed.)
+// Research's shared server-safe pieces: the meta line, the ruled section heads that stick under the sub-tab strip, the
+// bar counts, the "No Players Match" rows and the skeletons. (Client pieces: research-tabs, filter-pills, news-feed,
+// load-failed.)
+// Block rhythm under the page name (I-014): name → strip 16, strip → filter pills 16, pills → meta line 8, meta line →
+// list 16, section → section 24.
 import Link from "next/link";
-import { EmptyRow, LiveDot, Skeleton, buttonClass } from "@/components/ui/core";
+import { BarCount, BarTotal, EmptyRow, LiveDot, SectionBarSkeleton, Skeleton, buttonClass } from "@/components/ui/core";
+import { OwnerWordList } from "@/components/players/owner-word";
 import { SectionBar } from "@/components/ui/fantasy";
 import { InfoButton } from "@/components/ui/info-button";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
-/** Where Research's grey bars and table headers stick on phones: under the top bar and the 48px strip. */
-export const RESEARCH_STUCK_TOP = "max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px)+48px)]";
+/**
+ * Where Research's sticky heads and table headers stick on phones: under the top bar and the 40px strip (the strip
+ * sets `--subnav-h` through data-sticky-subnav; the kit's SectionBar already sticks there).
+ */
+export const RESEARCH_STUCK_TOP = "max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px)+var(--subnav-h,2.5rem))]";
 
 /**
- * The one-line freshness / count line under the pills ("● Updated 10h ago · Tue 11:33 PM ⓘ"); the live dot marks the
- * live feed (News). The ⓘ's tip opens under the line.
+ * The one-line freshness / count line under the pills ("● Updated 10h ago · Tue 11:33 PM ⓘ"): what the list is and
+ * when it was updated. The live dot marks a live feed that synced in the last half hour (News). The ⓘ names the page's
+ * subject ("About News") and holds the rest, the data provider included; its tip opens under the line.
  */
-export function MetaLine({ live, children, info, infoTitle, className }: { live?: boolean; children: React.ReactNode; info?: React.ReactNode; infoTitle?: string; className?: string }) {
+export function MetaLine({
+  live,
+  tone,
+  children,
+  info,
+  infoTitle = "Research",
+  className,
+}: {
+  live?: boolean;
+  /** `warn`: the data is stale (Depth Charts older than a week) */
+  tone?: "warn";
+  children: React.ReactNode;
+  info?: React.ReactNode;
+  /** what the ⓘ explains: the page's subject ("News", "Rankings"); the button reads "About <subject>" */
+  infoTitle?: string;
+  className?: string;
+}) {
   return (
-    <div data-info-anchor="" data-research-meta="" className={cn("mt-3 flex min-h-4 items-center gap-1.5 text-footnote text-muted", className)}>
+    <div data-info-anchor="" data-research-meta="" className={cn("mt-2 flex min-h-4 items-center gap-1.5 text-footnote", tone === "warn" ? "text-warn" : "text-muted", className)}>
       {live && <LiveDot className="shrink-0" />}
       <span className="min-w-0 truncate">{children}</span>
-      {info && <InfoButton title={infoTitle ?? "About"}>{info}</InfoButton>}
+      {info && <InfoButton title={infoTitle}>{info}</InfoButton>}
     </div>
   );
 }
 
-/** What follows the meta line: 16 under it (22 on News and Stats, `wide`). */
-export function ResearchBody({ wide, children, className, sub }: { wide?: boolean; children: React.ReactNode; className?: string; sub: string }) {
+/** What follows the meta line: the list, 16 under it. `wide` is kept for callers (News, Stats); the gap is the same. */
+export function ResearchBody({ children, className, sub }: { wide?: boolean; children: React.ReactNode; className?: string; sub: string }) {
+  // the page's player rows share one owner-word form (I-166: full words only while every row fits them)
   return (
-    <div data-sub={sub} className={cn(wide ? "mt-[22px]" : "mt-4", className)}>
-      {children}
+    <div data-sub={sub} className={cn("mt-4", className)}>
+      <OwnerWordList>{children}</OwnerWordList>
     </div>
   );
 }
 
-/** A grey section bar that sticks under the sub-tab strip on phones. */
-export function ResearchBar({ title, value, id, info, className }: { title: React.ReactNode; value?: React.ReactNode; id?: string; info?: React.ReactNode; className?: string }) {
-  return <SectionBar title={title} value={value} id={id} info={info} className={cn(RESEARCH_STUCK_TOP, className)} />;
+/** A ruled section head that sticks under the sub-tab strip on phones (the kit's SectionBar). */
+export function ResearchBar({
+  title,
+  value,
+  id,
+  info,
+  infoTitle,
+  className,
+}: {
+  title: React.ReactNode;
+  value?: React.ReactNode;
+  id?: string;
+  info?: React.ReactNode;
+  infoTitle?: string;
+  className?: string;
+}) {
+  return <SectionBar title={title} value={value} id={id} info={info} infoTitle={infoTitle} className={className} />;
 }
 
-/** A bar's count: "10 OF 81" while part of the list shows, "STORIES: 81" once all of it does. */
-export function BarCount({ shown, total, label }: { shown: number; total: number; label: string }) {
-  if (shown < total)
-    return (
-      <span className="whitespace-nowrap text-footnote text-muted">
-        <b className="numeral font-bold text-ink">{shown.toLocaleString("en-US")}</b> <span className="font-label text-label uppercase">of {total.toLocaleString("en-US")}</span>
-      </span>
-    );
-  return (
-    <span className="whitespace-nowrap text-footnote text-muted">
-      <span className="font-label text-label uppercase">{label}:</span> <b className="numeral font-bold text-ink">{total.toLocaleString("en-US")}</b>
-    </span>
-  );
+/** A bar's count: "10 OF 81" while part of the list shows (BarCount), "STORIES: 81" once all of it does (BarTotal). */
+export function ListCount({ shown, total, label }: { shown: number; total: number; label: string }) {
+  if (shown < total) return <BarCount shown={shown.toLocaleString("en-US")} total={total.toLocaleString("en-US")} />;
+  return <BarTotal label={label} value={total.toLocaleString("en-US")} />;
 }
 
 /** "Show All": back to the sub-tab with no filters. */
@@ -75,7 +105,7 @@ export function ShowMoreLink({ href, count, className }: { href: string; count: 
       scroll={false}
       data-show-more=""
       className={cn(
-        "flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-brand-600 transition-colors duration-press active:bg-pressed active:duration-0 dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken",
+        "flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-accent transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken",
         className,
       )}
     >
@@ -106,7 +136,7 @@ export function RowsSkeleton({ rows = 6, lead = true }: { rows?: number; lead?: 
   );
 }
 
-/** A sub-tab's skeleton under the strip: the pills, the meta line, a bar and six rows. */
+/** A sub-tab's skeleton under the strip: the pills, the meta line, a ruled head and six rows. */
 export function ResearchSkeleton({ pills = 3, bar = true, rows = 6 }: { pills?: number; bar?: boolean; rows?: number }) {
   return (
     <div aria-busy="true" aria-label="Loading">
@@ -117,11 +147,11 @@ export function ResearchSkeleton({ pills = 3, bar = true, rows = 6 }: { pills?: 
           ))}
         </div>
       )}
-      <div className="mt-3 flex h-4 items-center">
+      <div className="mt-2 flex h-4 items-center">
         <Skeleton className="h-3 w-[150px]" />
       </div>
-      <div className="mt-[22px]">
-        {bar && <Skeleton className="h-8 w-full rounded-md" />}
+      <div className="mt-4">
+        {bar && <SectionBarSkeleton />}
         <RowsSkeleton rows={rows} />
       </div>
     </div>

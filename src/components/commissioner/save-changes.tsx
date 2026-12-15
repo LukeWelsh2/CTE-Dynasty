@@ -54,7 +54,7 @@ export function SaveChangesBar({
   return (
     <>
       <StickyActionBar label="Unsaved changes" innerClassName="flex-nowrap justify-between gap-2">
-        <div className="min-w-0 flex-1 text-callout leading-5 sm:text-sm">
+        <div className="min-w-0 flex-1 text-callout leading-5">
           <span className="font-semibold text-ink">
             {count} change{count === 1 ? "" : "s"}
           </span>
@@ -73,10 +73,10 @@ export function SaveChangesBar({
         title={title}
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setOpen(false)}>
-              Keep editing
+            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4")} onClick={() => setOpen(false)}>
+              Keep Editing
             </button>
-            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} onClick={onSave} disabled={pending || issues > 0 || saveDisabled}>
+            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")} onClick={onSave} disabled={pending || issues > 0 || saveDisabled}>
               {pending && <Loader2 size={15} className="animate-spin" aria-hidden />} {saveLabel}
             </button>
           </>
@@ -102,7 +102,7 @@ export function SaveChangesBar({
             <input className="input" placeholder="Why this changed" value={note} maxLength={500} onChange={(e) => onNote(e.target.value)} />
           </label>
           <div className={cn("flex min-h-11 items-center rounded-lg bg-sunken px-3")}>
-            <Toggle checked={notify} onChange={onNotify} label={<span className="text-callout font-medium text-ink sm:text-sm">Notify managers</span>} />
+            <Toggle checked={notify} onChange={onNotify} label={<span className="text-callout font-medium text-ink">Notify managers</span>} />
           </div>
         </div>
       </Modal>

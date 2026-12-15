@@ -61,7 +61,7 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 ## Feature modules (ownership)
 | Module | Routes (`src/app/(league)/…`) | Library |
 |---|---|---|
-| Players & research | `players/**`, `news/**`, `injuries/**` | `lib/players/**`, `lib/sync/news.ts`, `components/players/**` |
+| Players & research | `research/**` (News · Injuries · Stats · Rankings · Trends · ADP · Depth Charts), `players/**`; `news/**` and `injuries/**` redirect to Research (`next.config.ts`) | `lib/players/**`, `lib/sync/news.ts`, `components/players/**`, `components/research/**` |
 | My Team & insights | `team/page`, `team/insights`, `team/contracts`, `team/picks`, `teams/**` | `lib/team/**`, `lib/insights/**`, `components/team/**` |
 | Live scoring | `scoring/**`, `schedule/**` | `lib/live/**` (incl. `game-heal.ts` / `game-freshness.ts`, see Stale game rows below), `components/scoring/**` |
 | Standings & playoffs | `standings/**`, `playoffs/**` | `lib/sim/**`, `lib/playoffs/**` (incl. `elimination.ts`: `championshipStatus`, the single "is this team out of the bracket?" answer used by waivers, free agency, trades and draft order), `components/standings/**` |
@@ -73,6 +73,37 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | Weekly recaps | `recaps/**` | `lib/recap/**` |
 | Test site & feedback | `commissioner/feedback`, `/preview` (`src/app/preview/**`, outside the league shell) | `lib/feedback/**` (`logic.ts` pure: statuses, schema, filters; `actions.ts`: `sendFeedback`, `setFeedbackStatus`), `lib/preview/**` (bundle wrapper + file access, see `preview/README.md`), `lib/commissioner/reset-link.ts` (who may create reset links), `components/feedback/feedback-dialog.tsx` (`openFeedback()`), `components/layout/test-site-banner.tsx` |
 | League home | `page.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx` | `components/home/**`, Docker files |
+
+## Hydration
+Next 15.5 bundles React 19.2, which can fail to hydrate a page that is still streaming. A server-made child can reach
+the browser as a lazy placeholder that is not ready yet: a route segment waiting for its `error.tsx` chunk, or an
+element the RSC encoder moved past the first ~3 KB of a row into a later row. When that placeholder sits directly
+under a host element (`<main>`, `<div>`), React pauses on the element and replays it once the child arrives; the
+replay finds the child's DOM node where it expects the element's own, throws hydration error #418 and client-renders
+the whole page, which removes the hidden streamed segments, so every later streaming script fails with
+`Cannot read properties of null (reading 'parentNode')`. A child resolved inside a function component is replayed
+without that check.
+
+- **Where the rule applies:** code above the first Suspense boundary, where a failed hydration takes the whole page
+  down: the root layout (`src/app/layout.tsx`) and the `(league)` AppShell (`src/components/layout/app-shell.tsx`);
+  and a layout whose folder also has an `error.tsx` (its `{children}` waits for that chunk): today
+  `src/app/(league)/research/layout.tsx`. Pages and components inside a route segment need nothing.
+- **The rule:** there, streamed server content never sits directly under a host element. Wrap it in `HydrationSlot`
+  (`src/components/layout/hydration-slot.tsx`: a client component that passes its children through, so they resolve
+  inside a function component); the shell's `<main>` is `ShellMain` (a `<main>` whose route content always sits in a
+  client-made `HydrationSlot`). The AppShell wraps everything in its root `<div>` (top bar, section nav, ticker,
+  banners, `ShellMain`, footer, tab bar, feedback dialog) in one `HydrationSlot`; the Research layout wraps its
+  sub-page. The root layout's `<body>` holds `{children}` directly, which is safe while `src/app` has no `error.tsx`
+  and the row stays short: a root `error.tsx`, or server content added under `<body>`, needs a `HydrationSlot` too.
+- **The other #418:** text that differs between the server and the browser (a relative time, "now", a locale-less
+  `toLocaleString`, the viewer's own time zone) renders on the server only, in the league time zone
+  (`timeAgo(date, timeZone)`), or in a client effect after mount, never both (`docs/DESIGN.md` §4.1, the kicker).
+- **Checking:** every census and dev-check counts #418 and "reading 'parentNode'" errors at every width (the Press
+  Box census: 0 in 96 loads, 12 routes at 360–1440). Page content can still meet a deferred row until the exit
+  (I-048), so keep counting.
+- **Exit:** the Next 16.5.x upgrade (React 19.3, where the bug is fixed) removes the workaround: delete
+  `hydration-slot.tsx`, give the AppShell a plain `<main>` again, unwrap the Research layout's `{children}`, and
+  confirm with the same census.
 
 ## Multi-week playoff games
 `settings.playoffs.weeksPerRound` / `championshipWeeks` can make one playoff game span several weeks. Each week is its own `Matchup` row; `bracketGames()` aggregates them and every week's row carries the round winner once all its weeks are final. Helpers: `playoffGameContexts`, `playoffGameWinProb`, `playoffPlacings`, `seasonHistoryRows` (`lib/playoffs/bracket.ts`), `playoffGamesFor` (`lib/live/board.ts`), `components/scoring/playoff-game.tsx`, `gameWeekLabel` (`lib/stats/manager-stats.ts`). `refreshWeekMatchups` stores whole-game odds (`multiWeekGameOdds`) on every week's row of an unfinished game, so live score events, the ticker (`tickerHeader` / `tickerGameLeg` in `components/layout/score-ticker.tsx`) and the bracket all show the same figure. Stats rule: records, playoff W-L, head-to-head and streaks count a multi-week game once (combined points); per-week records (high/low week, points per week) still count each week.

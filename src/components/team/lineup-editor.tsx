@@ -1,11 +1,18 @@
 "use client";
 // The Roster's lineup (docs/DESIGN.md §6.2; prototype renderRoster / rosterSections / rosterRow): the week row
-// ("Week 12 ▾" · View ▾ · Optimize), the contracts chips or the lineup alert card, then "Starters" and "Bench" grey
-// section bars with one 64px row per slot / player, a Reserves bar with Injured Reserve, Taxi Squad and Dead Money
-// disclosure rows, and a footnote built from the league's lock rule.
+// ("Week 12 ▾" · View ▾ · Optimize), the contracts chips or the lineup alert card (the top item of the lineup's one
+// ordered problem list, "+N More" opens the rest; I-039), then the ruled "Starters" and "Bench" heads with one 64px row
+// per slot / player, a Reserves head with Injured Reserve, Taxi Squad and Dead Money disclosure rows, and a footnote
+// built from the league's lock rule.
+//
+// Number columns per width tier (I-057, I-062; viewColumns in @/lib/team/format): below md each row labels its own two
+// columns, PROJ fixed on the right and the left one following the row's own game (OPRK before its kickoff, PTS after).
+// From md one caption row per section labels the columns: 4 at md, 6 at lg, every column at xl (the View sheet still
+// picks Stats or Contracts at md and lg, so every column stays reachable); from lg the columns follow a 240px name
+// column instead of the row's far end. Matchup › a team (chrome="rows") sits in a narrower column: md and lg sets only.
 //
 // Moves: tap a slot pill → the Move sheet (swap, bench, IR, taxi, activate, promote, drop); an empty spot → the Fill
-// sheet; desktop (lg) keeps the per-row "Move to" select and the ⋯ actions menu.
+// sheet; from lg the ⋯ actions menu, and from xl (Roster page) the per-row "Move to" select.
 //
 // Saving (owner decision D-save, saveMode in @/lib/team/save-mode):
 //   - "auto" (your own team): every lineup move saves at once through saveLineupAction, with a toast Undo that
@@ -32,15 +39,15 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button, EmptyRow, KeyChips, Note, StickyActionBar } from "@/components/ui/core";
-import { BarTotal, RosterRow as RosterRowView, SectionBar, SlotPill } from "@/components/ui/fantasy";
+import { BarCount, Button, EmptyRow, KeyChips, Note, StickyActionBar } from "@/components/ui/core";
+import { BarTotal, RosterCaptionRow, RosterRow as RosterRowView, RosterStat, SectionBar, SlotPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { PlayerCardModal } from "@/components/players/player-card";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
 import { saveLineupAction } from "@/lib/team/actions";
-import { availableViews, positionRank, viewColumns, viewTotalLabel, weekPhase, type RosterView, type WeekPhase } from "@/lib/team/format";
-import { lineupAlert, type LineupAlert } from "@/lib/team/lineup-alert";
+import { availableViews, barTotals, positionRank, viewColumns, weekPhase, type BarPairValue, type RosterCol, type RosterView, type WeekPhase, type WinContext } from "@/lib/team/format";
+import { lineupAlerts, type LineupAlert } from "@/lib/team/lineup-alert";
 import {
   applyFix,
   applyMove,
@@ -77,7 +84,8 @@ import {
 } from "@/lib/team/save-mode";
 import type { LineupEditorData, RosterRow } from "@/lib/team/types";
 import { gamesByTeam, lockAtFor, lockFootnote, lockGroups } from "@/lib/team/week-sheet";
-import { cn, fmtMoney, fmtPts } from "@/lib/utils";
+import { slotWord } from "@/lib/ui/words";
+import { cn, fmtMoney } from "@/lib/utils";
 import { ContractBadges } from "./bits";
 import { LineupAlertCard } from "./lineup-alert";
 import { RosterActionsMenu, runReserveMove, type ReserveKind } from "./roster-actions";
@@ -85,7 +93,7 @@ import { useFitGameLines } from "./sheets/fit-lines";
 import { LINEUP_SAVED_EVENT } from "./roster-tab-dot";
 import { FillSheet, MoveSheet } from "./sheets/move-sheet";
 import { OptimizeSheet } from "./sheets/optimize-sheet";
-import { RowLine3, rosterStat } from "./sheets/rows";
+import { COL_LABEL, RowLine3, rosterCaption, rosterStat, statWidth } from "./sheets/rows";
 import { RosterViewProvider, useRosterView } from "./sheets/view-context";
 import { VIEW_LABEL, ViewSheet } from "./sheets/view-sheet";
 import { WeekSheet } from "./sheets/week-sheet";
@@ -107,6 +115,8 @@ export interface LineupEditorProps {
   weekNav?: WeekNav;
   chrome?: "page" | "rows";
   capChips?: { roomNow: number; nextSeason: number | null } | null;
+  /** the Optimize sheet's win chances: the opponent's projection and every player's spread (null: no opponent) */
+  win?: WinContext | null;
 }
 
 export function LineupEditor(props: LineupEditorProps) {
@@ -130,12 +140,30 @@ const ROWS_VIEWS: RosterView[] = ["overview"];
 
 type Sheet = { kind: "move"; playerId: string } | { kind: "fill"; slot: string } | { kind: "optimize" } | { kind: "week" } | { kind: "view" } | null;
 
-const COL_LABEL = { pts: "Pts", proj: "Proj", oprk: "Oprk", avg: "Avg", last3: "Last 3", total: "Season", bye: "Bye", salary: "Salary", yrs: "Yrs" } as const;
-
-/** The phase a row's own number columns follow: its game hasn't started (or a bye) → pregame columns. */
+/** The phase a phone row's left column follows: its game hasn't started (or a bye) → OPRK; started → PTS. */
 const rowPhase = (r: RosterRow): WeekPhase => (r.game.state === "pre" || r.game.state === "bye" ? "pre" : "live");
 
-function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: LineupEditorProps) {
+/** The wide column sets (md and up), each shown at its own width tier only. */
+type WideTier = { tier: "md" | "lg" | "xl"; show: string };
+const PAGE_TIERS: WideTier[] = [
+  { tier: "md", show: "md:flex lg:hidden" },
+  { tier: "lg", show: "lg:flex xl:hidden" },
+  { tier: "xl", show: "xl:flex" },
+];
+// Matchup › a team: the page's column is at most 768px wide, so lg's six columns are the most it shows
+const ROWS_TIERS: WideTier[] = [
+  { tier: "md", show: "md:flex lg:hidden" },
+  { tier: "lg", show: "lg:flex" },
+];
+
+/** A section bar's value: one "LABEL: value" pair, or two while games are live ("PTS: 15.30 · PROJ: 134.0"). */
+function barValue(pairs: BarPairValue[]) {
+  const [a, b] = pairs;
+  if (!a) return null;
+  return <BarTotal label={a.label} value={a.value} second={b ?? null} />;
+}
+
+function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = null }: LineupEditorProps) {
   const { slots, saved, rows, teamId, week, manage } = data;
   const editable = data.editable && manage;
   const mode = data.saveMode;
@@ -354,18 +382,24 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
   const empties = slots.filter((s) => !shown[slotId(s.key, s.index)]).length;
   const base = data.adjustments - empties * data.emptyPenalty;
   const opts = { showSalary: data.showSalary, showContracts: data.showContracts };
-  const totalLabel = viewTotalLabel(view, phase, opts);
   const val = (k: "points" | "liveProjected" | "seasonAvg") => (pid: string) => byId.get(pid)?.[k] ?? 0;
-  const totalValue =
-    totalLabel === "PTS"
-      ? fmtPts(sumStarters(shown, val("points")) + base)
-      : totalLabel === "PROJ"
-        ? fmtPts(sumStarters(shown, val("liveProjected")) + base, 1)
-        : totalLabel === "AVG"
-          ? fmtPts(sumStarters(shown, val("seasonAvg")), 1)
-          : fmtMoney(starterRows.reduce((a, r) => a + (r.salary ?? 0), 0));
-  const benchSalary = bench.reduce((a, r) => a + (r.salary ?? 0), 0);
-  const benchTotal = phase === "pre" ? { label: "Proj", value: fmtPts(bench.reduce((a, r) => a + r.liveProjected, 0), 1) } : { label: "Pts", value: fmtPts(bench.reduce((a, r) => a + r.points, 0)) };
+  const sum = (list: RosterRow[], f: (r: RosterRow) => number) => list.reduce((a, r) => a + f(r), 0);
+  // the Starters bar: "PTS: 15.30 · PROJ: 134.0" while games are live, PROJ alone before kickoff, PTS alone once final
+  const starterTotals = barTotals(view, phase, opts, {
+    pts: sumStarters(shown, val("points")) + base,
+    proj: sumStarters(shown, val("liveProjected")) + base,
+    avg: sumStarters(shown, val("seasonAvg")),
+    salary: sum(starterRows, (r) => r.salary ?? 0),
+  });
+  const benchTotals = barTotals(view, phase, opts, {
+    pts: sum(bench, (r) => r.points),
+    proj: sum(bench, (r) => r.liveProjected),
+    avg: sum(bench, (r) => r.seasonAvg),
+    salary: sum(bench, (r) => r.salary ?? 0),
+  });
+  // the md / lg / xl column sets follow the week (one caption row labels each); phone rows pick theirs per row
+  const tiers = chrome === "rows" ? ROWS_TIERS : PAGE_TIERS;
+  const wideCols = (tier: WideTier["tier"]): RosterCol[] => viewColumns(view, phase, { ...opts, tier });
 
   const weekOpen = data.weekGames.some((g) => g.state === "pre" && (now ? new Date(g.startTime).getTime() > now.getTime() : true));
   // the week is over (Optimize dims): a past week, or every NFL game of the week played — not just my starters' games,
@@ -373,9 +407,9 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
   const final = data.week < data.currentWeek || (data.weekGames.length > 0 && data.weekGames.every((g) => g.state === "post"));
   const rowsById = byId;
 
-  // the one-at-a-time alert (the same rule as the Roster tab's red dot)
+  // the lineup's one ordered problem list (the hub points to its top item; the Roster tab's red dot is its must-fix part)
   const canIr = useMemo(() => new Set(rows.filter((r) => r.actions?.ir.ok).map((r) => r.playerId)), [rows]);
-  const alert = chrome === "page" && manage ? lineupAlert({ assign: shown, slots, players, canIr, weekOpen, editable }) : null;
+  const alerts = chrome === "page" && manage ? lineupAlerts({ assign: shown, slots, players, canIr, weekOpen, editable }) : [];
   const onAlert = (a: LineupAlert) => {
     if ((a.action === "fill" || a.action === "swap") && a.slot && a.replacementId) {
       const inR = byId.get(a.replacementId);
@@ -390,28 +424,30 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
       move(next, outR ? `${inR?.short ?? "Player"} starts over ${outR.short}` : `${inR?.short ?? "Player"} moved to ${a.slotLabel ?? "the lineup"}`);
     } else if (a.playerId) setSheet({ kind: "move", playerId: a.playerId });
   };
-  const findHref = (() => {
-    const s = alert?.slot ? slots.find((d) => slotId(d.key, d.index) === alert.slot) : undefined;
+  const findHref = (a: LineupAlert) => {
+    const s = a.slot ? slots.find((d) => slotId(d.key, d.index) === a.slot) : undefined;
     const pos = s && s.eligible.length === 1 ? s.eligible[0] : null;
     return `/moves?seg=waivers${pos ? `&pos=${pos}` : ""}`;
-  })();
+  };
 
   const starterInfo = starterRows.map((r) => ({ playerId: r.playerId, team: r.nflTeam, short: r.short }));
   const nextLock = now ? (lockGroups(starterInfo, games, lockSettings, now).find((g) => !g.locked) ?? null) : null;
   const firstLock = data.lockType === "FIRST_GAME_OF_WEEK" ? lockAtFor(null, games, lockSettings) : null;
-  const foot = lockFootnote(lockSettings, editable ? mode : "view", { firstLock });
+  // in commissioner mode ("batch") the header's note already says changes save when you tap Save, so the footnote
+  // keeps only the lock rule (one home per fact); the owner's own page still says how its changes save
+  const foot = lockFootnote(lockSettings, editable && mode === "auto" ? mode : "view", { firstLock });
 
   // ───────────── rows ─────────────
   const openMove = (pid: string) => manage && setSheet({ kind: "move", playerId: pid });
 
-  /** Desktop "Move to" select: the slots a player can take, the bench, his current spot first. */
+  /** Desktop (xl) "Move to" select: the slots a player can take (in words), the bench, his current spot first. */
   const moveToOptions = (r: RosterRow) => {
     const p = players.get(r.playerId);
     if (!editable || !p || p.locked || !canStart(p)) return null;
     const t = moveTargets(shown, slots, players, r.playerId);
     const from = slotOf(shown, r.playerId);
     const rest = r.rosterStatus === "TAXI" ? "Taxi Squad" : "Bench";
-    const fromLabel = from ? (slots.find((s) => slotId(s.key, s.index) === from)?.label ?? from) : rest;
+    const fromLabel = from ? slotWord(slots.find((s) => slotId(s.key, s.index) === from)?.key ?? from) : rest;
     const list: { value: string; label: string; disabled?: boolean }[] = [{ value: from ?? "BN", label: fromLabel }];
     if (from) {
       const ok = benchAllowed(shown, from, slots, players, { roster: { allowEmptyStarterSlots: data.allowEmptyStarterSlots } });
@@ -423,7 +459,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
       const occ = shown[id] ? byId.get(shown[id]!) : undefined;
       const fromDef = from ? slots.find((d) => slotId(d.key, d.index) === from) : undefined;
       const swaps = !from || (occ && fromDef && slotAccepts(fromDef, occ.pos));
-      list.push({ value: id, label: `→ ${s.label}${occ ? (swaps ? ` (swap ${occ.short})` : ` (${occ.short} to bench)`) : " (empty)"}` });
+      list.push({ value: id, label: `→ ${slotWord(s.key)}${occ ? (swaps ? ` (swap ${occ.short})` : ` (${occ.short} to bench)`) : " (empty)"}` });
     }
     return { from: from ?? "BN", list };
   };
@@ -435,7 +471,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
       toast(rule.reason);
       return;
     }
-    const label = v === "BN" ? "the bench" : (slots.find((s) => slotId(s.key, s.index) === v)?.label ?? v);
+    const label = v === "BN" ? "the bench" : slotWord(slots.find((s) => slotId(s.key, s.index) === v)?.key ?? v);
     move(next, `${r.short} moved to ${label}`);
   };
 
@@ -444,8 +480,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
     const lockedNow = manage && isLockedNow(r.playerId) && (group === "starter" || group === "bench" || (group === "taxi" && data.taxiCanStart));
     const tappable = manage && r.rosterStatus !== "GONE";
     const phoneCols = viewColumns(view, rowPhase(r), opts);
-    const wideCols = viewColumns(view, phase, { ...opts, wide: true });
-    const so = group === "starter" || group === "bench" || group === "taxi" ? moveToOptions(r) : null;
+    const so = chrome === "page" && (group === "starter" || group === "bench" || group === "taxi") ? moveToOptions(r) : null;
     const pill = <SlotPill slot={code} locked={lockedNow} />;
     return (
       <RosterRowView
@@ -460,7 +495,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
               data-slot-pill=""
               aria-haspopup="dialog"
               aria-label={lockedNow ? `${r.name} is locked` : `Move ${r.name}`}
-              className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 [&:active>span]:bg-pressed-fill"
+              className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&:active>span]:bg-pressed-fill"
             >
               {pill}
             </button>
@@ -475,37 +510,46 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
         nameExtra={
           <>
             {data.showContracts && <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} className={cn("shrink-0", view !== "contracts" && "hidden lg:inline-flex")} />}
-            {r.irIneligible && <span className="shrink-0 font-label text-label uppercase text-warn">Healthy</span>}
+            {r.irIneligible && <span className="shrink-0 t-label text-warn">Healthy</span>}
           </>
         }
         opp={<RowLine3 r={r} view={view} season={data.season} />}
+        statsAfterName
         stats={
           <>
-            <span className="flex gap-1 lg:hidden">{phoneCols.map((c) => rosterStat(c, r))}</span>
-            <span className="hidden gap-2 lg:flex">{wideCols.map((c) => rosterStat(c, r, { lg: true }))}</span>
+            <span className="flex gap-1 md:hidden">{phoneCols.map((c) => rosterStat(c, r))}</span>
+            {tiers.map((t) => (
+              <span key={t.tier} className={cn("hidden gap-1", t.show)}>
+                {wideCols(t.tier).map((c) => rosterStat(c, r, { wide: true }))}
+              </span>
+            ))}
           </>
         }
         trailing={
           manage ? (
             <span className="hidden items-center gap-1 lg:flex">
-              {so ? (
-                <select
-                  aria-label={`Move ${r.name} to`}
-                  className="input mr-1 h-9 w-[160px] py-0 text-footnote"
-                  value={so.from}
-                  onChange={(e) => e.target.value !== so.from && onMoveTo(r, e.target.value)}
-                >
-                  {so.list.map((o) => (
-                    <option key={o.value} value={o.value} disabled={o.disabled}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                // a locked row keeps the select's width, so the stat columns line up with the rows that can still move
-                editable && <span aria-hidden className="mr-1 w-[160px] shrink-0" />
-              )}
-              <RosterActionsMenu teamId={teamId} row={r} salaryCapOn={data.showSalary} busyReason={reserveBlock} confirm={{ irPolicy: data.irPolicy, taxiCanStart: data.taxiCanStart }} onDone={() => router.refresh()} />
+              {chrome === "page" &&
+                editable &&
+                (so ? (
+                  <select
+                    aria-label={`Move ${r.name} to`}
+                    className="input mr-1 hidden h-9 w-[160px] py-0 text-body xl:block"
+                    value={so.from}
+                    onChange={(e) => e.target.value !== so.from && onMoveTo(r, e.target.value)}
+                  >
+                    {so.list.map((o) => (
+                      <option key={o.value} value={o.value} disabled={o.disabled}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  // a locked row keeps the select's width, so the stat columns line up with the rows that can still move
+                  <span aria-hidden className="mr-1 hidden w-[160px] shrink-0 xl:block" />
+                ))}
+              <span className="flex w-8 shrink-0 justify-center">
+                <RosterActionsMenu teamId={teamId} row={r} salaryCapOn={data.showSalary} busyReason={reserveBlock} confirm={{ irPolicy: data.irPolicy, taxiCanStart: data.taxiCanStart }} onDone={() => router.refresh()} />
+              </span>
             </span>
           ) : undefined
         }
@@ -513,31 +557,63 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
     );
   };
 
+  /** A section's one caption row (md and up), built like the rows' stats and trailing so the labels sit over them. */
+  const captionRow = (
+    <RosterCaptionRow
+      statsAfterName
+      trailing={
+        manage ? (
+          <span className="hidden items-center gap-1 lg:flex">
+            {chrome === "page" && editable && <span className="mr-1 hidden w-[160px] shrink-0 xl:block" />}
+            <span className="w-8 shrink-0" />
+          </span>
+        ) : undefined
+      }
+    >
+      {tiers.map((t) => (
+        <span key={t.tier} className={cn("hidden gap-1", t.show)}>
+          {wideCols(t.tier).map((c) => rosterCaption(c))}
+        </span>
+      ))}
+    </RosterCaptionRow>
+  );
+
   const fillable = new Set(fillableEmptySlots(shown, slots, players).map((s) => slotId(s.key, s.index)));
   const emptyRow = (s: SlotDef) => {
     const id = slotId(s.key, s.index);
     const canFill = editable && fillable.has(id);
     const line = !editable ? "No starter set" : canFill ? "Tap to pick a starter" : "No one on your bench can play here";
+    // an empty spot's number columns: a dash under the same labels (phones) or captions (md and up)
+    const blank = (c: RosterCol, wide?: boolean) => <RosterStat key={c} label={COL_LABEL[c]} caption={wide ? "none" : undefined} value="–" tone="muted" className={statWidth(c, wide)} />;
     const inner = (
       <>
-        <span className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center">
-          <SlotPill slot={s.key} label={s.key.length <= 4 ? undefined : s.label} />
+        <span className="-mx-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+          <SlotPill slot={s.key} />
         </span>
         <span className="relative block h-12 w-14 shrink-0" aria-hidden>
           <span className="absolute left-[5px] top-[1px] h-[46px] w-[46px] rounded-full border-[1.5px] border-dashed border-line" />
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 lg:min-w-[220px] lg:flex-[0_1_240px]">
           <span className="block text-headline text-muted">Empty</span>
-          <span className={cn("block truncate text-footnote", canFill ? "text-brand-600 dark:text-brand-400" : "text-muted")}>{line}</span>
+          <span className={cn("block truncate text-footnote", canFill ? "text-accent" : "text-muted")}>{line}</span>
         </span>
-        <span className="flex shrink-0 gap-1" aria-hidden>
-          {viewColumns(view, "pre", opts).map((c) => (
-            <span key={c} className="flex w-12 flex-col items-end">
-              <span className="font-label text-label uppercase text-muted">{COL_LABEL[c as keyof typeof COL_LABEL]}</span>
-              <span className="numeral text-headline text-faint">–</span>
+        <span className="flex shrink-0 items-center gap-1 lg:mr-auto" aria-hidden>
+          <span className="flex gap-1 md:hidden">{viewColumns(view, "pre", opts).map((c) => blank(c))}</span>
+          {tiers.map((t) => (
+            <span key={t.tier} className={cn("hidden gap-1", t.show)}>
+              {wideCols(t.tier).map((c) => blank(c, true))}
             </span>
           ))}
         </span>
+        {manage && (
+          // the rows' trailing controls, as spacers (RosterRow's trailing wrapper), so the columns line up
+          <span aria-hidden className="-mr-1 flex shrink-0 items-center">
+            <span className="hidden items-center gap-1 lg:flex">
+              {chrome === "page" && editable && <span className="mr-1 hidden w-[160px] shrink-0 xl:block" />}
+              <span className="w-8 shrink-0" />
+            </span>
+          </span>
+        )}
       </>
     );
     return editable ? (
@@ -546,7 +622,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
         type="button"
         onClick={() => setSheet({ kind: "fill", slot: id })}
         aria-haspopup="dialog"
-        aria-label={`Fill the empty ${s.label} spot`}
+        aria-label={`Fill the empty ${slotWord(s.key)} spot`}
         className="flex min-h-16 w-full items-center gap-2 border-b border-line py-1.5 text-left last:border-b-0 active:bg-pressed-fill"
       >
         {inner}
@@ -600,7 +676,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
         />
       )}
 
-      {chrome === "page" && (contractsChips || alert || (manage && healthyIr.length > 0 && data.irPolicy !== "NONE") || (manage && !editable && data.readOnlyReason)) && (
+      {chrome === "page" && (contractsChips || alerts.length > 0 || (manage && healthyIr.length > 0 && data.irPolicy !== "NONE") || (manage && !editable && data.readOnlyReason)) && (
         <div className="mt-3 space-y-3">
           {contractsChips && (
             <KeyChips
@@ -613,7 +689,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
               ]}
             />
           )}
-          {!contractsChips && alert && <LineupAlertCard alert={alert} onAction={onAlert} findHref={findHref} busy={false} />}
+          {!contractsChips && alerts.length > 0 && <LineupAlertCard alerts={alerts} onAction={onAlert} findHref={findHref} busy={false} />}
           {manage && healthyIr.length > 0 && data.irPolicy !== "NONE" && (
             <div className="card flex items-start gap-3 px-4 py-3" role="status">
               <Icon name="warn" size={18} className="mt-px shrink-0 text-warn" />
@@ -636,19 +712,23 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
       <div className={cn(chrome === "page" && "mt-4")}>
         <SectionBar
           title="Starters"
-          value={<BarTotal label={totalLabel} value={totalValue} />}
+          value={barValue(starterTotals)}
           info={
             chrome === "page" ? (
               <>
                 {editable && <p>Tap a player&apos;s slot pill to move him. {mode === "auto" ? "Changes save as you make them, with an Undo." : "Changes save when you tap Save."}</p>}
                 <p>{lockFootnote(lockSettings, "view", { firstLock })} A lock on the slot pill means the spot can&apos;t change this week.</p>
-                <p>OPRK is the opponent&apos;s rank against the position (1st = toughest). The opponent is green for an easy matchup and red for a hard one.</p>
+                <p>
+                  On phones PROJ stays on the right; the left column shows OPRK until a player&apos;s game starts and his points after. OPRK is the opponent&apos;s rank against
+                  the position (1st = toughest); the opponent is green for an easy matchup and red for a hard one.
+                </p>
                 {editable && <p>Optimize picks the best lineup by projection; it keeps locked players and skips anyone Out, on IR or on a bye.</p>}
               </>
             ) : undefined
           }
           infoTitle="Your Lineup"
         />
+        {captionRow}
         <div role="list" aria-label="Starters">
           {slots.map((s) => {
             const id = slotId(s.key, s.index);
@@ -663,22 +743,13 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
         <SectionBar
           title="Bench"
           value={
-            view === "contracts" && data.showSalary ? (
-              <BarTotal label="Salary" value={fmtMoney(benchSalary)} />
-            ) : (
-              <span className="flex items-center gap-3">
-                {bench.length > 0 && (
-                  <span className="hidden sm:inline">
-                    <BarTotal label={benchTotal.label} value={benchTotal.value} />
-                  </span>
-                )}
-                <span className="whitespace-nowrap text-footnote text-muted">
-                  <b className="numeral font-bold text-ink">{bench.length}</b> <span className="font-label text-label uppercase">of {data.benchSize}</span>
-                </span>
-              </span>
-            )
+            <span className="flex items-center gap-3">
+              {bench.length > 0 && <span className="hidden sm:inline">{barValue(benchTotals)}</span>}
+              <BarCount shown={bench.length} total={data.benchSize} />
+            </span>
           }
         />
+        {bench.length > 0 && captionRow}
         <div role="list" aria-label="Bench">
           {bench.length ? (
             bench.map((r) => (
@@ -698,6 +769,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
           {showIr && (
             <>
               <DisclosureRow title="Injured Reserve" value={ir.length ? `${ir.length} of ${data.limits.irSlots}` : "Empty"} open={irOpen} onToggle={() => setIrOpen((o) => !o)} controls={ids.ir} kind="ir" />
+              {irOpen && ir.length > 0 && captionRow}
               {irOpen && (
                 <div id={ids.ir} role="list" aria-label="Injured reserve">
                   {ir.length ? (
@@ -716,6 +788,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
           {showTaxi && (
             <>
               <DisclosureRow title="Taxi Squad" value={taxi.length ? `${taxi.length} of ${data.limits.taxiSlots}` : "Empty"} open={taxiOpen} onToggle={() => setTaxiOpen((o) => !o)} controls={ids.taxi} kind="taxi" />
+              {taxiOpen && taxi.length > 0 && captionRow}
               {taxiOpen && (
                 <div id={ids.taxi} role="list" aria-label="Taxi squad">
                   {taxi.length ? (
@@ -813,6 +886,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
           rowsById={rowsById}
           final={final}
           nextLock={nextLock}
+          win={win}
           onApply={(next, gain) => {
             const rule = emptyRuleCheck(shown, next, slots, players, { roster: { allowEmptyStarterSlots: data.allowEmptyStarterSlots } });
             if (!rule.ok) {
@@ -831,7 +905,10 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips }: Line
   );
 }
 
-/** A flat disclosure row under the Reserves bar ("Injured Reserve · Empty ▾"), expanding in place. */
+/**
+ * A flat disclosure row under the Reserves bar ("Injured Reserve · Empty ▾"), expanding in place: the kit Collapsible
+ * row's look (I-130; text-callout title, muted text-callout meta), so it doesn't compete with the player names above.
+ */
 function DisclosureRow({ title, value, open, onToggle, controls, valueTone, kind }: { title: string; value: string; open: boolean; onToggle: () => void; controls: string; valueTone?: "loss"; kind: "ir" | "taxi" | "dead" }) {
   return (
     <button
@@ -840,10 +917,10 @@ function DisclosureRow({ title, value, open, onToggle, controls, valueTone, kind
       aria-expanded={open}
       aria-controls={controls}
       onClick={onToggle}
-      className="flex min-h-12 w-full items-center gap-3 border-b border-line text-left active:bg-pressed-fill"
+      className="flex min-h-12 w-full items-center gap-3 border-b border-line py-2 text-left text-callout text-ink transition-colors duration-press hover:text-accent active:bg-pressed-fill"
     >
-      <span className="min-w-0 flex-1 truncate text-body text-ink">{title}</span>
-      <span className={cn("numeral shrink-0 text-callout font-normal", valueTone === "loss" ? "text-loss" : "text-muted")}>{value}</span>
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className={cn("numeral shrink-0 text-callout", valueTone === "loss" ? "text-loss" : "text-muted")}>{value}</span>
       <Icon name="chevronDown" size={12} strokeWidth={2} className={cn("shrink-0 text-muted transition-transform duration-quick", open && "rotate-180")} />
     </button>
   );

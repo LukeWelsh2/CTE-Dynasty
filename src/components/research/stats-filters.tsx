@@ -3,14 +3,88 @@
 // sheet with the filters that have no pill of their own: a name search, NFL team, fantasy team, health and rookies.
 // "Show Players" applies them together (one navigation, page 1); every value keeps its query parameter (q, nfl,
 // status=team:<id>, health, rookies), so old links and shared views still open the same list.
+// Also the phone list's sort (I-161): "SORT FPTS ↓" in the Players bar opens a sheet with every column the table sorts
+// by and Descending / Ascending (the md+ table sorts from its column heads).
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
 import { Modal, SearchField, SegmentedControl, Toggle } from "@/components/ui/client";
-import { Button, buttonClass } from "@/components/ui/core";
+import { Button, ButtonCard, ButtonStack, buttonClass } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { STATS_PATH, filtersToQuery, type PlayerFilters } from "@/lib/players/filters";
 import { settleResearchScroll } from "./research-tabs";
+
+export interface StatsSortOption {
+  value: string;
+  /** the picker's line ("FPTS (Season)") */
+  label: string;
+  /** the bar's short form ("FPTS", "PaYds") */
+  short: string;
+  /** the list sorted by this column in its usual direction */
+  href: string;
+}
+
+/**
+ * The Players bar's sort value: "SORT FPTS ↓", a 44px-tall hit area inside the 36px bar. It opens the picker: the
+ * direction (applies to the current sort at once) and every sortable column (a pick applies at once, in that column's
+ * usual direction). The sheet closes and the list keeps its scroll, like the filter pills.
+ */
+export function StatsSortButton({
+  options,
+  current,
+  dir,
+  dirHrefs,
+}: {
+  options: StatsSortOption[];
+  current: string;
+  dir: "asc" | "desc";
+  /** the current sort in each direction */
+  dirHrefs: { asc: string; desc: string };
+}) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const cur = options.find((o) => o.value === current) ?? options[0];
+  const go = (href: string) => {
+    setOpen(false);
+    router.push(href, { scroll: false });
+    settleResearchScroll();
+  };
+  const Arrow = dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`Sort: ${cur?.label ?? current}, ${dir === "asc" ? "ascending" : "descending"}`}
+        onClick={() => setOpen(true)}
+        className="relative inline-flex items-center gap-1 rounded-sm text-muted transition-opacity duration-press after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:opacity-60 active:duration-0"
+      >
+        <span className="t-label">Sort</span>
+        <b className="t-label text-accent">{cur?.short ?? current}</b>
+        <Arrow size={12} aria-hidden className="text-accent" />
+      </button>
+      {open && (
+        <Modal open onClose={() => setOpen(false)} title="Sort Players" subtitle="Research · Stats">
+          <SegmentedControl
+            full
+            ariaLabel="Direction"
+            value={dir}
+            onChange={(v) => (v === dir ? setOpen(false) : go(dirHrefs[v]))}
+            options={[
+              { value: "desc", label: "Descending" },
+              { value: "asc", label: "Ascending" },
+            ]}
+          />
+          <ButtonStack label="Sort by" className="mt-4">
+            {options.map((o) => (
+              <ButtonCard key={o.value} title={o.label} checked={o.value === current} onClick={() => (o.value === current ? setOpen(false) : go(o.href))} />
+            ))}
+          </ButtonStack>
+        </Modal>
+      )}
+    </>
+  );
+}
 
 type Health = PlayerFilters["health"];
 

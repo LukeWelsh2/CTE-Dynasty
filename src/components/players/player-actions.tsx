@@ -25,6 +25,9 @@
 //   <DropConfirm playerId onCancel onDone? className? />
 //                                    the same confirm as an inline box (the player card's Overview, REF/28)
 //   <WatchStar playerId watched playerName className? />
+//   <OwnPlayerMenu playerId playerName onDone? />
+//                                    your own player's "…" menu in a research table's Owner cell (I-168): Drop Player…
+//                                    opens DropDialog
 //   usePlayerQuote(playerId) → { quote, error, reload }
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import Link from "next/link";
@@ -32,8 +35,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { ArrowLeftRight, Clock, Loader2, Lock as LockGlyph, Minus, Plus, Star } from "lucide-react";
 import { toast } from "sonner";
-import { Modal } from "@/components/ui/client";
-import { Alert, Button, Note, StatTile, TeamName, buttonClass } from "@/components/ui/core";
+import { Dropdown, Modal } from "@/components/ui/client";
+import { Alert, Button, Note, StatTile, TeamName, buttonClass, menuItemClass, menuLabelClass } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { acquirePlayerAction, cancelClaimAction, dropPlayerAction, toggleWatchAction } from "@/lib/players/actions";
@@ -106,7 +109,7 @@ export function PlayerActionButton({ playerId, playerName, action, blockedReason
         >
           {/* compact: a blue "+" means "claim him off waivers"; the clock marks a claim already placed */}
           {compact && !pendingClaim ? <Plus size={icon} /> : <Clock size={compact && bidText ? 14 : icon} />}{" "}
-          {compact ? (bidText ? <span className="text-xs font-bold">{bidText}</span> : label(pendingClaim ? "Claim placed" : "Claim")) : pendingClaim ? (bidText ? `Claim ${bidText}` : "Claim Placed") : "Claim"}
+          {compact ? (bidText ? <span className="text-footnote font-bold">{bidText}</span> : label(pendingClaim ? "Claim placed" : "Claim")) : pendingClaim ? (bidText ? `Claim ${bidText}` : "Claim Placed") : "Claim"}
         </button>
       ) : (
         <button type="button" onClick={() => setOpen("acquire")} className={buttonClass("primary", size, cn(sz, className))} aria-label={`Add ${playerName}`} title={compact ? "Add" : undefined}>
@@ -115,6 +118,39 @@ export function PlayerActionButton({ playerId, playerName, action, blockedReason
       )}
       {open === "acquire" && <AcquireDialog playerId={playerId} onClose={() => setOpen(null)} onDone={onDone} />}
       {open === "drop" && <DropDialog playerId={playerId} onClose={() => setOpen(null)} onDone={onDone} />}
+    </>
+  );
+}
+
+/**
+ * Your own player's "…" menu in a research table's Owner cell (I-168: no Action column; the destructive Drop sits one
+ * tap behind the menu instead of on every row). Drop Player… opens the drop confirm sheet (DropDialog).
+ */
+export function OwnPlayerMenu({ playerId, playerName, onDone }: { playerId: string; playerName: string; onDone?: () => void }) {
+  const [drop, setDrop] = useState(false);
+  return (
+    <>
+      <Dropdown
+        align="right"
+        menuLabel={`Actions for ${playerName}`}
+        trigger={
+          <button
+            type="button"
+            aria-label={`More actions for ${playerName}`}
+            title="More actions"
+            className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted transition-colors duration-press after:absolute after:-inset-2 after:content-[''] hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:bg-pressed"
+          >
+            <Icon name="more" size={16} />
+          </button>
+        }
+      >
+        <div className={cn(menuLabelClass, "truncate")}>{playerName}</div>
+        <button type="button" role="menuitem" onClick={() => setDrop(true)} className={cn(menuItemClass, "text-loss [&>svg]:text-loss")}>
+          <Minus size={16} aria-hidden />
+          Drop Player…
+        </button>
+      </Dropdown>
+      {drop && <DropDialog playerId={playerId} onClose={() => setDrop(false)} onDone={onDone} />}
     </>
   );
 }
@@ -173,7 +209,7 @@ export function AcquireLead({
         aria-label={label}
         title={action === "claim" && claim?.label ? `Claims run ${claim.label}` : undefined}
         onClick={() => setOpen(true)}
-        className={cn(box, "text-brand-600 transition-opacity duration-press active:opacity-50 active:duration-0 dark:text-brand-400", className)}
+        className={cn(box, "text-accent transition-opacity duration-press active:opacity-50 active:duration-0", className)}
       >
         {pendingClaim ? <Icon name="clock" size={20} /> : <Icon name="plusCircle" size={22} />}
         {action === "claim" && (pendingClaim ? pendingClaim.bid > 0 : !!claim?.short) && (
@@ -403,7 +439,7 @@ export function AcquireDialog({ playerId, onClose, onDone, backLabel, onBack }: 
               {usesBudget && (
                 <div>
                   <div className="flex items-baseline justify-between gap-3">
-                    <label htmlFor="waiver-bid" className="font-label text-label uppercase text-muted">
+                    <label htmlFor="waiver-bid" className="t-label text-muted">
                       Waiver Budget Bid
                     </label>
                     <span className="text-footnote text-muted">
@@ -520,11 +556,11 @@ function DropPicker({ q, value, onChange, required }: { q: PlayerQuote; value: s
   const list = [...q.dropCandidates].sort((a, b) => rank(a.position) - rank(b.position) || b.salary - a.salary);
   return (
     <fieldset>
-      <legend className="font-label text-label uppercase text-muted">{required ? "Drop a Player · Required" : "Drop a Player · Optional"}</legend>
+      <legend className="t-label text-muted">{required ? "Drop a Player · Required" : "Drop a Player · Optional"}</legend>
       <div className="scroll-thin mt-2 max-h-[min(18rem,40vh)] overflow-y-auto overscroll-contain rounded-card ring-1 ring-inset ring-line">
         {!required && (
           <label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-line px-3 py-2 active:bg-pressed">
-            <input type="radio" name="drop" checked={value === null} onChange={() => onChange(null)} className="h-4 w-4 accent-brand-600" />
+            <input type="radio" name="drop" checked={value === null} onChange={() => onChange(null)} className="h-4 w-4 accent-accent" />
             <span className="text-callout text-muted">No drop</span>
           </label>
         )}
@@ -542,11 +578,11 @@ function DropOption({ d, season, checked, onChange }: { d: DropCandidate; season
     <label
       className={cn(
         "flex min-h-14 cursor-pointer items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 active:bg-pressed",
-        checked && "bg-brand-600/[0.06] dark:bg-brand-400/15",
+        checked && "bg-accent/[0.08]",
         d.locked && "cursor-not-allowed opacity-50",
       )}
     >
-      <input type="radio" name="drop" disabled={d.locked} checked={checked} onChange={onChange} aria-label={`Drop ${d.fullName}`} className="h-4 w-4 shrink-0 accent-brand-600" />
+      <input type="radio" name="drop" disabled={d.locked} checked={checked} onChange={onChange} aria-label={`Drop ${d.fullName}`} className="h-4 w-4 shrink-0 accent-accent" />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate text-subhead font-bold text-ink">{d.fullName}</span>
@@ -595,7 +631,7 @@ function DropPreview({ q }: { q: PlayerQuote }) {
           <div className="font-bold">Dead money</div>
           <div className="text-footnote text-muted">{parts.length ? parts.map((d) => `${money(d.amount)} in ${d.season}`).join(" · ") : "None: he can be released for free"}</div>
         </div>
-        <div className={cn("numeral shrink-0 text-headline", dead.total ? "text-loss" : "text-muted")}>{money(dead.total)}</div>
+        <div className={cn("t-figure shrink-0 text-figure", dead.total ? "text-loss" : "text-muted")}>{money(dead.total)}</div>
       </div>
       {q.cap.enabled && (
         <div className="flex items-center justify-between gap-3 border-b border-line py-3">
@@ -606,8 +642,8 @@ function DropPreview({ q }: { q: PlayerQuote }) {
               {dead.now > 0 ? `; ${money(dead.now)} stays as dead money` : ""}
             </div>
           </div>
-          <div className="numeral shrink-0 text-headline">
-            <span className="font-medium text-muted">{money(q.cap.space)} → </span>
+          <div className="t-figure shrink-0 text-figure">
+            <span className="text-muted">{money(q.cap.space)} → </span>
             <span className={after < 0 ? "text-loss" : undefined}>{money(after)}</span>
           </div>
         </div>
@@ -719,7 +755,7 @@ export function WatchStar({ playerId, watched: initial, playerName, className }:
           } else if (typeof res.watched === "boolean") setWatched(res.watched);
         })
       }
-      className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:text-brand-600 dark:hover:text-brand-400", watched && "text-brand-600 dark:text-brand-400", className)}
+      className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:text-accent", watched && "text-accent", className)}
     >
       <Star size={15} fill={watched ? "currentColor" : "none"} />
     </button>

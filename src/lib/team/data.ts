@@ -8,7 +8,7 @@ import { firstOpenDraftSeason } from "@/lib/picks";
 import { seasonPoints } from "@/lib/points";
 import { capHit, capSummary, deadMoneyFor, getTeamRoster, isIrEligible, rosterCounts, salaryInYear, type CapSummary, type RosterEntry } from "@/lib/roster";
 import { weekBoard } from "@/lib/live/board";
-import { teamWeekScore, type StarterLine, type TeamWeekScore } from "@/lib/scoreboard";
+import { POSITION_SD, teamWeekScore, type StarterLine, type TeamWeekScore } from "@/lib/scoreboard";
 import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { computeStandings, type StandingRow } from "@/lib/standings";
@@ -29,9 +29,9 @@ import {
   type ContractWindow,
   type DeadMoneyEntry,
 } from "@/lib/team/contracts";
-import { gameLine, positionRank, shortName } from "@/lib/team/format";
+import { gameLine, newsHeadline, positionRank, shortName, type WinContext } from "@/lib/team/format";
 import { alignToCurrent, isUnavailableStatus, keepCurrentWhereEmpty, toAssignment, type Assignment, type LineupPlayerInfo } from "@/lib/team/lineup-model";
-import { lineupMustFix } from "@/lib/team/lineup-alert";
+import { alertInputFromRows, lineupAlerts, lineupMustFix, type LineupAlert } from "@/lib/team/lineup-alert";
 import { saveMode } from "@/lib/team/save-mode";
 import type { LockType, WeekGame } from "@/lib/team/week-sheet";
 import type { LineupStatus } from "@/lib/realtime/events";
@@ -149,7 +149,7 @@ function headerFrom(
     team: { id: team.id, name: team.name, abbrev: team.abbrev, logoUrl: team.logoUrl, primaryColor: team.primaryColor, secondaryColor: team.secondaryColor, motto: team.motto, division: team.division, placeholderManager: team.placeholderManager },
     owner: team.owner ? { id: team.owner.id, name: team.owner.name } : null,
     divisionName: settings.general.divisions.find((d) => d.id === team.division)?.name ?? null,
-    record: st ? record(st.wins, st.losses, st.ties) : "0-0",
+    record: st ? record(st.wins, st.losses, st.ties) : record(0, 0),
     rank: st?.rank ?? null,
     teamCount: standings.length,
     pointsFor: st?.pointsFor ?? 0,
@@ -223,6 +223,9 @@ export interface TeamPageData {
   deadCap: DeadCapItem[];
   /** every team in standings order (the Teams sheet) */
   teams: TeamsSheetRow[];
+  /** the Optimize sheet's win chances (I-059): the opponent's projection and every player's spread; null when the
+   *  lineup can't change or there is no opponent this week */
+  win: WinContext | null;
 }
 
 /** One row of the Teams sheet ("View any roster"), in standings order. */
@@ -320,7 +323,7 @@ const asAvail = (c: { ok: true } | { ok: false; reason: string }): Avail => (c.o
  * which any league member can open for any week — passes false and gets weekBoard's read-only preview of the same
  * carry-forward: a viewed week must never freeze a lineup, or later lineup changes would stop carrying into it.
  */
-export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: number, opts: { manage: boolean; commishEdit: boolean; materialize?: boolean }): Promise<TeamPageData> {
+export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: number, opts: { manage: boolean; commishEdit: boolean; materialize?: boolean; /** also read the opponent for the Optimize sheet's win chances (the Roster page) */ win?: boolean }): Promise<TeamPageData> {
   const { league, settings, season } = ctx;
   const games = await weekGamesByTeam(season, week);
   const materialize = opts.materialize ?? opts.manage;
@@ -497,7 +500,22 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
     saveMode: saveMode({ own: !opts.commishEdit }),
   };
   const ownerNames = new Map(owners.filter((o) => o.owner).map((o) => [o.id, o.owner!.name]));
-  return { header, editor, score, deadCap, teams: teamsSheetRows(standings, ownerNames) };
+  // the win chances the Optimize sheet shows (the scoreboard's formula): the opponent's projection read without
+  // materializing his lineup (weekBoard's preview), and each of my players' spread (POSITION_SD² × his game left)
+  let win: WinContext | null = null;
+  const oppId = matchup ? (matchup.homeTeamId === teamId ? matchup.awayTeamId : matchup.homeTeamId) : null;
+  if (opts.win && editable && oppId) {
+    const opp = (await weekBoard(league.id, season, week, settings, { teamIds: [oppId], games })).teams.get(oppId);
+    if (opp) {
+      const variance: Record<string, number> = {};
+      for (const l of allLines) {
+        const sd = POSITION_SD[normalizePosition(l.player!.position)] ?? 6;
+        variance[l.player!.id] = Math.round(sd * sd * l.remainingFraction * 100) / 100;
+      }
+      win = { opp: { liveProjected: opp.liveProjected, variance: opp.variance }, variance };
+    }
+  }
+  return { header, editor, score, deadCap, teams: teamsSheetRows(standings, ownerNames), win };
 }
 
 /** A week's games, one entry per game (team → game map from weekGamesByTeam), serializable for the client. */
@@ -546,6 +564,20 @@ export async function loadLineupStatus(ctx: LeagueContext, teamId: string): Prom
   );
   const weekOpen = [...games.values()].some((g) => g.state === "pre" && g.startTime.getTime() > now.getTime());
   return lineupMustFix({ assign: toAssignment(lineup, slots), slots, players, canIr: new Set(), weekOpen, editable: true });
+}
+
+/**
+ * The Roster's one ordered lineup problem list (lineupAlerts: empty spots, starters who can't play, questionable
+ * starters, IR moves) for `teamId`'s current week, from the same rows the Roster page shows — for surfaces outside the
+ * Roster (the hub shows its top item and "+N more", I-039). Read-only (no lineup is materialized); [] when the lineup
+ * can't be changed.
+ */
+export async function loadLineupAlerts(ctx: LeagueContext, teamId: string): Promise<LineupAlert[]> {
+  const { editor } = await loadTeamPage(ctx, teamId, ctx.week, { manage: true, commishEdit: false, materialize: false });
+  if (!editor.editable) return [];
+  const now = Date.now();
+  const weekOpen = editor.weekGames.some((g) => g.state === "pre" && new Date(g.startTime).getTime() > now);
+  return lineupAlerts(alertInputFromRows(editor.rows, { assign: editor.saved, slots: editor.slots, taxiCanStart: editor.taxiCanStart, weekOpen, editable: true }));
 }
 
 // ───────────────────────────── The Roster page's sheets (Waivers, News) ─────────────────────────────
@@ -605,7 +637,8 @@ export async function loadRosterSheets(ctx: LeagueContext, teamId: string): Prom
         const p = e.players.find((x) => x.owner?.teamId === teamId) ?? e.players[0] ?? null;
         return {
           id: e.item.id,
-          headline: e.item.headline,
+          // never a reporter or outlet credit (I-036); a headline that is nothing but a credit becomes a plain line
+          headline: newsHeadline(e.item.headline, p?.fullName),
           publishedAt: new Date(e.item.publishedAt).toISOString(),
           player: p ? { id: p.id, name: p.fullName, position: p.position, nflTeam: p.team, espnId: espn.get(p.id) ?? null } : null,
         };
@@ -679,7 +712,7 @@ export async function loadLeagueTeams(ctx: LeagueContext): Promise<TeamCardData[
       return {
         team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto, placeholderManager: t.placeholderManager },
         owner: t.owner ? { id: t.owner.id, name: t.owner.name } : null,
-        record: row ? record(row.wins, row.losses, row.ties) : "0-0",
+        record: row ? record(row.wins, row.losses, row.ties) : record(0, 0),
         rank: row?.rank ?? null,
         pointsFor: row?.pointsFor ?? 0,
         streak: row?.streak ?? "",

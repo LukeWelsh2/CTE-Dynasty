@@ -302,7 +302,7 @@ export function RosterActionsMenu({
         trigger={
           <button
             type="button"
-            className="inline-flex h-9 w-8 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            className="inline-flex h-9 w-8 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={`Roster actions for ${row.name}`}
             aria-haspopup="menu"
           >
@@ -310,7 +310,7 @@ export function RosterActionsMenu({
           </button>
         }
       >
-        <div className="truncate px-3 pb-1 pt-1.5 font-label text-label uppercase text-muted">{row.name}</div>
+        <div className="truncate px-3 pb-1 pt-1.5 t-label text-muted">{row.name}</div>
         {items.map((it) => (
           <button
             key={it.key}

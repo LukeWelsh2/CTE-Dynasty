@@ -240,12 +240,12 @@ test("settings history and rulebook describe both rules in plain words", () => {
   assert.equal(formatChangeValue("scoring.countFromZero", []), "none");
   assert.equal(
     describeChange({ path: "scoring.missedFieldGoalsByDistance", from: [], to: CTE.missedFieldGoalsByDistance }),
-    "Scoring: Missed field goal distance tiers: none → 0-19: -3, 20-29: -2, 30-45: -1",
+    "Scoring: Missed field goal distance tiers: none → 0–19: -3, 20–29: -2, 30–45: -1",
   );
 
   const prose = scoringProse(CTE_CBS_SETTINGS).join(" ");
   assert.match(prose, /Negative passing, rushing or receiving yards in a game count as 0\./);
-  assert.match(prose, /Missed field goals are scored by the exact kick distance: 0-19 yards -3, 20-29 yards -2 and 30-45 yards -1; any other distance scores 0\./);
+  assert.match(prose, /Missed field goals are scored by the exact kick distance: 0–19 yards -3, 20–29 yards -2 and 30–45 yards -1; any other distance scores 0\./);
   const plain = scoringProse(DEFAULT_SETTINGS).join(" ");
   assert.doesNotMatch(plain, /count as 0|exact kick distance/);
   // only some yards, or another stat

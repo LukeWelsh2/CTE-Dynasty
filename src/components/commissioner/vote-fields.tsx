@@ -26,8 +26,8 @@ export function VoteFields({ value, onChange, voters, threshold, className }: { 
   const o = voteOutcome({ yes: valid ? value.yes : 0, no: valid ? value.no : 0 }, voters, threshold);
   return (
     <div className={cn("rounded-lg bg-sunken p-3", className)} role="group" aria-label="League vote result">
-      <div className="mb-2 flex items-center gap-1.5 text-headline text-ink sm:text-sm">
-        <Vote size={15} aria-hidden /> League vote
+      <div className="mb-2 flex items-center gap-1.5 text-headline text-ink">
+        <Vote size={15} aria-hidden /> League Vote
       </div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
@@ -70,20 +70,20 @@ export function RevertWithVote({ historyId, version, currentVersion, sections, v
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={`Revert to version ${version}`}
+        title={`Revert to Version ${version}`}
         size="sm"
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setOpen(false)}>
+            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4")} onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} disabled={pending || !ready} onClick={submit}>
+            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")} disabled={pending || !ready} onClick={submit}>
               {pending && <Loader2 size={14} className="animate-spin" />} Revert to v{version}
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-sm">
+        <div className="space-y-3 text-post">
           <p className="text-muted">
             Changes {sections.join(", ")} settings, which need a league vote in season. Saved as a new version, so it can be undone.
           </p>

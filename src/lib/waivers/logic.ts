@@ -334,7 +334,7 @@ export function claimCheck(state: WaiverRunState, claim: EngineClaim): ClaimChec
   if (state.rostered.has(claim.playerId)) return hard(`${claim.playerName} is no longer available.`);
   if (rules.mode === "FAB") {
     if (claim.bid < rules.minBid) return hard(`Bid below the league minimum of $${rules.minBid}.`);
-    if (claim.bid > team.faab) return hard(`Not enough FAB: $${team.faab} left for a $${claim.bid} bid.`);
+    if (claim.bid > team.faab) return hard(`Not enough waiver budget: $${team.faab} left for a $${claim.bid} bid.`);
   }
   if (rules.maxPerWeek !== null && team.acquisitionsWeek >= rules.maxPerWeek) return hard(`Weekly acquisition limit reached (${team.acquisitionsWeek}/${rules.maxPerWeek}).`);
   if (rules.maxPerSeason !== null && team.acquisitionsSeason >= rules.maxPerSeason) return hard(`Season acquisition limit reached (${team.acquisitionsSeason}/${rules.maxPerSeason}).`);

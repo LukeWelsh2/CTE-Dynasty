@@ -28,6 +28,7 @@ import { applyFix, canStart, emptyRuleCheck, moveOptions, slotAccepts, slotId, s
 import { cantPlay } from "@/lib/team/lineup-alert";
 import type { LineupEditorData, RosterRow } from "@/lib/team/types";
 import { lockedReason } from "@/lib/team/week-sheet";
+import { slotWord } from "@/lib/ui/words";
 import { cn } from "@/lib/utils";
 import { DropSheet, ReserveConfirmSheet, type ReserveKind } from "../roster-actions";
 import { useFitGameLines } from "./fit-lines";
@@ -119,8 +120,10 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
   const from = Object.entries(assign).find(([, v]) => v === playerId)?.[0] ?? null;
   const fromDef = from ? slotDef(slots, from) : undefined;
   const curCode = fromDef ? fromDef.key : r.rosterStatus === "IR" ? "IR" : r.rosterStatus === "TAXI" ? "TAXI" : "BN";
-  const where = fromDef ? `Starting at ${fromDef.label}` : r.rosterStatus === "IR" ? "Injured reserve" : r.rosterStatus === "TAXI" ? "Taxi squad" : "Bench";
-  const subtitle = `${where} · ${r.pos} ${r.nflTeam ?? "FA"}`;
+  const where = fromDef ? `Starting at ${slotWord(fromDef.key)}` : r.rosterStatus === "IR" ? "Injured reserve" : r.rosterStatus === "TAXI" ? "Taxi squad" : "Bench";
+  // the position only when the slot doesn't already say it (I-131): "Starting at QB · BUF", "Starting at Flex · RB BUF"
+  const samePos = !!fromDef && slotWord(fromDef.key) === r.pos;
+  const subtitle = `${where} · ${samePos ? "" : `${r.pos} `}${r.nflTeam ?? "FA"}`;
   // a read-only week (past / no future lineups) gets the Move sheet with its reason, not the per-player lock sheet
   const locked = editable && !!p?.locked && (from !== null || r.rosterStatus === "ACTIVE");
   const actions = r.actions;
@@ -135,7 +138,7 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
   if (locked && stage === "main") {
     const started = r.game.state === "in" || r.game.state === "post";
     const text = lockedReason(
-      { short: r.short, gameState: r.game.state, kickoffLabel: started ? null : r.kickoff ? formatKickoff(r.kickoff, data.timezone) : null, slotLabel: fromDef?.label ?? (r.rosterStatus === "ACTIVE" ? "on your bench" : null), they: r.pos === "DEF" },
+      { short: r.short, gameState: r.game.state, kickoffLabel: started ? null : r.kickoff ? formatKickoff(r.kickoff, data.timezone) : null, slotLabel: (fromDef ? slotWord(fromDef.key) : r.rosterStatus === "ACTIVE" ? "on your bench" : null), they: r.pos === "DEF" },
       week,
       { lineup: { lockType: data.lockType, lockOffsetMinutes: data.lockOffsetMinutes } },
     );
@@ -193,7 +196,7 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
 
   const dests: React.ReactNode[] = [];
   if (m?.bench && fromDef)
-    dests.push(<DestRow key="bn" code="BN" glyph="arrowDown" title="Bench" sub={`Leaves ${fromDef.label} empty`} avail={m.bench.avail} onPick={() => pick(m.bench!.next, lineupMsg(playerId, null))} />);
+    dests.push(<DestRow key="bn" code="BN" glyph="arrowDown" title="Bench" sub={`Leaves ${slotWord(fromDef.key)} empty`} avail={m.bench.avail} onPick={() => pick(m.bench!.next, lineupMsg(playerId, null))} />);
   if (manage && actions) {
     if (IR_STATUSES.has(r.rosterStatus) && data.limits.irSlots > 0)
       dests.push(<DestRow key="ir" code="IR" glyph="plus" title="Injured Reserve" sub="Frees a bench spot" avail={okAvail(actions.ir)} onPick={() => reserve("ir")} />);
@@ -215,7 +218,7 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
           {m.startInstead.map((o) => {
             const b = rowsById.get(o.playerId)!;
             return (
-              <OptionButton key={o.playerId} avail={o.avail} label={`Start ${b.short} instead`} onPick={() => pick(o.next, lineupMsg(o.playerId, fromDef?.label ?? null))}>
+              <OptionButton key={o.playerId} avail={o.avail} label={`Start ${b.short} instead`} onPick={() => pick(o.next, lineupMsg(o.playerId, fromDef ? slotWord(fromDef.key) : null))}>
                 <SheetPlayerRow r={b} slot="BN" cols={cols(b)} view={view} season={season} nameExtra={o.best ? <BestTag /> : undefined} />
               </OptionButton>
             );
@@ -227,9 +230,9 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
           {m.spots.map((o) => {
             const def = slotDef(slots, o.slot)!;
             const occ = o.occupant ? rowsById.get(o.occupant) : undefined;
-            const label = occ ? (from ? `Swap with ${occ.short} at ${def.label}` : `Start at ${def.label} over ${occ.short}`) : `Start at ${def.label} (empty)`;
+            const label = occ ? (from ? `Swap with ${occ.short} at ${slotWord(def.key)}` : `Start at ${slotWord(def.key)} over ${occ.short}`) : `Start at ${slotWord(def.key)} (empty)`;
             return (
-              <OptionButton key={o.slot} avail={o.avail} label={label} onPick={() => pick(o.next, lineupMsg(playerId, def.label))}>
+              <OptionButton key={o.slot} avail={o.avail} label={label} onPick={() => pick(o.next, lineupMsg(playerId, slotWord(def.key)))}>
                 {occ ? (
                   <SheetPlayerRow r={occ} slot={def.key} cols={cols(occ)} view={view} season={season} nameExtra={o.best ? <BestTag /> : undefined} />
                 ) : (
@@ -242,7 +245,7 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-headline text-muted">Empty</span>
-                      <span className="block text-footnote text-muted">Start him at {def.label}</span>
+                      <span className="block text-footnote text-muted">Start him at {slotWord(def.key)}</span>
                     </span>
                     {o.best && <BestTag />}
                   </div>
@@ -278,7 +281,7 @@ export function MoveSheet({ playerId, onClose, data, rowsById, assign, players, 
 }
 
 function BestTag() {
-  return <span className="shrink-0 rounded-[4px] bg-win/15 px-1 font-label text-label uppercase text-win">Best</span>;
+  return <span className="shrink-0 rounded-[4px] bg-win/15 px-1 t-label text-win">Best</span>;
 }
 
 /** Fill an empty starting spot: eligible bench players (best projection first) and Find Players. */
@@ -312,7 +315,7 @@ export function FillSheet({
   const pos = def.eligible.length === 1 ? def.eligible[0] : def.eligible.every((e) => ["RB", "WR", "TE"].includes(e)) ? "FLEX" : null;
   const find = `/moves?seg=waivers${pos ? `&pos=${pos}` : ""}`;
   return (
-    <Modal open onClose={onClose} title={`Fill ${def.label}`} subtitle={`Week ${data.week} · your ${def.label} spot is empty`}>
+    <Modal open onClose={onClose} title={`Fill ${slotWord(def.key)}`} subtitle={`Week ${data.week} · your ${slotWord(def.key)} spot is empty`}>
       <div ref={fitLines}>
       {options.length ? (
         <Group title="Start">
@@ -324,9 +327,9 @@ export function FillSheet({
                 key={p.id}
                 // the empty-slot rule: with another spot still open, saveLineupAction would refuse this fill
                 avail={emptyRuleCheck(assign, next, data.slots, players, { roster: { allowEmptyStarterSlots: data.allowEmptyStarterSlots } })}
-                label={`Start ${r.short} at ${def.label}`}
+                label={`Start ${r.short} at ${slotWord(def.key)}`}
                 onPick={() => {
-                  onLineup(next, `${r.short} moved to ${def.label}`);
+                  onLineup(next, `${r.short} moved to ${slotWord(def.key)}`);
                   onClose();
                 }}
               >
@@ -336,10 +339,10 @@ export function FillSheet({
           })}
         </Group>
       ) : (
-        <EmptyRow icon={<Icon name="jersey" size={20} />} title={`No One on Your Bench Can Play ${def.label}`} sub="Add a free agent who can." />
+        <EmptyRow icon={<Icon name="jersey" size={20} />} title={`No One on Your Bench Can Play ${slotWord(def.key)}`} sub="Add a free agent who can." />
       )}
       <ButtonStack className="mt-4">
-        <ButtonCard href={find} title="Find Players" subtitle={`Free agents who can play ${def.label}`} icon={<Icon name="magnifier" size={18} />} />
+        <ButtonCard href={find} title="Find Players" subtitle={`Free agents who can play ${slotWord(def.key)}`} icon={<Icon name="magnifier" size={18} />} />
       </ButtonStack>
       </div>
     </Modal>

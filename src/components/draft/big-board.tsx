@@ -1,10 +1,11 @@
 "use client";
 // My big board — "How do I rank this class?" One line of counts + save state, position chips, import, then the board
-// as roster-style rows: rank · player (league rank, ADP, college, note) · ↑ ↓ (40px) · ⋯ (note, new tier, remove).
-// Tiers are grey section bars. Drag to reorder on desktop. "Add players" below (beside on lg).
+// as roster-style rows, flat on the page: rank · player (league rank, ADP, college, note) · ↑ ↓ (40px) · ⋯ (note, new
+// tier, remove). Tiers are ruled section bars. Drag to reorder on desktop. "Add Players" below (beside on lg): a flat
+// section, 10 rows and Show More below lg; the league-rank column and subtitle only when league ranks exist.
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, GripVertical, Import, Layers, MessageSquare, MoreHorizontal, Plus, Search, X, Check, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Import, Layers, MessageSquare, MoreHorizontal, Plus, Search, X, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, EmptyState, Panel, buttonClass } from "@/components/ui/core";
 import { PosPill, SectionBar } from "@/components/ui/fantasy";
@@ -33,6 +34,9 @@ export interface BoardRow extends BoardPlayer {
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
+/** Add Players rows shown below lg before Show More (lg lists every candidate in a scroll box). */
+const ADD_ROWS = 10;
+
 export function BigBoard({
   classYear,
   initialRows,
@@ -60,6 +64,8 @@ export function BigBoard({
   const [noteOpen, setNoteOpen] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>("idle");
+  // Add Players below lg: the first ADD_ROWS candidates until Show More
+  const [allCandidates, setAllCandidates] = useState(false);
   const [importing, startImport] = useTransition();
   const keyOf = (rs: BoardRow[], bs: Set<string>) => JSON.stringify([rs.map((r) => [r.id, r.note ?? ""]), [...bs].sort()]);
   const savedKey = useRef(keyOf(initialRows, new Set(initialBreaks)));
@@ -102,6 +108,10 @@ export function BigBoard({
   }, [rows, breaks]);
   const term = q.trim().toLowerCase();
   const candidates = pool.filter((p) => !onBoard.has(p.id) && (pos === "ALL" || p.position === pos) && (!term || p.fullName.toLowerCase().includes(term) || (p.college ?? "").toLowerCase().includes(term))).slice(0, 80);
+  // no league rankings for this class yet: no rank column (instead of a column of dashes) and no "by league rank"
+  const hasRanks = pool.some((p) => p.leagueRank != null);
+  const hasAdp = pool.some((p) => p.adp != null);
+  const moreCandidates = Math.max(0, candidates.length - ADD_ROWS);
 
   const moveVisible = (vi: number, dir: -1 | 1) => {
     const a = visible[vi];
@@ -160,25 +170,25 @@ export function BigBoard({
         <PosChips positions={positions} value={pos} onChange={setPos} />
         <div className="flex flex-wrap items-center gap-2">
           <Button size="md" variant="secondary" onClick={() => doImport("replace")} disabled={importing || !rankingsCount} title={rankingsCount ? "Use the league rookie rankings as your board" : "No league rankings for this class yet"}>
-            <Import size={15} /> Import rankings
+            <Import size={15} /> Import Rankings
           </Button>
           {rows.length > 0 && (
             <Button size="md" variant="ghost" onClick={() => doImport("append")} disabled={importing || !rankingsCount}>
-              Add missing
+              Add Missing
             </Button>
           )}
           <a href="#add-players" className={buttonClass("tinted", "md", "lg:hidden")}>
-            <Plus size={15} /> Add players
+            <Plus size={15} /> Add Players
           </a>
         </div>
         {rows.length === 0 ? (
-          <EmptyState title="Your board is empty" icon={<Layers />}>
+          <EmptyState title="Your Board Is Empty" icon={<Layers />}>
             Add players below{rankingsCount ? " or import the league rookie rankings" : ""}. Use the arrows to reorder (drag on desktop).
           </EmptyState>
         ) : visible.length === 0 ? (
-          <p className="card px-4 py-6 text-center text-footnote text-muted">No {pos}s on your board.</p>
+          <p className="border-y border-line py-6 text-center text-footnote text-muted">No {pos}s on your board.</p>
         ) : (
-          <ol className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:px-4 sm:shadow-card">
+          <ol className={cn(pos !== "ALL" && "border-t border-line")}>
             {visible.map(({ r, i }, vi) => {
               const tier = tierOf.get(r.id)!;
               const newTier = i === 0 || breaks.has(r.id);
@@ -194,11 +204,11 @@ export function BigBoard({
                       if (drag !== null && drag !== i) setRows((rs) => moveItem(rs, drag, i));
                       setDrag(null);
                     }}
-                    className={cn("border-b border-line/70 py-2", drag === i && "opacity-40", r.rosteredBy && "opacity-70")}
+                    className={cn("border-b border-line py-2", drag === i && "opacity-40", r.rosteredBy && "opacity-70")}
                   >
                     <div className="flex min-h-[56px] items-center gap-1.5">
                       <GripVertical size={14} className={cn("hidden shrink-0 text-faint lg:block", pos === "ALL" ? "cursor-grab" : "opacity-30")} aria-hidden />
-                      <span className="numeral w-7 shrink-0 text-center text-title-2 font-semibold text-ink">{i + 1}</span>
+                      <span className="w-7 shrink-0 text-center t-figure text-rank text-ink">{i + 1}</span>
                       <div className="min-w-0 flex-1 pl-1">
                         <PlayerCell
                           player={r}
@@ -236,11 +246,11 @@ export function BigBoard({
                       <div className="mb-1 ml-8 mt-1 space-y-2 rounded-lg bg-sunken p-2">
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" variant="secondary" onClick={() => setNoteOpen(noteOpen === r.id ? null : r.id)}>
-                            <MessageSquare size={14} /> {r.note ? "Edit note" : "Add note"}
+                            <MessageSquare size={14} /> {r.note ? "Edit Note" : "Add Note"}
                           </Button>
                           {i > 0 && (
                             <Button size="sm" variant="secondary" onClick={() => toggleBreak(r.id)} aria-label={breaks.has(r.id) ? `Remove tier break above ${r.fullName}` : `Start a new tier at ${r.fullName}`}>
-                              <Layers size={14} /> {breaks.has(r.id) ? "Join tier above" : "New tier here"}
+                              <Layers size={14} /> {breaks.has(r.id) ? "Join Tier Above" : "New Tier Here"}
                             </Button>
                           )}
                           <Button
@@ -285,8 +295,8 @@ export function BigBoard({
           </ol>
         )}
       </section>
-      <Panel id="add-players" className="scroll-mt-4 self-start" noPad title="Add players" subtitle={`${classYear} rookies by league rank`}>
-        <div className="border-t border-line/70 px-4 py-3">
+      <Panel variant="bar" id="add-players" className="self-start" title="Add Players" subtitle={`${classYear} rookies${hasRanks ? " by league rank" : hasAdp ? " by ADP" : ""}`}>
+        <div className="py-3">
           <label className="relative block">
             <span className="sr-only">Search rookies</span>
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -294,14 +304,15 @@ export function BigBoard({
           </label>
         </div>
         {candidates.length === 0 ? (
-          <p className="border-t border-line/70 px-4 py-6 text-center text-footnote text-muted">{pool.length ? "Everyone matching is already on your board." : "No draft-eligible rookies for this class are in the player database yet."}</p>
+          <p className="border-y border-line py-6 text-center text-footnote text-muted">{pool.length ? "Everyone matching is already on your board." : "No draft-eligible rookies for this class are in the player database yet."}</p>
         ) : (
-          <ul className="scroll-thin divide-y divide-line/70 border-t border-line/70 lg:max-h-[70vh] lg:overflow-y-auto">
-            {candidates.map((p) => (
-              <li key={p.id} className="flex min-h-[56px] items-center gap-2.5 px-4 py-1.5">
-                <span className="numeral w-7 shrink-0 text-center text-footnote font-semibold text-muted">{p.leagueRank ?? "—"}</span>
+          <>
+          <ul className="scroll-thin divide-y divide-line border-y border-line lg:max-h-[70vh] lg:overflow-y-auto">
+            {candidates.map((p, ci) => (
+              <li key={p.id} className={cn("flex min-h-[56px] items-center gap-2.5 py-1.5", !allCandidates && ci >= ADD_ROWS && "max-lg:hidden")}>
+                {hasRanks && <span className="w-7 shrink-0 text-center t-figure text-figure-sm text-muted">{p.leagueRank ?? "—"}</span>}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-headline text-ink sm:text-sm" title={p.fullName}>
+                  <span className="block truncate text-headline text-ink" title={p.fullName}>
                     {p.fullName}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 text-footnote text-muted">
@@ -315,6 +326,18 @@ export function BigBoard({
               </li>
             ))}
           </ul>
+          {moreCandidates > 0 && (
+            <button
+              type="button"
+              aria-expanded={allCandidates}
+              onClick={() => setAllCandidates((o) => !o)}
+              className="flex min-h-12 w-full items-center justify-center gap-1.5 border-b border-line text-callout text-accent transition-colors duration-press active:bg-pressed active:duration-0 lg:hidden [@media(hover:hover)]:hover:bg-sunken"
+            >
+              {allCandidates ? "Show Less" : `Show ${moreCandidates} More`}
+              <ChevronDown size={12} className={cn("transition-transform duration-quick", allCandidates && "rotate-180")} />
+            </button>
+          )}
+          </>
         )}
       </Panel>
     </div>

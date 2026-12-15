@@ -1,12 +1,19 @@
 "use client";
-// Live league chat: channel sidebar, day-grouped message list (load older on scroll up), composer,
+// The Message Board: channel sidebar (from md), day-grouped message list (load older on scroll up), composer,
 // reactions, replies, edits, typing indicator and optimistic sends. Live via SSE topic chat:<channelId>.
+//
+// Phones (I-098): the channel is the top bar's title button ("# General ▾", with the unread count of the other
+// channels), which opens the channel sheet (New Message first; each channel with its unread count and topic). The
+// in-app channel header shows from md only, where the top bar has no title. Automated posts in a row (10 minutes
+// apart at most) sit under one League Office header (I-102).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, Hash, Loader2, Megaphone, Menu, MessageCircle, SquarePen, Users, X } from "lucide-react";
+import { ArrowDown, Hash, Loader2, Megaphone, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, chipClass } from "@/components/ui/core";
+import { Modal } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
+import { usePublishContext } from "@/components/ui/shell-context";
 import { useLiveEvents, type LiveEvent } from "@/lib/realtime/client";
 import {
   continuesPrevious,
@@ -35,14 +42,24 @@ interface Props {
   activeId: string;
   initial: { messages: ChatMessageDTO[]; hasMore: boolean };
   members: ChatMember[];
+  /** the league's uploaded logo, the League Office's mark (none = the CTE mark) */
+  leagueLogo?: string | null;
+}
+
+/** Automated posts this close together (and both shown) sit under one League Office header. */
+const SYSTEM_RUN_MS = 10 * 60_000;
+function continuesSystemRun(prev: ChatMessageDTO | undefined, cur: ChatMessageDTO): boolean {
+  if (!prev || prev.kind === "USER" || cur.kind === "USER" || prev.deletedAt || cur.deletedAt) return false;
+  const gap = Date.parse(cur.createdAt) - Date.parse(prev.createdAt);
+  return Number.isFinite(gap) && gap >= 0 && gap <= SYSTEM_RUN_MS;
 }
 
 type FeedFilter = "all" | "trades" | "moves" | "notes";
 const FEED_FILTERS: { key: FeedFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "trades", label: "Trades" },
-  { key: "moves", label: "Adds & drops" },
-  { key: "notes", label: "League notes" },
+  { key: "moves", label: "Adds & Drops" },
+  { key: "notes", label: "League Notes" },
 ];
 
 function newNonce() {
@@ -144,7 +161,7 @@ function useChatBox(anchor: React.RefObject<HTMLDivElement | null>) {
   return box;
 }
 
-export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activeId, initial, members }: Props) {
+export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activeId, initial, members, leagueLogo = null }: Props) {
   const [channels, setChannels] = useState(initialChannels);
   const [messages, setMessages] = useState<ChatMessageDTO[]>(initial.messages);
   const [hasMore, setHasMore] = useState(initial.hasMore);
@@ -155,7 +172,7 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
   const [flashId, setFlashId] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({});
   const [newBelow, setNewBelow] = useState(0);
-  const [drawer, setDrawer] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("all");
 
@@ -526,6 +543,34 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
   const placeholder = active.type === "DM" ? `Message ${active.name}` : `Message #${active.name}`;
   const totalUnreadElsewhere = channels.filter((c) => c.id !== activeId).reduce((a, c) => a + c.unread, 0);
 
+  // phones: the channel is the top bar's title button, which opens the channel sheet
+  const channelLabel = active.type === "DM" ? active.name : `# ${active.name}`;
+  // the unread count never drops into the bar's "…": when room runs short the channel name gives way, not the count
+  const barLabel = useMemo(
+    () =>
+      totalUnreadElsewhere > 0 ? (
+        <span className="inline-flex max-w-full items-center align-middle">
+          <span className="min-w-0 truncate">{channelLabel}</span>
+          <span className="numeral ml-1.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-live px-1.5 text-count not-italic text-white">
+            {totalUnreadElsewhere > 99 ? "99+" : totalUnreadElsewhere}
+          </span>
+        </span>
+      ) : (
+        channelLabel
+      ),
+    [channelLabel, totalUnreadElsewhere],
+  );
+  usePublishContext({
+    title: active.name,
+    button: {
+      label: barLabel,
+      onClick: () => setSheet(true),
+      haspopup: "dialog",
+      expanded: sheet,
+      ariaLabel: `Channel: ${active.name}${totalUnreadElsewhere > 0 ? `, ${totalUnreadElsewhere} unread in other channels` : ""}. Switch channel`,
+    },
+  });
+
   const style: React.CSSProperties | undefined = box
     ? box.mobile
       ? {
@@ -569,9 +614,8 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
         )}
       >
         <aside className="hidden w-64 shrink-0 border-r border-line/70 md:block">
-          <div className="flex h-14 items-center gap-2 border-b border-line/70 px-4">
-            <MessageCircle size={17} className="text-brand-600 dark:text-brand-400" aria-hidden />
-            <span className="text-title-2 font-bold tracking-[-0.01em]">Chat</span>
+          <div className="flex h-14 items-center border-b border-line/70 px-4">
+            <span className="t-head">Message Board</span>
           </div>
           <div className="h-[calc(100%-3.5rem)]">
             <ChannelList channels={channels} activeId={activeId} meId={me.id} members={memberMap} onNewDm={() => setDmOpen(true)} />
@@ -579,20 +623,8 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col" aria-label={`${active.name} conversation`}>
-          <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line/70 pl-1.5 pr-2 md:pl-4 md:pr-4">
-            <button
-              type="button"
-              onClick={() => setDrawer(true)}
-              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-sunken active:bg-sunken md:hidden"
-              aria-label={totalUnreadElsewhere > 0 ? `Channels (${totalUnreadElsewhere} unread elsewhere)` : "Channels"}
-            >
-              <Menu size={20} />
-              {totalUnreadElsewhere > 0 && (
-                <span className="numeral absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-live px-1 text-badge font-bold leading-none text-white ring-2 ring-panel">
-                  {totalUnreadElsewhere > 9 ? "9+" : totalUnreadElsewhere}
-                </span>
-              )}
-            </button>
+          <h1 className="sr-only md:hidden">{active.type === "DM" ? active.name : `# ${active.name}`}</h1>
+          <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line/70 px-4 max-md:hidden">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center text-muted" aria-hidden>
               {active.type === "DM" ? (
                 dmOthers.length === 1 ? (
@@ -607,10 +639,10 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-title-2 font-bold leading-6 tracking-[-0.01em]" title={active.name}>
+              <h1 className="truncate t-display-xs t-italic-pad text-ink" title={active.name}>
                 {active.name}
               </h1>
-              <p className="truncate text-footnote leading-[18px] text-muted">
+              <p className="truncate text-footnote text-muted">
                 {active.type === "DM" ? (
                   <>
                     Private ·{" "}
@@ -629,15 +661,6 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
               </p>
             </div>
             {isFeed && feedFilters("hidden shrink-0 gap-1.5 lg:flex")}
-            <button
-              type="button"
-              onClick={() => setDmOpen(true)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-brand-600 transition-colors hover:bg-sunken active:bg-sunken md:hidden dark:text-brand-400"
-              aria-label="New direct message"
-              title="New direct message"
-            >
-              <SquarePen size={19} />
-            </button>
           </header>
           {isFeed && feedFilters("shrink-0 gap-2 border-b border-line/70 px-3 py-2 lg:hidden")}
 
@@ -655,21 +678,34 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                     type="button"
                     onClick={() => void loadOlder()}
                     disabled={loadingOlder}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold text-brand-600 hover:bg-sunken disabled:text-muted dark:text-brand-400"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-callout text-accent hover:bg-sunken disabled:text-muted"
                   >
                     {loadingOlder && <Loader2 size={14} className="animate-spin" />}
-                    {loadingOlder ? "Loading older messages…" : "Load older messages"}
+                    {loadingOlder ? "Loading Older Messages…" : "Load Older Messages"}
                   </button>
                 </div>
               ) : (
                 <div className="px-4 pb-1 pt-5">
-                  <div className="text-title-2 font-bold tracking-[-0.01em]">{active.type === "DM" ? active.name : `#${active.name}`}</div>
+                  <div className="t-head">{active.type === "DM" ? active.name : `#${active.name}`}</div>
                   <p className="max-w-[70ch] text-footnote text-muted">
-                    {active.type === "DM"
-                      ? "Start of your private conversation."
-                      : isFeed
-                        ? "Every trade, claim, add and drop posts here automatically."
-                        : `Start of #${active.name}.`}
+                    {active.type === "DM" ? (
+                      <>
+                        Start of your private conversation with{" "}
+                        {dmOthers.map((id, i) => (
+                          <span key={id}>
+                            {i > 0 && (i === dmOthers.length - 1 ? " and " : ", ")}
+                            <Link href={`/managers/${id}`} className="font-bold text-ink hover:underline">
+                              {memberName(id)}
+                            </Link>
+                          </span>
+                        ))}
+                        .
+                      </>
+                    ) : isFeed ? (
+                      "Every trade, claim, add and drop posts here automatically."
+                    ) : (
+                      `Start of #${active.name}.`
+                    )}
                   </p>
                 </div>
               )}
@@ -681,8 +717,8 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                     ) : (
                       <>
                         No league moves yet.{" "}
-                        <Link href="/transactions" className="font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                          Transaction log
+                        <Link href="/transactions" className="font-bold text-accent hover:underline">
+                          Transaction Log
                         </Link>
                       </>
                     )
@@ -705,9 +741,10 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
                       msg={m}
                       author={m.userId ? memberMap.get(m.userId) : undefined}
                       replyAuthor={m.replyTo ? (m.replyTo.userId ? memberName(m.replyTo.userId) : "League Office") : undefined}
-                      showHeader={!continuesPrevious(d.items[i - 1], m)}
+                      showHeader={!continuesPrevious(d.items[i - 1], m) && !continuesSystemRun(d.items[i - 1], m)}
                       meId={me.id}
                       canModerate={me.isCommish}
+                      leagueLogo={leagueLogo}
                       mentions={mentionTargets}
                       memberName={memberName}
                       tz={tz}
@@ -725,10 +762,9 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
               <button
                 type="button"
                 onClick={scrollToBottom}
-                className="absolute bottom-3 left-1/2 z-10 inline-flex min-h-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-footnote font-semibold text-white shadow-pop hover:bg-brand-700"
+                className="absolute bottom-3 left-1/2 z-10 inline-flex min-h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-callout font-bold text-white shadow-pop hover:bg-brand-700"
               >
-                <ArrowDown size={14} /> {newBelow} new message
-                {newBelow === 1 ? "" : "s"}
+                <ArrowDown size={14} aria-hidden /> {newBelow} New Message{newBelow === 1 ? "" : "s"}
               </button>
             )}
           </div>
@@ -767,44 +803,20 @@ export function ChatApp({ me, tz, channels: initialChannels, channelOrder, activ
         </section>
       </div>
 
-      {drawer && (
-        <div className="scrim animate-backdrop fixed inset-0 z-[110] md:hidden" onClick={() => setDrawer(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Chat channels"
-            className="flex h-full w-[86%] max-w-[340px] flex-col bg-raised pt-[env(safe-area-inset-top)] shadow-pop"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line/70 pl-4 pr-2">
-              <span className="text-title-2 font-bold tracking-[-0.01em]">Chat</span>
-              <button
-                type="button"
-                onClick={() => setDrawer(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-sunken"
-                aria-label="Close channel list"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink/[0.06] dark:bg-white/10">
-                  <X size={16} strokeWidth={2.4} />
-                </span>
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
-              <ChannelList
-                channels={channels}
-                activeId={activeId}
-                meId={me.id}
-                members={memberMap}
-                onNavigate={() => setDrawer(false)}
-                onNewDm={() => {
-                  setDrawer(false);
-                  setDmOpen(true);
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal open={sheet} onClose={() => setSheet(false)} title="Message Board">
+        <ChannelList
+          sheet
+          channels={channels}
+          activeId={activeId}
+          meId={me.id}
+          members={memberMap}
+          onNavigate={() => setSheet(false)}
+          onNewDm={() => {
+            setSheet(false);
+            setDmOpen(true);
+          }}
+        />
+      </Modal>
       <NewDmModal open={dmOpen} onClose={() => setDmOpen(false)} members={members} meId={me.id} />
     </>
   );

@@ -10,10 +10,10 @@ import {
   payoutTileLabel,
   phaseWords,
   playoffRoundName,
-  recordText,
   rulesValue,
   scheduleValue,
   slotBChoice,
+  standingsLeagueValue,
   todoChips,
   unreadAfter,
   waiverCard,
@@ -21,6 +21,8 @@ import {
   type TodoInput,
 } from "@/lib/hub/values";
 import { ANNOUNCEMENT_LANDING_DAYS, announcementSince, announcementWhere, landingFor, searchString } from "@/lib/hub/landing";
+import { record } from "@/lib/utils";
+import { matchesStatus, splitMemberVotes, tallyVotes } from "@/lib/proposals/logic";
 
 const TEAM = { name: "Puddle Jumpers", abbrev: "PUD", rank: 6, wins: 6, losses: 5, ties: 0 };
 
@@ -40,20 +42,26 @@ function header(over: Partial<HubHeaderInput> = {}): HubHeaderInput {
   };
 }
 
-test("header: where the season stands", () => {
+test("header: where the season stands (seasonLine's hub form: no week, This Week says it)", () => {
   const h = hubHeaderLines(header());
-  assert.equal(h.season, "Week 12 of 14 · Playoffs start Week 15");
-  assert.equal(h.seasonShort, "Week 12 of 14 · Playoffs Wk 15");
-  // no playoffs configured: the week alone
-  assert.equal(hubHeaderLines(header({ playoffTeams: 0 })).season, "Week 12 of 14");
+  assert.equal(h.season, "Playoffs start Week 15");
+  assert.equal(h.seasonShort, "Playoffs start Week 15");
+  // the last regular-season week, and its short form for narrow screens
+  const last = hubHeaderLines(header({ week: 14 }));
+  assert.equal(last.season, "Last regular-season week · Playoffs start Week 15");
+  assert.equal(last.seasonShort, "Last regular week · Playoffs Week 15");
+  // no playoffs configured: the season alone
+  assert.equal(hubHeaderLines(header({ playoffTeams: 0 })).season, "2031 Season");
+  // before the first week
+  assert.equal(hubHeaderLines(header({ week: 1, firstWeek: 2 })).season, "Season starts Week 2 · Playoffs start Week 15");
   // the playoffs: the round name
   const p = hubHeaderLines(header({ phase: "PLAYOFFS", week: 16, roundName: "Semifinals" }));
-  assert.equal(p.season, "Semifinals · Week 16");
-  assert.equal(p.seasonShort, p.season);
-  assert.equal(hubHeaderLines(header({ phase: "PLAYOFFS", week: 16, roundName: null })).season, "Playoffs · Week 16");
-  // other phases: the phase and the season
-  assert.equal(hubHeaderLines(header({ phase: "OFFSEASON" })).season, "Offseason · 2031 Season");
-  assert.equal(hubHeaderLines(header({ phase: "KEEPER" })).season, "Keeper Window · 2031 Season");
+  assert.equal(p.season, "Playoffs · Semifinals");
+  assert.equal(p.seasonShort, "Semifinals");
+  assert.equal(hubHeaderLines(header({ phase: "PLAYOFFS", week: 16, roundName: null })).season, "Playoffs");
+  // other phases: the phase and the season, sentence case
+  assert.equal(hubHeaderLines(header({ phase: "OFFSEASON" })).season, "Offseason · 2031");
+  assert.equal(hubHeaderLines(header({ phase: "KEEPER" })).season, "Keeper window · 2031");
 });
 
 test("header: my team's line (place, then the chance or the clinch word)", () => {
@@ -77,8 +85,8 @@ test("header: my team's line (place, then the chance or the clinch word)", () =>
 });
 
 test("header helpers", () => {
-  assert.equal(recordText(7, 3), "7–3");
-  assert.equal(recordText(7, 3, 1), "7–3–1");
+  assert.equal(record(7, 3), "7–3");
+  assert.equal(record(7, 3, 1), "7–3–1");
   assert.equal(countWords(1, "trade"), "1 trade");
   assert.equal(countWords(3, "trade"), "3 trades");
   assert.equal(countWords(2, "open team"), "2 open teams");
@@ -140,10 +148,18 @@ test("slot B: the race, then the bracket, nothing without playoffs", () => {
 });
 
 test("button card values", () => {
-  assert.deepEqual(scheduleValue({ week: 12, phase: "REGULAR", opponent: { abbrev: "QRS", home: true } }), { text: "Week 12 · vs QRS", short: "Week 12" });
-  assert.equal(scheduleValue({ week: 12, phase: "REGULAR", opponent: { abbrev: "QRS", home: false } }).text, "Week 12 · at QRS");
-  assert.equal(scheduleValue({ week: 9, phase: "REGULAR", opponent: null, bye: true }).text, "Week 9 · Bye");
-  assert.equal(scheduleValue({ week: 1, phase: "OFFSEASON", opponent: null }).text, "Offseason");
+  // Schedule: only the opponent (the week is This Week's, the phase the kicker's)
+  assert.deepEqual(scheduleValue({ week: 12, phase: "REGULAR", opponent: { abbrev: "QRS", home: true } }), { text: "vs QRS", short: "vs QRS" });
+  assert.equal(scheduleValue({ week: 12, phase: "REGULAR", opponent: { abbrev: "QRS", home: false } }).text, "at QRS");
+  assert.equal(scheduleValue({ week: 9, phase: "REGULAR", opponent: null, bye: true }).text, "Bye");
+  assert.equal(scheduleValue({ week: 16, phase: "PLAYOFFS", opponent: null }).text, "");
+  assert.equal(scheduleValue({ week: 1, phase: "OFFSEASON", opponent: null }).text, "");
+
+  // Standings: league-level (my place is the race's YOU row): the clinched spots, else the leader
+  assert.equal(standingsLeagueValue({ clinched: 4, playoffTeams: 6, leader: { abbrev: "ABC", wins: 9, losses: 2, ties: 0 } }), "4 of 6 clinched");
+  assert.equal(standingsLeagueValue({ clinched: 0, playoffTeams: 6, leader: { abbrev: "ABC", wins: 9, losses: 2, ties: 0 } }), "Leader: ABC 9–2");
+  assert.equal(standingsLeagueValue({ clinched: 0, playoffTeams: 6, leader: { abbrev: "ABC", wins: 8, losses: 2, ties: 1 } }), "Leader: ABC 8–2–1");
+  assert.equal(standingsLeagueValue({ clinched: 2, playoffTeams: 0, leader: null }), null);
 
   assert.deepEqual(waiverCard({ orderRelevant: true, priority: 3, budget: 87 }), { title: "Waiver Order", href: "/waivers#order", text: "You: 3rd · $87", short: "You: 3rd" });
   assert.deepEqual(waiverCard({ orderRelevant: false, priority: 3, budget: 40 }), { title: "Waivers", href: "/waivers", text: "$40", short: "$40" });
@@ -196,4 +212,44 @@ test("landing: only an unread, recent, '/' commissioner notification counts (old
   const isRecent = (d: Date) => d.getTime() >= since.getTime();
   assert.equal(isRecent(new Date("2031-11-12T12:00:00Z")), false);
   assert.equal(isRecent(new Date("2031-11-14T12:00:00Z")), true);
+});
+
+// ───────── Rule suggestions (the community half of this package) ─────────
+
+test("proposals: only current members' votes count; a former manager's vote is kept apart (I-041)", () => {
+  const votes = [
+    { userId: "a", value: 1 },
+    { userId: "b", value: 1 },
+    { userId: "gone", value: -1 },
+    { userId: "c", value: 0 },
+  ];
+  const { counted, former } = splitMemberVotes(votes, new Set(["a", "b", "c", "d"]));
+  assert.deepEqual(
+    counted.map((v) => v.userId),
+    ["a", "b", "c"],
+  );
+  assert.deepEqual(
+    former.map((v) => v.userId),
+    ["gone"],
+  );
+  // an array of member ids works too
+  assert.equal(splitMemberVotes(votes, ["a"]).counted.length, 1);
+  const t = tallyVotes(counted.map((v) => v.value), 4);
+  assert.equal(t.support, 2);
+  assert.equal(t.oppose, 0);
+  assert.equal(t.cast, 3);
+});
+
+test("proposals: a closed vote waits for the commissioner under its own filter (I-099)", () => {
+  const now = new Date("2026-11-20T12:00:00Z");
+  const open = { status: "VOTING", votingEndsAt: new Date("2026-11-21T12:00:00Z") };
+  const closed = { status: "VOTING", votingEndsAt: new Date("2026-11-19T12:00:00Z") };
+  assert.equal(matchesStatus(open, "VOTING", now), true);
+  assert.equal(matchesStatus(open, "AWAITING", now), false);
+  assert.equal(matchesStatus(closed, "VOTING", now), false);
+  assert.equal(matchesStatus(closed, "AWAITING", now), true);
+  assert.equal(matchesStatus(closed, "active", now), true);
+  // a bare status still works (no deadline known)
+  assert.equal(matchesStatus("VOTING", "VOTING", now), true);
+  assert.equal(matchesStatus("VOTING", "AWAITING", now), false);
 });

@@ -280,7 +280,7 @@ export function crossFieldIssues(section: EditableSection, full: LeagueSettings,
         seen.add(b);
       }
       if (m.rivalryWeek !== null && (m.rivalryWeek < full.general.firstWeek || m.rivalryWeek > lastRegularWeek(full)))
-        warnings.push(`Rivalry week ${m.rivalryWeek} is outside the regular season (Weeks ${full.general.firstWeek}-${lastRegularWeek(full)}).`);
+        warnings.push(`Rivalry week ${m.rivalryWeek} is outside the regular season (Weeks ${full.general.firstWeek}–${lastRegularWeek(full)}).`);
       if (m.rivalryWeek !== null && !m.rivalries.length) warnings.push("A rivalry week is set but no rivalries are defined.");
       if (m.scheduleType === "DIVISION_WEIGHTED" && full.general.divisions.length < 2) warnings.push("Division-weighted schedules need at least two divisions.");
       break;
@@ -339,7 +339,7 @@ export function crossFieldIssues(section: EditableSection, full: LeagueSettings,
     case "contracts": {
       const c = full.contracts;
       if (c.minYears > c.maxYears) err("minYears", "Minimum years is above the maximum.");
-      if (c.defaultFreeAgentYears < c.minYears || c.defaultFreeAgentYears > c.maxYears) err("defaultFreeAgentYears", `Free agent contracts must be ${c.minYears}-${c.maxYears} years.`);
+      if (c.defaultFreeAgentYears < c.minYears || c.defaultFreeAgentYears > c.maxYears) err("defaultFreeAgentYears", `Free agent contracts must be ${c.minYears}–${c.maxYears} years.`);
       if (c.inSeasonPickupMaxYears > c.maxYears) err("inSeasonPickupMaxYears", "In-season pickups can't exceed the maximum contract length.");
       if (c.rookieContractYears > c.maxYears) warnings.push(`Rookie contracts (${c.rookieContractYears} yrs) are longer than the maximum contract (${c.maxYears} yrs).`);
       if (!unique(c.lengthLimits.map((l) => l.years))) err("lengthLimits", "Only one limit per contract length.");
@@ -362,7 +362,7 @@ export function crossFieldIssues(section: EditableSection, full: LeagueSettings,
     case "waivers": {
       const w = full.waivers;
       if (w.type === "FAB") {
-        if (w.minBid > w.faabBudget) err("minBid", "The minimum bid is above the FAB budget.");
+        if (w.minBid > w.faabBudget) err("minBid", "The minimum bid is above the waiver budget.");
         if (!w.allowZeroBids && w.minBid === 0) warnings.push("$0 bids are off but the minimum bid is $0; the effective minimum is $1.");
         if (w.salaryEqualsBid && full.salaryCap.enabled && w.minBid * w.salaryMultiplier < full.salaryCap.minSalary) warnings.push(`Low bids become salaries below the $${full.salaryCap.minSalary} minimum; they are raised to the minimum.`);
       }
@@ -533,18 +533,18 @@ export function scoringIssues(s: LeagueSettings["scoring"]): CheckResult {
   if (s.useFieldGoalDistance) {
     const fg = [...s.fieldGoalsByDistance].sort((a, b) => a.min - b.min);
     if (!fg.length) errors.push({ path: "fieldGoalsByDistance", message: "Add at least one field goal distance range, or turn distance scoring off." });
-    for (const r of fg) if (r.min > r.max) errors.push({ path: "fieldGoalsByDistance", message: `FG range ${r.min}-${r.max} is backwards.` });
+    for (const r of fg) if (r.min > r.max) errors.push({ path: "fieldGoalsByDistance", message: `Field goal range ${r.min}–${r.max} is backwards.` });
     for (let i = 1; i < fg.length; i++) {
-      if (fg[i].min <= fg[i - 1].max) errors.push({ path: "fieldGoalsByDistance", message: `FG ranges ${fg[i - 1].min}-${fg[i - 1].max} and ${fg[i].min}-${fg[i].max} overlap.` });
-      else if (fg[i].min > fg[i - 1].max + 1) warnings.push(`Field goals of ${fg[i - 1].max + 1}-${fg[i].min - 1} yards fall back to the flat FG value.`);
+      if (fg[i].min <= fg[i - 1].max) errors.push({ path: "fieldGoalsByDistance", message: `Field goal ranges ${fg[i - 1].min}–${fg[i - 1].max} and ${fg[i].min}–${fg[i].max} overlap.` });
+      else if (fg[i].min > fg[i - 1].max + 1) warnings.push(`Field goals of ${fg[i - 1].max + 1}–${fg[i].min - 1} yards fall back to the flat field goal value.`);
     }
-    if (fg.length && fg[0].min > 0) warnings.push(`Field goals under ${fg[0].min} yards fall back to the flat FG value.`);
+    if (fg.length && fg[0].min > 0) warnings.push(`Field goals under ${fg[0].min} yards fall back to the flat field goal value.`);
   }
   // missed field goals by exact distance: a miss scores the first range it falls in, so ranges must not overlap
   const miss = [...(s.missedFieldGoalsByDistance ?? [])].sort((a, b) => a.min - b.min || a.max - b.max);
-  for (const r of miss) if (r.min > r.max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed FG range ${r.min}-${r.max} is backwards.` });
+  for (const r of miss) if (r.min > r.max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed field goal range ${r.min}–${r.max} is backwards.` });
   for (let i = 1; i < miss.length; i++)
-    if (miss[i].min <= miss[i - 1].max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed FG ranges ${miss[i - 1].min}-${miss[i - 1].max} and ${miss[i].min}-${miss[i].max} overlap.` });
+    if (miss[i].min <= miss[i - 1].max) errors.push({ path: "missedFieldGoalsByDistance", message: `Missed field goal ranges ${miss[i - 1].min}–${miss[i - 1].max} and ${miss[i].min}–${miss[i].max} overlap.` });
   if (!unique(s.longTdBonuses.map((l) => l.minYards))) errors.push({ path: "longTdBonuses", message: "Only one long-TD bonus per distance." });
   if (!unique(s.bonuses.map((b) => b.id))) errors.push({ path: "bonuses", message: "Duplicate bonus id." });
   for (const [pos, m] of Object.entries(s.positionOverrides)) for (const k of Object.keys(m)) if (!(k in STAT_BY_KEY)) warnings.push(`${pos} override for unknown stat "${k}".`);

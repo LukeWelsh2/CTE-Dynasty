@@ -4,6 +4,8 @@
 import { optimalLineup } from "@/lib/lineup";
 import type { LeagueSettings, Weekday } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
+import { slotWord } from "@/lib/ui/words";
+import { record } from "@/lib/utils";
 import type {
   AwardKey,
   BenchMiss,
@@ -531,7 +533,8 @@ export function computeAwards(input: AwardInputs): RecapAward[] {
       title: "Best Lineup Decision",
       teamId: best.teamId,
       value: `+${f(d.margin)}`,
-      detail: `Started ${d.started.name} (${f(d.started.points)}) at ${d.slotLabel} ${call} (${f(d.alternative.points)}).`,
+      // the slotLabel data field stays as the league wrote it ("W/R/T"); the sentence says the slot's word ("Flex")
+      detail: `Started ${d.started.name} (${f(d.started.points)}) at ${slotWord(d.slotLabel)} ${call} (${f(d.alternative.points)}).`,
       player: d.started,
     });
   }
@@ -563,7 +566,7 @@ export function computeAwards(input: AwardInputs): RecapAward[] {
       title: "Luckiest Win",
       teamId: lucky.teamId,
       value: `${f(lucky.score)} pts`,
-      detail: `Beat ${name(lucky.opponentId)} with a below-median score. Against the whole league that total goes ${ap}-${n - 1 - ap}.`,
+      detail: `Beat ${name(lucky.opponentId)} with a below-median score. Against the whole league that total goes ${record(ap, n - 1 - ap)}.`,
       matchupId: lucky.matchupId,
     });
   }
@@ -583,7 +586,8 @@ export function computeAwards(input: AwardInputs): RecapAward[] {
   if (on("WAIVER_HERO")) {
     const hero = input.pickups.filter((p) => p.started && p.player.points > 0).sort((a, b) => b.player.points - a.player.points)[0];
     if (hero) {
-      const how = hero.via === "WAIVER" ? `Claimed off waivers${hero.faab ? ` for $${hero.faab} FAB` : ""}` : `Signed as a free agent${hero.faab ? ` for $${hero.faab} FAB` : ""}`;
+      // a new sentence says "waiver budget" in sentence case (recaps already stored keep their words)
+      const how = hero.via === "WAIVER" ? `Claimed off waivers${hero.faab ? ` for $${hero.faab} waiver budget` : ""}` : `Signed as a free agent${hero.faab ? ` for $${hero.faab} waiver budget` : ""}`;
       add("WAIVER_HERO", {
         title: "Waiver Wire Hero",
         teamId: hero.teamId,
@@ -634,6 +638,38 @@ function winnerOf(c: MotwCandidate): string | null {
 export function showWinnerLow(winnerLow: number | null, winnerPre: number | null): boolean {
   if (winnerLow === null) return false;
   return winnerPre === null ? winnerLow < 0.5 : winnerLow < winnerPre - 0.005;
+}
+
+/**
+ * The Closest Game award when it is the same game as Matchup of the Week: the page tells that game once (in Matchup
+ * of the Week) and the award points there instead of repeating it.
+ */
+export function isMotwRepeat(award: Pick<RecapAward, "key" | "matchupId">, motw: { matchupId: string } | null | undefined): boolean {
+  return !!motw && award.key === "CLOSEST_GAME" && !!award.matchupId && award.matchupId === motw.matchupId;
+}
+
+/** A literal string for a RegExp (the score figures carry dots). */
+function reLiteral(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * A Final Scores blurb split into its opening sentence when that sentence only restates the game's score ("Spearing
+ * Kings held off Sideline Tent 105.68–104.70 behind Patrick Mahomes' 26.96.": the row already shows both scores and
+ * its expander the top players) and the rest (the bench story, the loser's star), which the row keeps. `lead` is null
+ * when the blurb doesn't open with this game's own score (a multi-week game's combined total, an edited blurb).
+ */
+export function splitScoreLead(blurb: string, scores: readonly [number, number], decimals: number): { lead: string | null; rest: string } {
+  const text = blurb.trim();
+  const hi = reLiteral(fmtNum(Math.max(scores[0], scores[1]), decimals));
+  const lo = reLiteral(fmtNum(Math.min(scores[0], scores[1]), decimals));
+  // the score pair (an en dash, or a hyphen in older text), then " draw" (a tie) or " behind <player>'s <points>",
+  // then the full stop; the rest of the blurb follows after a space
+  const pts = String.raw`\d[\d,]*(?:\.\d+)?`;
+  const re = new RegExp(String.raw`^([\s\S]*?${hi}[–-]${lo}(?: draw| behind [\s\S]*? ${pts})?\.)(?:\s+([\s\S]*))?$`);
+  const m = re.exec(text);
+  if (!m) return { lead: null, rest: text };
+  return { lead: m[1], rest: (m[2] ?? "").trim() };
 }
 
 /** Win-probability facts for a matchup from its tracked series (winner perspective). */

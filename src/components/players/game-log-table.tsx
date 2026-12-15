@@ -26,8 +26,8 @@ function Cols({ a, b }: { a: [string, string, string?]; b: [string, string, stri
     <span className="grid shrink-0 grid-cols-[48px_48px] text-right">
       {[a, b].map(([label, value, tone]) => (
         <span key={label} className="flex flex-col items-end">
-          <span className="font-label text-label uppercase text-muted">{label}</span>
-          <span className={cn("numeral text-headline-lg", tone ?? "text-ink")}>{value}</span>
+          <span className="t-label text-muted">{label}</span>
+          <span className={cn("t-figure text-figure", tone ?? "text-ink")}>{value}</span>
         </span>
       ))}
     </span>
@@ -48,7 +48,7 @@ export function UpcomingRow({ r, round }: { r: LogRow; round?: string }) {
           ) : (
             <span className={cn(r.oprk && r.oprk.tone !== "avg" && TONE[r.oprk.tone])}>{r.opp ?? "–"}</span>
           )}
-          {r.state === "in" && <span className="ml-1.5 font-label text-label uppercase text-live">Live</span>}
+          {r.state === "in" && <span className="ml-1.5 font-voice text-label font-demi uppercase text-live">Live</span>}
         </span>
         <span className={cn("block truncate text-footnote", r.oprk && r.oprk.tone !== "avg" ? TONE[r.oprk.tone] : "text-muted")}>{sub || " "}</span>
       </span>
@@ -95,7 +95,7 @@ export function PlayedRow({ r }: { r: LogRow }) {
       {open && can && (
         <div className="mb-3 grid gap-3 rounded-box bg-sunken p-3 sm:grid-cols-2">
           <dl>
-            <dt className="mb-1 font-label text-label uppercase text-muted">Box Score</dt>
+            <dt className="mb-1 t-label text-muted">Box Score</dt>
             {r.box.map((x) => (
               <dd key={x.key} className="flex justify-between gap-3 py-0.5 text-subhead">
                 <span className="text-muted">{x.label}</span>
@@ -104,7 +104,7 @@ export function PlayedRow({ r }: { r: LogRow }) {
             ))}
           </dl>
           <dl>
-            <dt className="mb-1 font-label text-label uppercase text-muted">Fantasy Points</dt>
+            <dt className="mb-1 t-label text-muted">Fantasy Points</dt>
             {r.breakdown.map((x) => (
               <dd key={x.label} className="flex justify-between gap-3 py-0.5 text-subhead">
                 <span className="text-muted">{x.label}</span>

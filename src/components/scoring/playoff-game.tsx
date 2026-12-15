@@ -4,7 +4,7 @@
 // combined score so far otherwise. No hooks: usable from server and client components.
 import type { PlayoffGameContext, PlayoffGamePart } from "@/lib/playoffs/bracket";
 import { fmtScore } from "@/lib/live/format";
-import { TeamName } from "@/components/ui/core";
+import { Badge, TeamName } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 
 export type { PlayoffGameContext };
@@ -127,9 +127,10 @@ export function PlayoffGameLine({ game, sides, decimals = 2, className }: { game
   const team = s.who === "home" ? sides.homeTeam : s.who === "away" ? sides.awayTeam : null;
   return (
     <p className={cn("flex min-w-0 items-baseline gap-1.5 text-badge leading-snug", className)}>
-      <span className={cn("shrink-0 rounded px-1 py-px text-[9px] font-extrabold uppercase tracking-wider", decided ? "bg-gold-300/40 text-gold-700 dark:text-gold-300" : "bg-sunken text-muted")}>
+      {/* the kit's status capsule (gold is for trophy glyphs only): the decided total reads in ink, a leg in grey */}
+      <Badge variant="status" tone="neutral" className={cn("bg-surface", decided && "text-ink")}>
         {decided ? `${game.legs}-wk total` : legLabel(game)}
-      </span>
+      </Badge>
       <span className={cn("min-w-0", decided ? "font-semibold text-ink" : "text-muted")}>
         {team ? (
           <>

@@ -42,7 +42,7 @@ import { HeadshotBadge, InjuryLetter, OppLine, PosPill, RosterStat, fmtPoints } 
 import { NewsMark } from "@/components/ui/icons";
 import type { PlayerRowData } from "@/lib/players/logic";
 import type { OwnerWord } from "@/lib/players/logic";
-import { cn } from "@/lib/utils";
+import { cn, dashRecords } from "@/lib/utils";
 import { AcquireLead } from "./player-actions";
 import { OwnerLead, OwnerWordText, showOwnerWordInLeadList } from "./owner-word";
 
@@ -70,6 +70,8 @@ export interface PlayerRowProps {
   player: PlayerRowPlayer;
   owner?: OwnerWord | null;
   line3?: ReactNode;
+  /** line 3 may wrap to a second line instead of holding one 16px line (Research › Injuries' "Questionable · Shoulder LP") */
+  line3Wrap?: boolean;
   cols?: PlayerRowCol[];
   lead?: ReactNode;
   action?: ReactNode;
@@ -80,7 +82,7 @@ export interface PlayerRowProps {
   className?: string;
 }
 
-export function PlayerRow({ player, owner, line3, cols, lead, action, card = true, bleed, dim, rowKey, className }: PlayerRowProps) {
+export function PlayerRow({ player, owner, line3, line3Wrap, cols, lead, action, card = true, bleed, dim, rowKey, className }: PlayerRowProps) {
   const def = player.position === "DEF";
   return (
     <div data-row={rowKey} className={cn("group/prow relative", bleed && "-mx-4 px-4", className)}>
@@ -123,7 +125,7 @@ export function PlayerRow({ player, owner, line3, cols, lead, action, card = tru
             <InjuryLetter status={player.injury} />
             {owner && <OwnerWordText word={owner} className="min-w-0" />}
           </div>
-          {line3 != null && line3 !== false && <div className="mt-0.5 flex h-4 min-w-0 items-center text-footnote">{line3}</div>}
+          {line3 != null && line3 !== false && <div className={cn("mt-0.5 flex min-w-0 items-center text-footnote", line3Wrap ? "min-h-4" : "h-4")}>{line3}</div>}
         </div>
         {cols && cols.length > 0 && (
           <div className="flex shrink-0 items-center gap-1">
@@ -138,17 +140,35 @@ export function PlayerRow({ player, owner, line3, cols, lead, action, card = tru
   );
 }
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
-
 /**
  * Line 3 of a player row: this week's game from his NFL team's side. Before kickoff "vs DAL Sun 1:00 PM" (the opponent
  * tinted green / red by how easy or hard he is for the position), live "● Q3 8:17 · 21–17 vs NO", over "W 27–24 vs DEN
- * · Final", "Bye", "Free agent" (no NFL team).
+ * · Final", "Bye", "Free agent" (no NFL team). `compact`: before kickoff "vs DAL 1:00" (OppLine's compact form, this
+ * week's games only); "narrow" takes it below 400px only.
  */
-export function PlayerGameLine({ game, oprkTone, className }: { game: PlayerRowData["game"]; oprkTone?: "easy" | "hard" | null; className?: string }) {
+export function PlayerGameLine({
+  game,
+  oprkTone,
+  compact,
+  className,
+}: {
+  game: PlayerRowData["game"];
+  oprkTone?: "easy" | "hard" | null;
+  compact?: boolean | "narrow";
+  className?: string;
+}) {
   if (game.state === "bye")
     return <span className={cn("truncate text-footnote font-bold text-muted", className)}>{game.status === "Free agent" ? "Free agent" : "Bye"}</span>;
-  if (game.state === "pre") return <OppLine opp={game.opp} when={game.status} difficulty={oprkTone ?? null} className={cn("min-w-0", className)} />;
+  if (game.state === "pre") {
+    if (compact === "narrow")
+      return (
+        <>
+          <OppLine opp={game.opp} when={game.status} difficulty={oprkTone ?? null} compact className={cn("min-w-0 min-[400px]:hidden", className)} />
+          <OppLine opp={game.opp} when={game.status} difficulty={oprkTone ?? null} className={cn("min-w-0 max-[399px]:hidden", className)} />
+        </>
+      );
+    return <OppLine opp={game.opp} when={game.status} difficulty={oprkTone ?? null} compact={!!compact} className={cn("min-w-0", className)} />;
+  }
   if (game.state === "in")
     return (
       <span className={cn("block min-w-0 truncate text-footnote text-muted", className)}>
@@ -156,20 +176,21 @@ export function PlayerGameLine({ game, oprkTone, className }: { game: PlayerRowD
           ●{" "}
         </span>
         <b className="font-bold text-ink">{game.status}</b>
-        {game.score && ` · ${dash(game.score)}`} {game.opp}
+        {game.score && ` · ${dashRecords(game.score)}`} {game.opp}
       </span>
     );
+  // a played game: "W 31–24 vs TEN · Final" (the narrow form drops "· Final" below 400px: the W/L already says it)
   return (
     <span className={cn("block min-w-0 truncate text-footnote text-muted", className)}>
-      {game.score ? `${dash(game.score)} ${game.opp}` : "Final"}
-      {game.score && " · Final"}
+      {game.score ? `${dashRecords(game.score)} ${game.opp}` : "Final"}
+      {game.score && <span className={cn(compact === "narrow" && "max-[399px]:hidden")}> · Final</span>}
     </span>
   );
 }
 
-/** A list's rank in the 36px lead column ("–" when he has none). */
+/** A list's rank in the 36px lead column ("–" when he has none): a readout figure. */
 export function RankLead({ rank, className }: { rank: number | null | undefined; className?: string }) {
-  return <span className={cn("numeral flex h-[46px] w-9 items-center justify-center text-headline text-muted", className)}>{rank == null ? "–" : rank}</span>;
+  return <span className={cn("t-figure flex h-[46px] w-9 items-center justify-center text-rank text-muted", className)}>{rank == null ? "–" : rank}</span>;
 }
 
 export type PlayerRowColKey = "proj" | "oprk" | "pts";
@@ -203,6 +224,8 @@ export interface PlayerDataRowProps {
   cols?: PlayerRowColKey[] | "auto" | PlayerRowCol[];
   /** replaces the game line */
   line3?: ReactNode;
+  /** PlayerRow's line3Wrap */
+  line3Wrap?: boolean;
   action?: ReactNode;
   card?: boolean;
   bleed?: boolean;
@@ -211,10 +234,12 @@ export interface PlayerDataRowProps {
   className?: string;
   /** client callers: after an add / claim from the ⊕ (the lead also refreshes the page) */
   onDone?: () => void;
+  /** the game line's compact form before kickoff ("vs DAL 1:00"); "narrow" below 400px only (PlayerGameLine) */
+  compactGame?: boolean | "narrow";
 }
 
 /** PlayerRow from one PlayerRowData (the search sheet, Research and Moves lists). */
-export function PlayerDataRow({ row, lead = "acquire", rank, cols = "auto", line3, action, card, bleed, dim, rowKey, className, onDone }: PlayerDataRowProps) {
+export function PlayerDataRow({ row, lead = "acquire", rank, cols = "auto", line3, line3Wrap, action, card, bleed, dim, rowKey, className, onDone, compactGame }: PlayerDataRowProps) {
   const leadNode =
     lead === "rank" ? (
       <RankLead rank={rank} />
@@ -241,7 +266,8 @@ export function PlayerDataRow({ row, lead = "acquire", rank, cols = "auto", line
     <PlayerRow
       player={{ id: row.id, name: row.name, short: row.short, position: row.position, nflTeam: row.nflTeam, injury: row.injury, espnId: row.espnId, news: row.news }}
       owner={owner}
-      line3={line3 ?? <PlayerGameLine game={row.game} oprkTone={row.oprk?.tone ?? null} />}
+      line3={line3 ?? <PlayerGameLine game={row.game} oprkTone={row.oprk?.tone ?? null} compact={compactGame} />}
+      line3Wrap={line3Wrap}
       cols={numberCols}
       lead={leadNode}
       action={action}

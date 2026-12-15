@@ -1,5 +1,6 @@
 // Score strip (design system v4 §7 "Score strip"): a horizontal scroller of 148×88 score tiles, one per fantasy game.
-// Each tile has two team lines (a team-colour tick, the abbreviation, the score in Saira), then a state line: the
+// Each tile has two team lines (a team-colour tick, the abbreviation in the voice caps 16/20, the score in Saira at the
+// tile size 20/22, so the 22px lines keep the 88px box), then a state line: the
 // favourite's chance to win (green) before and during the game, "Final · ABC by 9.70" after it. Your game is ringed
 // in the accent and goes first. A tap opens the matchup.
 //
@@ -139,12 +140,12 @@ export function ScoreTile(props: ScoreTileProps) {
         s ? (
           <span key={i} className={clsx("flex h-[22px] items-center gap-1.5", i === 1 && "mt-1")}>
             <i aria-hidden className="h-4 w-1 flex-none rounded-2xs" style={{ background: teamMonogramFill(s.team.primaryColor) }} />
-            <span className={clsx("flex-none truncate text-headline", trailing(i === 0 ? "away" : "home") ? "text-muted" : "text-ink")}>{abbr(s.team)}</span>
+            <span className={clsx("flex-none truncate font-voice uppercase text-abbr", trailing(i === 0 ? "away" : "home") ? "text-muted" : "text-ink")}>{abbr(s.team)}</span>
             <span className="hidden min-w-0 flex-1 truncate text-footnote text-muted sm:inline">{s.team.record}</span>
-            <b className={clsx("ml-auto flex-none whitespace-nowrap font-score text-score-row", upcoming || trailing(i === 0 ? "away" : "home") ? "text-muted" : "text-ink")}>{value(s)}</b>
+            <b className={clsx("ml-auto flex-none whitespace-nowrap font-score text-score-tile", upcoming || trailing(i === 0 ? "away" : "home") ? "text-muted" : "text-ink")}>{value(s)}</b>
           </span>
         ) : (
-          <span key={i} className={clsx("flex h-[22px] items-center gap-1.5 text-headline text-muted", i === 1 && "mt-1")}>
+          <span key={i} className={clsx("flex h-[22px] items-center gap-1.5 font-voice uppercase text-abbr text-muted", i === 1 && "mt-1")}>
             <i aria-hidden className="h-4 w-1 flex-none rounded-2xs bg-meter" />
             Bye
           </span>
@@ -163,7 +164,7 @@ function TileState({ st, kickoff, label }: { st: ScoreTileState; kickoff?: strin
       <>
         <LiveDot className="flex-none" />
         <span className="truncate">
-          {st.leg ? st.leg : <span className="font-bold text-live">Live</span>}
+          {st.leg ? st.leg : <span className="font-voice uppercase text-label font-demi tracking-label text-live">Live</span>}
           {st.odds && (
             <>
               {" · "}

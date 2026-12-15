@@ -15,8 +15,8 @@ import { teamWeekScore, type StarterLine, type TeamWeekScore } from "@/lib/score
 import { computeStandings, type StandingRow } from "@/lib/standings";
 import { nextWaiverRun } from "@/lib/waiver-schedule";
 import { todoChips } from "@/lib/hub/values";
-import { buildKeyDates, checkLineup, injuryRank, isInSeason, lineupSummary, nextOpponents, pickLineupWeek, type LineupSlotInput } from "./logic";
-import type { HeroActionItem, LineupAlertData, Loaded, NewsModule, PlayerLite, TeamLite, UpcomingData } from "./types";
+import { buildKeyDates, injuryRank, nextOpponents, pickLineupWeek, type LineupSlotInput } from "./logic";
+import type { HeroActionItem, Loaded, NewsModule, PlayerLite, TeamLite, UpcomingData } from "./types";
 
 type MatchupWithTeams = Matchup & { homeTeam: Team | null; awayTeam: Team | null };
 
@@ -192,44 +192,6 @@ export async function actionItems(sh: HomeShared): Promise<HeroActionItem[]> {
   ]);
   // the League hub's To Do chips (one pure rule: @/lib/hub/values todoChips)
   return todoChips({ drafts, offers, tradeVotes: votes, approvals: commishQueue, isCommish: ctx.isCommish, claims, ruleVotes: rules });
-}
-
-// ───────────────────────────── Lineup alert ─────────────────────────────
-
-export async function loadLineupAlert(sh: HomeShared): Promise<LineupAlertData | null> {
-  const { ctx } = sh;
-  const { settings, league, myTeam, season, week } = ctx;
-  if (!myTeam || !(isInSeason(league.phase) || league.phase === "PRESEASON")) return null;
-  const lineup = await sh.myLineup;
-  if (!lineup) return null;
-  if (league.phase === "PLAYOFFS") {
-    // eliminated / idle / bye teams have nothing to set
-    const playing = await db.matchup.count({
-      where: {
-        leagueId: league.id,
-        season,
-        week: lineup.week,
-        homeTeamId: { not: null },
-        awayTeamId: { not: null },
-        OR: [{ homeTeamId: myTeam.id }, { awayTeamId: myTeam.id }],
-      },
-    });
-    if (!playing) return null;
-  }
-  const check = checkLineup(lineup.slots.map((s) => (s.player ? s : { ...s, locked: lineup.weekLocked })));
-  const isNextWeek = lineup.week !== week;
-  return {
-    week: lineup.week,
-    isNextWeek,
-    href: isNextWeek ? `/team?week=${lineup.week}` : "/team",
-    issues: check.issues,
-    actionable: check.actionable,
-    watch: check.watch,
-    summary: lineupSummary(check.counts),
-    emptySlotPenalty: settings.lineup.emptySlotPenalty ?? 0,
-    bestBall: settings.lineup.bestBall,
-    weekLocked: lineup.weekLocked,
-  };
 }
 
 // ───────────────────────────── Upcoming schedule & key dates ─────────────────────────────

@@ -1,16 +1,19 @@
-// Draft Results (v4) — "Who went where, and for how much?"
-// Large title + the draft's name and date (other drafts as chips, ?id= picks one).
+// Draft Results — "Who went where, and for how much?" The one home of a completed draft's results (a finished
+// /draft/auction points here).
+// Large title under the draft's name and date as the kicker; other drafts in a switch under it (?id= picks one).
 // Auction: [Biggest Prices · First Sales] (?view=price | order; the old nomination / team / spending views still open),
 // the KPI trio (Players · Budget · Top Price), "Most Expensive 12 of N" (or "First Sales") as roster-style rows (photo,
-// name, position + NFL team · fantasy team, PRICE / YRS) with the dense table from md, then "By Team" (a row per team,
-// tap to open its buys) and "Spending by Position" (stacked bars; the table from md).
-// Rookie draft: one segment per round (+ All), KPI four (Picks · Salary · Auto · Traded), the round's picks as rows
-// (pick, photo, player, team, SAL / YRS) with the table from md, then "By Team".
+// name, position + NFL team · fantasy team, PRICE / YRS) with the dense table from md, then "By Team": a row per team
+// with its spending by position as a stacked bar; tap for the dollars at each position and its buys (league totals
+// close the list).
+// Rookie draft: one switch per round (+ All), KPI four (Picks · Salary · Auto · Traded), the round's picks as rows
+// (pick, photo, player, team, SAL / YRS) with the table from md, then "By Team". Money is fmtMoney ($3,015) throughout.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Gavel, ListOrdered } from "lucide-react";
 import { getLeagueContext } from "@/lib/league";
-import { BarTotal, ButtonCard, ButtonStack, EmptyRow, PageHeader, SectionBar, SegmentedLinks, SummaryStrip, TabLinks, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { BarCount, BarTotal, ButtonCard, ButtonStack, EmptyRow, PageHeader, SectionBar, SegmentedLinks, SummaryStrip, TabLinks, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill, RosterStat } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -20,11 +23,12 @@ import { auctionRules } from "@/lib/draft/data";
 import { shortName } from "@/lib/team/format";
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
-import { cn } from "@/lib/utils";
+import { cn, fmtMoney } from "@/lib/utils";
 import { PlayerCell, typeLabel } from "@/components/draft/bits";
 import type { Team } from "@prisma/client";
 
-export const metadata: Metadata = { title: "Draft Results" };
+const PAGE = PAGE_TITLES["/draft/results"];
+export const metadata: Metadata = { title: PAGE.title };
 
 // position colours for the spending bars (same hues as PosPill, written out for Tailwind's JIT)
 const POS_BAR: Record<string, string> = {
@@ -39,7 +43,7 @@ const POS_BAR: Record<string, string> = {
   DB: "bg-posfill-flex/45",
 };
 
-const STATUS_WORD: Record<string, string> = { LIVE: "Live now", PAUSED: "Paused", SCHEDULED: "Scheduled", COMPLETE: "Complete" };
+const STATUS_WORD: Record<string, string> = { LIVE: "Live", PAUSED: "Paused", SCHEDULED: "Scheduled", COMPLETE: "Complete" };
 
 type SP = { id?: string; view?: string; round?: string };
 /** teamId → manager first name (loadManagerFirstNames): team names read "Avery - Gridiron Gang" */
@@ -59,7 +63,7 @@ export default async function DraftResultsPage({ searchParams }: { searchParams:
   if (!draft) {
     return (
       <div>
-        <PageHeader title="Draft Results" subtitle="Draft history" />
+        <PageHeader kicker="Draft History" title={PAGE.title} shortTitle={PAGE.short} />
         <SectionBar title="Results">
           <EmptyRow icon={<ListOrdered aria-hidden />} title="No Draft Results Yet" sub="Results appear as soon as the first pick is made or an auction lot is sold." />
         </SectionBar>
@@ -69,14 +73,19 @@ export default async function DraftResultsPage({ searchParams }: { searchParams:
   const base = `/draft/results?id=${draft.id}`;
   const kind = draft.type === "AUCTION" ? auctionRules(draft, ctx.settings).kind : undefined;
   const when = dateText(draft.completedAt ?? draft.startTime, tz, (draft.completedAt ?? draft.startTime)?.getUTCFullYear() !== draft.season);
-  const subtitle = [draft.name, when, draft.status !== "COMPLETE" ? (STATUS_WORD[draft.status] ?? draft.status) : null].filter(Boolean).join(" · ");
+  // the kicker: "2026 Salary Auction · Aug 20" (+ the status word while the draft isn't complete)
+  const kicker = [draft.name, when, draft.status !== "COMPLETE" ? (STATUS_WORD[draft.status] ?? draft.status) : null].filter(Boolean).join(" · ");
   const myTeamId = ctx.myTeam?.id ?? null;
   const managers = await loadManagerFirstNames(ctx.league.id);
 
   return (
     <div>
-      <PageHeader title="Draft Results" subtitle={subtitle} shortTitle="Results" />
-      {drafts.length > 1 && <TabLinks active={draft.id} tabs={drafts.map((d) => ({ key: d.id, label: d.name, href: `/draft/results?id=${d.id}` }))} />}
+      <PageHeader
+        kicker={kicker}
+        title={PAGE.title}
+        shortTitle={PAGE.short}
+        nav={drafts.length > 1 ? <TabLinks variant="switch" className="!mb-0" ariaLabel="Draft" active={draft.id} tabs={drafts.map((d) => ({ key: d.id, label: d.name, href: `/draft/results?id=${d.id}` }))} /> : undefined}
+      />
       {draft.type === "AUCTION" ? (
         <AuctionResults data={await auctionResults(draft, ctx.league.season)} view={sp.view} base={base} myTeamId={myTeamId} managers={managers} budget={auctionRules(draft, ctx.settings).budget} typeText={typeLabel(draft.type, kind)} />
       ) : (
@@ -131,8 +140,9 @@ function PlayerBlock({ player, position, team, myTeamId, managers }: { player: R
   );
 }
 
-/** One team's row in "By Team": tap to open its players (native disclosure; works without JS). */
-function TeamDisclosure({ team, myTeamId, managers, sub, stat, children }: { team: Team; myTeamId: string | null; managers: Managers; sub: React.ReactNode; stat: React.ReactNode; children: React.ReactNode }) {
+/** One team's row in "By Team": tap to open its players (native disclosure; works without JS). `bar` sits under the
+ *  sub-line (the auction's spending split); `detail` opens above the players (the dollars at each position). */
+function TeamDisclosure({ team, myTeamId, managers, sub, stat, bar, detail, children }: { team: Team; myTeamId: string | null; managers: Managers; sub: React.ReactNode; stat: React.ReactNode; bar?: React.ReactNode; detail?: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="border-b border-line last:border-b-0">
       <details className="group">
@@ -144,11 +154,15 @@ function TeamDisclosure({ team, myTeamId, managers, sub, stat, children }: { tea
               {team.id === myTeamId && <YouTag />}
             </span>
             <span className="block truncate text-footnote text-muted">{sub}</span>
+            {bar}
           </span>
           {stat}
           <Icon name="chevronDown" size={13} className="shrink-0 text-faint transition-transform duration-quick group-open:rotate-180" />
         </summary>
-        <ul className="mb-2 rounded-md bg-sunken px-3">{children}</ul>
+        <div className="mb-2 rounded-tile bg-sunken px-3">
+          {detail && <div className="border-b border-line py-3">{detail}</div>}
+          <ul>{children}</ul>
+        </div>
       </details>
     </li>
   );
@@ -186,6 +200,12 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
   const top = byPrice[0]!;
   const spend = spendingByPosition(rows);
   const positions = POSITION_ORDER.filter((p) => rows.some((r) => r.position === p));
+  const biggest = Math.max(1, ...spend.map((s) => s.total));
+  // the league's dollars at each position (the line under By Team)
+  const league = positions.map((p) => {
+    const v = rows.filter((r) => r.position === p);
+    return { p, amount: v.reduce((a, r) => a + r.price, 0), count: v.length };
+  });
   const imported = source === "TRANSACTIONS";
   const shown = Math.min(12, list.length);
   const about = (
@@ -199,6 +219,7 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
     <>
       <SegmentedLinks
         full
+        variant="switch"
         active={order ? "order" : "price"}
         ariaLabel="Results view"
         options={[
@@ -210,22 +231,33 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
       <SummaryStrip
         items={[
           { label: "Players", value: rows.length, sub: passed ? `${passed} passed` : undefined },
-          { label: "Budget", value: `$${budget}`, title: `$${budget} per team · $${total.toLocaleString()} spent in all` },
-          { label: "Top Price", value: `$${top.price}`, title: `${top.player.fullName} · ${labelIn(managers, top.team)}` },
+          { label: "Budget", value: fmtMoney(budget), title: `${fmtMoney(budget)} per team · ${fmtMoney(total)} spent in all` },
+          { label: "Top Price", value: fmtMoney(top.price), title: `${top.player.fullName} · ${labelIn(managers, top.team)}` },
         ]}
       />
 
-      <SectionBar id="sales" title={order ? "First Sales" : "Most Expensive"} value={
-          <span className="whitespace-nowrap text-footnote text-muted">
-            <b className="numeral font-bold text-ink">{shown}</b> <span className="font-label text-label uppercase">of</span> <span className="numeral">{rows.length}</span>
-          </span>
-        } info={about} infoTitle={order ? "First Sales" : "Most Expensive"} className="mt-6">
-        <ShowMore as="ul" initial={12} moreLabel={`Show All ${rows.length}`} className="md:hidden">
+      <SectionBar
+        id="sales"
+        title={order ? "First Sales" : "Most Expensive"}
+        // phones list the first 12 (Show All for the rest); from md the table holds every sale in its scroll box
+        value={
+          <>
+            <BarCount shown={shown} total={rows.length} className="md:hidden" />
+            <span className="max-md:hidden">
+              <BarTotal label="Players" value={rows.length} />
+            </span>
+          </>
+        }
+        info={about}
+        infoTitle={order ? "First Sales" : "Most Expensive"}
+        className="mt-6"
+      >
+        <ShowMore as="ul" initial={12} moreLabel={`Show All ${rows.length}`} className="md:hidden" buttonClassName="md:hidden">
           {list.map((r, i) => (
             <li key={r.key} className={ROW}>
               {order && <span className="numeral w-6 shrink-0 text-center text-footnote text-muted">{r.sequence ?? i + 1}</span>}
               <PlayerBlock player={r.player} position={r.position} team={r.team} myTeamId={myTeamId} managers={managers} />
-              <RosterStat label="Price" value={`$${r.price}`} />
+              <RosterStat label="Price" value={fmtMoney(r.price)} />
               <RosterStat label="Yrs" value={r.years ?? "–"} className="w-9 max-[374px]:w-8 sm:w-10" />
             </li>
           ))}
@@ -233,8 +265,23 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
         <SalesTable rows={list} byNomination={order && !imported} myTeamId={myTeamId} managers={managers} />
       </SectionBar>
 
-      <SectionBar id="by-team" title="By Team" value={<BarTotal label="Spent" value={`$${total.toLocaleString()}`} />} info={<p>What each team spent, biggest spender first. Tap a team for its buys.</p>} className="mt-8">
-        <ul>
+      <SectionBar
+        id="by-team"
+        title="By Team"
+        value={<BarTotal label="Spent" value={fmtMoney(total)} />}
+        info={<p>What each team spent, biggest spender first. Each bar splits a team&apos;s spending by position, scaled to the biggest spender. Tap a team for its dollars at each position and its buys; the league&apos;s totals by position close the list.</p>}
+        className="mt-8"
+      >
+        {positions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-footnote text-muted" aria-hidden>
+            {positions.map((p) => (
+              <span key={p} className="inline-flex items-center gap-1.5">
+                <span className={cn("h-2.5 w-2.5 rounded-sm", POS_BAR[p] ?? "bg-muted")} /> {p}
+              </span>
+            ))}
+          </div>
+        )}
+        <ul className="border-y border-line">
           {spend.map((s) => {
             const buys = rows.filter((r) => r.team.id === s.team.id).sort((a, b) => b.price - a.price);
             const best = buys[0];
@@ -244,19 +291,22 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
                 team={s.team}
                 myTeamId={myTeamId}
                 managers={managers}
-                sub={`${s.count} ${s.count === 1 ? "player" : "players"}${best ? ` · top: ${shortName(best.player.fullName, best.position)} $${best.price}` : ""}`}
-                stat={<RosterStat label="Spent" value={`$${s.total}`} />}
+                sub={`${s.count} ${s.count === 1 ? "player" : "players"}${best ? ` · top: ${shortName(best.player.fullName, best.position)} ${fmtMoney(best.price)}` : ""}`}
+                bar={<SpendBar spend={s} positions={positions} biggest={biggest} />}
+                stat={<RosterStat label="Spent" value={fmtMoney(s.total)} />}
+                detail={<PositionSpend spend={s} positions={positions} />}
               >
                 {buys.map((r) => (
-                  <MiniRow key={r.key} player={r.player} position={r.position} right={`$${r.price}${r.years ? ` · ${r.years} yr` : ""}`} />
+                  <MiniRow key={r.key} player={r.player} position={r.position} right={`${fmtMoney(r.price)}${r.years ? ` · ${r.years} yr` : ""}`} />
                 ))}
               </TeamDisclosure>
             );
           })}
         </ul>
+        <p className="py-3 text-footnote text-muted">
+          <span className="t-label">League</span> {league.map((l) => `${l.p} ${fmtMoney(l.amount)} (${l.count})`).join(" · ")} · {fmtMoney(total)} for {rows.length} {rows.length === 1 ? "player" : "players"}
+        </p>
       </SectionBar>
-
-      <SpendingSection spend={spend} rows={rows} positions={positions} total={total} myTeamId={myTeamId} managers={managers} />
     </>
   );
 }
@@ -286,23 +336,23 @@ function SalesTable({ rows, byNomination, myTeamId, managers }: { rows: AuctionR
                 </td>
                 <td className="max-w-[220px]">
                   <span className="flex min-w-0 items-center gap-2">
-                    <TeamLogo team={r.team} size={22} />
+                    <TeamLogo team={r.team} size={24} />
                     <TeamName team={r.team} manager={managers[r.team.id] ?? null} title={labelIn(managers, r.team)} className="font-semibold" />
                     {r.team.id === myTeamId && <YouTag />}
                   </span>
                 </td>
                 {byNomination && <td className="hidden lg:table-cell">{r.nominatedBy ? <TeamName team={r.nominatedBy} manager={managers[r.nominatedBy.id] ?? null} wrap /> : "—"}</td>}
-                <td className="num font-semibold">${r.price}</td>
+                <td className="num font-semibold">{fmtMoney(r.price)}</td>
                 <td className="num">{r.years ?? "—"}</td>
                 {byNomination && (
                   <td>
                     {r.bids.length ? (
                       <details>
-                        <summary className="inline-flex min-h-8 cursor-pointer items-center text-brand-600 dark:text-brand-400">{r.bids.length} Bids</summary>
+                        <summary className="inline-flex min-h-8 cursor-pointer items-center text-accent">{r.bids.length} Bids</summary>
                         <ol className="mt-1 space-y-0.5">
                           {r.bids.map((b, j) => (
                             <li key={j} className="tabular-nums">
-                              {b.team} ${b.amount}
+                              {b.team} {fmtMoney(b.amount)}
                             </li>
                           ))}
                         </ol>
@@ -321,128 +371,46 @@ function SalesTable({ rows, byNomination, myTeamId, managers }: { rows: AuctionR
   );
 }
 
-function SpendingSection({ spend, rows, positions, total, myTeamId, managers }: { spend: ReturnType<typeof spendingByPosition>; rows: AuctionResultRow[]; positions: string[]; total: number; myTeamId: string | null; managers: Managers }) {
-  const top = Math.max(1, ...spend.map((s) => s.total));
-  const league = positions.map((p) => {
-    const v = rows.filter((r) => r.position === p);
-    return { p, amount: v.reduce((a, r) => a + r.price, 0), count: v.length };
-  });
+/** A team's spending split by position, as a thin stacked bar scaled to the biggest spender (the By Team rows). */
+function SpendBar({ spend: s, positions, biggest }: { spend: ReturnType<typeof spendingByPosition>[number]; positions: string[]; biggest: number }) {
   return (
-    <SectionBar
-      id="spending"
-      title="Spending by Position"
-      value={<span className="hidden sm:inline">Dollars Won at Each Position</span>}
-      info={<p>Each bar is one team&apos;s spending, split by position and scaled to the biggest spender. Tap a team for its dollars by position.</p>}
-      className="mt-8"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-footnote text-muted" aria-hidden>
-        {positions.map((p) => (
-          <span key={p} className="inline-flex items-center gap-1.5">
-            <span className={cn("h-2.5 w-2.5 rounded-sm", POS_BAR[p] ?? "bg-muted")} /> {p}
-          </span>
-        ))}
+    // the scale tops out at 28rem, so a wide screen doesn't stretch the bars across the page
+    <span className="mt-1.5 block max-w-md">
+      <span
+        className="flex h-2 overflow-hidden rounded-full bg-track"
+        style={{ width: `${Math.max(8, (s.total / biggest) * 100)}%` }}
+        role="img"
+        aria-label={positions.map((p) => `${p} ${fmtMoney(s.byPos[p]?.amount ?? 0)}`).join(", ")}
+      >
+        {positions.map((p) =>
+          s.byPos[p] ? <span key={p} className={cn("h-full border-r border-surface last:border-r-0", POS_BAR[p] ?? "bg-muted")} style={{ width: `${s.total ? (s.byPos[p].amount / s.total) * 100 : 0}%` }} /> : null,
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** A team's dollars at each position (+ the total), opened from its By Team row. */
+function PositionSpend({ spend: s, positions }: { spend: ReturnType<typeof spendingByPosition>[number]; positions: string[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      {positions.map((p) => (
+        <div key={p} className="min-w-0">
+          <div className="flex h-5 items-center">
+            <PosPill pos={p} />
+          </div>
+          <div className="mt-1 t-figure text-figure text-ink">{s.byPos[p] ? fmtMoney(s.byPos[p].amount) : "—"}</div>
+          <div className="text-footnote text-muted">{s.byPos[p] ? `${s.byPos[p].count} ${s.byPos[p].count === 1 ? "player" : "players"}` : "none"}</div>
+        </div>
+      ))}
+      <div className="min-w-0">
+        <div className="flex h-5 items-center t-label text-muted">Total</div>
+        <div className="mt-1 t-figure text-figure text-ink">{fmtMoney(s.total)}</div>
+        <div className="text-footnote text-muted">
+          {s.count} {s.count === 1 ? "player" : "players"}
+        </div>
       </div>
-      {/* phones: one stacked bar per team, tap for the dollars */}
-      <ul className="border-t border-line md:hidden">
-        {spend.map((s) => (
-          <li key={s.team.id} className="border-b border-line last:border-b-0">
-            <details className="group">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 transition-colors duration-press active:bg-pressed-fill [&::-webkit-details-marker]:hidden">
-                <TeamLogo team={s.team} size={32} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="flex min-w-0 items-center">
-                      <TeamName team={s.team} manager={managers[s.team.id] ?? null} title={labelIn(managers, s.team)} className="text-headline text-ink" />
-                      {s.team.id === myTeamId && <YouTag />}
-                    </span>
-                    <span className="numeral shrink-0 text-headline text-ink">${s.total}</span>
-                  </span>
-                  <span
-                    className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-track"
-                    style={{ width: `${Math.max(8, (s.total / top) * 100)}%` }}
-                    role="img"
-                    aria-label={positions.map((p) => `${p} $${s.byPos[p]?.amount ?? 0}`).join(", ")}
-                  >
-                    {positions.map((p) =>
-                      s.byPos[p] ? <span key={p} className={cn("h-full border-r border-surface last:border-r-0", POS_BAR[p] ?? "bg-muted")} style={{ width: `${(s.byPos[p].amount / s.total) * 100}%` }} /> : null,
-                    )}
-                  </span>
-                </span>
-              </summary>
-              <div className="mb-2 grid grid-cols-3 gap-3 rounded-md bg-sunken px-3 py-3">
-                {positions.map((p) => (
-                  <div key={p} className="min-w-0">
-                    <PosPill pos={p} />
-                    <div className="numeral mt-1 text-headline text-ink">{s.byPos[p] ? `$${s.byPos[p].amount}` : "—"}</div>
-                    <div className="text-footnote text-muted">{s.byPos[p] ? `${s.byPos[p].count} ${s.byPos[p].count === 1 ? "player" : "players"}` : "none"}</div>
-                  </div>
-                ))}
-                <div className="min-w-0">
-                  <span className="font-label text-label uppercase text-muted">Total</span>
-                  <div className="numeral mt-1 text-headline text-ink">${s.total}</div>
-                  <div className="text-footnote text-muted">{s.count} players</div>
-                </div>
-              </div>
-            </details>
-          </li>
-        ))}
-      </ul>
-      <p className="py-3 text-footnote text-muted md:hidden">League: {league.map((l) => `${l.p} $${l.amount}`).join(" · ")}</p>
-      {/* md+: the table */}
-      <div className="scroll-thin hidden overflow-x-auto border-t border-line md:block">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Team</th>
-              {positions.map((p) => (
-                <th key={p} className="num">
-                  {p}
-                </th>
-              ))}
-              <th className="num">Total</th>
-              <th className="num">Players</th>
-            </tr>
-          </thead>
-          <tbody>
-            {spend.map((s) => (
-              <tr key={s.team.id} className={cn(s.team.id === myTeamId && "row-mine")}>
-                <td>
-                  <span className="flex items-center gap-2">
-                    <TeamLogo team={s.team} size={22} /> <TeamName team={s.team} manager={managers[s.team.id] ?? null} className="font-semibold" />
-                    {s.team.id === myTeamId && <YouTag />}
-                  </span>
-                </td>
-                {positions.map((p) => (
-                  <td key={p} className="num">
-                    {s.byPos[p] ? (
-                      <>
-                        ${s.byPos[p].amount}
-                        <span className="text-footnote text-muted"> ({s.byPos[p].count})</span>
-                      </>
-                    ) : (
-                      <span className="text-muted">—</span>
-                    )}
-                  </td>
-                ))}
-                <td className="num font-bold">${s.total}</td>
-                <td className="num">{s.count}</td>
-              </tr>
-            ))}
-            <tr className="bg-sunken font-semibold">
-              <td>League</td>
-              {league.map((l) => (
-                <td key={l.p} className="num">
-                  ${l.amount}
-                  <span className="text-footnote font-semibold text-muted"> ({l.count})</span>
-                </td>
-              ))}
-              <td className="num">${total}</td>
-              <td className="num">{rows.length}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </SectionBar>
+    </div>
   );
 }
 
@@ -466,11 +434,11 @@ function RookieResults({ rows, round: roundParam, view, base, myTeamId, managers
 
   return (
     <>
-      <TabLinks active={active} tabs={tabs} />
+      <TabLinks variant="switch" ariaLabel="Round" active={active} tabs={tabs} />
       <SummaryStrip
         items={[
           { label: "Picks", value: rows.length, sub: `${rounds.length} ${rounds.length === 1 ? "round" : "rounds"}` },
-          { label: "Salary", value: `$${salary}`, sub: "committed" },
+          { label: "Salary", value: fmtMoney(salary), sub: "committed" },
           { label: "Auto", value: rows.filter((r) => r.isAutopick).length, sub: "autopicks" },
           { label: "Traded", value: rows.filter((r) => r.via).length, sub: "picks used", title: "Traded picks used" },
         ]}
@@ -489,7 +457,7 @@ function RookieResults({ rows, round: roundParam, view, base, myTeamId, managers
                       <span className="block text-footnote text-muted">#{r.overall}</span>
                     </span>
                     <PlayerBlock player={r.player} position={r.player.position} team={r.team} myTeamId={myTeamId} managers={managers} />
-                    <RosterStat label="Sal" value={`$${r.salary}`} />
+                    <RosterStat label="Sal" value={fmtMoney(r.salary)} />
                     <RosterStat label="Yrs" value={r.contractYears} className="w-9 max-[374px]:w-8 sm:w-10" />
                   </li>
                 ))}
@@ -499,20 +467,20 @@ function RookieResults({ rows, round: roundParam, view, base, myTeamId, managers
           );
         })}
 
-        <SectionBar id="by-team" title="By Team" value={<BarTotal label="Salary" value={`$${salary}`} />} info={<p>Every team&apos;s picks. Tap a team to open them; &ldquo;via&rdquo; names the team a traded pick came from.</p>}>
+        <SectionBar id="by-team" title="By Team" value={<BarTotal label="Salary" value={fmtMoney(salary)} />} info={<p>Every team&apos;s picks. Tap a team to open them; &ldquo;via&rdquo; names the team a traded pick came from.</p>}>
           <ul>
             {teams.map((t) => {
               const mine = rows.filter((r) => r.team.id === t.id);
               const total = mine.reduce((a, r) => a + r.salary, 0);
               return (
-                <TeamDisclosure key={t.id} team={t} myTeamId={myTeamId} managers={managers} sub={`${mine.length} ${mine.length === 1 ? "pick" : "picks"}${mine[0] ? ` · first: ${roundPickLabel(mine[0].round, mine[0].pickInRound)}` : ""}`} stat={<RosterStat label="Salary" value={`$${total}`} />}>
+                <TeamDisclosure key={t.id} team={t} myTeamId={myTeamId} managers={managers} sub={`${mine.length} ${mine.length === 1 ? "pick" : "picks"}${mine[0] ? ` · first: ${roundPickLabel(mine[0].round, mine[0].pickInRound)}` : ""}`} stat={<RosterStat label="Salary" value={fmtMoney(total)} />}>
                   {mine.map((r) => (
                     <MiniRow
                       key={r.overall}
                       player={r.player}
                       position={r.player.position}
                       left={<span className="numeral w-9 shrink-0 text-footnote font-semibold text-ink">{roundPickLabel(r.round, r.pickInRound)}</span>}
-                      right={`$${r.salary} · ${r.contractYears} yr${r.via ? ` · via ${r.via.abbrev}` : ""}`}
+                      right={`${fmtMoney(r.salary)} · ${r.contractYears} yr${r.via ? ` · via ${r.via.abbrev}` : ""}`}
                     />
                   ))}
                 </TeamDisclosure>
@@ -548,7 +516,7 @@ function RookieTable({ rows, myTeamId, managers }: { rows: RookieResultRow[]; my
               <td className="num text-muted">{r.overall}</td>
               <td className="max-w-[220px]">
                 <span className="flex min-w-0 items-center gap-2">
-                  <TeamLogo team={r.team} size={22} />
+                  <TeamLogo team={r.team} size={24} />
                   <span className="min-w-0">
                     <span className="flex min-w-0 items-center">
                       <TeamName team={r.team} manager={managers[r.team.id] ?? null} title={labelIn(managers, r.team)} className="font-semibold" />
@@ -564,10 +532,10 @@ function RookieTable({ rows, myTeamId, managers }: { rows: RookieResultRow[]; my
                 </span>
               </td>
               <td className="max-w-[260px]">
-                <PlayerCell player={r.player} size={30} sub={r.isAutopick ? <span className="font-label text-label uppercase text-muted">Auto</span> : null} />
+                <PlayerCell player={r.player} size={30} sub={r.isAutopick ? <span className="t-label text-muted">Auto</span> : null} />
               </td>
               <td className="hidden text-muted lg:table-cell">{r.player.college ?? "—"}</td>
-              <td className="num font-semibold">${r.salary}</td>
+              <td className="num font-semibold">{fmtMoney(r.salary)}</td>
               <td className="num">{r.contractYears}</td>
               <td className="hidden lg:table-cell">{r.nowWith ? r.nowWith.id === r.team.id ? <span className="text-muted">Same Team</span> : <TeamName team={r.nowWith} manager={managers[r.nowWith.id] ?? null} wrap /> : <span className="text-muted">Released</span>}</td>
             </tr>

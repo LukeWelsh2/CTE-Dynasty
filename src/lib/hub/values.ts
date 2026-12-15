@@ -4,12 +4,8 @@
 import type { Marker } from "@/lib/sim/clinch";
 import { pctText } from "@/lib/playoffs/odds-format";
 import { roundHeading } from "@/lib/playoffs/structure";
-import { fmtMoney, ordinal } from "@/lib/utils";
-
-/** "6–5" / "6–5–1" (the v4 en dash). */
-export function recordText(w: number, l: number, t = 0): string {
-  return t ? `${w}–${l}–${t}` : `${w}–${l}`;
-}
+import { seasonLine } from "@/lib/ui/words";
+import { fmtMoney, ordinal, record } from "@/lib/utils";
 
 /** "1 trade" / "3 trades". */
 export function countWords(n: number, one: string, many = `${one}s`): string {
@@ -22,6 +18,8 @@ export interface HubHeaderInput {
   season: number;
   phase: string;
   week: number;
+  /** settings.general.firstWeek (default 1): a REGULAR week before it reads "Season starts Week N" */
+  firstWeek?: number;
   /** settings.general.firstWeek + regularSeasonWeeks − 1 */
   lastRegularWeek: number;
   /** settings.playoffs.startWeek (0 / no playoff teams: the league has no playoffs) */
@@ -45,11 +43,13 @@ export interface HubHeaderInput {
 }
 
 export interface HubHeaderLines {
-  /** where the season stands: "Week 12 of 14 · Playoffs start Week 15" / "Quarterfinals · Week 15" / "Offseason · 2026" */
+  /** the kicker above the league name: seasonLine()'s hub form, without the week (This Week says it): "Playoffs start
+   *  Week 15" / "Last regular-season week · Playoffs start Week 15" / "Playoffs · Semifinals" / "Offseason · 2026" */
   season: string;
-  /** under 375px wide */
+  /** the same for narrow screens ("Last regular week · Playoffs Week 15", "Semifinals") */
   seasonShort: string;
-  /** "Team Name · 6th · 86% playoffs" / "… · Clinched a bye" / "… · Eliminated"; no team: "12 teams · No team of your own" */
+  /** "Team Name · 6th · 86% playoffs" / "… · Clinched a bye" / "… · Eliminated"; no team: "12 teams · No team of your own".
+   *  The hub header no longer shows it (my place is the Playoff Race's YOU row, R00); kept for the loaders' callers. */
   team: string;
   /** under 375px wide: the abbreviation instead of the name */
   teamShort: string;
@@ -63,7 +63,7 @@ const PHASE_WORDS: Record<string, string> = {
   KEEPER: "Keeper Window",
 };
 
-/** The phase in words ("Keeper Window"). */
+/** The phase as a Title Case value ("Keeper Window"; League Info's Phase row). Sentences use seasonLine(). */
 export function phaseWords(phase: string): string {
   return PHASE_WORDS[phase] ?? phase.charAt(0) + phase.slice(1).toLowerCase();
 }
@@ -88,25 +88,25 @@ export function hubTeamStatus(phase: string, odds: HubHeaderInput["odds"], recor
   return record;
 }
 
-/** The hub header's two grey lines (proto hubHeader). */
+/** The hub header's lines: the season kicker (seasonLine()'s hub form, full and short) and the team line. */
 export function hubHeaderLines(i: HubHeaderInput): HubHeaderLines {
-  let season: string;
-  let seasonShort: string;
-  const hasPlayoffs = i.playoffTeams > 0 && i.playoffStartWeek > 0;
-  if (i.phase === "PLAYOFFS") {
-    season = seasonShort = `${i.roundName ?? "Playoffs"} · Week ${i.week}`;
-  } else if (i.phase === "REGULAR") {
-    const of = `Week ${i.week} of ${i.lastRegularWeek}`;
-    season = hasPlayoffs ? `${of} · Playoffs start Week ${i.playoffStartWeek}` : of;
-    seasonShort = hasPlayoffs ? `${of} · Playoffs Wk ${i.playoffStartWeek}` : of;
-  } else {
-    season = seasonShort = `${phaseWords(i.phase)} · ${i.season} Season`;
-  }
+  const line = {
+    season: i.season,
+    phase: i.phase,
+    week: i.week,
+    firstWeek: i.firstWeek,
+    lastRegularWeek: i.lastRegularWeek,
+    playoffStartWeek: i.playoffStartWeek,
+    playoffTeams: i.playoffTeams,
+    roundName: i.roundName,
+  };
+  const season = seasonLine(line, "hub");
+  const seasonShort = seasonLine(line, "hub", "short");
   if (!i.team) {
     const t = `${countWords(i.teamCount, "team")} · No team of your own`;
     return { season, seasonShort, team: t, teamShort: countWords(i.teamCount, "team") };
   }
-  const rec = recordText(i.team.wins, i.team.losses, i.team.ties);
+  const rec = record(i.team.wins, i.team.losses, i.team.ties);
   const parts = [i.team.rank ? ordinal(i.team.rank) : null, hubTeamStatus(i.phase, i.odds, rec)].filter((x): x is string => !!x);
   // the record repeats nothing: "6th · 6–5" only when there is no chance to show
   const tail = parts.join(" · ");
@@ -179,13 +179,27 @@ export function bracketCardShown(i: { playoffTeams: number; hasPreview: boolean 
 
 // ───────── Button card values ─────────
 
-/** Schedule: "Week 12 · vs ABC" / "Week 12 · at ABC" / "Week 12 · Bye" / "Week 12". */
+/**
+ * Schedule: only this week's opponent, "vs ABC" / "at ABC" / "Bye" (I-095: the week is This Week's, the phase the
+ * kicker's). Empty outside the season or without a game this week. (`week` is kept for the loader's call.)
+ */
 export function scheduleValue(i: { week: number; phase: string; opponent: { abbrev: string; home: boolean } | null; bye?: boolean }): { text: string; short: string } {
-  if (i.phase !== "REGULAR" && i.phase !== "PLAYOFFS") return { text: phaseWords(i.phase), short: phaseWords(i.phase) };
-  const wk = `Week ${i.week}`;
-  if (i.opponent) return { text: `${wk} · ${i.opponent.home ? "vs" : "at"} ${i.opponent.abbrev}`, short: wk };
-  if (i.bye) return { text: `${wk} · Bye`, short: wk };
-  return { text: wk, short: wk };
+  if (i.phase !== "REGULAR" && i.phase !== "PLAYOFFS") return { text: "", short: "" };
+  const text = i.opponent ? `${i.opponent.home ? "vs" : "at"} ${i.opponent.abbrev}` : i.bye ? "Bye" : "";
+  return { text, short: text };
+}
+
+/**
+ * Standings: a league-level value (I-095; my place is the Playoff Race's YOU row): "4 of 6 clinched" once a playoff
+ * spot is clinched, else the leader, "Leader: ABC 9–2". Null without a table (or without anything to say).
+ */
+export function standingsLeagueValue(i: {
+  clinched: number;
+  playoffTeams: number;
+  leader: { abbrev: string; wins: number; losses: number; ties: number } | null;
+}): string | null {
+  if (i.playoffTeams > 0 && i.clinched > 0) return `${Math.min(i.clinched, i.playoffTeams)} of ${i.playoffTeams} clinched`;
+  return i.leader ? `Leader: ${i.leader.abbrev} ${record(i.leader.wins, i.leader.losses, i.leader.ties)}` : null;
 }
 
 export interface WaiverCard {

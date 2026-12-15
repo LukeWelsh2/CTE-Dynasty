@@ -738,7 +738,7 @@ test("tie notes read the ranking's trace: whole-group head-to-head, restarts, sw
   const st4 = standingsFromMatchups(four.teams, four.matchups, chainOf(["H2H", "POINTS_FOR", "COIN_FLIP"]));
   assert.deepEqual(only(st4, ["A", "B", "C", "D"]), ["A", "B", "C", "D"]);
   const n4 = notesFor(st4, ["H2H", "POINTS_FOR", "COIN_FLIP"]);
-  assert.equal(n4.get("A"), "Ahead of B: better head-to-head record (3-0 vs 1-2) among the 4 tied teams");
+  assert.equal(n4.get("A"), "Ahead of B: better head-to-head record (3–0 vs 1–2) among the 4 tied teams");
   assert.equal(n4.get("B"), "Ahead of C: more points for (640.00 to 620.00) among the 3 teams still tied (B, C and D); head-to-head among them was even");
   assert.equal(n4.get("C"), "Ahead of D: more points for (620.00 to 600.00) among the 3 teams still tied (B, C and D); head-to-head among them was even");
   assert.equal(n4.has("D"), false, "nothing with D's record below it");
@@ -764,7 +764,7 @@ test("tie notes read the ranking's trace: whole-group head-to-head, restarts, sw
   const split = tiedLeague({ ids: ["A", "B"], games: [["A", "B", 100, 90], ["B", "A", 100, 90]], record: [2, 2], pf: { A: 300, B: 300 } });
   const sp = standingsFromMatchups(split.teams, split.matchups, chainOf(["H2H", "POINTS_FOR"]));
   const [first, second] = only(sp, ["A", "B"]);
-  assert.equal(tiebreakNotes(sp, {}, []).get(first!), `Ahead of ${second}: won this season's coin flip; they split their head-to-head games (1-1)`);
+  assert.equal(tiebreakNotes(sp, {}, []).get(first!), `Ahead of ${second}: won this season's coin flip; they split their head-to-head games (1–1)`);
 
   // division notes: an even division chain falls back to the overall order
   const lg = tiedLeague({

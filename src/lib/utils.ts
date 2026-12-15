@@ -1,8 +1,9 @@
 import { type ClassValue } from "clsx";
 import { cnV4 } from "@/lib/ui/tw-merge";
 
-/** clsx + a tailwind-merge that knows the v4 type roles, radii and shadows (plain twMerge would read
- *  `text-footnote` as a colour and drop it next to `text-muted`). */
+/** clsx + a tailwind-merge that knows the type roles (Figtree, the Barlow voice and the Saira scores), `font-voice` /
+ *  `font-demi`, the tracking keys, radii and shadows (plain twMerge would read `text-footnote` as a colour and drop it
+ *  next to `text-muted`, and `font-demi` as a family that drops `font-voice`). */
 export function cn(...inputs: ClassValue[]) {
   return cnV4(inputs);
 }
@@ -12,7 +13,7 @@ export function fmtPts(n: number | null | undefined, decimals = 2): string {
   return n.toFixed(decimals);
 }
 
-/** Whole dollars: "$1,250"; negative amounts (cap space, room, FAB deltas) read "-$5", never "$-5". */
+/** Whole dollars: "$1,250"; negative amounts (cap space, room, waiver budget deltas) read "-$5", never "$-5". */
 export function fmtMoney(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return "—";
   const r = Math.round(n);
@@ -30,8 +31,30 @@ export function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+/** A win–loss(–tie) record with en dashes (U+2013): "9–2", "5–5–1". The one record format, shell and pages alike. */
 export function record(w: number, l: number, t = 0): string {
-  return t ? `${w}-${l}-${t}` : `${w}-${l}`;
+  return t ? `${w}–${l}–${t}` : `${w}–${l}`;
+}
+
+/** A game's score line with an en dash: scoreline(27, 24) → "27–24"; with `decimals` the numbers are fixed first
+ *  (scoreline(101.5, 99.24, 2) → "101.50–99.24"). Strings pass through as written. */
+export function scoreline(a: number | string, b: number | string, decimals?: number): string {
+  const f = (v: number | string) => (typeof v === "number" && decimals != null ? v.toFixed(decimals) : String(v));
+  return `${f(a)}–${f(b)}`;
+}
+
+// A hyphenated record or score of 1–3 digit numbers that stands alone: not part of a longer number or word ("2026-12-12",
+// "IR-1"), never TeamName's spaced " - ". The leading character is captured instead of a lookbehind, which iOS Safari
+// before 16.4 cannot parse (this module ships in every client bundle).
+const HYPHEN_RECORD = /(^|[^\w-])(\d{1,3})-(\d{1,3})(?:-(\d{1,3}))?(?![\w-])/g;
+
+/** En-dash the hyphen records and scores inside stored text at display time ("went 9-2" → "went 9–2"; season
+ *  snapshots, recaps and other text saved before records used en dashes). Dates, codes and "Marcus - Helmet" stay. */
+export function dashRecords(text: string): string;
+export function dashRecords(text: string | null | undefined): string | null | undefined;
+export function dashRecords(text: string | null | undefined): string | null | undefined {
+  if (!text || !text.includes("-")) return text;
+  return text.replace(HYPHEN_RECORD, (_m, pre: string, a: string, b: string, c: string | undefined) => `${pre}${a}–${b}${c ? `–${c}` : ""}`);
 }
 
 export function initials(name: string): string {
@@ -54,9 +77,14 @@ export function searchName(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-export function timeAgo(date: Date | string | number): string {
+/**
+ * "just now" / "5m ago" / "3h ago" / "2d ago", then the date ("Dec 3"). Pass the league time zone
+ * (`settings.general.timezone`): without it the date is the runtime's own zone, which on the server is not the
+ * league's. `now` is for tests.
+ */
+export function timeAgo(date: Date | string | number, timeZone?: string, now: number = Date.now()): string {
   const d = new Date(date).getTime();
-  const diff = Date.now() - d;
+  const diff = now - d;
   const sec = Math.round(diff / 1000);
   if (sec < 45) return "just now";
   const min = Math.round(sec / 60);
@@ -65,7 +93,7 @@ export function timeAgo(date: Date | string | number): string {
   if (hr < 24) return `${hr}h ago`;
   const day = Math.round(hr / 24);
   if (day < 7) return `${day}d ago`;
-  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(timeZone ? { timeZone } : {}) });
 }
 
 export function clamp(n: number, min: number, max: number) {

@@ -1,8 +1,10 @@
 // Commissioner home — "What needs my attention as commissioner?" (docs/DESIGN.md page anatomy).
-// Summary strip (to-dos · week · teams · settings version) → the to-do list (each row links to the tool that fixes
-// it) → shortcut tiles → this week's lineup problems (phones: tap a team for its injured / bye starters) →
-// deadlines and the action log, both truncated. Policy wording lives in the ⓘ sheets.
+// Title + CommishNav → the to-do list (its bar counts the items; each row links to the tool that fixes it) →
+// shortcuts the tabs don't cover → this week's lineup problems (phones: tap a team for its injured / bye starters) →
+// deadlines and the five newest actions. Policy wording lives in the ⓘ sheets; the settings version and date live
+// on League Settings (its kicker), the league week on Season.
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -15,25 +17,27 @@ import {
   Megaphone,
   MessageSquarePlus,
   PlayCircle,
-  Settings2,
   ShieldAlert,
-  Sigma,
   UserPlus,
   Users,
   XCircle,
 } from "lucide-react";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, PageHeader, Panel, SeeAll, SummaryStrip, TeamName } from "@/components/ui/core";
+import { Badge, ButtonCard, ButtonStack, Note, PageHeader, Panel, SeeAll, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
+import { CommishNav } from "@/components/commissioner/commish-nav";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { auditDetail, auditLabel, loadDashboard } from "@/lib/commissioner/dashboard";
 import { LUXURY_TAX_PAID_AS } from "@/lib/commissioner/roster-logic";
 import { upcomingDeadlines } from "@/lib/commissioner/deadlines";
 import { fmtDateTime } from "@/lib/commissioner/time";
+import { jobTitle } from "@/lib/jobs/registry";
 import { cn, fmtMoney, timeAgo } from "@/lib/utils";
 
-export const metadata = { title: "Commissioner" };
+const PAGE = PAGE_TITLES["/commissioner"];
+export const metadata: Metadata = { title: PAGE.title };
 
-const PHASE_LABEL: Record<string, string> = { PRESEASON: "Preseason", REGULAR: "Regular season", PLAYOFFS: "Playoffs", OFFSEASON: "Offseason", KEEPER: "Keeper window" };
+const PHASE_LABEL: Record<string, string> = { PRESEASON: "Preseason", REGULAR: "Regular Season", PLAYOFFS: "Playoffs", OFFSEASON: "Offseason", KEEPER: "Keeper Window" };
 
 // What each league rule actually does today (same wording as the rulebook, @/lib/commissioner/rulebook): the site
 // applies ZERO_POINTS (scoreboard) and DUES luxury tax (dues ledger); everything else is the commissioner's to apply.
@@ -48,21 +52,21 @@ const FLOOR_PENALTY: Record<string, string> = {
   FORFEIT_PICK: " Teams under the floor forfeit a draft pick (applied by the commissioner).",
 };
 
-const TONE_ICON = { red: "bg-red-500/10 text-loss dark:bg-red-400/15", amber: "bg-amber-400/15 text-amber-700 dark:text-amber-300", blue: "bg-brand-600/[0.08] text-brand-600 dark:bg-brand-400/15 dark:text-brand-400" } as const;
+const TONE_ICON = { red: "bg-loss/10 text-loss", amber: "bg-warn/15 text-warn", blue: "bg-accent/10 text-accent" } as const;
 
 /** One to-do: the whole row links to the tool that resolves it. */
 function AlertItem({ tone, icon, title, children, href, cta }: { tone: keyof typeof TONE_ICON; icon: React.ReactNode; title: React.ReactNode; children?: React.ReactNode; href: string; cta: string }) {
   return (
     <li>
-      <Link href={href} className="flex min-h-[56px] items-start gap-3 px-4 py-3 transition-colors hover:bg-sunken/70 active:bg-sunken">
+      <Link href={href} className="flex min-h-14 items-start gap-3 py-3 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken">
         <span className={cn("mt-px flex h-8 w-8 shrink-0 items-center justify-center rounded-full", TONE_ICON[tone])} aria-hidden>
           {icon}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-headline leading-5 text-ink sm:text-sm">{title}</span>
-          {children && <span className="mt-0.5 line-clamp-2 text-footnote leading-[18px] text-muted">{children}</span>}
+          <span className="block text-headline text-ink">{title}</span>
+          {children && <span className="mt-0.5 line-clamp-2 text-footnote text-muted">{children}</span>}
         </span>
-        <span className="mt-1.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-footnote font-semibold text-brand-600 dark:text-brand-400">
+        <span className="mt-1.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-footnote font-semibold text-accent">
           {cta}
           <ChevronRight size={14} aria-hidden />
         </span>
@@ -88,16 +92,14 @@ function TeamList({ teams }: { teams: { id: string; name: string }[] }) {
   );
 }
 
-// shortcut tiles: short labels (full name in the tooltip / accessible name)
+// shortcuts to the tools inside a page that the CommishNav tabs don't reach in one tap (Settings, Scoring and Trades
+// are tabs, so they are not repeated here)
 const QUICK = [
-  { href: "/commissioner/settings", label: "Settings", full: "League settings", icon: Settings2 },
-  { href: "/commissioner/settings/scoring", label: "Scoring", full: "Scoring rules", icon: Sigma },
-  { href: "/commissioner/members#invite", label: "Invite", full: "Invite a manager", icon: UserPlus },
-  { href: "/commissioner/rosters", label: "Add / drop", full: "Add or drop a player for a team", icon: Users },
-  { href: "/commissioner/trades", label: "Trades", full: "Review trades", icon: ArrowLeftRight },
-  { href: "/commissioner/schedule#adjust", label: "Scores", full: "Score adjustment", icon: CalendarDays },
-  { href: "/commissioner/system#announce", label: "Announce", full: "Post an announcement", icon: Megaphone },
-  { href: "/commissioner/system#jobs", label: "Run a job", full: "Run a background job", icon: PlayCircle },
+  { href: "/commissioner/members#invite", label: "Invite a Manager", icon: UserPlus },
+  { href: "/commissioner/rosters#add", label: "Add or Drop a Player", icon: Users },
+  { href: "/commissioner/schedule#adjust", label: "Adjust a Score", icon: CalendarDays },
+  { href: "/commissioner/system#announce", label: "Post an Announcement", icon: Megaphone },
+  { href: "/commissioner/system#jobs", label: "Run a Job", icon: PlayCircle },
 ];
 
 export default async function CommissionerHomePage() {
@@ -124,9 +126,10 @@ export default async function CommissionerHomePage() {
 
   const attention = (
     <Panel
+      variant="bar"
       id="attention"
-      title="Needs attention"
-      subtitle={alertCount ? `${alertCount} item${alertCount === 1 ? "" : "s"}` : "Nothing waiting on you"}
+      title="Needs Attention"
+      actions={alertCount ? `${alertCount} Item${alertCount === 1 ? "" : "s"}` : "All Clear"}
       info={
         <>
           <p>Every row opens the tool that fixes it.</p>
@@ -146,18 +149,17 @@ export default async function CommissionerHomePage() {
           )}
         </>
       }
-      noPad
     >
       {alertCount === 0 && d.lineupAlerts.length === 0 ? (
-        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
-          <CheckCircle2 className="shrink-0 text-win" size={22} aria-hidden /> All clear: trades, rosters, cap and jobs are fine.
+        <div className="flex items-center gap-3 py-4 text-callout text-muted">
+          <CheckCircle2 className="shrink-0 text-win" size={22} aria-hidden /> Trades, rosters, cap and jobs are all fine.
         </div>
       ) : alertCount === 0 ? (
-        <div className="flex items-center gap-3 border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
+        <div className="flex items-center gap-3 py-4 text-callout text-muted">
           <CheckCircle2 className="shrink-0 text-win" size={22} aria-hidden /> Nothing to fix. Lineup notes are below.
         </div>
       ) : (
-        <ul className="divide-y divide-line/70 border-t border-line/70">
+        <ul className="divide-y divide-line">
           {d.tradesAwaiting > 0 && (
             <AlertItem tone="red" icon={<ArrowLeftRight size={16} />} title={`${d.tradesAwaiting} trade${d.tradesAwaiting === 1 ? "" : "s"} to review`} href="/commissioner/trades" cta="Review">
               Accepted by every team; they process once you approve.
@@ -227,14 +229,14 @@ export default async function CommissionerHomePage() {
             </AlertItem>
           )}
           {d.failedJobs.map((j) => (
-            <AlertItem key={j.name} tone="red" icon={<XCircle size={16} />} title={`Job “${j.name}” failed ${j.count}× in 24h`} href="/commissioner/system#jobs" cta="System">
-              Last failure {timeAgo(j.lastAt)}
+            <AlertItem key={j.name} tone="red" icon={<XCircle size={16} />} title={`${jobTitle(j.name)} job failed ${j.count}× in 24 hours`} href="/commissioner/system#jobs" cta="System">
+              Last failure {timeAgo(j.lastAt, tz)}
               {j.message ? `: ${j.message.slice(0, 160)}` : ""}
             </AlertItem>
           ))}
           {d.newFeedback > 0 && (
             <AlertItem tone="blue" icon={<MessageSquarePlus size={16} />} title={`${d.newFeedback} new feedback report${d.newFeedback === 1 ? "" : "s"}`} href="/commissioner/feedback?status=new" cta="Triage">
-              Sent with Send feedback; mark each Planned, Fixed or Won&apos;t fix.
+              Sent with Send Feedback; mark each Planned, Fixed or Won&apos;t Fix.
             </AlertItem>
           )}
           {d.unpaidDues.length > 0 && (
@@ -246,7 +248,7 @@ export default async function CommissionerHomePage() {
         </ul>
       )}
       {d.overCapAllowed.length > 0 && (
-        <ul className="border-t border-line/70">
+        <ul className="border-t border-line">
           <AlertItem
             tone="blue"
             icon={<DollarSign size={16} />}
@@ -262,48 +264,33 @@ export default async function CommissionerHomePage() {
   );
 
   const quick = (
-    <Panel title="Shortcuts" noPad>
-      <ul className="grid grid-cols-4 gap-2 px-3 pb-3">
+    <Panel variant="bar" title="Shortcuts">
+      <ButtonStack label="Shortcuts" className="pt-1">
         {QUICK.map((q) => {
           const Icon = q.icon;
-          return (
-            <li key={q.href}>
-              <Link
-                href={q.href}
-                title={q.full}
-                aria-label={q.full}
-                className="flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl bg-sunken px-1 text-center text-footnote font-semibold leading-tight text-ink transition-colors hover:bg-ink/[0.07] active:scale-[0.98] dark:hover:bg-white/[0.08]"
-              >
-                <Icon size={20} className="shrink-0 text-ink/80" aria-hidden />
-                <span className="w-full truncate">{q.label}</span>
-              </Link>
-            </li>
-          );
+          return <ButtonCard key={q.href} href={q.href} title={q.label} icon={<Icon aria-hidden />} />;
         })}
-      </ul>
-      {d.pendingClaims > 0 && (
-        <Link href="/waivers" className="flex min-h-11 items-center justify-between gap-2 border-t border-line/70 px-4 text-footnote text-muted hover:bg-sunken/70">
-          <span>
-            <b className="numeral text-ink">{d.pendingClaims}</b> pending waiver claim{d.pendingClaims === 1 ? "" : "s"}
-          </span>
-          <span className="inline-flex items-center gap-0.5 font-semibold text-brand-600 dark:text-brand-400">
-            Waivers <ChevronRight size={14} aria-hidden />
-          </span>
-        </Link>
-      )}
+        {d.pendingClaims > 0 && <ButtonCard href="/waivers" title="Waivers" detail={`${d.pendingClaims} pending claim${d.pendingClaims === 1 ? "" : "s"}`} icon={<ArrowLeftRight aria-hidden />} />}
+      </ButtonStack>
     </Panel>
   );
 
   const lineups = inSeason ? (
-    <Panel id="lineups" title={`Week ${week} lineups`} subtitle={d.lineupAlerts.length ? `${d.lineupAlerts.length} team${d.lineupAlerts.length === 1 ? "" : "s"} with notes` : undefined} info={<p>Teams with an empty starting slot, a starter ruled out, or a starter on a bye week.</p>} noPad>
+    <Panel
+      variant="bar"
+      id="lineups"
+      title={`Week ${week} Lineups`}
+      actions={d.lineupAlerts.length ? `${d.lineupAlerts.length} Team${d.lineupAlerts.length === 1 ? "" : "s"} With Notes` : undefined}
+      info={<p>Teams with an empty starting slot, a starter ruled out, or a starter on a bye week.</p>}
+    >
       {d.lineupAlerts.length ? (
         <>
           {/* phones: one row per team, tap for the injured / bye starters */}
-          <ul className="divide-y divide-line/70 border-t border-line/70 md:hidden">
+          <ul className="divide-y divide-line md:hidden">
             {d.lineupAlerts.map((l) => (
               <li key={l.teamId}>
                 <details className="group">
-                  <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <TeamName team={{ id: l.teamId, name: l.team }} title={l.team} className="text-headline text-ink" />
@@ -314,16 +301,16 @@ export default async function CommissionerHomePage() {
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-headline leading-5", l.empty ? "text-loss" : "text-ink")}>{l.empty}</span>
-                      <span className="block text-footnote leading-4 text-muted">empty</span>
+                      <span className={cn("numeral block text-headline", l.empty ? "text-loss" : "text-ink")}>{l.empty}</span>
+                      <span className="block text-footnote text-muted">empty</span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-headline leading-5", l.forfeitRisk ? "text-loss" : "text-ink")}>{l.playing}</span>
-                      <span className="block text-footnote leading-4 text-muted">playing</span>
+                      <span className={cn("numeral block text-headline", l.forfeitRisk ? "text-loss" : "text-ink")}>{l.playing}</span>
+                      <span className="block text-footnote text-muted">playing</span>
                     </span>
                     <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <div className="space-y-1.5 bg-sunken px-4 py-3 text-footnote">
+                  <div className="space-y-1.5 rounded-tile bg-sunken px-4 py-3 text-footnote">
                     <p>
                       <span className="eyebrow mr-1.5">Out</span>
                       {l.out.join(", ") || <span className="text-muted">None</span>}
@@ -332,15 +319,15 @@ export default async function CommissionerHomePage() {
                       <span className="eyebrow mr-1.5">Bye</span>
                       {l.bye.join(", ") || <span className="text-muted">None</span>}
                     </p>
-                    <Link href={`/teams/${l.teamId}`} className="link inline-flex min-h-8 items-center">
-                      Team page
+                    <Link href={`/teams/${l.teamId}`} className="link inline-flex min-h-11 items-center">
+                      Team Page
                     </Link>
                   </div>
                 </details>
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-x-auto border-t border-line/70 md:block">
+          <div className="hidden overflow-x-auto md:block">
             <table className="tbl">
               <thead>
                 <tr>
@@ -377,22 +364,22 @@ export default async function CommissionerHomePage() {
           </div>
         </>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">Every lineup is full and healthy.</p>
+        <p className="py-4 text-callout text-muted">Every lineup is full and healthy.</p>
       )}
     </Panel>
   ) : null;
 
   const deadlinesPanel = (
-    <Panel title="Deadlines" info={<p>Dates and special weeks from the league settings. A week shown in red is this week.</p>} noPad>
+    <Panel variant="bar" title="Deadlines" info={<p>Dates and special weeks from the league settings. A week shown in red is this week.</p>}>
       {deadlines.length ? (
-        <ShowMore as="ul" initial={4} className="divide-y divide-line/70 border-t border-line/70">
+        <ShowMore as="ul" initial={4} className="divide-y divide-line">
           {deadlines.map((x) => (
             <li key={x.key}>
-              <Link href={x.href} className="flex min-h-[52px] items-center gap-3 px-4 py-2 transition-colors hover:bg-sunken/70">
-                <CalendarClock size={18} className={cn("shrink-0", x.passed ? "text-faint" : "text-brand-600 dark:text-brand-400")} aria-hidden />
+              <Link href={x.href} className="flex min-h-14 items-center gap-3 py-2 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken">
+                <CalendarClock size={18} className={cn("shrink-0", x.passed ? "text-faint" : "text-accent")} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{x.label}</span>
-                  {x.detail && <span className="block truncate text-footnote leading-[18px] text-muted">{x.detail}</span>}
+                  <span className="block truncate text-headline text-ink">{x.label}</span>
+                  {x.detail && <span className="block truncate text-footnote text-muted">{x.detail}</span>}
                 </span>
                 <span className={cn("numeral shrink-0 text-footnote font-semibold", x.passed ? "text-muted line-through" : x.week === week ? "text-loss" : "text-ink")}>
                   {x.unset ? "Not set" : x.week !== null ? (x.week === week ? `This week` : `Week ${x.week}`) : fmtDateTime(x.at, tz, { dateOnly: true })}
@@ -402,74 +389,66 @@ export default async function CommissionerHomePage() {
           ))}
         </ShowMore>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">
+        <Note>
           No dates set.{" "}
           <Link href="/commissioner/settings" className="link">
             Add them in Settings
           </Link>
-        </p>
+        </Note>
       )}
     </Panel>
   );
 
   const activity = (
-    <Panel title="Recent actions" actions={<Badge tone="neutral">{settings.commissioner.auditLogVisibleToLeague ? "Public" : "Private"}</Badge>} info={<p>Every commissioner override is logged. When the log is public, recent actions also appear in the rulebook.</p>} noPad>
+    <Panel
+      variant="bar"
+      title="Recent Actions"
+      actions={<Badge variant="status" tone={settings.commissioner.auditLogVisibleToLeague ? "accent" : "faint"}>{settings.commissioner.auditLogVisibleToLeague ? "Public" : "Private"}</Badge>}
+      info={
+        <p>
+          Every commissioner override is logged.{" "}
+          {settings.commissioner.auditLogVisibleToLeague
+            ? "Public: members can see this log, and recent actions also appear in the rulebook."
+            : "Private: only commissioners can see this log."}{" "}
+          The five newest are here; the full log is on System.
+        </p>
+      }
+    >
       {d.audit.length ? (
-        <ShowMore as="ul" initial={5} className="divide-y divide-line/70 border-t border-line/70">
-          {d.audit.map((a) => (
-            <li key={a.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+        <ul className="divide-y divide-line">
+          {d.audit.slice(0, 5).map((a) => (
+            <li key={a.id} className="flex min-h-14 items-center gap-3 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{auditLabel(a.action)}</span>
-                <span className="block truncate text-footnote leading-[18px] text-muted">
+                <span className="block truncate text-headline text-ink">{auditLabel(a.action)}</span>
+                <span className="block truncate text-footnote text-muted">
                   {a.actor ?? "System"}
-                  {auditDetail(a.details) ? ` · ${auditDetail(a.details)}` : ""}
+                  {auditDetail(a.details, { jobTitle }) ? ` · ${auditDetail(a.details, { jobTitle })}` : ""}
                 </span>
               </span>
               <span className="numeral shrink-0 text-footnote text-muted" title={fmtDateTime(a.createdAt, tz)}>
-                {timeAgo(a.createdAt)}
+                {timeAgo(a.createdAt, tz)}
               </span>
             </li>
           ))}
-        </ShowMore>
+        </ul>
       ) : (
-        <p className="border-t border-line/70 px-4 py-4 text-callout text-muted sm:text-sm">No commissioner actions yet.</p>
+        <p className="py-4 text-callout text-muted">No commissioner actions yet.</p>
       )}
-      <SeeAll href="/commissioner/system#audit">Full action log</SeeAll>
+      <SeeAll href="/commissioner/system#audit">Full Action Log</SeeAll>
     </Panel>
   );
 
   return (
     <div>
-      <PageHeader title="Commissioner" subtitle={`${league.name} · ${phase}`} />
-      <SummaryStrip
-        className="mb-4"
-        items={[
-          { label: "To do", value: alertCount, tone: alertCount ? "bad" : "good", sub: alertCount ? "items" : "all clear", href: "#attention" },
-          { label: "Week", value: week, sub: league.weekOverride ? "pinned" : phase === "Regular season" ? "regular" : phase.toLowerCase(), href: "/commissioner/season", title: league.weekOverride ? "Pinned by the commissioner" : "Following the NFL calendar" },
-          {
-            label: "Teams",
-            value: d.unclaimedTeams.length ? `${d.teamCount - d.unclaimedTeams.length}/${d.teamCount}` : d.teamCount,
-            sub: d.unclaimedTeams.length ? `${d.unclaimedTeams.length} open` : `${d.openInvites} invite${d.openInvites === 1 ? "" : "s"}`,
-            href: "/commissioner/members",
-            title: `${d.teamCount} teams · ${d.memberCount} managers · ${d.openInvites} open invite${d.openInvites === 1 ? "" : "s"}`,
-          },
-          {
-            label: "Settings",
-            value: `v${league.settingsVersion}`,
-            sub: d.latestSettings ? timeAgo(d.latestSettings.createdAt) : "original",
-            href: "/commissioner/settings?tab=history",
-            title: d.latestSettings ? `Changed ${timeAgo(d.latestSettings.createdAt)}${d.latestSettings.by ? ` by ${d.latestSettings.by}` : ""}` : "Original settings",
-          },
-        ]}
-      />
+      <PageHeader title={PAGE.title} kicker={`${league.name} · ${phase}`} nav={<CommishNav active="/commissioner" />} />
 
       {/* phones: one column in priority order; lg: main column + rail */}
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-3 lg:items-start">
-        <div className="contents lg:col-span-2 lg:flex lg:flex-col lg:gap-4">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-3 lg:items-start lg:gap-8">
+        <div className="contents lg:col-span-2 lg:flex lg:flex-col lg:gap-6">
           <div className="order-1">{attention}</div>
           {lineups && <div className="order-3">{lineups}</div>}
         </div>
-        <div className="contents lg:flex lg:flex-col lg:gap-4">
+        <div className="contents lg:flex lg:flex-col lg:gap-6">
           <div className="order-2">{quick}</div>
           <div className="order-4">{deadlinesPanel}</div>
           <div className="order-5">{activity}</div>

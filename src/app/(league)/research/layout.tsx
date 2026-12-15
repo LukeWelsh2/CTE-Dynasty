@@ -1,16 +1,17 @@
-// Research: the large title (+ the player search on md+; phones search from the top bar's [data-tb-search]) and the
-// sticky sub-tab strip over each sub-tab's page
-// (News · Stats · Rankings · Depth Charts · Trends · ADP · Injuries). Filters live in each page's query string.
-import { PlayerSearchButton } from "@/components/players/player-search-sheet";
+// Research (the phone tab bar's Research tab and the desktop Research section): the page name, the sub-tab strip and
+// the sub-page under it. Player search lives in the shell (the phone top bar's magnifier opens the Search Players sheet,
+// with its Add / Claim actions; from md the global search reaches the same player cards), so the head has no actions.
+import { HydrationSlot } from "@/components/layout/hydration-slot";
 import { ResearchTabs } from "@/components/research/research-tabs";
 import { PageHeader } from "@/components/ui/core";
 
 export default function ResearchLayout({ children }: { children: React.ReactNode }) {
   return (
     <div data-research="">
-      <PageHeader title="Research" className="mb-1 flex-nowrap items-center sm:mb-1" actions={<PlayerSearchButton mode="all" variant="icon" className="-my-1.5 -mr-2 hidden md:grid" />} />
+      <PageHeader title="Research" className="flex-nowrap items-center" />
       <ResearchTabs />
-      {children}
+      {/* the sub-page's router waits for research/error.tsx: keep it out from directly under this <div> (hydration-slot.tsx) */}
+      <HydrationSlot>{children}</HydrationSlot>
     </div>
   );
 }

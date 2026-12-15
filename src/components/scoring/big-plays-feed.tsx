@@ -21,6 +21,7 @@ export function BigPlaysFeed({
   show = 5,
   live = true,
   emptyText = "Touchdowns and big plays by rostered players show up here as they happen.",
+  tz,
 }: {
   leagueId: string;
   plays: BigPlay[];
@@ -32,6 +33,8 @@ export function BigPlaysFeed({
   /** subscribe to live plays (only for the week currently being played / simulated) */
   live?: boolean;
   emptyText?: string;
+  /** the league timezone, for the date of a play older than a week */
+  tz?: string;
 }) {
   const [plays, setPlays] = useState(initial);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -82,14 +85,14 @@ export function BigPlaysFeed({
   const hidden = Math.max(0, list.length - show);
   return (
     <>
-      <ul className="divide-y divide-line/70 border-t border-line/70" aria-live="polite">
+      <ul className="divide-y divide-line border-t border-line" aria-live="polite">
         {(all ? list : list.slice(0, show)).map((p) => {
           const td = TOUCHDOWN_KEYS.includes(p.statKey);
           return (
             <li key={p.id} className={cn(fresh.has(p.id) && "animate-flash")}>
               <Link
                 href={`/players/${p.playerId}`}
-                className="flex min-h-[52px] items-start gap-3 px-4 py-2.5 transition-colors hover:bg-sunken/70 active:bg-sunken"
+                className="flex min-h-[52px] items-start gap-3 px-4 py-2.5 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
               >
                 <PlayerHeadshot player={{ id: p.playerId, fullName: p.playerName, position: p.position }} size={32} className="mt-0.5" />
                 <span className="min-w-0 flex-1">
@@ -106,7 +109,7 @@ export function BigPlaysFeed({
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-footnote text-muted">
                     {p.fantasyTeam && (
                       <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                        <span className="h-3 w-1 rounded-sm ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: p.fantasyTeam.primaryColor }} aria-hidden />
+                        <span className="h-3 w-1 rounded-sm ring-1 ring-inset ring-line" style={{ background: p.fantasyTeam.primaryColor }} aria-hidden />
                         {p.fantasyTeam.abbrev}
                       </span>
                     )}
@@ -116,7 +119,7 @@ export function BigPlaysFeed({
                     </span>
                     <span aria-hidden>·</span>
                     <time dateTime={p.at} suppressHydrationWarning>
-                      {timeAgo(p.at)}
+                      {timeAgo(p.at, tz)}
                     </time>
                   </span>
                 </span>
@@ -131,7 +134,7 @@ export function BigPlaysFeed({
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line/70 text-callout font-semibold text-brand-600 transition-colors hover:bg-sunken/70 dark:text-brand-400"
+          className="flex min-h-12 w-full items-center justify-center gap-1 border-t border-line text-callout font-semibold text-accent transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
         >
           {all ? "Show Less" : `Show ${hidden} More`}
           <ChevronDown size={15} className={cn("transition-transform duration-200", all && "rotate-180")} aria-hidden />

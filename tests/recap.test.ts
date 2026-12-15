@@ -11,6 +11,7 @@ import {
   downsample,
   efficiencyBoard,
   isInjuryConcern,
+  isMotwRepeat,
   isRecapDue,
   latestCompletedWeek,
   localWeekdayHour,
@@ -27,6 +28,7 @@ import {
   rosterAt,
   showWinnerLow,
   sideResults,
+  splitScoreLead,
   standingsMovement,
   statLine,
   tzOffsetMs,
@@ -258,12 +260,45 @@ test("computeAwards: every award with correct winners", () => {
   // only started pickups count: w2 scored more but sat on the bench
   assert.equal(by.WAIVER_HERO.teamId, "C");
   assert.equal(by.WAIVER_HERO.player?.id, "w1");
-  assert.match(by.WAIVER_HERO.detail, /\$12 FAB on Nov 4/);
+  assert.match(by.WAIVER_HERO.detail, /\$12 waiver budget on Nov 4/);
+  // the all-play record is written with an en dash
+  assert.match(by.LUCKIEST_WIN.detail, /goes \d+–\d+\./);
   // display order is fixed
   assert.deepEqual(
     awards.map((a) => a.key),
     ["TOP_SCORE", "LOWEST_SCORE", "BIGGEST_BLOWOUT", "CLOSEST_GAME", "BENCH_BLUNDER", "LUCKIEST_WIN", "UNLUCKIEST_LOSS", "WAIVER_HERO"],
   );
+});
+
+test("one home per fact: the Closest Game award points to the same Matchup of the Week; score sentences split off", () => {
+  const motw = { matchupId: "m1" };
+  assert.equal(isMotwRepeat({ key: "CLOSEST_GAME", matchupId: "m1" }, motw), true);
+  assert.equal(isMotwRepeat({ key: "CLOSEST_GAME", matchupId: "m2" }, motw), false);
+  assert.equal(isMotwRepeat({ key: "BENCH_BLUNDER", matchupId: "m1" }, motw), false);
+  assert.equal(isMotwRepeat({ key: "CLOSEST_GAME", matchupId: null }, motw), false);
+  assert.equal(isMotwRepeat({ key: "CLOSEST_GAME", matchupId: "m1" }, null), false);
+
+  // the opening sentence restates this game's score (and its top player): it splits off, the bench story stays
+  const two = splitScoreLead(
+    "Seeing Stars squeaked past Targeting Penalty 160.28–158.60 behind CeeDee Lamb's 32.20. Targeting Penalty left 18.10 points on the bench, enough to flip the result.",
+    [158.6, 160.28],
+    2,
+  );
+  assert.equal(two.lead, "Seeing Stars squeaked past Targeting Penalty 160.28–158.60 behind CeeDee Lamb's 32.20.");
+  assert.equal(two.rest, "Targeting Penalty left 18.10 points on the bench, enough to flip the result.");
+  // initials in a player's name don't end the sentence early
+  assert.equal(splitScoreLead("Bell Ringers took down Lights Out 137.38–124.26 behind D.J. Moore's 22.20.", [137.38, 124.26], 2).rest, "");
+  // a draw, a stored hyphen and no top player
+  assert.equal(splitScoreLead("Alpha and Bravo played to a 99.00–99.00 draw.", [99, 99], 2).lead, "Alpha and Bravo played to a 99.00–99.00 draw.");
+  assert.deepEqual(splitScoreLead("Alpha beat Bravo 120.0-110.5. Bravo's Star 30.0 for Bravo wasn't enough.", [110.5, 120], 1), {
+    lead: "Alpha beat Bravo 120.0-110.5.",
+    rest: "Bravo's Star 30.0 for Bravo wasn't enough.",
+  });
+  // a blurb that doesn't open with this game's own score stays whole (a multi-week game's combined total)
+  assert.deepEqual(splitScoreLead("Alpha leads Bravo 210.00–200.00 after week 1 of 2. One week to go.", [105, 99], 2), {
+    lead: null,
+    rest: "Alpha leads Bravo 210.00–200.00 after week 1 of 2. One week to go.",
+  });
 });
 
 test("computeAwards respects settings.niche.weeklyAwards and skips awards with no qualifier", () => {
@@ -943,12 +978,12 @@ test("recap content: playoff weeks without multi-week game context are rebuilt; 
   const email = renderRecapEmail(leg, "CTE Dynasty", { appUrl: "https://cte.example", teamId: "B" });
   assert.ok(email.html.includes(">Alpha &lt;script&gt; leads Bravo 140.00–100.00 after week 1 of 2<"));
   assert.ok(!email.html.includes("Week 1 of 2 · Alpha"), "the week of the game is said once");
-  assert.match(email.text, /YOUR WEEK: Trailing Alpha <script> 100\.00-140\.00 after week 1 of 2 \(this week 100\.00-140\.00\)/);
+  assert.match(email.text, /YOUR WEEK: Trailing Alpha <script> 100\.00–140\.00 after week 1 of 2 \(this week 100\.00–140\.00\)/);
   assert.match(email.text, /\(Alpha <script> leads Bravo 140\.00–100\.00 after week 1 of 2\)/);
   const done = { ...leg, matchups: leg.matchups.map((m) => ({ ...m, winnerTeamId: "B", game: { ...m.game, leg: 2, homeTotal: 230, awayTotal: 245, decided: true, winnerTeamId: "B" } })) };
   const won = renderRecapEmail(done, "CTE Dynasty", { appUrl: "https://cte.example", teamId: "B" });
   assert.ok(won.html.includes("Bravo beat Alpha &lt;script&gt; 245.00–230.00 over 2 weeks"));
-  assert.match(won.text, /YOUR WEEK: Beat Alpha <script> 245\.00-230\.00 over 2 weeks/);
+  assert.match(won.text, /YOUR WEEK: Beat Alpha <script> 245\.00–230\.00 over 2 weeks/);
 });
 
 // ── League hub teaser (recapTeaserData / recapHref) ── invented fixtures

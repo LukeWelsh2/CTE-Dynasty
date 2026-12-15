@@ -26,6 +26,20 @@ test("firstNameOf: the first word of a trimmed name, null when empty", () => {
   assert.equal(firstNameOf(undefined), null);
 });
 
+test("firstNameOf: a nickname that starts with 'The' is the whole name; short real names stay (I-047)", () => {
+  assert.equal(firstNameOf("The Commish"), "The Commish");
+  assert.equal(firstNameOf("  the   Commish "), "the Commish");
+  assert.equal(teamLabel("Concussion Protocol", firstNameOf("The Commish")), "The Commish - Concussion Protocol");
+  // "The" alone, and names that only start with the letters
+  assert.equal(firstNameOf("The"), "The");
+  assert.equal(firstNameOf("Theo Park"), "Theo");
+  // no article or honorific list and no length rule
+  assert.equal(firstNameOf("An Nguyen"), "An");
+  assert.equal(firstNameOf("Al Smith"), "Al");
+  assert.equal(firstNameOf("A. J. Brown"), "A.");
+  assert.equal(managerFirstName({ owner: { name: "The Commish" } }), "The Commish");
+});
+
 test("managerFirstName: owner's first word, else the import placeholder, else none — never invented", () => {
   assert.equal(managerFirstName({ owner: { name: "Avery Quinn" }, placeholderManager: "Blake" }), "Avery", "the owner wins over a stale placeholder");
   assert.equal(managerFirstName({ owner: null, placeholderManager: "  Blake " }), "Blake", "an unclaimed import team: its placeholder, trimmed");

@@ -12,6 +12,14 @@ import { cnV4 } from "@/lib/ui/tw-merge";
 import { teamLabel } from "@/lib/manager-label";
 
 const cx = cnV4;
+// A team name is content (docs/DESIGN.md §4.4): inside caps (a tab, a kicker, a ruled head) it is set in caps by
+// inheritance but never tracked, and the root carries data-team-name for the strips' own rules. Inside an italic page
+// title (.t-display*) the manager prefix takes the title's weight: the voice has no 400 or 500 italic face, so its
+// regular weight would be a faked oblique there.
+const NAME_ROOT = "tracking-normal";
+/** with a manager prefix: the prefix takes the weight of an italic page title around (or on) the name */
+const PREFIX_IN_TITLE =
+  "[:is(.t-display,.t-display-sm,.t-display-xs)_&_.text-manager]:[font-weight:inherit] [&:is(.t-display,.t-display-sm,.t-display-xs)_.text-manager]:[font-weight:inherit]";
 const EMPTY: Readonly<Record<string, string>> = Object.freeze({});
 const ManagerNamesContext = createContext<Readonly<Record<string, string>>>(EMPTY);
 
@@ -56,7 +64,7 @@ export function TeamNameView({ id, name, manager, wrap, className, title: titleP
   if (wrap) {
     if (!first)
       return (
-        <span className={className} title={title}>
+        <span className={cx(NAME_ROOT, className)} data-team-name="" title={title}>
           {name}
         </span>
       );
@@ -65,7 +73,7 @@ export function TeamNameView({ id, name, manager, wrap, className, title: titleP
     const head = cut === -1 ? name : name.slice(0, cut);
     const tail = cut === -1 ? "" : name.slice(cut);
     return (
-      <span className={className} title={title}>
+      <span className={cx(NAME_ROOT, PREFIX_IN_TITLE, className)} data-team-name="" title={title}>
         <span className="whitespace-nowrap">
           <span className="text-manager">{first} - </span>
           {head}
@@ -76,7 +84,7 @@ export function TeamNameView({ id, name, manager, wrap, className, title: titleP
   }
   // one line: the first name keeps its width, the team name takes the rest and ends in "…" when it must
   return (
-    <span className={cx("inline-flex min-w-0 max-w-full items-baseline align-baseline", className)} title={title}>
+    <span className={cx("inline-flex min-w-0 max-w-full items-baseline align-baseline", NAME_ROOT, first && PREFIX_IN_TITLE, className)} data-team-name="" title={title}>
       {first && <span className="shrink-0 whitespace-pre text-manager">{first} - </span>}
       <span className="min-w-0 truncate">{name}</span>
     </span>

@@ -3,6 +3,7 @@ import { normalizePosition } from "@/lib/settings/stat-catalog";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import type { StatMap } from "@/lib/scoring/engine";
 import { lastFantasyWeek } from "@/lib/league-week";
+import { scoreline } from "@/lib/utils";
 
 /** ESPN numeric team ids (the scoreboard's `situation.possession` uses them) → our abbreviations */
 export const ESPN_TEAM_IDS: Record<string, string> = {
@@ -88,12 +89,12 @@ export function opponentLabel(team: string | null | undefined, game: { homeTeam:
   return game.homeTeam === team ? `vs ${game.awayTeam}` : `@ ${game.homeTeam}`;
 }
 
-/** NFL game score from the perspective of `team`: "W 27-17", "L 10-24", "T 20-20", or "17-10" while live */
+/** NFL game score from the perspective of `team`: "W 27–17", "L 10–24", "T 20–20", or "17–10" while live (en dash) */
 export function teamGameScore(team: string, game: { homeTeam: string; homeScore: number; awayScore: number; state: string }): string {
   const mine = game.homeTeam === team ? game.homeScore : game.awayScore;
   const theirs = game.homeTeam === team ? game.awayScore : game.homeScore;
-  if (game.state === "post") return `${mine > theirs ? "W" : mine < theirs ? "L" : "T"} ${mine}-${theirs}`;
-  return `${mine}-${theirs}`;
+  if (game.state === "post") return `${mine > theirs ? "W" : mine < theirs ? "L" : "T"} ${scoreline(mine, theirs)}`;
+  return scoreline(mine, theirs);
 }
 
 /** Compact CBS-style live stat line, e.g. "18/27 245 yd 2 TD" or "12-88-1 rush, 3-21 rec". */
@@ -191,11 +192,73 @@ export function weekNeighborTarget(rows: readonly WeekMatchupRow[], teams: { lef
   return (rows.find((r) => has(r, teams.leftId)) ?? rows.find((r) => has(r, teams.rightId)))?.id ?? null;
 }
 
-/** The week banner's state after "Week N": "Starts Sun 1:00 PM" (the week's first kickoff), "Live" or "Final". */
-export function weekBannerState(status: string, firstKickoff: Pick<ClockGame, "state" | "statusDetail" | "startTime"> | null, tz: string): string {
-  if (status === "FINAL") return "Final";
-  if (status === "LIVE") return "Live";
-  return firstKickoff ? `Starts ${kickoffOrTbd({ ...firstKickoff, state: "pre" }, tz)}` : "Upcoming";
+// ───────────────────────────── The week's state ─────────────────────────────
+
+export type WeekStateKind = "none" | "pre" | "live" | "between" | "final";
+
+/** An NFL game as weekState() reads it (ESPN states: pre · in · post). */
+export interface WeekStateGame {
+  state: string;
+  startTime: Date | string;
+  statusDetail?: string | null;
+}
+
+export interface WeekState {
+  kind: WeekStateKind;
+  /** after "Week N": "Starts Thu 8:15 PM" · "Live" · "Next Sun 1:00 PM" · "Final" (league time zone) */
+  text: string;
+  /** a status-only banner, whose page's week pills already say the week: "Kickoff Thu 8:15 PM" · "Live · 6 NFL Games" ·
+   *  "Next Sun 1:00 PM" · "Final" */
+  status: string;
+  total: number;
+  /** NFL games in progress */
+  live: number;
+  final: number;
+  /** the next kickoff still to come (ISO; the earliest unplayed game when every kickoff time has passed), else null */
+  nextKickoff: string | null;
+}
+
+/** The matchups' stored status for a week (weekState's fallback when the week has no NFL games): any live, all final,
+ *  else upcoming. Pure, so server pages and the client scoreboard share it. */
+export function matchupsStatus(statuses: readonly string[]): "LIVE" | "FINAL" | "UPCOMING" {
+  if (statuses.some((s) => s === "LIVE")) return "LIVE";
+  if (statuses.length > 0 && statuses.every((s) => s === "FINAL")) return "FINAL";
+  return "UPCOMING";
+}
+
+/**
+ * Where the week stands, from its NFL games: the one helper behind every week banner and the hub's This Week (I-042).
+ * Before the first kickoff "Starts Thu 8:15 PM"; "Live" while a game is on; "Next Sun 1:00 PM" between game days;
+ * "Final" once every game is final. A week without NFL games (an imported season, a schedule not synced yet) reads
+ * its matchups' stored status when given (`fallback`: "UPCOMING" | "LIVE" | "FINAL"), else "Upcoming".
+ */
+export function weekState(games: readonly WeekStateGame[], now: Date | number, tz: string, fallback?: string | null): WeekState {
+  const at = typeof now === "number" ? now : now.getTime();
+  const total = games.length;
+  const live = games.filter((g) => g.state === "in").length;
+  const final = games.filter((g) => g.state === "post").length;
+  const upcoming = games
+    .filter((g) => g.state === "pre" && !Number.isNaN(new Date(g.startTime).getTime()))
+    .slice()
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  const next = upcoming.find((g) => new Date(g.startTime).getTime() >= at) ?? upcoming[0] ?? null;
+  const nextKickoff = next ? new Date(next.startTime).toISOString() : null;
+  const when = next ? kickoffOrTbd({ state: "pre", statusDetail: next.statusDetail ?? null, startTime: next.startTime }, tz) : null;
+  const base = { total, live, final, nextKickoff };
+  if (!total) {
+    const f = (fallback ?? "").toUpperCase();
+    if (f === "FINAL") return { kind: "none", text: "Final", status: "Final", ...base };
+    if (f === "LIVE") return { kind: "none", text: "Live", status: "Live", ...base };
+    return { kind: "none", text: "Upcoming", status: "Upcoming", ...base };
+  }
+  if (final === total) return { kind: "final", text: "Final", status: "Final", ...base };
+  // "NFL": on the scoreboard the count sits over the fantasy matchups and must not read as a count of them
+  if (live > 0) return { kind: "live", text: "Live", status: `Live · ${live} NFL ${live === 1 ? "Game" : "Games"}`, ...base };
+  if (final > 0) {
+    const text = when ? `Next ${when}` : "Underway";
+    return { kind: "between", text, status: text, ...base };
+  }
+  return { kind: "pre", text: when ? `Starts ${when}` : "Upcoming", status: when ? `Kickoff ${when}` : "Upcoming", ...base };
 }
 
 /**

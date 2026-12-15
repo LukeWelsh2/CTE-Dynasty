@@ -1,6 +1,6 @@
 // Power rankings: fact-driven one-line blurbs (streaks, movement, scoring rank, all-play luck, injuries to
 // key players, rest-of-season strength, playoff odds). Pure and deterministic: phrasing varies per team/week.
-import { ordinal } from "@/lib/utils";
+import { ordinal, record } from "@/lib/utils";
 import { hashString } from "./rng";
 
 export interface PowerFacts {
@@ -42,7 +42,7 @@ function pick(f: PowerFacts, kind: string, options: string[]): string {
 
 function clauses(f: PowerFacts): Clause[] {
   const out: Clause[] = [];
-  const rec = f.ties ? `${f.wins}-${f.losses}-${f.ties}` : `${f.wins}-${f.losses}`;
+  const rec = record(f.wins, f.losses, f.ties);
   const streakN = Number(f.streak.slice(1)) || 0;
   const streakType = f.streak[0];
 

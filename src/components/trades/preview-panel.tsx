@@ -1,6 +1,8 @@
 "use client";
 // Live evaluation panel: the verdict + fairness bar, rule problems, then what each team gets (asset rows with value)
-// and its cap / roster / FAB impact. Shared by the trade builder and the calculator. How values are built is behind ⓘ.
+// and its cap / roster / waiver budget impact. Shared by the trade builder and the calculator. How values are built is
+// behind ⓘ. `hide` drops messages the page already states once (the builder's "trading is closed" window line, I-075),
+// so the red list covers deal problems only. An empty side prints 0 (fmtValue, I-156).
 import { AlertTriangle, Loader2, XCircle } from "lucide-react";
 import { InfoButton, TeamName } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
@@ -18,19 +20,27 @@ export interface PreviewResponse {
 
 function Problem({ tone, children }: { tone: "error" | "warn"; children: React.ReactNode }) {
   return (
-    <p
-      className={cn(
-        "flex items-start gap-2 rounded-xl px-3 py-2 text-footnote leading-[18px]",
-        tone === "error" ? "bg-red-500/10 text-red-800 dark:bg-red-400/15 dark:text-red-200" : "bg-amber-400/15 text-amber-900 dark:text-amber-200",
-      )}
-    >
-      {tone === "error" ? <XCircle size={15} className="mt-px shrink-0" aria-hidden /> : <AlertTriangle size={15} className="mt-px shrink-0" aria-hidden />}
+    <p className={cn("flex items-start gap-2 rounded-tile px-3 py-2 text-footnote text-ink", tone === "error" ? "bg-loss/10" : "bg-warn/15")}>
+      {tone === "error" ? <XCircle size={15} className="mt-px shrink-0 text-loss" aria-hidden /> : <AlertTriangle size={15} className="mt-px shrink-0 text-warn" aria-hidden />}
       <span className="min-w-0">{children}</span>
     </p>
   );
 }
 
-export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add players, picks or FAB to see the evaluation." }: { preview: PreviewResponse | null; loading: boolean; capEnabled: boolean; emptyText?: string }) {
+export function PreviewPanel({
+  preview,
+  loading,
+  capEnabled,
+  emptyText = "Add players, picks or waiver budget to see the evaluation.",
+  hide,
+}: {
+  preview: PreviewResponse | null;
+  loading: boolean;
+  capEnabled: boolean;
+  emptyText?: string;
+  /** messages the page already says once (the closed trading window): left out of the problem list */
+  hide?: (string | null | undefined)[];
+}) {
   const teamLabel = useTeamLabel();
   const ev = preview?.evaluation;
   if (!ev || !ev.assets.length) {
@@ -47,15 +57,15 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
   // rule problems and warnings name a team ("Gridiron Gang would have 27 active players"): set its manager in front
   const problemTeams = [...teamOf.values()];
   const impacts = new Map((preview?.validation?.impacts ?? []).map((i) => [i.teamId, i]));
-  const errors = preview?.validation?.errors ?? [];
+  const errors = (preview?.validation?.errors ?? []).filter((e) => !hide?.includes(e));
   const warnings = preview?.validation ? preview.validation.warnings : ev.warnings;
   return (
     <div className={cn("space-y-3 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
       <section className="card p-4">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-title-2 font-bold tracking-[-0.01em] text-ink">Evaluation</h3>
-          <InfoButton title="How values work">
-            <p className="text-callout font-normal text-ink/85">
+          <h3 className="t-head text-ink">Evaluation</h3>
+          <InfoButton title="How Values Work">
+            <p className="text-callout font-normal text-ink">
               Values: {ev.mode === "auto" ? "each asset for the team receiving it (team outlook)" : `${OUTLOOK_LABEL[ev.mode]} weighting for every team`}. Side totals include a consolidation adjustment — one stud is worth more than two mid-level pieces with the
               same raw sum.
             </p>
@@ -94,8 +104,8 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
                   <span className="shrink-0 whitespace-pre"> gets</span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <span className="numeral text-[20px] font-semibold leading-6 text-ink">{fmtValue(t.received)}</span>
-                  {Math.abs(t.consolidation) >= 0.5 && <span className="numeral block text-footnote leading-4 text-muted">raw {fmtValue(t.receivedRaw)}</span>}
+                  <span className="t-figure block text-figure text-ink">{fmtValue(t.received)}</span>
+                  {Math.abs(t.consolidation) >= 0.5 && <span className="numeral block text-footnote text-muted">raw {fmtValue(t.receivedRaw)}</span>}
                 </span>
               </div>
               <div className="divide-y divide-line/70 px-4">
@@ -125,7 +135,7 @@ export function PreviewPanel({ preview, loading, capEnabled, emptyText = "Add pl
                       </span>
                       {imp && imp.faabAfter !== imp.faabBefore && (
                         <span className="ml-2 text-muted">
-                          FAB ${imp.faabBefore} → <b className="text-ink">${imp.faabAfter}</b>
+                          Budget ${imp.faabBefore} → <b className="text-ink">${imp.faabAfter}</b>
                         </span>
                       )}
                     </div>

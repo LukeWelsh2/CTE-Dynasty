@@ -1,20 +1,35 @@
-// Power Rankings (v4 sub-page): a composite score (record, points, all-play, recent form; weights from league settings),
-// week-over-week movement, the rest-of-season projection and an auto-written blurb per team.
-// Large title + "Through Week N · vs. Week M" → the Standings pages chip row → KPI trio (Power Rank · Score · Playoffs)
-// → "Rankings" SectionBar (ⓘ: how the score works) over flat rows (./power-list). Hidden when the league turns power
-// rankings off (settings.standings.showPowerRankings).
+// Power Rankings (Press Box sub-page) — "The power ranking: order, movement since last week and the one-line blurbs".
+// A composite score (record, points, all-play, recent form; weights from league settings), week-over-week movement, the
+// rest-of-season projection and an auto-written blurb per team.
+// The page name under "Through Week N · vs. Week M" → the Standings tabs → a trio of league facts the rows don't show
+// (Biggest Riser · Biggest Drop · Best ROS) → "Rankings" SectionBar (ⓘ: how the score works) over one column-header row
+// and flat rows (./power-list). Hidden when the league turns power rankings off (settings.standings.showPowerRankings).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, PageHeader, SummaryStrip, type SummaryItem } from "@/components/ui/core";
 import { SectionBar } from "@/components/ui/fantasy";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { fmtPts, ordinal } from "@/lib/utils";
 import { getLeagueContext } from "@/lib/league";
-import { loadPowerView } from "@/lib/playoffs/view";
-import { fmtProb, MarkerLegend, StandingsTabs } from "@/components/standings/bits";
+import { loadPowerView, type PowerRow } from "@/lib/playoffs/view";
+import { MarkerLegend, StandingsTabs } from "@/components/standings/bits";
 import { PowerList } from "@/components/standings/power-list";
 import { LiveRefresh } from "@/components/standings/live-refresh";
 
-export const metadata: Metadata = { title: "Power Rankings" };
+const PAGE = PAGE_TITLES["/standings/power"];
+
+export const metadata: Metadata = { title: PAGE.title };
+
+/** The team that moved most in one direction since last week's ranking (ties: the better rank now); null when nobody did. */
+function biggestMove(rows: PowerRow[], dir: 1 | -1): { row: PowerRow; by: number } | null {
+  let best: { row: PowerRow; by: number } | null = null;
+  for (const p of rows) {
+    if (p.prevRank === null) continue;
+    const by = (p.prevRank - p.row.powerRank) * dir;
+    if (by > 0 && (!best || by > best.by)) best = { row: p, by };
+  }
+  return best;
+}
 
 export default async function PowerRankingsPage() {
   const ctx = await getLeagueContext();
@@ -22,8 +37,7 @@ export default async function PowerRankingsPage() {
   if (!settings.standings.showPowerRankings) {
     return (
       <div>
-        <PageHeader title="Power Rankings" />
-        <StandingsTabs active="power" showPower={false} className="mb-4" />
+        <PageHeader title={PAGE.title} shortTitle={PAGE.short} nav={<StandingsTabs active="power" showPower={false} />} />
         <EmptyState title="Power Rankings Are Turned Off">
           The commissioner has hidden power rankings for this league.{" "}
           {ctx.isCommish ? (
@@ -53,50 +67,62 @@ export default async function PowerRankingsPage() {
   const rosLabel = view.rosWeeks ? (view.rosWeeks[0] === view.rosWeeks[1] ? `Week ${view.rosWeeks[0]}` : `Weeks ${view.rosWeeks[0]}–${view.rosWeeks[1]}`) : null;
   const noGames = view.throughWeek === 0;
   const myTeamId = ctx.myTeam?.id ?? null;
-  const mine = view.rows.find((r) => r.row.team.id === myTeamId);
-  const top = view.rows[0];
-  const move = mine && mine.prevRank !== null ? mine.prevRank - mine.row.powerRank : null;
-  const summary: SummaryItem[] = mine
-    ? [
-        {
-          label: "Power Rank",
-          value: ordinal(mine.row.powerRank),
-          sub: move ? <span className={move > 0 ? "text-win" : "text-loss"}>{`${move > 0 ? "Up" : "Down"} ${Math.abs(move)}`}</span> : move === 0 ? "No change" : `of ${view.rows.length}`,
-          title: move ? `${move > 0 ? "Up" : "Down"} ${Math.abs(move)} since last week` : undefined,
-        },
-        { label: "Score", value: mine.row.powerScore.toFixed(1), sub: top && top !== mine ? `Top ${top.row.powerScore.toFixed(1)}` : "Top score" },
-        {
-          label: "Playoffs",
-          value: mine.playoffPct !== null ? fmtProb(mine.playoffPct, mine.playoffLock) : "–",
-          tone: mine.playoffLock === "clinched" ? "good" : undefined,
-          sub: mine.rosPerWeek !== null ? `ROS ${fmtPts(mine.rosPerWeek, 1)}/wk` : undefined,
-          title: "Playoff odds",
-        },
-      ]
-    : [];
-  const subtitle = noGames ? "Rankings start after the first week of results" : `Through Week ${view.throughWeek}${view.comparedTo ? ` · vs. Week ${view.comparedTo}` : ""}`;
+
+  // the trio (I-067): league facts the rows don't spell out — who climbed and fell most since last week, and who
+  // projects best for the rest of the season (my rank, score and odds are in my bold row)
+  const summary: SummaryItem[] = [];
+  const riser = biggestMove(view.rows, 1);
+  const faller = biggestMove(view.rows, -1);
+  const bestRos = view.rows.reduce<PowerRow | null>((b, p) => (p.rosPerWeek !== null && (!b || p.rosPerWeek > (b.rosPerWeek ?? -Infinity)) ? p : b), null);
+  if (riser)
+    summary.push({
+      label: "Biggest Riser",
+      value: riser.row.row.team.abbrev,
+      sub: `Up ${riser.by} to ${ordinal(riser.row.row.powerRank)}`,
+      tone: "good",
+      href: riser.row.row.team.id === myTeamId ? "/team" : `/teams/${riser.row.row.team.id}`,
+      title: riser.row.row.team.name,
+    });
+  if (faller)
+    summary.push({
+      label: "Biggest Drop",
+      value: faller.row.row.team.abbrev,
+      sub: `Down ${faller.by} to ${ordinal(faller.row.row.powerRank)}`,
+      tone: "bad",
+      href: faller.row.row.team.id === myTeamId ? "/team" : `/teams/${faller.row.row.team.id}`,
+      title: faller.row.row.team.name,
+    });
+  if (bestRos && bestRos.rosPerWeek !== null)
+    summary.push({
+      label: "Best ROS",
+      value: bestRos.row.team.abbrev,
+      sub: `${fmtPts(bestRos.rosPerWeek, 1)} a week`,
+      href: bestRos.row.team.id === myTeamId ? "/team" : `/teams/${bestRos.row.team.id}`,
+      title: `${bestRos.row.team.name}: the best rest-of-season projection${rosLabel ? ` (${rosLabel})` : ""}`,
+    });
+
+  const kicker = noGames ? "No games played yet" : `Through Week ${view.throughWeek}${view.comparedTo ? ` · vs. Week ${view.comparedTo}` : ""}`;
 
   return (
     <div>
       <LiveRefresh leagueId={ctx.league.id} />
-      <PageHeader title="Power Rankings" shortTitle="Power" subtitle={subtitle} />
-      <StandingsTabs active="power" className="mb-4" />
+      <PageHeader title={PAGE.title} shortTitle={PAGE.short} kicker={kicker} subtitle={noGames ? "Rankings start after the first week of results" : undefined} nav={<StandingsTabs active="power" />} />
       {view.rows.length === 0 ? (
         <EmptyState title="No Teams Yet">Power rankings appear once the league has teams and results.</EmptyState>
       ) : noGames ? (
         <EmptyState title="No Results Yet">Power rankings blend record, scoring, all-play and recent form, so they start once Week {settings.general.firstWeek} is final.</EmptyState>
       ) : (
         <>
-          {summary.length > 0 && <SummaryStrip items={summary} className="mb-4" />}
+          {summary.length > 1 && <SummaryStrip items={summary} className="mb-4" />}
           <SectionBar
             id="rankings"
             title="Rankings"
-            value={view.comparedTo ? `vs. Week ${view.comparedTo}` : `Through Week ${view.throughWeek}`}
             infoTitle="About Power Rankings"
             info={
               <>
                 <p>
-                  <b>Score</b> (0–100): {formula.join(" + ")}. Points are scaled to the league&apos;s top scorer. The number under the rank is the move since last week&apos;s ranking.
+                  <b>Score</b> (0–100): {formula.join(" + ")}. Points are scaled to the league&apos;s top scorer. The number under the rank is the move since last week&apos;s ranking
+                  {view.comparedTo ? ` (Week ${view.comparedTo})` : ""}.
                 </p>
                 <p>
                   <b>All-play</b>: the record a team would have playing every opponent every week. It strips out schedule luck.
@@ -106,6 +132,9 @@ export default async function PowerRankingsPage() {
                     <b>ROS/Wk</b>: the average optimal-lineup projection for {rosLabel} from current rosters, with injured players removed.
                   </p>
                 )}
+                <p>
+                  <b>Playoffs</b>: the chance to make the playoffs, from the daily odds run.
+                </p>
                 <MarkerLegend />
               </>
             }

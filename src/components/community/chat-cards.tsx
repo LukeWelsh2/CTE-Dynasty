@@ -1,11 +1,22 @@
-// Rich cards for automated chat posts (trades, transactions, scoring plays).
+// Rich cards for automated chat posts (trades, transactions, scoring plays). From md a post is as wide as its words
+// and never wider than a reading line (70 characters); a post's own leading emoji is dropped where the card shows its
+// kind icon (I-102).
 import Link from "next/link";
-import { ArrowRightLeft, Megaphone, PlusCircle, MinusCircle, Zap } from "lucide-react";
-import { Badge, PlayerHeadshot, TeamLogo, TeamName } from "@/components/ui/core";
+import { ArrowRightLeft, ChevronRight, Megaphone, PlusCircle, MinusCircle, Zap } from "lucide-react";
+import { Badge, MoreLink, PlayerHeadshot, TeamLogo, TeamName } from "@/components/ui/core";
 import { PosPill } from "@/components/ui/fantasy";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import type { CardPlayer, ChatCard, ChatMessageDTO } from "@/lib/chat/format";
+import { txTypeLabel } from "@/lib/waivers/tx-logic";
 import { cn, fmtPts } from "@/lib/utils";
+
+/** A stored body without its leading emoji ("🗳️ Voting closed…" → "Voting closed…"), for cards that show an icon. */
+export function withoutLeadEmoji(body: string): string {
+  return body.replace(/^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*/u, "");
+}
+
+/** A stored trade status in Title Case: "COMPLETED" → "Completed". */
+const statusWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 const STATUS_TONE: Record<string, "green" | "red" | "amber" | "neutral" | "brand"> = {
   COMPLETED: "green",
@@ -47,12 +58,12 @@ function assetLabel(a: { label: string; pickTeam?: { id: string; name: string } 
 function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade" }>; reversal: boolean }) {
   const label = useTeamLabel();
   return (
-    <div className="mt-1 overflow-hidden rounded-card bg-panel ring-1 ring-line/70">
+    <div className="mt-1 overflow-hidden rounded-card bg-panel ring-1 ring-line/70 md:max-w-[70ch]">
       <div className="flex items-center justify-between gap-2 border-b border-line/70 bg-sunken/70 px-3 py-1.5">
         <span className="eyebrow inline-flex items-center gap-1.5">
-          <ArrowRightLeft size={13} /> {reversal ? "Trade reversed" : "Trade"}
+          <ArrowRightLeft size={13} aria-hidden /> {reversal ? "Trade Reversed" : "Trade"}
         </span>
-        <Badge tone={STATUS_TONE[card.status] ?? "neutral"}>{card.status.toLowerCase()}</Badge>
+        <Badge tone={STATUS_TONE[card.status] ?? "neutral"}>{statusWord(card.status)}</Badge>
       </div>
       <div className={cn("grid gap-px bg-line/70", card.sides.length > 1 ? "sm:grid-cols-2" : "")}>
         {card.sides.map((s) => (
@@ -78,11 +89,9 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
           </div>
         ))}
       </div>
-      <Link
-        href={card.url}
-        className="flex min-h-10 items-center border-t border-line/70 px-3 text-footnote font-semibold text-brand-600 hover:bg-sunken dark:text-brand-400"
-      >
-        Trade details →
+      <Link href={card.url} className="flex min-h-11 items-center justify-between gap-2 border-t border-line/70 px-3 text-callout text-accent hover:bg-sunken">
+        Trade Details
+        <ChevronRight size={16} aria-hidden className="shrink-0" />
       </Link>
     </div>
   );
@@ -91,14 +100,14 @@ function TradeCard({ card, reversal }: { card: Extract<ChatCard, { type: "trade"
 function TransactionCard({ card, body }: { card: Extract<ChatCard, { type: "transaction" }>; body: string }) {
   const label = useTeamLabel();
   return (
-    <div className="mt-1 rounded-card bg-panel px-3 py-2 ring-1 ring-line/70">
+    <div className="mt-1 rounded-card bg-panel px-3 py-2 ring-1 ring-line/70 md:w-fit md:max-w-[70ch]">
       {card.team && (
         <div className="mb-1 flex items-center gap-2">
           <TeamLogo team={card.team} size={20} />
           <Link href={`/teams/${card.team.id}`} className="truncate text-callout font-semibold hover:underline" title={label(card.team)}>
             <TeamName team={card.team} wrap />
           </Link>
-          {card.txType && <Badge>{card.txType.replace(/_/g, " ").toLowerCase()}</Badge>}
+          {card.txType && <Badge>{txTypeLabel(card.txType)}</Badge>}
         </div>
       )}
       <div className="space-y-0.5">
@@ -122,14 +131,14 @@ function TransactionCard({ card, body }: { card: Extract<ChatCard, { type: "tran
 
 function ScoreCard({ card, body }: { card: Extract<ChatCard, { type: "score" }>; body: string }) {
   return (
-    <div className="mt-1 flex items-start gap-2 rounded-card bg-panel px-3 py-2 ring-1 ring-line/70">
-      <Zap size={16} className="mt-1 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
+    <div className="mt-1 flex items-start gap-2 rounded-card bg-panel px-3 py-2 ring-1 ring-line/70 md:w-fit md:max-w-[70ch]">
+      <Zap size={16} className="mt-1 shrink-0 text-accent" aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           {card.player && <PlayerChip p={card.player} />}
           {card.points !== null && <span className="numeral text-headline text-win">+{fmtPts(card.points, 1)}</span>}
         </div>
-        <p className="text-footnote text-muted">{body}</p>
+        <p className="text-footnote text-muted">{withoutLeadEmoji(body)}</p>
         {card.team && (
           <div className="mt-1 flex items-center gap-1.5 text-footnote">
             <TeamLogo team={card.team} size={16} /> <TeamName team={card.team} className="font-medium" />
@@ -148,14 +157,14 @@ export function SystemMessageBody({ msg }: { msg: ChatMessageDTO }) {
   if (card?.type === "transaction") return <TransactionCard card={card} body={msg.body} />;
   if (card?.type === "score") return <ScoreCard card={card} body={msg.body} />;
   return (
-    <div className="mt-0.5 flex items-start gap-2 rounded-card bg-sunken px-3 py-2 text-callout sm:text-sm">
-      <Megaphone size={16} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" aria-hidden />
+    <div className="mt-0.5 flex items-start gap-2 rounded-card bg-sunken px-3 py-2 text-callout md:w-fit md:max-w-[70ch]">
+      <Megaphone size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden />
       <div className="min-w-0">
-        <span className="whitespace-pre-wrap break-words">{msg.body}</span>
+        <span className="whitespace-pre-wrap break-words">{withoutLeadEmoji(msg.body)}</span>
         {url && (
-          <Link href={url} className="ml-1 inline-flex min-h-6 items-center text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400">
-            Open →
-          </Link>
+          <MoreLink href={url} className="ml-2">
+            Open
+          </MoreLink>
         )}
       </div>
     </div>

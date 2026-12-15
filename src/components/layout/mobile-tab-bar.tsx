@@ -1,7 +1,8 @@
 "use client";
 // The phone tab bar (below md), design system v4 §7 "Tab bar": a frosted capsule floating 63px high, inset 17px from
 // the screen edges and `--tabbar-gap` (21px, or tucked into the home-indicator area) above the bottom. The selected
-// tab sits on an 80×52 grey track capsule with an accent label and its filled glyph; the others are ink. The set and
+// tab sits on an 80×52 grey track capsule with an accent label and its filled glyph; the others are ink. Labels are
+// the voice in 12px caps (600, +0.04em: 'RESEARCH' is 55px of the ~66px each tab gets at 360). The set and
 // the paths each tab owns live in nav-config.ts (PHONE_TABS); `--tabbar-gap` / `--tabbar-h` come from globals.css,
 // so `<main>`, fixed bottom bars and toasts clear the bar.
 //
@@ -249,10 +250,10 @@ export function MobileTabBar({ badges = {} }: { badges?: Partial<Record<TabKey, 
             aria-current={active ? "page" : undefined}
             onClick={(e) => onTabClick(e, t)}
             className={cn(
-              "relative flex min-w-0 select-none flex-col items-center gap-px whitespace-nowrap pt-[13px] font-sans text-tab tracking-normal [-webkit-tap-highlight-color:transparent]",
+              "relative flex min-w-0 select-none flex-col items-center gap-px whitespace-nowrap pt-[13px] font-voice uppercase text-tabbar [-webkit-tap-highlight-color:transparent]",
               // the 80×52 capsule behind the selected tab (and under a pressed one), centred in the 63px bar
               "before:pointer-events-none before:absolute before:left-1/2 before:top-[5.5px] before:-z-10 before:-ml-10 before:h-[52px] before:w-20 before:rounded-full before:bg-track before:content-['']",
-              active ? "text-brand-600 dark:text-brand-400" : "text-ink before:opacity-0 active:before:opacity-100",
+              active ? "text-accent" : "text-ink before:opacity-0 active:before:opacity-100",
             )}
           >
             <Icon name={GLYPH[t.key]} size={22} filled={active} />

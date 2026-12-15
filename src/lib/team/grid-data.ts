@@ -87,7 +87,7 @@ export async function loadRosterGrid(ctx: LeagueContext): Promise<RosterGridData
       team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor },
       owner: t.owner?.name ?? null,
       mine: t.id === ctx.myTeam?.id,
-      record: recordOf.get(t.id) ?? "0-0",
+      record: recordOf.get(t.id) ?? record(0, 0),
       size: players.length,
       capRoom: cap ? cap.space : null,
       sections: groupForGrid(players, sections),

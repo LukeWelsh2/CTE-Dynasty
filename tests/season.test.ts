@@ -136,7 +136,7 @@ test("expired dead money is cleared", () => {
 test("rollover phase guard and confirmation text", () => {
   assert.equal(rolloverPhaseProblem("OFFSEASON", false), null);
   assert.equal(rolloverPhaseProblem("KEEPER", false), null);
-  assert.match(rolloverPhaseProblem("REGULAR", false)!, /Regular season/);
+  assert.match(rolloverPhaseProblem("REGULAR", false)!, /Regular Season/);
   assert.equal(rolloverPhaseProblem("REGULAR", true), null);
   assert.equal(rolloverConfirmText(2027), "ROLLOVER 2027");
   assert.deepEqual(pickSeasonsAfterRollover(2027, settings()), [2027, 2028, 2029, 2030]);

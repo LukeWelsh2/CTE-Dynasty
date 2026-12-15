@@ -1,7 +1,8 @@
-// Draft Picks — "Which rookie picks do I own?" (v4 sub-page): the large title with the team and the draft format, the
-// My Team chip row, the KPI four (owned, firsts, acquired, traded away), button cards to the next draft, the rookie
-// rankings and the trade builder, then one grey section bar per season (owned picks with their projected slot, traded
-// ones dimmed with the new owner) and Traded Away. Order rules sit behind the ⓘ.
+// Draft Picks — "Which rookie picks do I own?" (Press Box sub-page): the large title under the team · seasons kicker,
+// the My Team chips, the KPI four (owned, firsts, acquired, traded away), then one ruled section per season (owned
+// picks — named once: the slot tile "1.12", the title "Late 1st" — traded ones dimmed with the new owner), Traded
+// Away, and last the button cards to the next draft, the rookie rankings and the trade builder (I-126). The draft
+// format and order rules sit behind each season's ⓘ.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -16,7 +17,7 @@ import { formatDate } from "@/lib/team/format";
 import { orderMethodLabel } from "@/lib/team/picks";
 import { pickSlotLabel, seasonSpan } from "@/lib/team/subpages";
 import { cn, fmtMoney, ordinal } from "@/lib/utils";
-import { TeamSubtitle } from "@/components/team/bits";
+import { CommishMode, TeamSubtitle } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 
 export const metadata: Metadata = { title: "Draft Picks" };
@@ -44,7 +45,6 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
   const acquired = data.owned.filter((p) => p.originalTeam.id !== teamId).length;
   const ownOriginal = data.owned.length - acquired;
   const tz = settings.general.timezone;
-  const nextSeason = data.seasons[0];
   const canTradePicks = settings.trades.enabled && settings.trades.allowDraftPickTrading;
   const nd = data.nextDraft;
   const style = settings.draft.rookie.style === "SNAKE" ? "snake" : "linear";
@@ -57,11 +57,8 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
 
   return (
     <div>
-      <PageHeader
-        title="Draft Picks"
-        shortTitle="Picks"
-        subtitle={<TeamSubtitle team={header.team} parts={[seasonSpan(data.seasons), `${rounds} round${rounds === 1 ? "" : "s"} · ${style}`, resolved.commishEdit ? "Commissioner mode" : null]} />}
-      />
+      {/* the kicker is the team and the seasons; rounds and the draft style are each season's ⓘ (P2.10) */}
+      <PageHeader title="Draft Picks" shortTitle="Picks" kicker={<TeamSubtitle team={header.team} parts={[seasonSpan(data.seasons)]} />} subtitle={resolved.commishEdit ? <CommishMode logged={false} /> : undefined} />
       <TeamTabs active="picks" teamId={resolved.commishEdit ? teamId : null} keepers={settings.keepers.enabled} />
 
       <SummaryStrip
@@ -72,19 +69,6 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
           { label: "Traded", value: data.tradedAway.length, sub: "away", tone: data.tradedAway.length > 0 ? "bad" : undefined },
         ]}
       />
-
-      <ButtonStack label="Draft links" className="mt-5 sm:grid-cols-2 lg:grid-cols-3">
-        {nd && (
-          <ButtonCard
-            href="/draft/rookie"
-            icon={<Trophy aria-hidden />}
-            title={nd.name}
-            subtitle={nd.status === "LIVE" ? <span className="font-bold text-live">Live now · open the draft room</span> : nd.status === "COMPLETE" ? "Complete · see the results" : nd.startTime ? `Starts ${formatDate(nd.startTime, tz)}` : "Date to be announced"}
-          />
-        )}
-        <ButtonCard href="/rookies" icon={<ListOrdered aria-hidden />} title="Rookie Rankings" subtitle="This year's class, ranked" />
-        {canTradePicks && <ButtonCard href="/trades/new" icon={<Repeat aria-hidden />} title="Trade Picks" subtitle="Build a trade with picks" />}
-      </ButtonStack>
 
       <div className="mt-6 grid grid-cols-1 items-start gap-x-6 gap-y-6 lg:grid-cols-2 xl:grid-cols-3">
         {data.seasons.map((season) => {
@@ -100,7 +84,6 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
               infoTitle="Draft Order"
               className="min-w-0"
             >
-              <Note className="border-b border-line">{season === nextSeason ? "Slots projected from the current standings." : "Order set by that season's standings."}</Note>
               {mine.length === 0 && gone.length === 0 ? (
                 <Note>No picks in the {season} draft.</Note>
               ) : (
@@ -114,43 +97,64 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
             </SectionBar>
           );
         })}
+
+        {/* the count is the Traded KPI's; a grid cell so it lines up with the draft columns */}
+        <SectionBar id="traded" title="Traded Away" className="min-w-0">
+          {data.tradedAway.length === 0 ? (
+            <Note>You still own all of your picks.</Note>
+          ) : (
+            <ul>
+              {data.tradedAway.map((p) => (
+                <li key={p.id} className="border-b border-line last:border-b-0">
+                  <Link href={`/teams/${p.owner.id}`} className="flex min-h-14 items-center gap-3 py-2 transition-colors duration-press active:bg-pressed-fill">
+                    <TeamLogo team={p.owner} size={32} round />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-headline text-ink">
+                        {p.season} {ordinal(p.round)}
+                      </span>
+                      <span className="block truncate text-footnote text-muted">
+                        <TeamName team={p.owner} wrap className="font-medium" />
+                        {p.acquiredAt ? ` · ${formatDate(p.acquiredAt, tz)}` : ""}
+                      </span>
+                    </span>
+                    <span className="numeral shrink-0 text-right text-footnote text-muted">{p.pickInRound ? pickSlotLabel(p.round, p.pickInRound) : "TBD"}</span>
+                    <Icon name="chevronRight" size={13} className="shrink-0 text-faint" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionBar>
       </div>
 
-      <SectionBar id="traded" title="Traded Away" value={<span className="text-footnote text-muted">{data.tradedAway.length || "None"}</span>} className="mt-6 lg:max-w-3xl">
-        {data.tradedAway.length === 0 ? (
-          <Note>You still own all of your picks.</Note>
-        ) : (
-          <ul>
-            {data.tradedAway.map((p) => (
-              <li key={p.id} className="border-b border-line last:border-b-0">
-                <Link href={`/teams/${p.owner.id}`} className="flex min-h-14 items-center gap-3 py-2 transition-colors duration-press active:bg-pressed-fill">
-                  <TeamLogo team={p.owner} size={32} round />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-headline text-ink">
-                      {p.season} {ordinal(p.round)}
-                    </span>
-                    <span className="block truncate text-footnote text-muted">
-                      <TeamName team={p.owner} wrap className="font-medium" />
-                      {p.acquiredAt ? ` · ${formatDate(p.acquiredAt, tz)}` : ""}
-                    </span>
-                  </span>
-                  <span className="numeral shrink-0 text-right text-footnote text-muted">{p.pickInRound ? pickSlotLabel(p.round, p.pickInRound) : "TBD"}</span>
-                  <Icon name="chevronRight" size={13} className="shrink-0 text-faint" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+      {/* where to go next, after the lists (I-126) */}
+      <ButtonStack label="Draft links" className="mt-6 sm:grid-cols-2 lg:grid-cols-3">
+        {nd && (
+          <ButtonCard
+            href="/draft/rookie"
+            icon={<Trophy aria-hidden />}
+            title={nd.name}
+            subtitle={nd.status === "LIVE" ? <span className="font-bold text-live">Live now · open the draft room</span> : nd.status === "COMPLETE" ? "Complete · see the results" : nd.startTime ? `Starts ${formatDate(nd.startTime, tz)}` : "Date to be announced"}
+          />
         )}
-      </SectionBar>
+        <ButtonCard href="/rookies" icon={<ListOrdered aria-hidden />} title="Rookie Rankings" subtitle="This year's class, ranked" />
+        {canTradePicks && <ButtonCard href="/trades/new" icon={<Repeat aria-hidden />} title="Trade Picks" subtitle="Build a trade with picks" />}
+      </ButtonStack>
     </div>
   );
 }
 
+/** A pick's name, said once: "Late 1st" when the slot is known (the tile shows "1.12"), else "1st Round". */
+function pickTitle(p: PickRow): string {
+  return p.pickInRound ? p.tier : `${ordinal(p.round)} Round`;
+}
+
+/** The slot tile: "1.12" over Proj / Set (or Traded), "TBD" over Slot while the slot is unknown. */
 function PickSquare({ p, dim }: { p: PickRow; dim?: boolean }) {
   return (
-    <span className={cn("flex h-12 w-14 shrink-0 flex-col items-center justify-center rounded-tile", dim ? "border border-dashed border-line text-muted" : "bg-sunken text-ink")}>
-      <span className="numeral text-title-2">{p.pickInRound && !dim ? pickSlotLabel(p.round, p.pickInRound) : ordinal(p.round)}</span>
-      <span className="font-label text-label uppercase text-muted">{dim ? "Traded" : p.pickInRound ? (p.projected ? "Proj" : "Set") : "Round"}</span>
+    <span className={cn("flex h-14 w-16 shrink-0 flex-col items-center justify-center rounded-tile", dim ? "border border-dashed border-line text-muted" : "bg-sunken text-ink")}>
+      <span className="t-figure text-figure-lg">{p.pickInRound ? pickSlotLabel(p.round, p.pickInRound) : "TBD"}</span>
+      <span className="t-label text-muted">{dim ? "Traded" : p.pickInRound ? (p.projected ? "Proj" : "Set") : "Slot"}</span>
     </span>
   );
 }
@@ -162,7 +166,7 @@ function PickItem({ p, myTeamId, tz, names }: { p: PickRow; myTeamId: string; tz
       <PickSquare p={p} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-headline text-ink">{ordinal(p.round)} Round</span>
+          <span className="truncate text-headline text-ink">{pickTitle(p)}</span>
           {via && <Badge tone="brand">via {p.originalTeam.abbrev}</Badge>}
           {p.conditional ? (
             <Badge tone="warn" title={p.note ?? undefined}>
@@ -174,17 +178,9 @@ function PickItem({ p, myTeamId, tz, names }: { p: PickRow; myTeamId: string; tz
             </Badge>
           ) : null}
         </span>
-        <span className="block truncate text-footnote text-muted">
-          {p.pickInRound ? (
-            <>
-              {p.tier}
-              {p.overall ? ` · #${p.overall} overall` : ""}
-              {p.salary !== null ? ` · ${fmtMoney(p.salary)} scale` : ""}
-            </>
-          ) : (
-            "Slot TBD"
-          )}
-        </span>
+        {p.pickInRound && (p.overall || p.salary !== null) ? (
+          <span className="block truncate text-footnote text-muted">{[p.overall ? `#${p.overall} overall` : null, p.salary !== null ? `${fmtMoney(p.salary)} scale` : null].filter(Boolean).join(" · ")}</span>
+        ) : null}
         {via && (
           <span className="block truncate text-footnote text-muted" title={teamLabel(p.originalTeam.name, names[p.originalTeam.id])}>
             From <TeamName team={p.originalTeam} wrap className="font-medium" />
@@ -204,7 +200,7 @@ function TradedItem({ p }: { p: PickRow }) {
         <PickSquare p={p} dim />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-headline">{ordinal(p.round)} Round</span>
+            <span className="truncate text-headline">{pickTitle(p)}</span>
             {p.conditional ? (
               <Badge tone="warn">Conditional</Badge>
             ) : p.needsReview ? (

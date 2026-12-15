@@ -9,7 +9,7 @@
 //   The caller places it (no outer margin) and owns the section title above it, if any.
 import Link from "next/link";
 import { TeamMentions } from "@/components/ui/core";
-import { cn } from "@/lib/utils";
+import { cn, dashRecords } from "@/lib/utils";
 import { fmtNum } from "@/lib/recap/compute";
 import type { RecapTeaserData } from "@/lib/recap/queries";
 
@@ -30,17 +30,17 @@ export function RecapTeaser({ teaser, headingLevel = "h2", className }: { teaser
   return (
     <Link
       href={teaser.href}
-      aria-label={`Week ${teaser.week} recap: ${teaser.headline}`}
+      aria-label={`Week ${teaser.week} recap: ${dashRecords(teaser.headline)}`}
       className={cn("group block rounded-box focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600", className)}
     >
-      <H className="line-clamp-2 text-headline-lg text-ink [text-wrap:pretty]">{teaser.headline}</H>
+      <H className="line-clamp-2 text-headline-lg text-ink [text-wrap:pretty]">{dashRecords(teaser.headline)}</H>
       <div className="mt-2 rounded-box bg-sunken p-4 transition-colors duration-press group-active:bg-pressed-fill group-active:duration-0">
-        <div className="flex min-h-6 items-center gap-2 text-sbar text-article">
+        <div className="flex min-h-6 items-center gap-2 t-sbar-sm text-article">
           <SourceMark />
           <span>Week {teaser.week} Recap</span>
         </div>
-        <p className="mt-2 line-clamp-4 text-body text-article [text-wrap:pretty]">
-          {teaser.introTeam ? <TeamMentions text={teaser.intro} teams={[teaser.introTeam]} /> : teaser.intro}
+        <p className="mt-2 line-clamp-4 max-w-[70ch] text-body text-article [text-wrap:pretty]">
+          {teaser.introTeam ? <TeamMentions text={dashRecords(teaser.intro)} teams={[teaser.introTeam]} /> : dashRecords(teaser.intro)}
         </p>
       </div>
       <p className="mt-2 text-footnote text-muted">

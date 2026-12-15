@@ -1,14 +1,15 @@
-// Lineup Insights — "What can I do to score more this week (and beyond)?" (v4 sub-page; docs/DESIGN.md §4): the large
-// title with the team and week (week picker at the right), the My Team chip row, the KPI four (projection, optimal,
-// win chance, efficiency), then one grey section bar per module, each with its summary value and its top rows: Start /
-// Sit swaps and Injury & Bye Alerts first (one tap to apply), then Waiver Targets, Matchup Difficulty, Lineup
-// Efficiency, Bye Weeks, Roster Age and Expiring Contracts, and the full Defense vs Position table behind a bar.
+// Lineup Insights — "What can I do to score more this week (and beyond)?" (v5 sub-page; docs/DESIGN.md §4): the large
+// title under the team kicker, the My Team chip row, then /team's week row ("WEEK 14 ▾", I-009/I-059), the KPI four
+// (projection, optimal, win chance, efficiency — each number stated once, I-058), then one ruled section per module:
+// Optimize Lineup first (the same rows and words as the Roster's Optimize sheet, the gain on its one Apply button),
+// Injury & Bye Alerts, Waiver Targets, Matchup Difficulty, Lineup Efficiency, Bye Weeks and a link to the expiring
+// contracts on Keepers (Roster Age lives on Contracts & Cap), and the full Defense vs Position table behind a bar.
 // Explanations live behind ⓘ; long lists behind "Show More".
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Badge, BarTotal, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, TeamName, type SummaryItem } from "@/components/ui/core";
+import { Badge, ButtonCard, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, TeamName, type SummaryItem } from "@/components/ui/core";
 import { ShowMore, TrendChart } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, OppLine, PosPill, SlotPill } from "@/components/ui/fantasy";
 import { getLeagueContext } from "@/lib/league";
@@ -17,11 +18,14 @@ import { loadInsights, type InsightsData, type PlayerBrief } from "@/lib/insight
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
 import { resolveManagedTeam } from "@/lib/team/data";
+import { applyChangesLabel, swapWords } from "@/lib/team/format";
+import { cantPlay } from "@/lib/team/lineup-alert";
 import { clamp, cn, fmtMoney, fmtPct, fmtPts, ordinal } from "@/lib/utils";
 import { ApplyLineupButton } from "@/components/team/apply-lineup-button";
-import { DifficultyChip, TeamSubtitle } from "@/components/team/bits";
+import { CommishMode, DifficultyChip, TeamSubtitle } from "@/components/team/bits";
+import { SwapRow } from "@/components/team/sheets/optimize-sheet";
 import { TeamTabs } from "@/components/team/team-tabs";
-import { WeekPicker } from "@/components/team/week-picker";
+import { WeekRowLinks } from "@/components/team/week-row";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Lineup Insights" };
@@ -55,12 +59,13 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const q = resolved.commishEdit ? `?team=${teamId}` : "";
   const ss = data.startSit;
   const e = data.efficiency;
+  // each number once (I-058): the gain lives on the Optimize Apply button, efficiency here only
   const summary: SummaryItem[] = [
     { label: "Proj", value: fmtPts(ss.currentProj, 1), sub: "lineup", title: "Your lineup's projected points" },
     {
       label: "Optimal",
       value: fmtPts(ss.optimalProj, 1),
-      sub: ss.gain > 0.05 ? <span className="font-bold text-win">+{ss.gain.toFixed(1)}</span> : "no swaps",
+      sub: "best lineup",
       title: "Best lineup by projection (locked, injured and bye-week players excluded)",
     },
     {
@@ -72,31 +77,32 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         : undefined,
     },
     e.mine
-      ? { label: "Eff.", value: fmtPct(e.mine.pct), sub: `${ordinal(e.mine.rank)} of ${e.league.length}`, title: "Lineup efficiency: season starter points as a share of your best possible lineups" }
+      ? { label: "Efficiency", value: fmtPct(e.mine.pct, 1), sub: `${ordinal(e.mine.rank)} of ${e.league.length}`, title: "Lineup efficiency: season starter points as a share of your best possible lineups" }
       : { label: "Alerts", value: data.alerts.length, sub: data.alerts.length ? "starters" : "all clear", tone: data.alerts.length ? "bad" : undefined },
   ];
 
   return (
     <div>
+      {/* the week is stated once, by the week row under the chips */}
       <PageHeader
         title="Lineup Insights"
         shortTitle="Insights"
-        subtitle={<TeamSubtitle team={team} parts={[`Week ${week}`, resolved.commishEdit ? "Commissioner mode" : null]} />}
-        actions={<WeekPicker basePath="/team/insights" week={week} currentWeek={ctx.week} maxWeek={maxWeek} extraQuery={resolved.commishEdit ? { team: teamId } : {}} />}
+        kicker={<TeamSubtitle team={team} />}
+        subtitle={resolved.commishEdit ? <CommishMode /> : undefined}
       />
-      <TeamTabs active="insights" teamId={resolved.commishEdit ? teamId : null} keepers={ctx.settings.keepers.enabled} />
+      <TeamTabs active="insights" teamId={resolved.commishEdit ? teamId : null} keepers={ctx.settings.keepers.enabled} className="mb-2" />
+      <WeekRowLinks nav={{ basePath: "/team/insights", week, currentWeek: ctx.week, maxWeek, extraQuery: resolved.commishEdit ? { team: teamId } : {} }} firstWeek={ctx.settings.general.firstWeek} className="mb-3" />
 
       <SummaryStrip items={summary} />
 
       <div className="mt-6 grid grid-cols-1 items-start gap-x-6 gap-y-6 lg:grid-cols-2">
-        <StartSitSection data={data} teamId={teamId} rosterHref={`/team${q}${q ? "&" : "?"}week=${week}`} />
+        <OptimizeSection data={data} teamId={teamId} rosterHref={`/team${q}${q ? "&" : "?"}week=${week}`} />
         <AlertsSection data={data} teamId={teamId} />
         <WaiverSection data={data} />
         <DifficultySection data={data} />
         <EfficiencySection data={data} myTeamId={teamId} names={names} />
         <ByeSection data={data} />
-        <RosterAgeSection data={data} />
-        <ExpiringSection data={data} contractsHref={`/team/contracts${q}`} />
+        <ExpiringLink data={data} href={ctx.settings.keepers.enabled ? `/team/keepers${q}` : `/team/contracts${q}`} />
       </div>
       {data.dvp && <DvpTableSection dvp={data.dvp} />}
     </div>
@@ -147,21 +153,22 @@ function AllClear({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ───────── Start / Sit ─────────
-function StartSitSection({ data, teamId, rosterHref }: { data: InsightsData; teamId: string; rosterHref: string }) {
+// ───────── Optimize Lineup (the Roster's Optimize sheet rows and words, I-059) ─────────
+function OptimizeSection({ data, teamId, rosterHref }: { data: InsightsData; teamId: string; rosterHref: string }) {
   const ss = data.startSit;
+  const many = ss.swaps.length > 1;
+  const note = (p: PlayerBrief) => (cantPlay(p.injuryStatus) ? (p.injuryStatus ?? "").toLowerCase() : null);
   return (
     <SectionBar
-      title="Start / Sit"
-      value={ss.gain > 0.05 ? <BarTotal label="Gain" value={<span className="text-win">+{ss.gain.toFixed(1)}</span>} /> : quiet("Optimal")}
+      title="Optimize Lineup"
       info={
         <>
           <p>Swaps that raise your projected score, best first. Locked, injured (Out / IR) and bye-week players are left out.</p>
-          <p>Win % comes from both lineups&apos; projections and their spread; &quot;Apply&quot; saves the lineup with that one swap.</p>
+          <p>Each swap shows its projected gain and your win chance with that swap alone, from both lineups&apos; projections and their spread. Apply saves that one swap; the button at the top saves every change at once.</p>
         </>
       }
-      infoTitle="Start / Sit"
-      className="min-w-0"
+      infoTitle="Optimize Lineup"
+      className="min-w-0 lg:col-span-2"
     >
       <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line py-1.5">
         <span className="min-w-0 truncate text-footnote text-muted">
@@ -173,8 +180,16 @@ function StartSitSection({ data, teamId, rosterHref }: { data: InsightsData; tea
             "No opponent this week"
           )}
         </span>
-        {data.editable && ss.swaps.length > 1 && (
-          <ApplyLineupButton teamId={teamId} week={data.week} lineup={ss.optimalLineup} label={`Apply All +${ss.gain.toFixed(1)}`} size="md" successMessage={`Optimal lineup saved (+${ss.gain.toFixed(1)} projected).`} className="shrink-0" />
+        {data.editable && ss.swaps.length > 0 && ss.changes > 0 && (
+          <ApplyLineupButton
+            teamId={teamId}
+            week={data.week}
+            lineup={ss.optimalLineup}
+            label={applyChangesLabel(ss.changes, ss.gain)}
+            size="md"
+            successMessage={`Optimal lineup saved (+${ss.gain.toFixed(1)} projected).`}
+            className="shrink-0"
+          />
         )}
       </div>
       {!data.editable ? (
@@ -183,28 +198,22 @@ function StartSitSection({ data, teamId, rosterHref }: { data: InsightsData; tea
         <AllClear>Your lineup is the best by projection</AllClear>
       ) : (
         <ShowMore as="ul" initial={4} buttonClassName="border-t-0 border-b">
-          {ss.swaps.map((s) => (
-            <li key={s.in.id} className="flex min-h-16 items-center gap-3 border-b border-line py-2">
-              <HeadshotBadge player={{ id: s.in.id, fullName: s.in.name, position: s.in.position }} nflTeam={s.in.team} size={40} />
-              <span className="min-w-0 flex-1">
-                <Who p={s.in} phoneShort noMeta />
-                <span className="mt-0.5 line-clamp-2 text-footnote text-muted">
-                  {s.out ? (
-                    <>
-                      <span className="font-bold text-ink">{s.in.pos}</span> over {short(s.out.name)} · {s.slotLabel}
-                    </>
-                  ) : (
-                    <span className="text-loss">empty {s.slotLabel}</span>
-                  )}
-                </span>
-              </span>
-              <span className="shrink-0 text-right">
-                <span className="numeral block text-headline text-win">+{s.gain.toFixed(1)}</span>
-                {s.winAfter !== null && <span className="numeral block text-footnote text-muted">{fmtPct(s.winAfter)} win</span>}
-              </span>
-              <ApplyLineupButton teamId={teamId} week={data.week} lineup={s.lineup} successMessage={`Started ${s.in.name}${s.out ? ` over ${s.out.name}` : ""}.`} />
-            </li>
-          ))}
+          {ss.swaps.map((s) => {
+            const words = swapWords({ name: short(s.in.name), pos: s.in.pos, slotKey: s.slotKey, shuffle: false, out: s.out ? { name: short(s.out.name), note: note(s.out) } : null });
+            return (
+              <SwapRow
+                key={s.in.id}
+                className="border-b border-line"
+                href={`/players/${s.in.id}`}
+                row={{ id: s.in.id, player: { id: s.in.id, name: s.in.name, position: s.in.position, nflTeam: s.in.team }, title: words.title, sub: words.sub, gain: s.gain, win: s.winAfter }}
+                action={
+                  many ? (
+                    <ApplyLineupButton teamId={teamId} week={data.week} lineup={s.lineup} variant="tinted" successMessage={`Started ${s.in.name}${s.out ? ` over ${s.out.name}` : ""}.`} />
+                  ) : undefined
+                }
+              />
+            );
+          })}
         </ShowMore>
       )}
       <SeeAll href={rosterHref} className="border-t-0">
@@ -220,7 +229,7 @@ function AlertsSection({ data, teamId }: { data: InsightsData; teamId: string })
   const tone = { injury: "loss", doubtful: "warn", bye: "neutral", empty: "loss" } as const;
   const n = data.alerts.length;
   return (
-    <SectionBar title="Injury & Bye Alerts" value={n ? <span className="text-footnote font-bold text-loss">{n} starter{n === 1 ? "" : "s"}</span> : quiet("All Clear")} className="min-w-0">
+    <SectionBar title="Injury & Bye Alerts" className="min-w-0">
       {n === 0 ? (
         <AllClear>Every starter is healthy and playing</AllClear>
       ) : (
@@ -231,7 +240,8 @@ function AlertsSection({ data, teamId }: { data: InsightsData; teamId: string })
                 <Badge variant="status" tone={tone[a.kind]}>
                   {label[a.kind]}
                 </Badge>
-                <span className="shrink-0 font-label text-label uppercase text-muted">{a.slotLabel}</span>
+                {/* the slot only when it isn't the player's own position (I-037) */}
+                {(!a.player || a.slotLabel !== a.player.pos) && <span className="shrink-0 t-label text-muted">{a.slotLabel}</span>}
                 {a.player ? (
                   <span className="min-w-0 flex-1">
                     <Who p={a.player} proj={a.player.projected} />
@@ -242,22 +252,20 @@ function AlertsSection({ data, teamId }: { data: InsightsData; teamId: string })
               </div>
               <div className="mt-2 rounded-tile bg-sunken px-3">
                 <div className="flex min-h-12 items-center gap-2 border-b border-line py-1.5">
-                  <span className="w-14 shrink-0 font-label text-label uppercase text-muted">Bench</span>
+                  <span className="w-16 shrink-0 t-label text-muted">Bench</span>
                   {a.bench ? (
                     <>
                       <span className="min-w-0 flex-1">
                         <Who p={a.bench} proj={a.bench.projected} />
                       </span>
-                      {data.editable && <ApplyLineupButton teamId={teamId} week={data.week} lineup={a.bench.lineup} label="Start" successMessage={`Started ${a.bench.name} at ${a.slotLabel}.`} />}
+                      {data.editable && <ApplyLineupButton teamId={teamId} week={data.week} lineup={a.bench.lineup} label="Start" variant="tinted" successMessage={`Started ${a.bench.name} at ${a.slotLabel}.`} />}
                     </>
                   ) : (
                     <span className="text-footnote text-muted">No healthy, eligible bench player</span>
                   )}
                 </div>
                 <div className="flex min-h-12 items-center gap-2 py-1.5">
-                  <span className="w-14 shrink-0 font-label text-label uppercase text-muted" title="Free agent">
-                    Free Agt
-                  </span>
+                  <span className="w-16 shrink-0 t-label text-muted">Free Agent</span>
                   {a.freeAgent ? (
                     <>
                       <span className="min-w-0 flex-1">
@@ -286,8 +294,12 @@ function DifficultySection({ data }: { data: InsightsData }) {
   return (
     <SectionBar
       title="Matchup Difficulty"
-      value={quiet(through > 0 ? "Rank · 1 = Toughest" : "After Week 1")}
-      info={<p>Fantasy points each defense has allowed per game to the position, Weeks 1–{through || 1}. Rank 1 of 32 is the toughest matchup; green is easy, red is hard.</p>}
+      info={
+        <p>
+          {through > 0 ? `Fantasy points each defense has allowed per game to the position, Weeks 1–${through}.` : "Ranks start after Week 1."} Rank 1 of 32 is the toughest matchup; green is
+          easy, red is hard.
+        </p>
+      }
       className="min-w-0"
     >
       {data.difficulty.length === 0 ? (
@@ -296,7 +308,7 @@ function DifficultySection({ data }: { data: InsightsData }) {
         <ShowMore as="ul" initial={5} buttonClassName="border-t-0 border-b">
           {data.difficulty.map((d, i) => (
             <li key={i} className="flex min-h-14 items-center gap-3 border-b border-line py-2">
-              <SlotPill slot={d.slotLabel} />
+              <SlotPill slot={d.slotKey} />
               <span className="min-w-0 flex-1">
                 <Link href={`/players/${d.player.id}`} title={d.player.name} className="block truncate text-headline text-ink hover:underline">
                   {d.player.name}
@@ -357,9 +369,8 @@ function WaiverSection({ data }: { data: InsightsData }) {
         groups.map((t) => (
           <div key={t.pos}>
             <div className="flex min-h-10 items-center justify-between gap-2 border-b border-line">
-              <h3 className="truncate font-label text-label uppercase text-muted">
-                {t.pos} · You Rank {ordinal(t.rank)} of {t.of}
-              </h3>
+              {/* your rank at the position is the chip above */}
+              <h3 className="truncate t-label text-muted">{t.pos}</h3>
               <MoreLink href={`/moves?seg=waivers&pos=${t.pos}`}>More {t.pos}</MoreLink>
             </div>
             <ul>
@@ -394,7 +405,6 @@ function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTe
   return (
     <SectionBar
       title="Lineup Efficiency"
-      value={e.mine ? <BarTotal label={ordinal(e.mine.rank)} value={fmtPct(e.mine.pct, 1)} /> : undefined}
       info={<p>Efficiency = points your starters scored ÷ points of the best lineup you could have set from your roster that week. &quot;On bench&quot; is the difference.</p>}
       className="min-w-0"
     >
@@ -402,11 +412,11 @@ function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTe
         <Note className="border-b border-line">Appears once a week is final.</Note>
       ) : (
         <>
+          {/* the efficiency itself is the KPI at the top (stated once, I-058) */}
           <StatGrid
-            cols={3}
+            cols={2}
             className="pt-3"
             items={[
-              { label: "Efficiency", value: fmtPct(e.mine.pct, 1), sub: `${ordinal(e.mine.rank)} of ${e.league.length}`, tone: e.mine.rank <= Math.ceil(e.league.length / 3) ? "good" : e.mine.rank > Math.ceil((2 * e.league.length) / 3) ? "bad" : undefined },
               { label: "On Bench", value: fmtPts(e.mine.left, 1), sub: "season pts" },
               { label: "Per Week", value: fmtPts(e.mine.left / e.weeks.length, 1), sub: "avg lost" },
             ]}
@@ -436,7 +446,7 @@ function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTe
                 ))}
               </ul>
             </Collapsible>
-            <Collapsible summary="League Rankings" meta={`${ordinal(e.mine.rank)} of ${e.league.length}`} className="border-b border-line" bodyClassName="pb-1">
+            <Collapsible summary="League Rankings" className="border-b border-line" bodyClassName="pb-1">
               <RankList>
                 {e.league.map((r) => (
                   <RankBar
@@ -464,11 +474,9 @@ function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTe
 // ───────── Bye planner ─────────
 function ByeSection({ data }: { data: InsightsData }) {
   const weeks = data.byes.filter((b) => b.onBye.length > 0 || b.short.length > 0);
-  const shortWeeks = weeks.filter((b) => b.short.length > 0).length;
   return (
     <SectionBar
       title="Bye Weeks"
-      value={shortWeeks ? <span className="text-footnote font-bold text-loss">{shortWeeks} short</span> : quiet(weeks.length ? `${weeks.length} week${weeks.length === 1 ? "" : "s"}` : "None Ahead")}
       info={<p>Your active roster, rest of season: each week with players on a bye. Starters in this week&apos;s lineup are in bold; a red line means you won&apos;t have enough eligible players to fill those slots.</p>}
       className="min-w-0"
     >
@@ -479,8 +487,8 @@ function ByeSection({ data }: { data: InsightsData }) {
           {weeks.map((b) => (
             <li key={b.week} className="flex gap-3 border-b border-line py-3">
               <span className="w-11 shrink-0 text-center">
-                <span className="block font-label text-label uppercase text-muted">Week</span>
-                <span className="numeral block text-title-2 text-ink">{b.week}</span>
+                <span className="block t-label text-muted">Week</span>
+                <span className="block t-figure text-figure-lg text-ink">{b.week}</span>
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap gap-1.5">
@@ -511,95 +519,17 @@ function ByeSection({ data }: { data: InsightsData }) {
   );
 }
 
-// ───────── Roster age ─────────
-function RosterAgeSection({ data }: { data: InsightsData }) {
+// ───────── Expiring contracts: a link to Keepers (Roster Age lives on Contracts & Cap, I-058) ─────────
+function ExpiringLink({ data, href }: { data: InsightsData; href: string }) {
   const r = data.roster;
+  const n = r.expiring.length;
   return (
-    <SectionBar
-      title="Roster Age"
-      value={r.avgAge !== null ? <BarTotal label="Avg" value={r.avgAge} /> : undefined}
-      info={<p>Average age of your rostered players by position vs the league average. Red is more than 1.5 years older than the league, green more than 1.5 years younger.</p>}
+    <ButtonCard
+      href={href}
+      title={n ? `${n} Expiring Contract${n === 1 ? "" : "s"}` : "No Expiring Contracts"}
+      subtitle={n ? `${fmtMoney(r.expiringTotal)} in salary comes off after this season` : "Every contract runs past this season"}
       className="min-w-0"
-    >
-      <StatGrid
-        cols={2}
-        className="py-3"
-        items={[
-          { label: "Your Team", value: r.avgAge ?? "—", sub: "avg age" },
-          { label: "League", value: r.leagueAvgAge ?? "—", sub: "avg age" },
-        ]}
-      />
-      <div className="-mx-4 lg:mx-0">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Pos</th>
-              <th className="num">Players</th>
-              <th className="num">Yours</th>
-              <th className="num">League</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.ages.map((a) => (
-              <tr key={a.pos}>
-                <td>
-                  <PosPill pos={a.pos} />
-                </td>
-                <td className="num">{a.count}</td>
-                <td className={cn("num font-bold", a.mine !== null && a.league !== null && a.mine > a.league + 1.5 && "text-loss", a.mine !== null && a.league !== null && a.mine < a.league - 1.5 && "text-win")}>{a.mine ?? "—"}</td>
-                <td className="num text-muted">{a.league ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </SectionBar>
-  );
-}
-
-// ───────── Expiring contracts ─────────
-function ExpiringSection({ data, contractsHref }: { data: InsightsData; contractsHref: string }) {
-  const r = data.roster;
-  const maxHist = Math.max(1, ...r.histogram.map((h) => h.count));
-  return (
-    <SectionBar title="Expiring Contracts" value={r.expiring.length ? <BarTotal label={`${r.expiring.length} off`} value={fmtMoney(r.expiringTotal)} /> : quiet("None This Season")} className="min-w-0">
-      {r.expiring.length > 0 && (
-        <ShowMore as="ul" initial={3} buttonClassName="border-t-0 border-b">
-          {r.expiring.map((x) => (
-            <li key={x.player.id} className="flex min-h-14 items-center gap-3 border-b border-line py-2">
-              <span className="min-w-0 flex-1">
-                <Who p={x.player} />
-              </span>
-              {x.isRookie && (
-                <Badge variant="status" tone="brand">
-                  Rookie
-                </Badge>
-              )}
-              <span className="numeral shrink-0 text-headline text-ink">{fmtMoney(x.salary)}</span>
-            </li>
-          ))}
-        </ShowMore>
-      )}
-      <Collapsible summary="Years Remaining" meta={`${r.rookieCount} rookie deal${r.rookieCount === 1 ? "" : "s"}`} className="border-b border-line">
-        <ul className="space-y-2">
-          {r.histogram.map((h, i) => (
-            <li key={h.years} className="grid grid-cols-[52px_1fr_28px] items-center gap-2 text-footnote">
-              <span className="text-muted">
-                {h.years}
-                {i === r.histogram.length - 1 ? "+" : ""} yr{h.years === 1 && i !== r.histogram.length - 1 ? "" : "s"}
-              </span>
-              <span className="h-1.5 overflow-hidden rounded-full bg-meter">
-                <span className="block h-full rounded-full bg-brand-600 dark:bg-brand-400" style={{ width: `${(h.count / maxHist) * 100}%` }} />
-              </span>
-              <span className="numeral text-right font-bold">{h.count}</span>
-            </li>
-          ))}
-        </ul>
-      </Collapsible>
-      <SeeAll href={contractsHref} className="border-t-0">
-        See All Contracts
-      </SeeAll>
-    </SectionBar>
+    />
   );
 }
 

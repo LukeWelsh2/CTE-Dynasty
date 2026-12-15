@@ -470,7 +470,7 @@ test("payouts: the other conference's best record is its own #1, not its first t
   const confOf = (id: string) => conferenceOf(teams.find((t) => t.id === id) ?? null, s)?.id ?? null;
   const [prize] = payoutStatuses(s, { standings, regularSeasonComplete: false, placings: new Map(), conferenceOf: confOf });
   assert.equal(prize!.teamId, "t09");
-  assert.match(prize!.note, /2-1 · best in the Bravo conference/);
+  assert.match(prize!.note, /2–1 · best in the Bravo conference/);
   // rows without conference ranks fall back to the standings order
   const plainRows = standings.map((r) => ({ ...r, conferenceRank: undefined }));
   assert.equal(payoutStatuses(s, { standings: plainRows, regularSeasonComplete: false, placings: new Map(), conferenceOf: confOf })[0]!.teamId, "t13");
@@ -544,7 +544,7 @@ test("imported results lock helpers", () => {
   assert.equal(firstWeekAfterLocked([{ week: 13, locked: false }]), null);
   assert.match(lockedWeekMessage(7, "recalculated"), /Week 7.*locked.*recalculated/);
   assert.equal(lockedRangeMessage(12, 13), "Week 12 includes imported results, which are locked. Regenerate from Week 13 on.");
-  assert.match(lockedRangeMessage(3, 13), /^Weeks 3-12 include imported results/);
+  assert.match(lockedRangeMessage(3, 13), /^Weeks 3–12 include imported results/);
   assert.equal(importSourceLabel("CBS_IMPORT"), "CBS");
   assert.equal(importSourceLabel("cbs"), "CBS");
   assert.equal(importSourceLabel("SLEEPER_IMPORT"), "Sleeper");

@@ -1,6 +1,8 @@
 // GET /api/team/lineup-status — the Roster tab's red dot: does the viewer's lineup for the current week need fixing
-// (an empty spot, a starter who can't play or one on bye)? The same rule as the Roster page's alert card
-// (lineupMustFix). League members only; a viewer without a team always gets { mustFix: false }. Never cached.
+// (an empty spot, a starter who can't play or one on bye)? It is the "must" part of the Roster's one ordered problem
+// list (lineupMustFix = the first must-fix item of lineupAlerts, I-039), so the dot, the Roster's alert card and the
+// hub's lineup line never disagree. League members only; a viewer without a team always gets { mustFix: false }.
+// Never cached.
 import { NextResponse } from "next/server";
 import { assertLeagueMember } from "@/lib/league";
 import { loadLineupStatus } from "@/lib/team/data";

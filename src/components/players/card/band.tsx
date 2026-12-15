@@ -1,8 +1,10 @@
 "use client";
-// Player card (S4-F) band: the NFL team-colour block at the top of the card (sheet and page) — owner line, full name,
-// NFL logo with "City • #jersey / Position / Bye Week", the outlined position watermark and the cut-out photo — and
-// the tab strip under it (roving tabindex; ←/→/Home/End move between tabs).
-import { useRef, useState } from "react";
+// Player card (S4-F) band: the NFL team-colour block at the top of the card (sheet and page) — owner line (the team
+// links to its page), the name in the voice (italic caps, white on the team colour), NFL logo with "City • #jersey /
+// Position / Bye Week", the outlined position watermark and the cut-out photo — and the tab strip under it (voice
+// caps, a 3px white underline; roving tabindex; ←/→/Home/End move between tabs).
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { NflLogo, TeamName } from "@/components/ui/core";
 import { teamLabel } from "@/lib/manager-label";
 import { logoNeedsDisc } from "@/lib/nfl/team-colors";
@@ -11,7 +13,8 @@ import { FitText } from "./bits";
 import { CARD_TABS, type CardTab } from "./logic";
 import type { CardHead } from "./types";
 
-/** "Avery - Team A · Starting at Flex" / "Free Agent" / "Free Agent · Waivers · Clears Sat" (plain text) */
+/** "Avery - Team A · Starter" / "Avery - Team A · Starting at Flex" / "Free Agent" / "Free Agent · Waivers · Clears
+ *  Sat" (plain text) */
 export function ownerLineText(head: CardHead): string {
   if (head.owner) return `${teamLabel(head.owner.name, head.owner.manager)} · ${head.owner.slotWords}`;
   const w = head.ownerWord;
@@ -20,14 +23,68 @@ export function ownerLineText(head: CardHead): string {
   return "Free Agent";
 }
 
-/** The owner line as rendered: the team with its manager's first name set smaller (TeamName), then the slot words. */
+/** The owner line as rendered: the team (a link to its page) with its manager's first name set smaller (TeamName),
+ *  then the slot words. */
 function OwnerLine({ head }: { head: CardHead }) {
   if (!head.owner) return <>{ownerLineText(head)}</>;
   return (
     <>
-      <TeamName team={{ id: head.owner.teamId, name: head.owner.name }} manager={head.owner.manager} wrap />
+      <Link href={`/teams/${encodeURIComponent(head.owner.teamId)}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+        <TeamName team={{ id: head.owner.teamId, name: head.owner.name }} manager={head.owner.manager} wrap />
+      </Link>
       {` · ${head.owner.slotWords}`}
     </>
+  );
+}
+
+// the band name's fit steps: the full name at 28px, then at the 22px floor, then the short form ("C. McCaffrey") the
+// same way; the last step truncates
+const NAME_SIZES = ["text-display-sm", "text-display-xs"] as const;
+
+/**
+ * The player's name in the voice (italic caps), white on the team colour: the fullest form at the largest size that
+ * fits on one line (re-measured when the box resizes), as FitText does with forms.
+ */
+function BandName({ full, short, as: Tag, id, className }: { full: string; short: string; as: "h1" | "h2"; id?: string; className?: string }) {
+  const steps = useMemo(() => {
+    const forms = short && short !== full ? [full, short] : [full];
+    return forms.flatMap((text) => NAME_SIZES.map((size) => ({ text, size })));
+  }, [full, short]);
+  const ref = useRef<HTMLHeadingElement | null>(null);
+  const [i, setI] = useState(0);
+  const key = steps.map((st) => `${st.text}@${st.size}`).join("|");
+  useLayoutEffect(() => {
+    setI(0);
+  }, [key]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth + 1 && i < steps.length - 1) setI(i + 1);
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let w = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - w) > 1) {
+        w = el.clientWidth;
+        setI(0);
+      }
+    });
+    ro.observe(el);
+    // measured before the voice face loaded (a wider fallback), the name may have stepped down needlessly: fit again
+    let live = true;
+    document.fonts?.ready.then(() => live && setI(0)).catch(() => {});
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
+  }, []);
+  const step = steps[Math.min(i, steps.length - 1)]!;
+  return (
+    <Tag ref={ref} id={id} title={full} className={cn("block min-w-0 truncate pr-[0.08em] font-voice uppercase italic", step.size, className)}>
+      {step.text}
+    </Tag>
   );
 }
 
@@ -63,6 +120,7 @@ function Watermark({ pos, alone }: { pos: string; alone?: boolean }) {
       <text
         x="118"
         y="46"
+        className="font-voice"
         textAnchor="end"
         fontSize="52"
         fontStyle="italic"
@@ -89,6 +147,13 @@ export interface BandProps {
   className?: string;
 }
 
+/** The band's team line, fullest first: "Philadelphia • #26", then "PHI • #26". */
+function teamLineForms(p: CardHead["player"]): string[] {
+  const num = p.number !== null && !p.isDef ? ` • #${p.number}` : "";
+  const full = `${p.city ?? "Free Agent"}${num}`;
+  return p.city && p.team && p.team !== p.city ? [full, `${p.team}${num}`] : [full];
+}
+
 export function Band({ head, fill, top, tabs, nameId, heading = "h2", className }: BandProps) {
   const p = head.player;
   const disc = p.team ? logoNeedsDisc(p.team) : false;
@@ -100,17 +165,15 @@ export function Band({ head, fill, top, tabs, nameId, heading = "h2", className 
         <p className="truncate text-callout text-white/[0.84]">
           <OwnerLine head={head} />
         </p>
-        <FitText as={heading} id={nameId} forms={nameForms} className="pr-[100px] text-large-title text-white min-[400px]:pr-0" />
+        <BandName as={heading} id={nameId} full={nameForms[0]!} short={nameForms[1]!} className="mt-0.5 pr-[100px] text-white min-[400px]:pr-[0.08em]" />
         <div className="relative z-[1] mt-2 flex h-12 items-center gap-3 pr-[150px] max-[359px]:pr-[110px]">
           <span className={cn("grid h-12 w-12 shrink-0 place-items-center", disc && "rounded-full bg-white")}>
             {p.team ? <NflLogo abbr={p.team} size={disc ? 36 : 46} /> : <span className="h-10 w-10 rounded-full bg-white/20" />}
           </span>
           <span aria-hidden className="h-12 w-px shrink-0 bg-white/35" />
           <div className="min-w-0 text-subhead leading-4 text-white/[0.84]">
-            <div className="truncate font-semibold text-white">
-              {p.city ?? "Free Agent"}
-              {p.number !== null && !p.isDef ? ` • #${p.number}` : ""}
-            </div>
+            {/* the city, or the team code where the city and number do not fit (360px: "PHI • #26") */}
+            <FitText className="font-semibold text-white" forms={teamLineForms(p)} />
             <div className="truncate">
               Position: <b className="font-semibold text-white">{p.pos}</b>
             </div>
@@ -161,12 +224,13 @@ export function CardTabs({ tab, onTab, fill, idBase, className }: { tab: CardTab
               else if (e.key === "End") (e.preventDefault(), move(CARD_TABS.length - 1));
             }}
             className={cn(
-              "relative flex shrink-0 grow items-center justify-center whitespace-nowrap px-2.5 text-callout transition-colors duration-press active:opacity-60",
+              "relative flex shrink-0 grow items-center justify-center whitespace-nowrap px-2.5 font-voice uppercase text-tab transition-colors duration-press active:opacity-60",
               on ? "text-white" : "text-white/[0.84]",
             )}
           >
             {t.label}
-            <span aria-hidden className={cn("absolute inset-x-2 bottom-0 h-1 rounded-t-sm", on ? "bg-white/90" : "bg-transparent")} />
+            {/* white plays the accent on the band */}
+            <span aria-hidden className={cn("absolute inset-x-2 bottom-0 h-[3px] rounded-t-sm", on ? "bg-white" : "bg-transparent")} />
           </button>
         );
       })}

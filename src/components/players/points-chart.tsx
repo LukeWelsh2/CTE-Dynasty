@@ -55,7 +55,7 @@ export function PointsChart({ data, currentWeek, color, playoffFrom }: { data: C
 
   return (
     <div>
-      <div className="mb-1 flex justify-end gap-3 font-label text-label uppercase text-muted">
+      <div className="t-label mb-1 flex justify-end gap-3 text-muted">
         <span className="inline-flex items-center gap-1">
           <span aria-hidden className="h-2.5 w-2.5 rounded-2xs bg-track" />
           Proj
@@ -110,7 +110,7 @@ export function PointsChart({ data, currentWeek, color, playoffFrom }: { data: C
                 <span aria-hidden className="h-px w-full bg-line" />
                 <span aria-hidden className="mt-1.5 flex h-5 items-center gap-0.5 text-footnote text-muted">
                   {d.opp === "Bye" ? (
-                    <span className="font-label uppercase">Bye</span>
+                    <span className="t-label">Bye</span>
                   ) : d.opp ? (
                     <>
                       <span>{d.opp.startsWith("@") ? "@" : "vs"}</span>

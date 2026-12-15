@@ -28,7 +28,7 @@ export function lockedWeekMessage(week: number, what: string): string {
 
 /** Why a regeneration from `fromWeek` is refused when weeks fromWeek..after-1 hold imported (locked) results. */
 export function lockedRangeMessage(fromWeek: number, after: number): string {
-  const range = after - 1 > fromWeek ? `Weeks ${fromWeek}-${after - 1} include` : `Week ${fromWeek} includes`;
+  const range = after - 1 > fromWeek ? `Weeks ${fromWeek}–${after - 1} include` : `Week ${fromWeek} includes`;
   return `${range} imported results, which are locked. Regenerate from Week ${after} on.`;
 }
 

@@ -2,13 +2,13 @@
 // NFL games this week as flat v4 rows (the scoreboard's "NFL Games" section): two team lines (logo, code, the ball and
 // red zone while live, the score once started) and a state column (kickoff in the league time zone, the live clock in
 // red, Final; before kickoff the spread and total as plain numbers). No TV network or sportsbook names here: the
-// network lives in the game's expanded details on /scoring/nfl. Grouped by kickoff day; the first few games (and
-// every live one) show, the rest behind "Show All N Games". Live via nfl.games.
+// network lives in the game's expanded details on /scoring/nfl. Grouped by kickoff day. It shows the next five games
+// (every live one, then the next kickoffs, then the latest finals), in kickoff order; the whole week is one tap away
+// on /scoring/nfl (the section's "See All ›"), so there is no expander here (I-140). Live via nfl.games.
 import { useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { GameLite, NflGamesEvent } from "@/lib/live/types";
 import { LiveDot } from "@/components/ui/core";
-import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { gameDayLabel, GameStatusText, gameLineText, NflLogoDisc } from "./bits";
 
@@ -25,13 +25,12 @@ export function NflGamesRail({
   week: number;
   tz: string;
   games: GameLite[];
-  /** games shown before "Show All" (live games always show) */
+  /** how many games show (every live game always shows) */
   initialCount?: number;
 }) {
   const [games, setGames] = useState(initial);
   const [flash, setFlash] = useState<Record<string, number>>({});
   const [seen, setSeen] = useState(initial);
-  const [all, setAll] = useState(false);
   if (seen !== initial) {
     setSeen(initial);
     setGames(initial);
@@ -53,22 +52,19 @@ export function NflGamesRail({
 
   if (!games.length) return <p className="py-3 text-footnote text-muted">No NFL games scheduled this week.</p>;
 
+  const shown = nextGames(games, initialCount);
   // group by kickoff day in the league timezone
   const groups: { day: string; games: GameLite[] }[] = [];
-  for (const g of games) {
+  for (const g of shown) {
     const day = gameDayLabel(g, tz);
     const last = groups[groups.length - 1];
     if (last && last.day === day) last.games.push(g);
     else groups.push({ day, games: [g] });
   }
-  // the first `initialCount` games (and every live game) show; the rest behind "Show All N Games"
-  const keep = new Set(games.filter((g, i) => i < initialCount || g.state === "in").map((g) => g.id));
-  const hidden = games.length - keep.size;
-  const list = all ? groups : groups.map((grp) => ({ ...grp, games: grp.games.filter((g) => keep.has(g.id)) })).filter((grp) => grp.games.length);
 
   return (
     <div>
-      {list.map((grp) => (
+      {groups.map((grp) => (
         <div key={grp.day}>
           <h3 className="eyebrow pb-1 pt-3">{grp.day}</h3>
           <ul className="divide-y divide-line">
@@ -78,19 +74,21 @@ export function NflGamesRail({
           </ul>
         </div>
       ))}
-      {hidden > 0 && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll((v) => !v)}
-          className="flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-brand-600 transition-colors duration-press active:bg-pressed active:duration-0 dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken"
-        >
-          {all ? "Show Less" : `Show All ${games.length} Games`}
-          <Icon name="chevronDown" size={12} className={cn("transition-transform duration-quick", all && "rotate-180")} />
-        </button>
-      )}
     </div>
   );
+}
+
+/**
+ * The rail's games: every live game, then the next kickoffs, then the latest finals — `n` in all (more only when more
+ * games are live) — back in kickoff order.
+ */
+export function nextGames<T extends { id: string; state: string; startTime: string }>(games: readonly T[], n = 5): T[] {
+  const t = (g: T) => new Date(g.startTime).getTime();
+  const live = games.filter((g) => g.state === "in");
+  const pre = games.filter((g) => g.state !== "in" && g.state !== "post").sort((a, b) => t(a) - t(b));
+  const post = games.filter((g) => g.state === "post").sort((a, b) => t(b) - t(a));
+  const pick = new Set([...live, ...pre, ...post].slice(0, Math.max(n, live.length)).map((g) => g.id));
+  return games.filter((g) => pick.has(g.id)).sort((a, b) => t(a) - t(b) || a.id.localeCompare(b.id));
 }
 
 function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: boolean }) {
@@ -112,11 +110,11 @@ function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: bo
           </span>
         )}
         {has && g.redZone && (
-          <span className="rounded-chip bg-sunken px-1 font-label text-label uppercase text-live" title="In the red zone">
+          <span className="rounded-chip bg-sunken px-1 font-voice text-label uppercase text-live" title="In the red zone">
             RZ
           </span>
         )}
-        {started && <span className={cn("numeral ml-auto font-score text-score-row", trailing ? "text-muted" : "text-ink")}>{score}</span>}
+        {started && <span className={cn("numeral ml-auto font-score text-score-tile", trailing ? "text-muted" : "text-ink")}>{score}</span>}
       </span>
     );
   };

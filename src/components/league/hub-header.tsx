@@ -1,36 +1,41 @@
-// The League hub's top (REF/50; proto hubHeader + the tiles): the league's identity in Roster's header layout — the
-// league logo a commissioner uploaded (else the ink disc with the white trophy; both read from the league context), the
-// league name, where the season stands, the viewer's place — then the To Do chips
-// (what needs you, hidden when nothing does) and the five quick tiles. Server component.
+// The League hub's top (REF/50; Press Box crest title, I-095): the league's identity — the league logo a commissioner
+// uploaded (else the ink disc with the white trophy; both read from the league context), the season kicker above the
+// league name (seasonLine()'s hub form without the week: "Playoffs start Week 15"; This Week says the week), the name
+// in the leaning display caps — then the To Do chips (what needs you, hidden when nothing does). The viewer's place is
+// the Playoff Race's YOU row, not a header line (R00); the old quick tiles are gone: every page they opened has one
+// entry elsewhere on the hub (I-052). Server component.
 import Link from "next/link";
 import { Icon } from "@/components/ui/icons";
-import { QuickTiles, type QuickTile } from "@/components/ui/tiles";
 import { PublishShellContext } from "@/components/ui/shell-context";
-import { LiveDot, TeamName } from "@/components/ui/core";
+import { LiveDot } from "@/components/ui/core";
 import { getLeagueContextOrNull } from "@/lib/league";
 import { LeagueMark } from "@/components/ui/league-mark";
 import { cn } from "@/lib/utils";
 import type { HubHeaderLines, TodoChip } from "@/lib/hub/values";
 
-/** A line with a shorter form under 375px wide. */
-export function Fit({ text, short }: { text: string; short: string }) {
+/** Literal classes (Tailwind sees them): where a Fit pair swaps to its short form. */
+const FIT_SWAP = {
+  375: ["max-[374px]:hidden", "hidden max-[374px]:inline"],
+  sm: ["max-sm:hidden", "hidden max-sm:inline"],
+  md: ["max-md:hidden", "hidden max-md:inline"],
+} as const;
+
+/** A line with a shorter form on narrow screens (under 375px wide by default). */
+export function Fit({ text, short, below = 375 }: { text: string; short: string; below?: keyof typeof FIT_SWAP }) {
   if (text === short) return <>{text}</>;
+  const [full, narrow] = FIT_SWAP[below];
   return (
     <>
-      <span className="max-[374px]:hidden">{text}</span>
-      <span className="hidden max-[374px]:inline">{short}</span>
+      <span className={full}>{text}</span>
+      <span className={narrow}>{short}</span>
     </>
   );
 }
 
 export async function HubIdentity({ name, lines, className }: { name: string; lines: HubHeaderLines | null; className?: string }) {
-  // the request's league context (cached: the page loaded it already) for the logo and the viewer's team
+  // the request's league context (cached: the page loaded it already) for the logo
   const ctx = await getLeagueContextOrNull();
   const logoUrl = ctx?.league.logoUrl ?? null;
-  const myTeam = ctx?.myTeam ?? null;
-  // the team line is "<team name> · <tail>": the team name gets the manager's first name in front (the short form
-  // under 375px keeps the abbreviation)
-  const teamLead = myTeam ? `${myTeam.name} · ` : null;
   // the league mark: an ink disc with the white trophy (not a control, so not blue)
   const trophy = (
     <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-ink text-surface sm:h-16 sm:w-16">
@@ -38,32 +43,19 @@ export async function HubIdentity({ name, lines, className }: { name: string; li
     </span>
   );
   return (
-    <div className={cn("flex items-center gap-3", className)}>
+    <div className={cn("flex items-center gap-3 sm:gap-4", className)}>
       {/* the league's uploaded logo in the same disc (56, 64 from sm); the trophy disc without one or if its file is gone */}
       <LeagueMark logoUrl={logoUrl} shape="disc" size={null} fallback={trophy} className="h-14 w-14 sm:h-16 sm:w-16" />
       <div className="min-w-0 flex-1">
-        <h1 data-large-title="league-hub" className="truncate text-title-2 text-ink">
+        {/* the kicker: where the season stands, its short form on phones (the long one needs ~400px) */}
+        {lines && (
+          <p className="numeral mb-1 truncate t-kicker">
+            <Fit text={lines.season} short={lines.seasonShort} below="sm" />
+          </p>
+        )}
+        <h1 data-large-title="league-hub" className="truncate t-display-sm t-italic-pad text-ink">
           {name}
         </h1>
-        {lines && (
-          <>
-            <p className="numeral truncate text-callout font-normal text-muted">
-              <Fit text={lines.season} short={lines.seasonShort} />
-            </p>
-            <p className="numeral truncate text-callout font-normal text-muted">
-              {myTeam && teamLead && lines.team.startsWith(teamLead) ? (
-                <>
-                  <span className="max-[374px]:hidden">
-                    <TeamName team={myTeam} wrap /> · {lines.team.slice(teamLead.length)}
-                  </span>
-                  <span className="hidden max-[374px]:inline">{lines.teamShort}</span>
-                </>
-              ) : (
-                <Fit text={lines.team} short={lines.teamShort} />
-              )}
-            </p>
-          </>
-        )}
       </div>
       {/* once the large title scrolls away the phone top bar shows the name, with the league's logo when one is set */}
       <PublishShellContext
@@ -111,22 +103,6 @@ export function TodoChips({ items, className }: { items: TodoChip[]; className?:
           </li>
         ))}
       </ul>
-    </nav>
-  );
-}
-
-/** Scores · Odds · Chat · Recap · Rules (Recap opens the latest recap, else the recaps list). */
-export function HubTiles({ recapHref, chatDot, className }: { recapHref: string; chatDot?: boolean; className?: string }) {
-  const items: QuickTile[] = [
-    { label: "Scores", icon: "scoresCircle", href: "/scoring" },
-    { label: "Odds", icon: "oddsCircle", href: "/standings?view=odds" },
-    { label: "Chat", icon: "chatBubble", href: "/chat", dot: chatDot },
-    { label: "Recap", icon: "newsDoc", href: recapHref },
-    { label: "Rules", icon: "book", href: "/rules" },
-  ];
-  return (
-    <nav aria-label="League shortcuts" className={className}>
-      <QuickTiles items={items} cols={5} className="sm:max-w-[560px]" />
     </nav>
   );
 }

@@ -6,49 +6,67 @@ import { Wifi, WifiOff } from "lucide-react";
 import { InfoButton } from "@/components/ui/info-button";
 import { chipClass } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
+import { usePublishContext } from "@/components/ui/shell-context";
 import { cn } from "@/lib/utils";
-import { StatusBadge } from "./bits";
+import { DraftStatusBadge } from "./center";
 
-/** Room title: eyebrow + name + status, ONE grey line of facts (+ ⓘ with the rules), live-connection dot, actions. */
+/**
+ * Room title: the caps kicker (+ the live-connection word), the draft's name as a crest title (28/30 italic caps) with
+ * its status pill beside it (outside the heading, so it stays upright), ONE grey line of facts (+ ⓘ with the rules)
+ * and the actions. Publishes the name (or `shortTitle`) to the phone top bar once it scrolls away.
+ */
 export function RoomHeader({
   eyebrow,
   name,
+  shortTitle,
   status,
   facts,
   info,
   connected,
   actions,
+  nav,
 }: {
   eyebrow: string;
   name: string;
+  /** the phone top bar's title when the name is too wide for it */
+  shortTitle?: string;
   status: string;
   facts: string;
   info?: React.ReactNode;
   connected: boolean;
   actions?: React.ReactNode;
+  /** the page's draft switch (other drafts of this kind), directly under the head like PageHeader's `nav` */
+  nav?: React.ReactNode;
 }) {
-  return (
+  const titleRef = usePublishContext({ title: name, shortTitle });
+  const head = (
     <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
-        <div className="eyebrow mb-1 flex items-center gap-2">
+        <div className="t-kicker mb-1 flex items-center gap-2">
           {eyebrow}
-          <span className={cn("inline-flex items-center gap-1 normal-case tracking-normal", connected ? "text-win" : "text-loss")} title={connected ? "Live updates connected" : "Reconnecting…"}>
+          <span className={cn("inline-flex items-center gap-1", connected ? "text-win" : "text-loss")} title={connected ? "Live updates connected" : "Reconnecting…"}>
             {connected ? <Wifi size={13} aria-hidden /> : <WifiOff size={13} aria-hidden />} {connected ? "Live" : "Offline"}
           </span>
         </div>
-        <h1 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[28px]">
-          <span className="min-w-0 break-words">{name}</span> <StatusBadge status={status} />
-        </h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h1 ref={titleRef} className="min-w-0 break-words t-display-sm t-italic-pad text-ink">
+            {name}
+          </h1>
+          <DraftStatusBadge status={status} />
+        </div>
         <div className="mt-1 flex min-w-0 items-center gap-1 text-footnote text-muted">
           <span className="min-w-0 truncate">{facts}</span>
-          {info && (
-            <InfoButton title="Room rules">
-              {info}
-            </InfoButton>
-          )}
+          {info && <InfoButton title="Room Rules">{info}</InfoButton>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+  if (!nav) return head;
+  return (
+    <div>
+      {head}
+      <div className="mt-4 min-w-0">{nav}</div>
     </div>
   );
 }
@@ -101,7 +119,8 @@ export function PosChips({ positions, value, onChange, label = "Filter by positi
   );
 }
 
-/** Phone tab switch (segmented, full width). Items with `mobileOnly` hide from lg, where they sit in the side rail. */
+/** The room's tab strip (full width, the 3px underline on the selected view). Items with `mobileOnly` hide from lg,
+ *  where they sit in the side rail. Each tab keeps a 44px hit area. */
 export function RoomTabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: React.ReactNode; mobileOnly?: boolean }[]; value: T; onChange: (t: T) => void }) {
   return (
     <div role="tablist" aria-label="Room views" className="segmented segmented-full">
@@ -112,7 +131,7 @@ export function RoomTabs<T extends string>({ tabs, value, onChange }: { tabs: { 
           role="tab"
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
-          className={cn("segmented-item !px-2", t.mobileOnly && "lg:!hidden")}
+          className={cn("segmented-item !px-2 after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']", t.mobileOnly && "lg:!hidden")}
         >
           {t.label}
         </button>

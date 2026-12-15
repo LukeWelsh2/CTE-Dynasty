@@ -73,14 +73,14 @@ export function NumberInput({
   }, [value]);
   const shownPrefix = prefix === "Wk" ? "Week" : prefix;
   return (
-    <div className={cn("flex items-stretch overflow-hidden rounded-field bg-sunken focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-600 dark:focus-within:ring-brand-400", disabled && "opacity-60", className)}>
+    <div className={cn("flex items-stretch overflow-hidden rounded-field bg-sunken focus-within:ring-2 focus-within:ring-inset focus-within:ring-accent", disabled && "opacity-60", className)}>
       {shownPrefix && <span className="flex items-center whitespace-nowrap pl-3 text-callout text-muted">{shownPrefix}</span>}
       <input
         id={id}
         type="number"
         inputMode={int ? "numeric" : "decimal"}
         aria-label={ariaLabel}
-        className={cn("w-full min-w-0 bg-transparent py-2.5 text-base tabular-nums text-ink outline-none placeholder:text-muted", shownPrefix ? "pl-2 pr-2.5" : "px-2.5")}
+        className={cn("w-full min-w-0 bg-transparent py-2.5 text-body tabular-nums text-ink outline-none placeholder:text-muted", shownPrefix ? "pl-2 pr-2.5" : "px-2.5")}
         value={text}
         min={min}
         max={max}
@@ -218,7 +218,7 @@ export function FieldControl({
           />
           {field.nullable && (
             <label className="flex min-h-8 w-fit items-center gap-2 text-footnote text-muted">
-              <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={isNull} disabled={disabled} onChange={(e) => onChange(e.target.checked ? null : Math.max(field.min, Math.min(field.max, field.min)))} />
+              <input type="checkbox" className="h-4 w-4 accent-accent" checked={isNull} disabled={disabled} onChange={(e) => onChange(e.target.checked ? null : Math.max(field.min, Math.min(field.max, field.min)))} />
               {field.nullLabel ?? "None"}
             </label>
           )}
@@ -281,7 +281,7 @@ export function FieldControl({
             onChange={(e) => onChange(e.target.value)}
           />
           <div className="mt-0.5 text-right text-footnote text-muted">
-            {String(value ?? "").length.toLocaleString()} / {field.maxLength.toLocaleString()}
+            {String(value ?? "").length.toLocaleString("en-US")} / {field.maxLength.toLocaleString("en-US")}
           </div>
         </div>
       ) : (
@@ -337,7 +337,7 @@ function OrderedEditor({ options, value, onChange, disabled, label }: { options:
         {value.map((v, i) => (
           <li key={v} className="flex min-h-11 items-center gap-2 rounded-lg bg-sunken px-2 py-1 sm:min-h-9">
             <span className="numeral w-5 text-center text-footnote font-bold text-muted">{i + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-callout sm:text-sm" title={name(v)}>
+            <span className="min-w-0 flex-1 truncate text-callout" title={name(v)}>
               {name(v)}
             </span>
             {!disabled && <RowActions index={i} count={value.length} label={name(v)} onMove={(a, b) => onChange(move(value, a, b))} onRemove={() => onChange(value.filter((x) => x !== v))} />}
@@ -345,7 +345,7 @@ function OrderedEditor({ options, value, onChange, disabled, label }: { options:
         ))}
       </ol>
       {remaining.length > 0 && !disabled && (
-        <select aria-label={`Add to ${label}`} className="input max-w-xs py-1.5 sm:text-xs" value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
+        <select aria-label={`Add to ${label}`} className="input max-w-xs py-1.5" value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
           <option value="">+ Add…</option>
           {remaining.map((o) => (
             <option key={o.value} value={o.value}>
@@ -435,7 +435,7 @@ function ConferenceEditor({ value, onChange, divisions, disabled }: { value: Con
                     <p className="text-footnote text-muted">Every division is already in another conference.</p>
                   )}
                   {stale.length > 0 && (
-                    <button type="button" className="mt-1 text-footnote font-semibold text-brand-600 hover:underline dark:text-brand-400" disabled={disabled} onClick={() => set(i, { divisionIds: c.divisionIds.filter((id) => !stale.includes(id)) })}>
+                    <button type="button" className="mt-1 text-footnote font-semibold text-accent hover:underline" disabled={disabled} onClick={() => set(i, { divisionIds: c.divisionIds.filter((id) => !stale.includes(id)) })}>
                       Remove {stale.length} deleted division{stale.length === 1 ? "" : "s"}
                     </button>
                   )}
@@ -484,7 +484,8 @@ function ListEditor({ field, value, onChange, disabled, teams }: { field: Extrac
             <div className={cn("grid min-w-0 flex-1 gap-2", wide ? "grid-cols-1 sm:grid-cols-[1fr_8rem_6rem]" : "grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]")}>
               {field.item.map((it) => (
                 <label key={it.key} className={cn("block min-w-0", it.kind === "text" && it.multiline && "sm:col-span-3")}>
-                  <span className="eyebrow mb-1 block truncate">{it.label}</span>
+                  {/* one column head over the rows (the first row's labels); later rows keep theirs for screen readers */}
+                  <span className={cn("eyebrow mb-1 block truncate", i > 0 && "sr-only")}>{it.label}</span>
                   {it.kind === "text" &&
                     (it.multiline ? (
                       <textarea className="input min-h-[60px] py-1.5" rows={2} maxLength={it.maxLength} value={String(row[it.key] ?? "")} placeholder={it.placeholder} disabled={disabled} onChange={(e) => set(i, it.key, e.target.value)} />
@@ -614,7 +615,7 @@ export function PlayerSearchBox({ onPick, placeholder = "Search players…", exc
             <li key={p.id} role="option" aria-selected={false}>
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-callout hover:bg-sunken sm:min-h-9 sm:text-sm"
+                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-callout hover:bg-sunken"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   onPick(p);
@@ -692,7 +693,7 @@ function SlotEditor({ value, onChange, idp, disabled }: { value: RosterSlotDef[]
               <input
                 aria-label={`Slot ${i + 1} key`}
                 placeholder="KEY"
-                className="input py-1.5 font-mono uppercase sm:py-1 sm:text-xs"
+                className="input py-1.5 font-mono uppercase sm:py-1"
                 value={s.key}
                 maxLength={12}
                 disabled={disabled}
@@ -703,7 +704,7 @@ function SlotEditor({ value, onChange, idp, disabled }: { value: RosterSlotDef[]
               <span className={cn("eyebrow mb-1 sm:hidden", i === 0 ? "block" : "hidden")} aria-hidden>
                 Label
               </span>
-              <input aria-label={`Slot ${i + 1} label`} placeholder="Label" className="input py-1.5 sm:py-1 sm:text-xs" value={s.label} maxLength={16} disabled={disabled} onChange={(e) => set(i, { label: e.target.value })} />
+              <input aria-label={`Slot ${i + 1} label`} placeholder="Label" className="input py-1.5 sm:py-1" value={s.label} maxLength={16} disabled={disabled} onChange={(e) => set(i, { label: e.target.value })} />
             </span>
             <span className="min-w-0">
               <span className={cn("eyebrow mb-1 sm:hidden", i === 0 ? "block" : "hidden")} aria-hidden>
@@ -764,7 +765,7 @@ function PositionLimitsEditor({ value, onChange, idp, disabled }: { value: Recor
                   <input
                     type="checkbox"
                     aria-label={`Limit ${p.label}`}
-                    className="h-4 w-4 accent-brand-600"
+                    className="h-4 w-4 accent-accent"
                     checked={!!lim}
                     disabled={disabled}
                     onChange={(e) => {

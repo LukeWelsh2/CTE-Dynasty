@@ -2,8 +2,9 @@
 // OwnerWordText (S4-A owner words, src/components/players/owner-word.tsx): line 2's "whose is he?" word, measured so a
 // cut word takes a shorter form instead of losing its end. Another team's full word is its name with the manager's
 // first name in front ("· Avery - Gridiron Gang", the kit's TeamName, docs/DESIGN.md §4.4); its short form is the
-// team code.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// team code. Your own team is the YOU tag alone ("· YOU"). Inside an <OwnerWordList> the form is decided once for the
+// whole list (I-166): the full words only while every laid-out row fits them, otherwise the codes on every row.
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TeamName } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import { useManagerFirstName } from "@/components/ui/manager-names";
@@ -12,6 +13,31 @@ import type { OwnerWord } from "@/lib/players/logic";
 import { cn } from "@/lib/utils";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** The list's one decision: `cut` once any laid-out row can't hold its full word. */
+const OwnerListCtx = createContext<{ report: (id: string, fits: boolean | null) => void; cut: boolean } | null>(null);
+
+/**
+ * Wrap a player list (a Research page's body) so its owner words share one form: the full words while every row that
+ * is laid out (not in a closed section or a hidden breakpoint) fits its full word, else the short codes for all.
+ */
+export function OwnerWordList({ children }: { children: React.ReactNode }) {
+  const fits = useRef(new Map<string, boolean>());
+  const [cut, setCut] = useState(false);
+  const report = useCallback((id: string, ok: boolean | null) => {
+    if (ok === null) fits.current.delete(id);
+    else fits.current.set(id, ok);
+    let any = false;
+    for (const v of fits.current.values())
+      if (!v) {
+        any = true;
+        break;
+      }
+    setCut((c) => (c === any ? c : any));
+  }, []);
+  const value = useMemo(() => ({ report, cut }), [report, cut]);
+  return <OwnerListCtx.Provider value={value}>{children}</OwnerListCtx.Provider>;
+}
 
 /** One way to write the word: "· {label}" (no label = the bare "·"; null = no dot either) and the YOU tag or not. */
 interface Form {
@@ -23,13 +49,12 @@ interface Form {
 
 /**
  * The forms to try, longest first. Another team / a claim / a free agent: the full word, then its short form (the last
- * form truncates if even that is too wide). Your own team: "· CODE YOU", then "· YOU", then "YOU": the code is the
- * part that gives way, since YOU already says whose he is, so neither the code nor the tag is ever cut mid-word.
+ * form truncates if even that is too wide). Your own team: the YOU tag alone, "· YOU", then "YOU" (I-166: the code
+ * beside it only repeated whose he is), so the tag is never cut mid-word.
  */
 function formsFor(word: OwnerWord, short: boolean): Form[] {
   if (word.you)
     return [
-      { label: word.short, you: true },
       { label: "", you: true },
       { label: null, you: true },
     ];
@@ -70,6 +95,11 @@ export function OwnerWordText({ word, short, className }: { word: OwnerWord; sho
   const box = useRef<HTMLSpanElement>(null);
   const probes = useRef<(HTMLSpanElement | null)[]>([]);
   const [pick, setPick] = useState(0);
+  const list = useContext(OwnerListCtx);
+  const report = list?.report;
+  const id = useId();
+  // another team's or a claim's word has a long and a short form: the one the list decides between
+  const twoForms = !word.you && forms.length >= 2;
   useIsoLayoutEffect(() => {
     const el = box.current;
     if (!el || forms.length < 2) {
@@ -77,7 +107,8 @@ export function OwnerWordText({ word, short, className }: { word: OwnerWord; sho
       return;
     }
     const measure = () => {
-      const room = el.clientWidth + 0.5;
+      const width = el.clientWidth;
+      const room = width + 0.5;
       let i = 0;
       // every form but the last has a probe; the last one is what is left when none of them fits
       while (i < forms.length - 1) {
@@ -86,18 +117,24 @@ export function OwnerWordText({ word, short, className }: { word: OwnerWord; sho
         i++;
       }
       setPick(i);
+      // a row that isn't laid out (a closed section, a hidden breakpoint) has no say
+      if (report && twoForms) report(id, width > 0 ? i === 0 : null);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return () => report?.(id, null);
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     // a probe's width changes when the web font arrives
     for (const p of probes.current.slice(0, forms.length - 1)) if (p) ro.observe(p);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      report?.(id, null);
+    };
     // `key` stands for `forms`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const form = forms[Math.min(pick, forms.length - 1)];
+  }, [key, report]);
+  // in a list that is cut somewhere, every long word takes its short form
+  const form = forms[Math.min(list?.cut && twoForms ? Math.max(pick, 1) : pick, forms.length - 1)];
   return (
     <span ref={box} className={cn("relative flex min-w-0 flex-1 items-center overflow-hidden", className)} title={word.you ? `${title} (your team)` : title}>
       {forms.slice(0, -1).map((f, i) => (

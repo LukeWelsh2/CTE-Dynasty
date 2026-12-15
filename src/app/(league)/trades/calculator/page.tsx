@@ -1,6 +1,8 @@
-// Trade calculator — "Is this deal fair for both teams?"
-// Valuation mode + free mode, then one side at a time on phones (A sends · B sends · Result) with a floating verdict
-// bar; side by side with a sticky result on desktop. How values are built: collapsed "About values" rows.
+// Trade Calculator (Press Box) — "Is this deal fair for both teams?"
+// Large title + the trade pages' tabs (four at most, I-149) → the calculator: one "Values: Auto" row (the valuation
+// mode, Free Mode and the explanation in a sheet, I-078), then one side at a time on phones (You Send · Chris Sends ·
+// Result underline tabs) with a floating verdict bar; side by side with a sticky result on desktop. How values are built:
+// "About Values", a flat ruled section of collapsed rows (I-077).
 import { getLeagueContext } from "@/lib/league";
 import { Collapsible, PageHeader, Panel } from "@/components/ui/core";
 import { TradesNav } from "@/components/trades/trade-nav";
@@ -9,7 +11,7 @@ import { loadTradeAssets, rulesSummary, tradeLocksFor, withViewerLocks } from "@
 import { getLeagueValues } from "@/lib/value/context";
 import { CONSOLIDATION_POWER, PEAK_AGES, fmtValue, isSuperflex, pickValue } from "@/lib/value/model";
 
-export const metadata = { title: "Trade calculator" };
+export const metadata = { title: "Trade Calculator" };
 
 export default async function TradeCalculatorPage() {
   const ctx = await getLeagueContext();
@@ -24,16 +26,16 @@ export default async function TradeCalculatorPage() {
   const lastFirst = pickValue({ season: values.env.nextDraftSeason, round: 1, originalTeamId: "", pickInRound: values.env.teams }, values.env, "balanced").value;
   return (
     <div className="pb-6">
-      <PageHeader title="Trade calculator" />
-      <TradesNav active="calculator" showBlock={settings.trades.showTradeBlock} isCommish={ctx.isCommish} />
+      <PageHeader title="Trade Calculator" shortTitle="Calculator" nav={<TradesNav active="calculator" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />
       <TradeCalculator teams={teams} myTeamId={myTeam?.id ?? null} rules={rules} />
       <Panel
-        title="About values"
-        className="mt-4"
-        noPad
+        variant="bar"
+        title="About Values"
+        className="mt-6"
         info={<p>Dynasty values are built from this league&apos;s scoring, roster slots, salaries, picks and injuries — adjusted for contenders and rebuilders. The top player is worth 100.</p>}
+        infoTitle="About Values"
       >
-        <div className="divide-y divide-line/70 border-t border-line/70 px-4 text-callout text-ink/85">
+        <div className="divide-y divide-line text-callout text-ink">
           <Collapsible summary="Production" meta="pts over replacement">
             Points per game (projections blended with this season&apos;s results) above replacement at the position. Replacement levels from your {settings.general.teamCount}-team lineup
             {sf ? " with a superflex" : ""}:{" "}
@@ -43,7 +45,7 @@ export default async function TradeCalculatorPage() {
               .join(" · ")}{" "}
             PPG.
           </Collapsible>
-          <Collapsible summary="Age curve" meta="peak ages">
+          <Collapsible summary="Age Curve" meta="peak ages">
             Future seasons follow position aging:{" "}
             {Object.entries(PEAK_AGES)
               .filter(([p]) => ["QB", "RB", "WR", "TE"].includes(p))
@@ -51,7 +53,7 @@ export default async function TradeCalculatorPage() {
               .join(", ")}
             . Rookies and second-year players get an upside bump{sf ? "; QBs carry a superflex premium" : ""}.
           </Collapsible>
-          <Collapsible summary="Contract surplus" meta={settings.salaryCap.enabled ? `$${values.env.dollarsPerPoint.toFixed(2)} / pt` : "no cap"}>
+          <Collapsible summary="Contract Surplus" meta={settings.salaryCap.enabled ? `$${values.env.dollarsPerPoint.toFixed(2)} / pt` : "no cap"}>
             {settings.salaryCap.enabled ? (
               <>
                 Market salary ≈ ${values.env.dollarsPerPoint.toFixed(2)} per point over replacement (from the ${settings.salaryCap.cap} cap × {settings.general.teamCount} teams). Cheap long deals add value; overpaid short ones
@@ -61,9 +63,9 @@ export default async function TradeCalculatorPage() {
               <>This league has no salary cap, so contracts don&apos;t change values.</>
             )}
           </Collapsible>
-          <Collapsible summary="Picks, FAB & consolidation" meta={`1.01 ≈ ${fmtValue(top)}`}>
-            Next year&apos;s picks use projected slots from the standings; later years assume mid-round. A {values.env.nextDraftSeason} 1.01 is worth about {fmtValue(top)} and the last 1st about {fmtValue(lastFirst)} (top player = 100). FAB is worth a
-            little per dollar. Side totals use a power of {CONSOLIDATION_POWER} so one stud beats two mid pieces.
+          <Collapsible summary="Picks, Waiver Budget & Consolidation" meta={`1.01 ≈ ${fmtValue(top)}`}>
+            Next year&apos;s picks use projected slots from the standings; later years assume mid-round. A {values.env.nextDraftSeason} 1.01 is worth about {fmtValue(top)} and the last 1st about {fmtValue(lastFirst)} (top player = 100). Waiver budget is
+            worth a little per dollar. Side totals use a power of {CONSOLIDATION_POWER} so one stud beats two mid pieces.
           </Collapsible>
         </div>
       </Panel>

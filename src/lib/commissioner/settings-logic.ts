@@ -80,7 +80,7 @@ function scoringValue(path: string, v: unknown): string | null {
   if ((path === "scoring.pointsAllowedTiers" || path === "scoring.yardsAllowedTiers") && Array.isArray(v))
     return (v as { max: number; points: number }[]).map((t) => `≤${t.max}: ${t.points}`).join(", ") || "none";
   if ((path === "scoring.fieldGoalsByDistance" || path === "scoring.missedFieldGoalsByDistance") && Array.isArray(v))
-    return (v as { min: number; max: number; points: number }[]).map((t) => `${t.min}-${t.max}: ${t.points}`).join(", ") || "none";
+    return (v as { min: number; max: number; points: number }[]).map((t) => `${t.min}–${t.max}: ${t.points}`).join(", ") || "none";
   if (path === "scoring.countFromZero" && Array.isArray(v))
     return (v as string[]).map((k) => STAT_BY_KEY[k]?.label ?? COMBO_STATS.find((c) => c.key === k)?.label ?? k).join(", ") || "none";
   if (path.startsWith("scoring.positionOverrides") && v && typeof v === "object")
@@ -186,11 +186,11 @@ export const SLOT_TEMPLATES: RosterSlotDef[] = [
   { key: "RB", label: "RB", count: 2, eligible: ["RB"] },
   { key: "WR", label: "WR", count: 3, eligible: ["WR"] },
   { key: "TE", label: "TE", count: 1, eligible: ["TE"] },
-  { key: "FLEX", label: "W/R/T", count: 1, eligible: ["RB", "WR", "TE"] },
-  { key: "WRRB", label: "W/R", count: 1, eligible: ["RB", "WR"] },
-  { key: "REC", label: "W/T", count: 1, eligible: ["WR", "TE"] },
-  { key: "SFLEX", label: "SUPERFLEX", count: 1, eligible: ["QB", "RB", "WR", "TE"] },
-  { key: "OP", label: "OP", count: 1, eligible: ["QB", "RB", "WR", "TE", "K"] },
+  { key: "FLEX", label: "Flex", count: 1, eligible: ["RB", "WR", "TE"] },
+  { key: "WRRB", label: "RB/WR Flex", count: 1, eligible: ["RB", "WR"] },
+  { key: "REC", label: "WR/TE Flex", count: 1, eligible: ["WR", "TE"] },
+  { key: "SFLEX", label: "Superflex", count: 1, eligible: ["QB", "RB", "WR", "TE"] },
+  { key: "OP", label: "Offensive Player", count: 1, eligible: ["QB", "RB", "WR", "TE", "K"] },
   { key: "K", label: "K", count: 1, eligible: ["K"] },
   { key: "DEF", label: "DST", count: 1, eligible: ["DEF"] },
   { key: "DL", label: "DL", count: 1, eligible: ["DL"] },
@@ -227,4 +227,26 @@ export function voteOutcome(vote: { yes: number; no: number }, eligible: number,
 /** History / audit note for a recorded vote */
 export function voteNote(o: VoteOutcome): string {
   return `League vote passed ${o.yes}–${o.no} (${o.pct}% of ${o.eligible} managers; ${o.needed} needed)`;
+}
+
+/** The calendar day (days since 1970-01-01) a moment falls on in a time zone. */
+function zoneDay(d: Date, tz: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(d);
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return Math.round(Date.UTC(n("year"), n("month") - 1, n("day")) / 86_400_000);
+}
+
+/**
+ * When the settings last changed, in Title Case words for a page kicker, counted in league-zone calendar days:
+ * "Changed Today", "Changed Yesterday", "Changed 3 Days Ago", then the date ("Changed Dec 3", "Changed Dec 3, 2025").
+ */
+export function changedWords(date: Date | string, tz = "America/New_York", now: Date = new Date()): string {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "Changed";
+  const days = zoneDay(now, tz) - zoneDay(d, tz);
+  if (days <= 0) return "Changed Today";
+  if (days === 1) return "Changed Yesterday";
+  if (days < 7) return `Changed ${days} Days Ago`;
+  const sameYear = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" }).format(d) === new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" }).format(now);
+  return `Changed ${new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(d)}`;
 }

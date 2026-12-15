@@ -5,6 +5,9 @@ function at(h: number, m: number) {
   return `${hh}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} ET`;
 }
 
+const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+
+/** A croner pattern in words ("Daily at 4:15 AM ET", "Tuesdays at 6:10 AM ET"); a pattern it can't read comes back as written. */
 export function describeCron(pattern: string): string {
   const parts = pattern.trim().split(/\s+/);
   if (parts.length === 6) {
@@ -17,6 +20,8 @@ export function describeCron(pattern: string): string {
   }
   if (parts.length !== 5) return pattern;
   const [min, hour, dom, mon, dow] = parts;
+  // one weekday at a set time ("10 6 * * 2" = Tuesdays at 6:10 AM ET); 0 and 7 are both Sunday
+  if (dom === "*" && mon === "*" && /^[0-7]$/.test(dow) && /^\d+$/.test(min) && /^\d+$/.test(hour)) return `${DAYS[Number(dow) % 7]} at ${at(Number(hour), Number(min))}`;
   const anyDay = dom === "*" && mon === "*" && dow === "*";
   if (!anyDay) return pattern;
   const everyMin = /^\*\/(\d+)$/.exec(min);

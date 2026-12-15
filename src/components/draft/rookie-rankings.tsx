@@ -1,6 +1,6 @@
 "use client";
 // League rookie rankings — "Who are the best rookies in this class?"
-// Phones: position chips + search, then one white sheet per tier (grey tier bars) of rows: rank + movement · player ·
+// Phones: position chips + search, then a flat section per tier (ruled tier bars) of rows: rank + movement · player ·
 // ADP · score; tap a row for age, NFL draft slot, rank history, notes and who rosters him. md+: the dense table.
 // Commissioner editor: two-line rows (arrows / remove, then tier + note) with a floating Save bar above the tab bar.
 import { Fragment, useMemo, useState, useTransition } from "react";
@@ -109,11 +109,11 @@ export function RookieRankings({
         </div>
       </div>
       {rows.length === 0 ? (
-        <EmptyState title={`No ${classYear} rookies ranked yet`}>
+        <EmptyState title={`No ${classYear} Rookies Ranked Yet`}>
           {isCommish ? "Prospects appear automatically once they're in the NFL player database; until then add them with Edit." : "The commissioner will add prospects as the class takes shape. Rankings update every day."}
         </EmptyState>
       ) : list.length === 0 ? (
-        <p className="card px-4 py-8 text-center text-footnote text-muted">Nobody matches those filters.</p>
+        <p className="border-y border-line py-8 text-center text-footnote text-muted">Nobody matches those filters.</p>
       ) : (
         <>
           {/* phones: tier sections of rows; tap a row for the details */}
@@ -122,8 +122,8 @@ export function RookieRankings({
               const inTier = list.filter((r) => r.tier === t);
               return (
                 <section key={t}>
-                  <SectionBar as="h2" title={`Tier ${t}`} right={`${inTier.length} player${inTier.length === 1 ? "" : "s"}`} className="mb-1" />
-                  <ul className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:shadow-card">
+                  <SectionBar as="h2" title={`Tier ${t}`} value={`${inTier.length} player${inTier.length === 1 ? "" : "s"}`} />
+                  <ul>
                     {inTier.map((r) => (
                       <RankingRow key={r.id} r={r} isCommish={isCommish} />
                     ))}
@@ -133,7 +133,7 @@ export function RookieRankings({
             })}
           </div>
           {/* md+: the table */}
-          <div className="card hidden md:block">
+          <div className="hidden md:block">
             <div className="scroll-thin max-h-[78vh] overflow-auto">
               <table className="tbl">
                 <thead className="sticky top-0 z-10">
@@ -144,7 +144,7 @@ export function RookieRankings({
                     </th>
                     <th>Player</th>
                     <th className="hidden lg:table-cell">College</th>
-                    {hasCapital && <th className="hidden lg:table-cell">NFL draft</th>}
+                    {hasCapital && <th className="hidden lg:table-cell">NFL Draft</th>}
                     <th className="num">Age</th>
                     <th className="num">ADP</th>
                     <th className="num" title="Auto score from search rank, ADP, draft capital, position value and age">
@@ -195,12 +195,12 @@ export function RookieRankings({
         </>
       )}
       {isCommish && excluded.length > 0 && (
-        <Panel title="Removed from the rankings" subtitle="Won't return on refreshes until restored" noPad>
-          <ul className="divide-y divide-line/70 border-t border-line/70">
+        <Panel variant="bar" title="Removed from the Rankings" subtitle="Won't return on refreshes until restored">
+          <ul className="divide-y divide-line border-y border-line">
             {excluded.map((p) => (
-              <li key={p.id} className="flex min-h-[52px] items-center gap-2 px-4 py-2">
+              <li key={p.id} className="flex min-h-[52px] items-center gap-2 py-2">
                 <PosPill pos={p.position} />
-                <span className="min-w-0 flex-1 truncate text-headline sm:text-sm">{p.fullName}</span>
+                <span className="min-w-0 flex-1 truncate text-headline">{p.fullName}</span>
                 <Button
                   size="sm"
                   variant="tinted"
@@ -242,16 +242,16 @@ function RankingPlayer({ r, size, short }: { r: RankingRowView; size: number; sh
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-1.5">
           {r.playerId ? (
-            <Link href={`/players/${r.playerId}`} title={r.name} className="truncate text-headline leading-5 text-ink hover:underline sm:text-sm" onClick={(e) => e.stopPropagation()}>
+            <Link href={`/players/${r.playerId}`} title={r.name} className="truncate text-headline leading-5 text-ink hover:underline" onClick={(e) => e.stopPropagation()}>
               {name}
             </Link>
           ) : (
-            <span title={r.name} className="truncate text-headline leading-5 text-ink sm:text-sm">
+            <span title={r.name} className="truncate text-headline leading-5 text-ink">
               {name}
             </span>
           )}
           {r.source === "COMMISSIONER" && (
-            <span title="Ranked by the commissioner — keeps its spot when the auto rankings refresh" className="shrink-0 text-brand-600 dark:text-brand-400">
+            <span title="Ranked by the commissioner — keeps its spot when the auto rankings refresh" className="shrink-0 text-ink">
               <Pin size={13} aria-label="Commissioner-ranked" />
             </span>
           )}
@@ -275,11 +275,11 @@ function RankingPlayer({ r, size, short }: { r: RankingRowView; size: number; sh
 /** Phone row: rank + movement · player · ADP · score; expands to the details. */
 function RankingRow({ r, isCommish }: { r: RankingRowView; isCommish: boolean }) {
   return (
-    <li className="border-b border-line/70 last:border-b-0">
+    <li className="border-b border-line last:border-b-0">
       <details className="group">
         <summary className="flex min-h-[68px] cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
           <span className="w-8 shrink-0 text-center leading-tight">
-            <span className="numeral block text-title-2 font-semibold text-ink">{r.rank}</span>
+            <span className="block t-figure text-rank text-ink">{r.rank}</span>
             <span className="block">
               <Movement row={r} compact />
             </span>
@@ -288,21 +288,21 @@ function RankingRow({ r, isCommish }: { r: RankingRowView; isCommish: boolean })
             <RankingPlayer r={r} size={40} short />
           </span>
           <span className="w-10 shrink-0 text-right leading-tight" title="Dynasty ADP">
-            <span className="block text-badge font-medium uppercase tracking-[0.04em] text-muted">ADP</span>
+            <span className="block t-label text-muted">ADP</span>
             <span className="numeral block text-headline text-ink">{r.adp ? Math.round(r.adp) : "—"}</span>
           </span>
           <span className="w-10 shrink-0 text-right leading-tight" title="Auto score">
-            <span className="block text-badge font-medium uppercase tracking-[0.04em] text-muted">Score</span>
+            <span className="block t-label text-muted">Score</span>
             <span className="numeral block text-headline text-ink">{r.autoScore !== null ? r.autoScore.toFixed(0) : "—"}</span>
           </span>
           <ChevronDown size={16} className="shrink-0 text-faint transition-transform duration-200 group-open:rotate-180" aria-hidden />
         </summary>
-        <div className="-mx-4 space-y-3 border-t border-line/70 bg-sunken px-4 py-3 sm:mx-0">
+        <div className="mb-3 space-y-3 rounded-tile bg-sunken px-4 py-3">
           <StatGrid
             cols={3}
             items={[
               { label: "Age", value: r.age ?? "—" },
-              { label: "NFL draft", value: r.draftRound ? `Rd ${r.draftRound}${r.draftPick ? `.${r.draftPick}` : ""}` : "—" },
+              { label: "NFL Draft", value: r.draftRound ? `Rd ${r.draftRound}${r.draftPick ? `.${r.draftPick}` : ""}` : "—" },
               { label: "Score", value: r.autoScore !== null ? r.autoScore.toFixed(1) : "—" },
               { label: "ADP", value: r.adp ? Math.round(r.adp) : "—" },
               { label: "Was", value: r.previousRank ? `#${r.previousRank}` : r.isNew ? "New" : "—" },
@@ -327,7 +327,7 @@ function RankingRow({ r, isCommish }: { r: RankingRowView; isCommish: boolean })
 }
 
 function Movement({ row, compact }: { row: RankingRowView; compact?: boolean }) {
-  if (row.isNew) return compact ? <span className="text-footnote font-semibold text-brand-600 dark:text-brand-400">New</span> : <Badge tone="brand">New</Badge>;
+  if (row.isNew) return compact ? <span className="text-footnote font-semibold text-accent">New</span> : <Badge tone="brand">New</Badge>;
   if (!row.movement) return <Minus size={12} className="mx-auto inline text-muted" aria-label="No change" />;
   const up = row.movement > 0;
   return (
@@ -344,7 +344,7 @@ function UnpinButton({ id }: { id: string }) {
   return (
     <button
       type="button"
-      className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-footnote font-semibold text-brand-600 hover:underline disabled:opacity-50 dark:text-brand-400"
+      className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-footnote font-semibold text-accent hover:underline disabled:opacity-50"
       disabled={pending}
       onClick={() =>
         start(async () => {
@@ -357,7 +357,7 @@ function UnpinButton({ id }: { id: string }) {
         })
       }
     >
-      <PinOff size={13} /> Return to auto
+      <PinOff size={13} /> Return to Auto
     </button>
   );
 }
@@ -411,7 +411,7 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-title-2 font-bold">Editing {classYear} rankings</h2>
+        <h2 className="t-head text-ink">Editing {classYear} Rankings</h2>
         <span className="text-footnote text-muted">
           {rows.length} players{removed > 0 ? ` · ${removed} removed` : ""}
         </span>
@@ -419,7 +419,7 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
       <p className="text-footnote text-muted">Players you move or re-tier become commissioner-ranked and keep their spot when the auto rankings refresh.</p>
       <Panel noPad>
         <div className="px-4">
-          <Collapsible summary="Add a prospect" meta="not in the database yet">
+          <Collapsible summary="Add a Prospect" meta="not in the database yet">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
               <label className="col-span-2">
                 <span className="label">Name</span>
@@ -454,14 +454,14 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
               </label>
               <div className="col-span-2 flex items-end sm:col-span-4 lg:col-span-8">
                 <Button size="md" variant="secondary" onClick={addProspect}>
-                  <Plus size={15} /> Add prospect
+                  <Plus size={15} /> Add Prospect
                 </Button>
               </div>
             </div>
           </Collapsible>
         </div>
       </Panel>
-      <ol className="-mx-4 bg-panel px-4 sm:mx-0 sm:rounded-card sm:px-4 sm:shadow-card">
+      <ol className="border-t border-line">
         {rows.map((r, i) => (
           <li
             key={r.uid}
@@ -472,18 +472,18 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
               if (drag !== null && drag !== i) setRows((rs) => moveItem(rs, drag, i));
               setDrag(null);
             }}
-            className={cn("border-b border-line/70 py-2 last:border-b-0", drag === i && "opacity-40", i > 0 && rows[i - 1].tier !== r.tier && "border-t-2 border-t-brand-600")}
+            className={cn("border-b border-line py-2", drag === i && "opacity-40", i > 0 && rows[i - 1].tier !== r.tier && "border-t-2 border-t-rule")}
           >
             <div className="flex min-h-11 items-center gap-2">
               <GripVertical size={14} className="hidden shrink-0 cursor-grab text-faint lg:block" aria-hidden />
-              <span className="numeral w-8 shrink-0 text-center text-title-2 font-semibold">{i + 1}</span>
+              <span className="w-8 shrink-0 text-center t-figure text-rank text-ink">{i + 1}</span>
               <PosPill pos={r.position} />
-              <span className="min-w-0 flex-1 truncate text-callout sm:text-sm">
+              <span className="min-w-0 flex-1 truncate text-callout">
                 <span className="font-semibold" title={r.name}>
                   {r.name}
                 </span>{" "}
                 <span className="text-footnote text-muted">{r.nflTeam ?? r.college ?? ""}</span>
-                {r.source === "COMMISSIONER" && <Pin size={12} className="ml-1 inline text-brand-600 dark:text-brand-400" aria-label="Commissioner-ranked" />}
+                {r.source === "COMMISSIONER" && <Pin size={12} className="ml-1 inline text-ink" aria-label="Commissioner-ranked" />}
               </span>
               <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => setRows((rs) => moveItem(rs, i, i - 1))}>
                 <ArrowUp size={16} />
@@ -519,7 +519,7 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
           Cancel
         </Button>
         <Button size="md" onClick={save} disabled={pending}>
-          {pending ? "Saving…" : "Save rankings"}
+          {pending ? "Saving…" : "Save Rankings"}
         </Button>
       </StickyActionBar>
     </div>

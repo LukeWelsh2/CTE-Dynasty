@@ -1,37 +1,42 @@
 "use client";
 // The Matchup tab (/scoring/[id]; design system v4 §6.1, prototype renderMatchup / matchupBody, REF/30–36):
-//   1. WeekBanner: "‹ Week N · Starts Sun 1:00 PM ›" / "● Live 2:45 PM" / "Final" (league timezone). The arrows go to
-//      the same pairing a week earlier / later (else my game that week, else that week's scoreboard); on a past week the
-//      label opens the Week Result sheet.
+//   1. WeekBanner: "‹ Week N · Starts Sun 1:00 PM ›" / "● Live" / "Next Mon 8:15 PM" / "Final" — the week's state
+//      from its NFL games (weekState, the same words as every week banner and the hub; league timezone). The arrows go
+//      to the same pairing a week earlier / later (else my game that week, else that week's scoreboard); the week label
+//      opens the week sheet (the week chips, this game, the week's other games).
 //   2. MatchupHeader (the scoreboard): discs to each roster with rank badge and record, Saira scores (the trailer grey)
-//      over projections, TO PLAY, WIN (leader green, trailer red), the split win bar; "Final · Team won by x". Its score
+//      over projections, TO PLAY, WIN (leader green, trailer red), the split win bar; "Final · won by x". Its score
 //      becomes the scrolled top bar's title (usePublishContext: "AAA 112.50 · 87.57 BBB", short "112.50 · 87.57").
 //      Under it: the multi-week playoff line, commissioner adjustments, the imported-result note and "All Scores ›".
-//   3. SegmentedControl [my team · Matchup · opponent], switched in place (the scroll stays). The team segments are
+//   3. Tabs [my first name · Matchup · the opponent's] (the team abbreviation without one), switched in place (the
+//      scroll stays); the full team name is each tab's title and accessible name. The team segments are
 //      S2-A's Roster rows (LineupEditor chrome="rows", server-rendered by the page): editable on my own team (every
 //      move saves at once, with Undo), read-only otherwise.
-//   4. Matchup segment: a Starters bar with both totals, mirrored 68px rows (the slot code only for FLEX / SF / empty
+//   4. Matchup segment: a Starters bar (no value: the header holds both scores; an ⓘ explains the opponent tint),
+//      mirrored 68px rows (the slot code only for FLEX / SF / empty
 //      pairs; red live dots; a finished game's name greyed); a half opens that player's card, the points pair opens
 //      the slot's scoring breakdown in place. Then toggle bars — Bench ("PTS: a · b", plus left-on-bench and IR / Taxi),
-//      Win Chance ("62% · 38%", the chart), Top Performers / Top Projections and Big Plays — whose open state is
-//      remembered per viewer (localStorage). From xl the toggles sit in a right rail.
+//      Win Chance (the chart; the header already shows the odds), Top Performers / Top Projections and Big Plays — whose
+//      open state is remembered per viewer (localStorage). From xl the toggles sit in a right rail, Win Chance and Top
+//      Performers open until the viewer closes them.
 // An imported (locked) result shows the header and an "Imported result" note only. Live: score.update → totals, odds
 // and the title; player.points → cells (flash); nfl.games → clocks; scores.refresh and anything structural → a
 // throttled router.refresh().
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { PlayerPointsEvent, ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { BigPlay, GameLite, MatchupSide, NflGamesEvent, PlayerCell, WpPoint } from "@/lib/live/types";
-import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, timeLabel, weekBannerState } from "@/lib/live/format";
+import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, weekState } from "@/lib/live/format";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
-import { Alert, Skeleton, TeamName } from "@/components/ui/core";
-import { SegmentedControl } from "@/components/ui/client";
-import { BarTotal, InjuryLetter, PosPill, RosterRow, RosterStat, SectionBar, SlotPill, WeekBanner, fmtPoints, slotKey } from "@/components/ui/fantasy";
+import { Alert, LiveDot, SectionBarSkeleton, Skeleton, TeamName } from "@/components/ui/core";
+import { SegmentedControl, tabPanelProps } from "@/components/ui/client";
+import { BarTotal, InjuryLetter, PosPill, RosterRow, RosterStat, SectionBar, SlotPill, WeekBanner, fmtPoints, slotKey, slotWord } from "@/components/ui/fantasy";
 import { MatchupHeader } from "@/components/ui/matchup-header";
 import { usePublishContext } from "@/components/ui/shell-context";
-import { useTeamLabel } from "@/components/ui/manager-names";
+import { useManagerFirstName, useTeamLabel } from "@/components/ui/manager-names";
+import { Icon } from "@/components/ui/icons";
 import { PlayerCardModal } from "@/components/players/player-card";
 import { cn } from "@/lib/utils";
 import { ordinalShort } from "./bits";
@@ -39,7 +44,7 @@ import { BigPlaysFeed } from "./big-plays-feed";
 import { useThrottledRefresh } from "./live-scoreboard";
 import { patchGameWeek, PlayoffGameLine, type PlayoffGameContext } from "./playoff-game";
 import { TopPerformers, type TopPerformerCell } from "./top-performers";
-import { WeekResultSheet, type WeekResultOther } from "./week-result-sheet";
+import { MatchupWeekSheet, type WeekResultOther, type WeekSheetWeek } from "./week-result-sheet";
 import { WinProbChart } from "./wp-chart";
 
 export interface MatchupViewProps {
@@ -72,11 +77,13 @@ export interface MatchupViewProps {
   liveWeek?: boolean;
   /** the commissioner's simulation is running this week */
   simulated?: boolean;
-  /** the ‹ › week arrows (null at the season's ends) */
-  nav?: { prev: { week: number; href: string } | null; next: { week: number; href: string } | null };
+  /** the ‹ › week arrows (null at the season's ends) and the week sheet's chips */
+  nav?: { prev: { week: number; href: string } | null; next: { week: number; href: string } | null; weeks?: WeekSheetWeek[]; currentWeek?: number | null };
+  /** when the server read the games (ms): the week state's "next kickoff" reads the same in the server and browser render */
+  asOf?: number;
   /** "All Scores ›": the scoreboard on this week */
   allScoresHref?: string;
-  /** the week's other matchups (the Week Result sheet) */
+  /** the week's other matchups (the week sheet) */
   others?: WeekResultOther[];
   /** the segmented control's team views: Roster rows rendered by the page (LineupEditor chrome="rows") */
   leftRoster?: React.ReactNode;
@@ -121,10 +128,12 @@ export function MatchupView(props: MatchupViewProps) {
   const [view, setView] = useState<View>("matchup");
   // "Avery - Gridiron Gang" as a plain string (titles and string-built lines); <TeamName> where text can be styled
   const teamLabel = useTeamLabel();
+  const leftFirst = useManagerFirstName(props.left?.team.id);
+  const rightFirst = useManagerFirstName(props.right?.team.id);
   const [toggles, setToggles] = useState<Partial<Record<ToggleKey, boolean>>>({});
   const [card, setCard] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [now, setNow] = useState<Date | null>(null);
+  const tabsId = useId();
   if (seen !== props) {
     // fresh server data replaces live patches
     setSeen(props);
@@ -133,11 +142,11 @@ export function MatchupView(props: MatchupViewProps) {
     setGames(props.games);
     setPatch({});
   }
-  useEffect(() => setToggles(readToggles()), []);
+  // the viewer's saved toggles; with nothing saved, the desktop rail (xl) opens Win Chance and Top Performers
   useEffect(() => {
-    setNow(new Date());
-    const t = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(t);
+    const saved = readToggles();
+    const none = Object.keys(saved).length === 0;
+    setToggles(none && typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1280px)").matches ? { chance: true, top: true } : saved);
   }, []);
   const flip = (k: ToggleKey) =>
     setToggles((t) => {
@@ -192,9 +201,12 @@ export function MatchupView(props: MatchupViewProps) {
   const players = !imported;
   const both = !!left && !!right;
 
-  // the week's first kickoff (the banner before kickoff; the chart's pregame sentence)
+  // the week's first kickoff (the chart's pregame sentence)
   const first = useMemo(() => Object.values(games).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0] ?? null, [games]);
   const firstKickoff = first ? kickoffOrTbd({ ...first, state: "pre" }, tz) : null;
+  // the banner's state from the week's NFL games, as on every week banner and the hub (I-042); `asOf` keeps the
+  // server and browser renders alike, live game states come in through nfl.games
+  const ws = useMemo(() => weekState(Object.values(games), props.asOf ?? 0, tz, m.status), [games, props.asOf, tz, m.status]);
 
   // ── the scrolled top bar's title: the score
   const title = both ? matchupScoreTitle({ abbrev: left!.team.abbrev, score: totals.left.score }, { abbrev: right!.team.abbrev, score: totals.right.score }, decimals) : null;
@@ -254,25 +266,19 @@ export function MatchupView(props: MatchupViewProps) {
   const winner = final && both ? (totals.left.score > totals.right.score ? left : totals.right.score > totals.left.score ? right : null) : null;
   const margin = Math.abs(totals.left.score - totals.right.score);
 
-  // ── banner
-  const bannerState = weekBannerState(m.status, first, tz);
+  // ── banner: "Week 14 · ● Live"; the label opens the week sheet
   const bannerLabel = (
     <>
       <span className="truncate">
         Week {m.week}
         {m.label ? ` · ${m.label}` : ""}
       </span>
-      <span className="shrink-0 text-footnote font-medium">
-        {"· "}
-        {live ? (
-          <>
-            <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-white align-[1px]" />
-            Live{now ? ` ${timeLabel(now, tz)}` : ""}
-          </>
-        ) : (
-          bannerState
-        )}
+      <span className="flex shrink-0 items-center gap-1">
+        <span aria-hidden>·</span>
+        {ws.kind === "live" && <LiveDot className="bg-white" />}
+        {ws.text}
       </span>
+      <Icon name="chevronDown" size={12} strokeWidth={2.25} className="shrink-0" />
     </>
   );
 
@@ -285,18 +291,12 @@ export function MatchupView(props: MatchupViewProps) {
   const reserveCount = Math.max(left?.reserve.length ?? 0, right?.reserve.length ?? 0);
   const benchProj = (s: MatchupSide) => s.bench.reduce((a, c) => a + (c.player ? c.projected : 0), 0);
   const leftOnBench = (s: MatchupSide) => Math.max(0, Math.round((s.optimalPoints - s.score) * 100) / 100);
-  const pct = (p: number) => {
-    const v = Math.round(p * 100);
-    return decided ? v : Math.min(99, Math.max(1, v));
-  };
-  const lPct = pct(leftWp);
-  const rPct = 100 - lPct;
-  const pair = (label: string, a: string, b: string, tone?: [string, string]) => (
+  const pair = (label: string, a: string, b: string) => (
     <span className="whitespace-nowrap text-footnote text-muted">
-      {label && <span className="font-label text-label uppercase">{label}: </span>}
-      <b className={cn("numeral font-bold", tone?.[0] ?? "text-ink")}>{a}</b>
+      {label && <span className="font-voice text-label uppercase">{label}: </span>}
+      <b className="t-figure text-figure-md text-ink">{a}</b>
       <span className="mx-1">·</span>
-      <b className={cn("numeral font-bold", tone?.[1] ?? "text-ink")}>{b}</b>
+      <b className="t-figure text-figure-md text-ink">{b}</b>
     </span>
   );
   const topCells: TopPerformerCell[] = both
@@ -306,12 +306,24 @@ export function MatchupView(props: MatchupViewProps) {
   const teamMap = Object.fromEntries([left, right].filter((s): s is MatchupSide => !!s).map((s) => [s.team.id, { abbrev: s.team.abbrev, primaryColor: s.team.primaryColor }]));
   const teamIds = Object.keys(teamMap);
 
-  // a team segment reads "Avery - Gridiron G…": the first name stays whole, the team name gives way
-  const segOption = (s: MatchupSide) => ({
-    value: s === left ? ("left" as const) : ("right" as const),
-    label: <TeamName team={s.team} />,
-    title: `${teamLabel(s.team)} lineup`,
-  });
+  // a team tab reads the manager's first name ("Marcus"), else the team abbreviation (also when both first names are
+  // the same); the full team name is its title and accessible name (I-135, C7)
+  const tabName = (s: MatchupSide, first: string | null, otherFirst: string | null) =>
+    first && first.toLowerCase() !== (otherFirst ?? "").toLowerCase() ? first : s.team.abbrev;
+  const segOption = (s: MatchupSide) => {
+    const name = s === left ? tabName(s, leftFirst, rightFirst) : tabName(s, rightFirst, leftFirst);
+    const full = `${teamLabel(s.team)} lineup`;
+    return {
+      value: s === left ? ("left" as const) : ("right" as const),
+      label: (
+        <>
+          <span aria-hidden>{name}</span>
+          <span className="sr-only">{full}</span>
+        </>
+      ),
+      title: full,
+    };
+  };
 
   return (
     <div>
@@ -331,21 +343,19 @@ export function MatchupView(props: MatchupViewProps) {
             nextHref={props.nav ? (props.nav.next?.href ?? null) : undefined}
             prevLabel={props.nav?.prev ? `Previous Week: Week ${props.nav.prev.week}` : "Previous Week"}
             nextLabel={props.nav?.next ? `Next Week: Week ${props.nav.next.week}` : "Next Week"}
-          >
-            {final && both ? (
+            weekSheet={
               <button
                 type="button"
                 onClick={() => setSheet(true)}
                 aria-haspopup="dialog"
-                aria-label={`Week ${m.week} result`}
-                className="relative flex h-6 w-full min-w-0 items-center justify-center gap-1 text-white after:absolute after:-inset-y-2.5 after:inset-x-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                aria-expanded={sheet}
+                aria-label={`Week ${m.week}${m.label ? `, ${m.label}` : ""}, ${ws.text}: choose a week, see the week's games`}
+                className="relative flex h-6 w-full min-w-0 items-center justify-center gap-1 text-white after:absolute after:-inset-y-2.5 after:inset-x-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
               >
                 {bannerLabel}
               </button>
-            ) : (
-              <span className="flex min-w-0 items-center justify-center gap-1">{bannerLabel}</span>
-            )}
-          </WeekBanner>
+            }
+          />
 
           {/* ── the scoreboard (its score becomes the scrolled top bar's title) */}
           <div ref={headerRef} className="mx-auto max-w-[560px]">
@@ -369,15 +379,19 @@ export function MatchupView(props: MatchupViewProps) {
             )}
           </div>
           {final && both && !m.game && (
-            <p className="mx-auto mt-2 max-w-[560px] truncate text-center text-footnote text-muted">
+            // the header already names and colours the winner: the margin alone, at callout size (I-017)
+            <p className="mx-auto mt-2 max-w-[560px] truncate text-center text-callout text-muted">
               <b className="font-bold text-ink">Final</b>
               {winner ? (
                 <>
-                  {" · "}
-                  <TeamName team={winner.team} wrap className="font-medium" /> won by {fmtScore(margin, decimals)}
+                  {" · won by "}
+                  <b className="t-figure font-bold text-ink">{fmtScore(margin, decimals)}</b>
                 </>
               ) : (
-                ` · Tied at ${fmtScore(totals.left.score, decimals)}`
+                <>
+                  {" · tied at "}
+                  <b className="t-figure font-bold text-ink">{fmtScore(totals.left.score, decimals)}</b>
+                </>
               )}
             </p>
           )}
@@ -428,6 +442,8 @@ export function MatchupView(props: MatchupViewProps) {
           {players && both && (
             <SegmentedControl<View>
               full
+              variant="tabs"
+              idBase={tabsId}
               ariaLabel="Matchup view"
               className="mt-1.5"
               value={view}
@@ -439,18 +455,29 @@ export function MatchupView(props: MatchupViewProps) {
           {/* ── team views: Roster rows (mine editable) */}
           {players && both && (
             <>
-              <div className={cn("pt-3.5", view !== "left" && "hidden")}>{props.leftRoster ?? <TeamRows side={left!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}</div>
-              <div className={cn("pt-3.5", view !== "right" && "hidden")}>{props.rightRoster ?? <TeamRows side={right!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}</div>
+              <div {...tabPanelProps(tabsId, "left")} className={cn("pt-3.5", view !== "left" && "hidden")}>
+                {props.leftRoster ?? <TeamRows side={left!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}
+              </div>
+              <div {...tabPanelProps(tabsId, "right")} className={cn("pt-3.5", view !== "right" && "hidden")}>
+                {props.rightRoster ?? <TeamRows side={right!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}
+              </div>
             </>
           )}
 
           {/* ── Matchup segment */}
           {players && (left || right) && (
-            <div className={cn(view !== "matchup" && both && "hidden")}>
+            <div {...(both ? tabPanelProps(tabsId, "matchup") : {})} className={cn(view !== "matchup" && both && "hidden")}>
               <SectionBar
                 title="Starters"
                 className="mt-3.5"
-                value={both ? (upcoming ? pair("Proj", left!.projected.toFixed(1), right!.projected.toFixed(1)) : pair("Pts", fmtScore(totals.left.score, decimals), fmtScore(totals.right.score, decimals))) : undefined}
+                // both teams: no value, the header holds both scores (I-065); a bye week's one team: its total
+                value={
+                  both ? undefined : (
+                    <BarTotal label={upcoming ? "Proj" : "Pts"} value={upcoming ? (left ?? right)!.projected.toFixed(1) : fmtScore((left ? totals.left : totals.right).score, decimals)} />
+                  )
+                }
+                info={both ? "Opponent in green: easy matchup; red: tough matchup, by points allowed to the position. A red dot marks a game in progress." : undefined}
+                infoTitle="Starters"
               >
                 <div role="list" aria-label="Starting lineups" className="pt-1">
                   {Array.from({ length: starterRows }, (_, i) => {
@@ -480,7 +507,7 @@ export function MatchupView(props: MatchupViewProps) {
                         <span className={cn("numeral text-right font-bold", leftOnBench(left!) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(left!.optimalPoints, decimals)}`}>
                           {leftOnBench(left!) > 0 ? fmtScore(leftOnBench(left!), decimals) : "Optimal"}
                         </span>
-                        <span className="text-center font-label text-label uppercase text-muted">Left on Bench{final ? "" : " So Far"}</span>
+                        <span className="t-label text-center text-muted">Left on Bench{final ? "" : " So Far"}</span>
                         <span className={cn("numeral font-bold", leftOnBench(right!) > 0 ? "text-loss" : "text-win")} title={`Best possible lineup ${fmtScore(right!.optimalPoints, decimals)}`}>
                           {leftOnBench(right!) > 0 ? fmtScore(leftOnBench(right!), decimals) : "Optimal"}
                         </span>
@@ -494,7 +521,7 @@ export function MatchupView(props: MatchupViewProps) {
                     </div>
                     {reserveCount > 0 && (
                       <>
-                        <h3 className="mt-2 border-b border-line pb-1 font-label text-label uppercase text-muted">IR / Taxi</h3>
+                        <h3 className="t-label mt-2 border-b border-line pb-1 text-muted">IR / Taxi</h3>
                         <div role="list" aria-label="IR and taxi">
                           {Array.from({ length: reserveCount }, (_, i) => {
                             const key = `r${i}`;
@@ -516,11 +543,8 @@ export function MatchupView(props: MatchupViewProps) {
         {players && (
           <aside aria-label="Matchup details" className={cn("min-w-0 space-y-4 pt-4 lg:max-xl:mx-auto lg:max-xl:max-w-3xl xl:pt-0", view !== "matchup" && both && "max-xl:hidden")}>
             {both && (
-              <SectionBar
-                title="Win Chance"
-                value={pair("", `${lPct}%`, `${rPct}%`, lPct === rPct ? ["text-muted", "text-muted"] : lPct > rPct ? ["text-win", "text-loss"] : ["text-loss", "text-win"])}
-                toggle={{ open: !!toggles.chance, onToggle: () => flip("chance"), controls: "mu-chance" }}
-              >
+              // no value: the header's WIN row and split bar already show the odds (I-066, I-017)
+              <SectionBar title="Win Chance" toggle={{ open: !!toggles.chance, onToggle: () => flip("chance"), controls: "mu-chance" }}>
                 <div id="mu-chance" className="pt-2">
                   {m.game && <p className="pb-1 text-footnote text-muted">The chance to win the whole {m.game.legs}-week game.</p>}
                   <WinProbChart
@@ -547,7 +571,7 @@ export function MatchupView(props: MatchupViewProps) {
             )}
             <SectionBar title="Big Plays" toggle={{ open: !!toggles.plays, onToggle: () => flip("plays"), controls: "mu-plays" }}>
               <div id="mu-plays" className="-mx-4 pt-1 sm:mx-0">
-                <BigPlaysFeed leagueId={leagueId} plays={props.plays ?? []} teams={teamMap} teamIds={teamIds} live={!!props.liveWeek} emptyText="No touchdowns or big plays yet." />
+                <BigPlaysFeed leagueId={leagueId} plays={props.plays ?? []} teams={teamMap} teamIds={teamIds} live={!!props.liveWeek} tz={tz} emptyText="No touchdowns or big plays yet." />
               </div>
             </SectionBar>
           </aside>
@@ -555,23 +579,24 @@ export function MatchupView(props: MatchupViewProps) {
       </div>
 
       {card && <PlayerCardModal playerId={card} onClose={() => setCard(null)} />}
-      {both && final && (
-        <WeekResultSheet
-          open={sheet}
-          onClose={() => setSheet(false)}
-          week={m.week}
-          label={m.label}
-          status={m.status}
-          left={{ team: left!.team, score: totals.left.score }}
-          right={{ team: right!.team, score: totals.right.score }}
-          winnerId={m.game ? (m.game.status === "FINAL" ? (m.game.winnerTeamId ?? null) : null) : (winner?.team.id ?? null)}
-          myTeamId={props.myTeamId}
-          others={props.others ?? []}
-          currentId={m.id}
-          decimals={decimals}
-          allScoresHref={props.allScoresHref ?? `/scoring?week=${m.week}`}
-        />
-      )}
+      <MatchupWeekSheet
+        open={sheet}
+        onClose={() => setSheet(false)}
+        week={m.week}
+        label={m.label}
+        status={m.status}
+        stateText={ws.text}
+        left={both ? { team: left!.team, score: totals.left.score, projected: left!.projected } : null}
+        right={both ? { team: right!.team, score: totals.right.score, projected: right!.projected } : null}
+        winnerId={m.game ? (m.game.status === "FINAL" ? (m.game.winnerTeamId ?? null) : null) : (winner?.team.id ?? null)}
+        myTeamId={props.myTeamId}
+        others={props.others ?? []}
+        currentId={m.id}
+        decimals={decimals}
+        allScoresHref={props.allScoresHref ?? `/scoring?week=${m.week}`}
+        weeks={props.nav?.weeks ?? []}
+        currentWeek={props.nav?.currentWeek ?? null}
+      />
     </div>
   );
 }
@@ -584,7 +609,7 @@ function ScoreNum({ value, grey }: { value: string; grey?: boolean }) {
 export function RosterRowsSkeleton() {
   return (
     <div aria-hidden className="space-y-3">
-      <Skeleton className="h-8 w-full rounded-md" />
+      <SectionBarSkeleton />
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex h-16 items-center gap-3">
           <Skeleton className="h-8 w-9 rounded-md" />
@@ -773,7 +798,7 @@ function Half({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "right
         {p.position !== "DEF" && <span className="shrink-0">{p.nflTeam ?? "FA"}</span>}
         <InjuryLetter status={p.injuryStatus} />
         {info.rz && (
-          <span title="In the red zone" className="shrink-0 rounded-sm bg-live/15 px-1 text-badge font-bold uppercase text-live">
+          <span title="In the red zone" className="shrink-0 rounded-sm bg-live/15 px-1 font-voice text-badge font-bold uppercase text-live">
             RZ
           </span>
         )}
@@ -791,7 +816,7 @@ function Points({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "rig
   if (!c.player)
     return (
       <span className={cn("flex flex-col", align === "left" ? "items-end" : "items-start")}>
-        <b className="h-[22px] font-score text-score-row text-muted">–</b>
+        <b className="h-6 font-score text-score-row text-muted">–</b>
       </span>
     );
   const live = ctx.patch[c.player.id];
@@ -800,8 +825,8 @@ function Points({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "rig
   const shown = info.started || points !== 0 ? fmtPoints(points) : "–";
   return (
     <span key={live?.at ?? 0} className={cn("flex flex-col rounded-sm", align === "left" ? "items-end" : "items-start", live && "animate-flash")}>
-      <b className={cn("h-[22px] whitespace-nowrap font-score text-score-row tabular-nums", shown === "–" ? "text-muted" : "text-ink")}>{shown}</b>
-      <span className="-mt-px whitespace-nowrap text-footnote tabular-nums text-muted" title="Projected">
+      <b className={cn("h-6 whitespace-nowrap font-score text-score-row tabular-nums", shown === "–" ? "text-muted" : "text-ink")}>{shown}</b>
+      <span className="t-figure -mt-px text-figure-sm text-muted" title="Projected">
         {c.projected.toFixed(1)}
       </span>
     </span>
@@ -828,8 +853,8 @@ function Row({
           onClick={onToggle}
           disabled={!hasDetail}
           aria-expanded={expanded}
-          aria-label={`${slotLabel}: ${expanded ? "hide" : "show"} the scoring breakdown`}
-          title={`${slotLabel} · scoring breakdown`}
+          aria-label={`${slotWord(slotLabel)}: ${expanded ? "hide" : "show"} the scoring breakdown`}
+          title={`${slotWord(slotLabel)} · scoring breakdown`}
           className={cn(PTS_GRID, "-mt-1 self-stretch rounded-md transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0 disabled:cursor-default disabled:hover:bg-transparent", expanded && "bg-sunken")}
         >
           <Points c={left} align="left" ctx={ctx} bench={bench} />
@@ -845,7 +870,7 @@ function Row({
       </div>
       {expanded && hasDetail && (
         <div className="-mx-4 grid grid-cols-1 gap-3 border-t border-line bg-sunken px-4 py-3 text-footnote motion-safe:animate-fade-in sm:mx-0 sm:grid-cols-2 sm:gap-6 sm:rounded-md">
-          <div className="font-label text-label uppercase text-muted sm:col-span-2">{slotLabel === "Bench" || slotLabel === "BN" ? "Bench" : slotLabel} · Scoring</div>
+          <div className="t-label text-muted sm:col-span-2">{slotLabel === "Bench" || slotLabel === "BN" ? "Bench" : slotWord(slotLabel)} · Scoring</div>
           <Breakdown c={left} patch={ctx.patch} />
           <Breakdown c={right} patch={ctx.patch} alignRight />
         </div>

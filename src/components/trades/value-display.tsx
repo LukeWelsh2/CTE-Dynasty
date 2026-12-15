@@ -178,7 +178,7 @@ export function FairnessMeter({
               <div key={t.teamId} className={cn("min-w-0", right && "text-right")}>
                 <div className={cn("flex min-w-0 items-center gap-1.5 text-footnote font-semibold text-ink", right && "justify-end")}>
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.color ?? sideColor(i) }} aria-hidden />
-                  <TeamName team={{ id: t.teamId, name: t.name }} title={t.label ?? t.name} />
+                  <TeamName team={{ id: t.teamId, name: t.name }} title={t.label ?? t.name} wrap className="line-clamp-2 min-w-0" />
                 </div>
                 <div className="numeral text-footnote text-muted">
                   gets <span className="font-semibold text-ink">{fmtValue(t.received)}</span> <span className={t.net >= 0 ? "text-win" : "text-loss"}>{signed(t.net, 1)}</span>

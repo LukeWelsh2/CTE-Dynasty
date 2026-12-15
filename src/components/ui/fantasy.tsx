@@ -1,14 +1,18 @@
-// Fantasy presentation kit — the canonical "Matchup" and "Roster" patterns (docs/DESIGN.md §6, design system v4).
+// Fantasy presentation kit — the canonical "Matchup" and "Roster" patterns (docs/DESIGN.md §6, design system v5 Press
+// Box: the week banner and the VS square in the voice, roster stat columns as readout figures).
 // Server-safe: no hooks, so server pages and client components share the same rows. Live pieces (tweening scores)
 // are passed in as nodes by client callers; the header with live numbers is `MatchupHeader` (./matchup-header,
 // client). The grey section bar and its helpers live in ./viz (so ./core can use them too) and are re-exported here.
 import Link from "next/link";
 import { cnV4 } from "@/lib/ui/tw-merge";
+import { slotWord } from "@/lib/ui/words";
 import { NflLogo, PlayerHeadshot, headshotUrl } from "./core";
 import { CutoutHeadshot } from "./headshot-img";
 import { Icon, Lock, NewsMark } from "./icons";
 
 export { SectionBar, BarTotal, SectionBarToggle, YouTag, type SectionBarToggleProps } from "./viz";
+// a slot written as a word ("Superflex", "Bench", "Injured Reserve"; @/lib/ui/words), next to the pills' codes
+export { slotWord };
 
 // The v4-aware tailwind-merge (@/lib/ui/tw-merge): type roles resolve as font sizes, never as text colours.
 const cx = cnV4;
@@ -84,7 +88,8 @@ export function PosPill({ pos, className }: { pos: string | null | undefined; cl
 /**
  * Slot pill (QB / RB / WR / TE / FLEX / SF / K / DEF / BN / IR / TAXI): 36×32, radius 8, a 2px inset ring and the
  * code (Saira 14.5) in the slot's position ink. `locked`: flat grey, no ring, a lock before the code (hue kept).
- * `active`: the selected spot in a move — solid blue, white code.
+ * `active`: the selected spot in a move — solid blue, white code. A code that stands for a longer word ("SF", "BN",
+ * "IR") carries the word as its tooltip (slotWord).
  */
 export function SlotPill({
   slot,
@@ -104,13 +109,16 @@ export function SlotPill({
   const k = slotKey(slot);
   const neutral = NEUTRAL_SLOTS.has(k) || !SLOT_INK[k];
   const code = label ?? k;
+  const word = slotWord(slot);
+  const tip = word && word.toUpperCase() !== code.toUpperCase() ? word : undefined;
   // a lock shares the pill with a 4-letter code (FLEX) at the 12px fit step
   const long = code.length >= 4;
   return (
     <span
+      title={tip}
       className={cx(
         "inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-md pt-px font-score uppercase transition-colors duration-press",
-        locked && long && !active ? "text-[12px] font-bold leading-none" : "text-slot",
+        locked && long && !active ? "text-count leading-none" : "text-slot",
         neutral ? "text-muted" : SLOT_INK[k],
         active
           ? "bg-brand-600 text-white"
@@ -155,24 +163,30 @@ export function InjuryLetter({ status, className }: { status: string | null | un
 // ───────────────────────────── Structure ─────────────────────────────
 
 /**
- * The week strip on top of a matchup: 24px, our blue, rounded top corners, white 12px bold label. `prevHref` /
- * `nextHref` add the week arrows (44px hit boxes).
+ * The week strip on top of a matchup: 24px, our blue, rounded top corners, the label in the voice (13/16 700 caps
+ * +0.08em, white; a caller's smaller live chunk takes the same role). `prevHref` / `nextHref` add the week arrows (44px
+ * hit boxes); leave both out for a status-only banner (a page whose week pills already say the week). `weekSheet`: a
+ * client node (a button opening the week sheet) rendered in place of the label — this file stays hook-free.
  */
 export function WeekBanner({
   children,
+  weekSheet,
   className,
   prevHref,
   nextHref,
   prevLabel = "Previous Week",
   nextLabel = "Next Week",
 }: {
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  /** rendered in place of the label (`children`): the caller's week-sheet trigger */
+  weekSheet?: React.ReactNode;
   className?: string;
   prevHref?: string | null;
   nextHref?: string | null;
   prevLabel?: string;
   nextLabel?: string;
 }) {
+  const label = weekSheet ?? children;
   const arrows = prevHref !== undefined || nextHref !== undefined;
   const arrow = (href: string | null | undefined, label: string, dir: "l" | "r") =>
     href ? (
@@ -191,7 +205,9 @@ export function WeekBanner({
   return (
     <div
       className={cx(
-        "h-6 rounded-t-banner bg-brand-600 text-sbar text-white",
+        // a caller's button (the week-sheet trigger) keeps the caps (buttons reset text-transform) and a smaller live
+        // chunk takes the banner role
+        "h-6 rounded-t-banner bg-brand-600 font-voice uppercase text-banner text-white [&_.text-footnote]:text-banner [&_button]:uppercase",
         arrows ? "grid grid-cols-[44px_minmax(0,1fr)_44px] items-center" : "flex items-center justify-center gap-2 px-11",
         className,
       )}
@@ -199,23 +215,23 @@ export function WeekBanner({
       {arrows ? (
         <>
           {arrow(prevHref, prevLabel, "l")}
-          <div className="flex min-w-0 items-center justify-center gap-2 truncate">{children}</div>
+          <div className="flex min-w-0 items-center justify-center gap-2 truncate">{label}</div>
           {arrow(nextHref, nextLabel, "r")}
         </>
       ) : (
-        children
+        label
       )}
     </div>
   );
 }
 
-/** The deep-blue "VS" square between the two scores (32 × 32, radius 8 at the default size). */
+/** The deep-blue "VS" square between the two scores (32 × 32, radius 8 at the default size): the voice, 700 italic. */
 export function VsBadge({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cx("inline-flex shrink-0 select-none items-center justify-center bg-brand-deep font-sans font-bold leading-none text-white", className)}
-      style={{ width: size, height: size, borderRadius: Math.max(4, Math.round(size / 4)), fontSize: Math.max(9, Math.round(size * 0.375)) }}
+      className={cx("inline-flex shrink-0 select-none items-center justify-center bg-brand-deep font-voice font-bold italic leading-none tracking-[0.02em] text-white", className)}
+      style={{ width: size, height: size, borderRadius: Math.max(4, Math.round(size / 4)), fontSize: Math.max(10, Math.round(size * 0.44)) }}
     >
       VS
     </span>
@@ -257,17 +273,17 @@ export function H2HPlayerBlock({ p, align, empty }: { p: H2HPlayer | null; align
         <InjuryLetter status={p.injury} />
       </div>
       <div className="mt-0.5 truncate text-footnote text-muted">{p.game}</div>
-      {p.note && <div className="truncate text-footnote font-bold text-brand-600 dark:text-brand-400">{p.note}</div>}
+      {p.note && <div className="truncate text-footnote font-bold text-accent">{p.note}</div>}
     </div>
   );
 }
 
-/** Points (20px condensed numeral) over the projection (12px grey). `dim`: no points yet. */
+/** Points (22px condensed numeral) over the projection (a 14px grey readout figure). `dim`: no points yet. */
 export function PointsStack({ points, projected, align, dim, className }: { points: React.ReactNode; projected: React.ReactNode; align: "left" | "right"; dim?: boolean; className?: string }) {
   return (
     <div className={cx("flex flex-col pt-1.5", align === "right" ? "items-end text-right" : "items-start text-left", className)}>
       <span className={cx("numeral whitespace-nowrap font-score text-score-row", dim ? "text-muted" : "text-ink")}>{points}</span>
-      <span className="numeral whitespace-nowrap text-footnote text-muted" title="Projected">
+      <span className="t-figure text-figure-sm text-muted" title="Projected">
         {projected}
       </span>
     </div>
@@ -336,28 +352,123 @@ export function HeadshotBadge({
   );
 }
 
-/** One right-aligned stat column in a roster row: a caps label over the number (48 wide; 44 under 375px). */
-export function RosterStat({ label, value, tone, className, title }: { label: string; value: React.ReactNode; tone?: "good" | "bad" | "muted"; className?: string; title?: string }) {
+// a stat column's width (a caption over it matches): 48, 56 from sm, 44 under 375px, 40 under 340px
+const STAT_W = "w-12 max-[374px]:w-11 max-[339px]:w-10 sm:w-14";
+// `statsAfterName` at md and lg: the name column holds 240px (giving way to 200 at md and 220 at lg at the least when
+// a row runs out of room) and the stat columns follow it, so a mid-width row has no empty middle; the trailing controls
+// keep the row's end. From xl the name takes the free width again and the stats sit against the trailing controls (or
+// the row's end): on a 1280+ row the columns following the name left a ~300px hole before the controls (FF-01).
+const NAME_AFTER = "md:min-w-[200px] md:flex-[0_1_240px] lg:min-w-[220px] xl:flex-1";
+// the stat block of a `statsAfterName` row (and its caption row): pushes the trailing controls to the end at md and lg
+const STATS_AFTER = "md:mr-auto xl:mr-0";
+
+/**
+ * One right-aligned stat column in a roster row: a caps label (`.t-label`) over the number (a readout figure, 17/20).
+ * `caption`: "row" (default) labels every row; "phone" labels the row below md only, where the section shows one
+ * `RosterCaptionRow` from md instead; "none" never shows it (the caption row carries it at every width). A hidden
+ * label still names the number for screen readers.
+ */
+export function RosterStat({
+  label,
+  value,
+  tone,
+  className,
+  title,
+  caption = "row",
+}: {
+  label: string;
+  value: React.ReactNode;
+  tone?: "good" | "bad" | "muted";
+  className?: string;
+  title?: string;
+  caption?: "row" | "phone" | "none";
+}) {
   return (
-    <div title={title} className={cx("flex w-12 shrink-0 flex-col items-end justify-center pt-px text-right max-[374px]:w-11 max-[339px]:w-10 sm:w-14", className)}>
-      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
-      <span className={cx("numeral whitespace-nowrap text-headline", tone === "good" ? "text-win" : tone === "bad" ? "text-loss" : tone === "muted" ? "text-muted" : "text-ink")}>{value}</span>
+    <div title={title} className={cx("flex shrink-0 flex-col items-end justify-center pt-px text-right", STAT_W, className)}>
+      <span className={cx("whitespace-nowrap t-label text-muted", caption === "phone" ? "md:sr-only" : caption === "none" && "sr-only")}>{label}</span>
+      <span className={cx("t-figure text-figure", tone === "good" ? "text-win" : tone === "bad" ? "text-loss" : tone === "muted" ? "text-muted" : "text-ink")}>{value}</span>
     </div>
   );
 }
 
-/** Opponent line: "@ DAL Thu 4:30 PM" — the opponent bold, tinted by matchup difficulty (green easy, red hard). */
-export function OppLine({ opp, when, difficulty, className }: { opp: string | null; when?: React.ReactNode; difficulty?: "easy" | "hard" | null; className?: string }) {
+/** One column's caption in a `RosterCaptionRow`: give it the same `className` (width) as the column's `RosterStat`. */
+export function RosterCaption({ label, className, title }: { label: string; className?: string; title?: string }) {
+  return (
+    <span title={title} className={cx("block shrink-0 whitespace-nowrap text-right t-label text-muted", STAT_W, className)}>
+      {label}
+    </span>
+  );
+}
+
+/**
+ * A section's one caption row (from md; below md each row labels its own columns): spacers in the row's slot, photo
+ * and name places, then `children` — the `RosterCaption`s, in the same structure as the rows' `stats` (wrap responsive
+ * column sets the same way) — and `trailing`, a spacer as wide as the rows' trailing controls. Pair it with
+ * `RosterStat caption="phone"` (or "none") and the rows' `statsAfterName`. Visual only (aria-hidden): every number
+ * keeps its own label for screen readers.
+ */
+export function RosterCaptionRow({
+  children,
+  trailing,
+  statsAfterName,
+  photo = true,
+  className,
+}: {
+  children: React.ReactNode;
+  trailing?: React.ReactNode;
+  /** match rows that pass `statsAfterName` */
+  statsAfterName?: boolean;
+  /** the rows show a photo block (default) */
+  photo?: boolean;
+  className?: string;
+}) {
+  return (
+    <div aria-hidden className={cx("hidden items-end gap-2 pb-0.5 pt-2 md:flex", className)}>
+      <span className="w-9 shrink-0" />
+      {photo && <span className="w-14 shrink-0" />}
+      <span className={cx("min-w-0 flex-1", statsAfterName && NAME_AFTER)} />
+      <div className={cx("flex shrink-0 items-end gap-1", statsAfterName && STATS_AFTER)}>{children}</div>
+      {trailing && <div className="-mr-1 flex shrink-0 items-center">{trailing}</div>}
+    </div>
+  );
+}
+
+/** "Sun 1:00 PM" → "1:00": this week's kickoff without the weekday (an AM kickoff keeps "AM"; "Sun TBD" → "TBD"). */
+function compactWhen(when: string): string {
+  return when
+    .trim()
+    .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+/i, "")
+    .replace(/\s*p\.?m\.?$/i, "");
+}
+
+/**
+ * Opponent line: "@ DAL Thu 4:30 PM" — the opponent bold, tinted by matchup difficulty (green easy, red hard).
+ * `compact` (a tight row at 360, this week's games only): "vs TEN 1:00", the weekday and PM left out.
+ */
+export function OppLine({
+  opp,
+  when,
+  difficulty,
+  compact,
+  className,
+}: {
+  opp: string | null;
+  when?: React.ReactNode;
+  difficulty?: "easy" | "hard" | null;
+  compact?: boolean;
+  className?: string;
+}) {
   if (!opp || opp === "BYE") return <span className={cx("truncate text-footnote font-bold text-muted", className)}>BYE</span>;
   // "@BUF" / "@ BUF" / "vs KC"
   const m = /^(@|vs\.?)\s*(.+)$/i.exec(opp.trim());
   const [pre, abbr] = m ? [m[1]!, m[2]!] : ["", opp];
   const tint = difficulty === "easy" ? "text-win" : difficulty === "hard" ? "text-loss" : "text-ink";
+  const at = compact && typeof when === "string" ? compactWhen(when) : when;
   return (
     <span className={cx("truncate text-footnote text-muted", className)}>
       {pre && <span className={cx("font-bold", tint)}>{pre} </span>}
       <span className={cx("font-bold", tint)}>{abbr}</span>
-      {when && <> {when}</>}
+      {at && <> {at}</>}
     </span>
   );
 }
@@ -365,7 +476,8 @@ export function OppLine({ opp, when, difficulty, className }: { opp: string | nu
 /**
  * A roster row (the Roster pattern, 64px): slot pill · photo block (cut-out + NFL logo) · name (+ news mark) /
  * position badge + NFL team + red injury letter / opponent line · right-aligned stat columns. `slot` is a node so the
- * lineup editor can pass a button; `stats` are `RosterStat`s. Hairlines between rows, none after the last.
+ * lineup editor can pass a button; `stats` are `RosterStat`s. Hairlines between rows, none after a list's last row —
+ * whether the rows sit in the list directly or each in its own `role="listitem"` / <li> wrapper.
  */
 export function RosterRow({
   slot,
@@ -380,6 +492,7 @@ export function RosterRow({
   after,
   nameExtra,
   trailing,
+  statsAfterName,
   onOpen,
 }: {
   slot: React.ReactNode;
@@ -404,6 +517,9 @@ export function RosterRow({
   nameExtra?: React.ReactNode;
   /** row actions after the stats (⋯ menu) */
   trailing?: React.ReactNode;
+  /** at md and lg the stat columns follow a 240px name column instead of the row's far end (no empty middle); from xl
+   *  they return to the end, against the trailing controls */
+  statsAfterName?: boolean;
 }) {
   const name = player && (
     <>
@@ -428,7 +544,14 @@ export function RosterRow({
     />
   );
   return (
-    <div className={cx("border-b border-line last:border-b-0", highlight && "bg-brand-600/[0.05] dark:bg-brand-400/10", className)}>
+    <div
+      className={cx(
+        // a row's hairline goes only after a list's last row: a row that is its wrapper's only child is not "last"
+        "border-b border-line [&:last-child:not([role=listitem]>*):not(li>*)]:border-b-0 [[role=listitem]:last-child>&]:border-b-0 [li:last-child>&]:border-b-0",
+        highlight && "bg-brand-600/[0.05] dark:bg-brand-400/10",
+        className,
+      )}
+    >
       <div className="flex min-h-16 items-center gap-2 py-1.5">
         <div className="shrink-0">{slot}</div>
         {player ? (
@@ -440,7 +563,7 @@ export function RosterRow({
             ) : (
               photo
             )}
-            <div className="min-w-0 flex-1">
+            <div className={cx("min-w-0 flex-1", statsAfterName && NAME_AFTER)}>
               <div className="flex h-[18px] min-w-0 items-center gap-1">
                 {href ? (
                   <Link
@@ -471,7 +594,7 @@ export function RosterRow({
               </div>
               {opp && <div className="mt-0.5 flex h-4 min-w-0 items-center text-footnote">{opp}</div>}
             </div>
-            {stats && <div className="flex shrink-0 items-center gap-1">{stats}</div>}
+            {stats && <div className={cx("flex shrink-0 items-center gap-1", statsAfterName && STATS_AFTER)}>{stats}</div>}
           </>
         ) : (
           <>

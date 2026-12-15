@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { capHit, isIrEligible, isTaxiEligible, validateRoster } from "@/lib/roster";
@@ -6,6 +7,9 @@ import { Alert, Badge, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStr
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { FaabAdjust, ForceAdd, PickOwnerSelect, RosterEditor, type RosterRow } from "@/components/commissioner/roster-tools";
+import { CommishNav } from "@/components/commissioner/commish-nav";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
+import { budgetWords } from "@/lib/waivers/tx-logic";
 import { LUXURY_TAX_PAID_AS, amnestyStatus, capStatusNow, deadMoneyPreview, effectiveRosterSettings, luxuryTaxFor } from "@/lib/commissioner/roster-logic";
 import { amnestyUsedCount } from "@/lib/commissioner/roster-data";
 import { forgiveDeadMoney } from "@/lib/commissioner/roster-actions";
@@ -13,9 +17,25 @@ import { fmtDateTime } from "@/lib/commissioner/time";
 import { cn, fmtMoney, timeAgo } from "@/lib/utils";
 import { managerFirstName, managerLabel, teamLabel } from "@/lib/manager-label";
 
-export const metadata = { title: "Rosters & Contracts" };
+const PAGE = PAGE_TITLES["/commissioner/rosters"];
+export const metadata: Metadata = { title: PAGE.title };
 
 const STATUS_ORDER: Record<string, number> = { ACTIVE: 0, IR: 1, TAXI: 2 };
+
+/** Waiver budget ledger reasons (stored codes) in words. */
+const LEDGER_REASON: Record<string, string> = {
+  SEASON_START: "Season budget",
+  WAIVER: "Waiver claim",
+  TRADE: "Trade",
+  COMMISSIONER: "Commissioner change",
+  ALLOWANCE: "Weekly allowance",
+  IMPORT: "Set at import",
+};
+const ledgerReason = (r: string) => LEDGER_REASON[r] ?? r.charAt(0) + r.slice(1).replace(/_/g, " ").toLowerCase();
+
+function Head() {
+  return <PageHeader title={PAGE.title} kicker="Commissioner" subtitle="Contracts, adds, drops and picks for any team" nav={<CommishNav active="/commissioner/rosters" />} />;
+}
 
 export default async function CommissionerRostersPage({ searchParams }: { searchParams: Promise<{ team?: string }> }) {
   const ctx = await requireCommissioner();
@@ -23,7 +43,13 @@ export default async function CommissionerRostersPage({ searchParams }: { search
   const tz = settings.general.timezone;
   const sp = await searchParams;
   const teams = await db.team.findMany({ where: { leagueId: league.id }, orderBy: { name: "asc" }, include: { owner: { select: { name: true } } } });
-  if (!teams.length) return <EmptyState title="No teams yet">Add teams under Members first.</EmptyState>;
+  if (!teams.length)
+    return (
+      <div>
+        <Head />
+        <EmptyState title="No Teams Yet">Add teams under Members first.</EmptyState>
+      </div>
+    );
   const team = teams.find((t) => t.id === sp.team) ?? teams.find((t) => t.id === ctx.myTeam?.id) ?? teams[0];
 
   const [spots, states, ownedPicks, ledger, recent, teamSpotCounts, amnestyUsed] = await Promise.all([
@@ -61,6 +87,11 @@ export default async function CommissionerRostersPage({ searchParams }: { search
   const faab = ledger.length ? ledger.reduce((a, l) => a + l.amount, 0) : team.faabBalance;
   const undroppable = new Set(settings.waivers.undroppablePlayerIds);
   const countByTeam = new Map(teamSpotCounts.map((c) => [c.teamId, c._count]));
+  // "Aug 25" (a past year adds it: "Aug 25, 2024"), in the league time zone
+  const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" });
+  const yearFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" });
+  const thisYear = yearFmt.format(new Date());
+  const shortDay = (d: Date) => (yearFmt.format(d) === thisYear ? dayFmt.format(d) : `${dayFmt.format(d)}, ${yearFmt.format(d)}`);
 
   const rows: RosterRow[] = spots
     .sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || b.salary - a.salary)
@@ -77,7 +108,8 @@ export default async function CommissionerRostersPage({ searchParams }: { search
       isRookieContract: s.isRookieContract,
       isFranchiseTagged: s.isFranchiseTagged,
       acquiredVia: s.acquiredVia,
-      acquired: timeAgo(s.acquiredAt),
+      acquired: shortDay(s.acquiredAt),
+      acquiredTitle: fmtDateTime(s.acquiredAt, tz, { withYear: true }),
       dead: deadMoneyPreview(s, settings, season, week, league.phase),
       irEligible: isIrEligible(s.player, settings),
       taxiEligible: isTaxiEligible(s.player, settings),
@@ -107,18 +139,18 @@ export default async function CommissionerRostersPage({ searchParams }: { search
       title: `${maxActive !== settings.roster.maxActiveRoster ? `Offseason limit (${settings.roster.maxActiveRoster} in season) · ` : ""}IR ${counts.IR}/${settings.roster.irSlots} · Taxi ${counts.TAXI}/${settings.roster.taxiSlots}`,
     },
     ...(capped ? [] : [{ label: "IR", value: `${counts.IR}/${settings.roster.irSlots}`, tone: counts.IR > settings.roster.irSlots ? ("bad" as const) : undefined }, { label: "Taxi", value: `${counts.TAXI}/${settings.roster.taxiSlots}`, tone: counts.TAXI > settings.roster.taxiSlots ? ("bad" as const) : undefined }]),
-    { label: "FAB", value: `$${faab}`, sub: `of $${settings.waivers.faabBudget}`, href: "#fab" },
+    { label: "Waiver Budget", value: `$${faab}`, sub: `of $${settings.waivers.faabBudget}`, href: "#fab" },
     ...(capped ? [{ label: "Dead", value: `$${deadThisSeason}`, sub: `${season}`, tone: deadThisSeason ? ("bad" as const) : undefined, href: "#dead" }] : []),
   ];
 
   return (
     <div>
-      <PageHeader title="Rosters" subtitle="Contracts, adds, drops and picks for any team" />
+      <Head />
 
       {/* team picker: scrolls sideways on phones, the current team stays in view */}
       <ScrollRow as="nav" aria-label="Choose a team" className="-mx-4 mb-4 gap-2 px-4 pb-0.5 sm:mx-0 sm:px-0">
         {teams.map((t) => (
-          <Chip key={t.id} href={`/commissioner/rosters?team=${t.id}`} active={t.id === team.id} scroll={false} icon={<TeamLogo team={t} size={22} round />} count={countByTeam.get(t.id) ?? 0} title={teamLabel(t.name, managerFirstName(t))} className="pl-1.5">
+          <Chip key={t.id} href={`/commissioner/rosters?team=${t.id}`} active={t.id === team.id} scroll={false} icon={<TeamLogo team={t} size={24} round />} count={countByTeam.get(t.id) ?? 0} title={teamLabel(t.name, managerFirstName(t))} className="pl-1.5">
             {t.abbrev}
           </Chip>
         ))}
@@ -127,7 +159,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
       <div className="mb-3 flex items-center gap-3">
         <TeamLogo team={team} size={48} round />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[20px] font-bold leading-6 tracking-[-0.01em] text-ink" title={team.name}>
+          <h2 className="truncate text-title-2 text-ink" title={team.name}>
             {team.name}
           </h2>
           <p className="truncate text-footnote text-muted">{managerLabel(team, team.owner)}</p>
@@ -149,9 +181,14 @@ export default async function CommissionerRostersPage({ searchParams }: { search
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="min-w-0 space-y-4 xl:col-span-2">
-          <Panel title="Roster" subtitle={`${spots.length} players`} info={<p>Edit a player&apos;s status, salary, years, rookie deal or franchise tag and press Save on that row. Move sends him (with his contract) to another team; Drop releases him with or without dead money. Every change posts to the transaction log.</p>} noPad>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-8">
+        <div className="min-w-0 space-y-6">
+          <Panel
+            variant="bar"
+            title="Roster"
+            actions={spots.length !== counts.ACTIVE ? `${spots.length} Players` : undefined}
+            info={<p>Edit a player&apos;s status, salary, years, rookie deal or franchise tag and press Save on that row. Move sends him (with his contract) to another team; Drop releases him with or without dead money. Every change posts to the transaction log.</p>}
+          >
             {rows.length ? (
               <RosterEditor
                 rows={rows}
@@ -162,25 +199,47 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                 limits={{ ACTIVE: `${counts.ACTIVE}/${maxActive}`, IR: `${counts.IR}/${settings.roster.irSlots}`, TAXI: `${counts.TAXI}/${settings.roster.taxiSlots}` }}
               />
             ) : (
-              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">This roster is empty. Use Force add below.</p>
+              <p className="py-4 text-callout text-muted">This roster is empty. Use Force Add a Player.</p>
             )}
           </Panel>
 
-          <Panel title="Draft picks" subtitle={`${ownedPicks.filter((p) => p.ownerTeamId === team.id).length} owned · unused`} info={<p>Unused picks <TeamName team={team} wrap /> owns or originally held. Change a pick&apos;s owner to move it between teams. Picks are created for the next {settings.trades.futurePickYears} seasons × {settings.draft.rookie.rounds} rounds at season rollover.</p>} noPad>
+          <Panel
+            variant="bar"
+            title="Draft Picks"
+            actions={`${ownedPicks.filter((p) => p.ownerTeamId === team.id).length} Owned`}
+            info={
+              <p>
+                Unused picks <TeamName team={team} wrap /> owns or originally held. Change a pick&apos;s owner to move it between teams. Picks are created for the next {settings.trades.futurePickYears} seasons ×{" "}
+                {settings.draft.rookie.rounds} rounds at season rollover.
+              </p>
+            }
+          >
             {ownedPicks.length ? (
-              <ul className="divide-y divide-line/70 border-t border-line/70">
+              <ul className="divide-y divide-line">
                 {ownedPicks.map((p) => {
                   const label = `${pickShortLabel(p)} (${p.originalTeam.abbrev})`;
+                  const tradedAway = p.ownerTeamId !== team.id;
+                  const fromOther = !tradedAway && p.originalTeamId !== team.id;
                   return (
-                    <li key={p.id} className={cn("flex min-h-[56px] items-center gap-3 px-4 py-2", p.ownerTeamId !== team.id && "opacity-75")}>
+                    <li key={p.id} className="flex min-h-14 flex-col gap-2 py-2 sm:flex-row sm:items-center sm:gap-3">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-headline leading-5 text-ink sm:text-sm">
+                        <span className="block text-headline text-ink">
                           {pickShortLabel(p)}
                           {p.overall ? <span className="ml-1 text-footnote font-normal text-muted">#{p.overall}</span> : null}
                         </span>
-                        <span className="block truncate text-footnote leading-[18px] text-muted">
-                          <TeamName team={{ id: p.originalTeamId, name: p.originalTeam.name }} wrap className="font-medium" />
-                          {p.ownerTeamId !== team.id ? " · traded away" : ""}
+                        {/* the state leads, so it survives truncation (I-121) */}
+                        <span className="block truncate text-footnote text-muted">
+                          {tradedAway ? (
+                            <>
+                              <span className="font-semibold text-ink">Traded to</span> <TeamName team={{ id: p.ownerTeamId, name: p.ownerTeam.name }} wrap />
+                            </>
+                          ) : fromOther ? (
+                            <>
+                              <span className="font-semibold text-ink">From</span> <TeamName team={{ id: p.originalTeamId, name: p.originalTeam.name }} wrap />
+                            </>
+                          ) : (
+                            "Own Pick"
+                          )}
                         </span>
                       </span>
                       <PickOwnerSelect pickId={p.id} ownerId={p.ownerTeamId} teams={teamOpts} label={label} />
@@ -189,24 +248,24 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                 })}
               </ul>
             ) : (
-              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No unused picks.</p>
+              <p className="py-4 text-callout text-muted">No unused picks.</p>
             )}
           </Panel>
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <Panel id="add" title="Force add a player" className="scroll-mt-4">
+        <div className="min-w-0 space-y-6">
+          <Panel id="add" title="Force Add a Player" className="scroll-mt-4">
             <ForceAdd teamId={team.id} teamName={team.name} defaults={{ salary: settings.salaryCap.minSalary, years: settings.contracts.defaultFreeAgentYears, maxYears: settings.contracts.maxYears }} />
           </Panel>
 
-          <Panel id="fab" title="FAB balance" subtitle={`${season} ledger`} className="scroll-mt-4">
+          <Panel id="fab" title="Waiver Budget" subtitle={`${season} ledger`} className="scroll-mt-4">
             <FaabAdjust teamId={team.id} balance={faab} />
             {ledger.length > 0 && (
-              <ul className="-mx-4 mt-3 divide-y divide-line/70 border-t border-line/70 text-footnote">
+              <ul className="-mx-4 mt-3 divide-y divide-line border-t border-line text-footnote">
                 {ledger.slice(0, 20).map((l) => (
                   <li key={l.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-1.5">
-                    <span className="min-w-0 truncate text-muted">
-                      {l.reason.replace(/_/g, " ").toLowerCase()} · {timeAgo(l.createdAt)}
+                    <span className="min-w-0 truncate text-muted" title={fmtDateTime(l.createdAt, tz)}>
+                      {ledgerReason(l.reason)} · {timeAgo(l.createdAt, tz)}
                     </span>
                     <span className={cn("numeral shrink-0 font-semibold", l.amount > 0 ? "text-win" : "text-loss")}>
                       {l.amount > 0 ? "+" : "−"}${Math.abs(l.amount)}
@@ -219,20 +278,20 @@ export default async function CommissionerRostersPage({ searchParams }: { search
 
           {settings.salaryCap.enabled && (
             <Panel
+              variant="bar"
               id="dead"
-              title="Dead money"
+              title="Dead Money"
               subtitle={amnesty.allowed ? `Amnesty: ${amnesty.used} of ${amnesty.allowed} used` : "Cut penalties on the cap"}
               info={<p>Forgive wipes one season of a player&apos;s dead money. An amnesty cut (life of the league) wipes all of it.{amnesty.remaining ? " Amnesty cuts can also be used when dropping a player." : ""}</p>}
-              actions={amnesty.allowed ? <Badge tone={amnesty.remaining ? "green" : "neutral"}>{amnesty.remaining} left</Badge> : undefined}
-              noPad
+              actions={amnesty.allowed ? <Badge variant="status" tone={amnesty.remaining ? "win" : "faint"}>{`${amnesty.remaining} Left`}</Badge> : undefined}
               className="scroll-mt-4"
             >
               {deadRows.length ? (
-                <ul className="divide-y divide-line/70 border-t border-line/70">
+                <ul className="divide-y divide-line">
                   {deadRows.map((d) => (
-                    <li key={`${d.playerId}-${d.season}`} className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 px-4 py-2">
+                    <li key={`${d.playerId}-${d.season}`} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{d.name}</span>
+                        <span className="block truncate text-headline text-ink">{d.name}</span>
                         <span className="block text-footnote text-muted">
                           {d.position} · {d.season}
                         </span>
@@ -257,25 +316,25 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                   ))}
                 </ul>
               ) : (
-                <p className="px-4 pb-4 text-callout text-muted sm:text-sm">No dead money on the books.</p>
+                <p className="py-4 text-callout text-muted">No dead money on the books.</p>
               )}
             </Panel>
           )}
 
-          <Panel title="Commissioner changes" subtitle="Recent overrides for this team" noPad>
+          <Panel variant="bar" title="Commissioner Changes" subtitle="Recent overrides for this team">
             {recent.length ? (
-              <ShowMore as="ul" initial={3} className="divide-y divide-line/70 border-t border-line/70">
+              <ShowMore as="ul" initial={3} className="divide-y divide-line">
                 {recent.map((t) => (
-                  <li key={t.id} className="px-4 py-2.5 text-callout leading-snug sm:text-footnote">
-                    <div className="text-ink">{t.description}</div>
+                  <li key={t.id} className="py-2.5 text-callout">
+                    <div className="text-ink">{budgetWords(t.description)}</div>
                     <div className="text-footnote text-muted" title={fmtDateTime(t.createdAt, tz)}>
-                      {timeAgo(t.createdAt)}
+                      {timeAgo(t.createdAt, tz)}
                     </div>
                   </li>
                 ))}
               </ShowMore>
             ) : (
-              <p className="px-4 pb-4 text-callout text-muted sm:text-sm">None yet.</p>
+              <p className="py-4 text-callout text-muted">None yet.</p>
             )}
           </Panel>
         </div>

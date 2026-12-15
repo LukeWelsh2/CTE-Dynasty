@@ -50,7 +50,7 @@ export function CutLine({
 }) {
   const line = (
     <span className={cn("flex h-5 items-center gap-2", className)}>
-      <span className="shrink-0 whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
+      <span className="shrink-0 whitespace-nowrap t-label text-muted">{label}</span>
       <span className={cn("h-0 flex-1 border-t", tone === "playoff" ? "border-rule" : "border-dashed border-line")} />
     </span>
   );
@@ -61,7 +61,7 @@ export function CutLine({
           <span className="relative flex h-5 items-center">
             <span className={cn("absolute inset-x-0 top-1/2 border-t", tone === "playoff" ? "border-rule" : "border-dashed border-line")} />
             {/* sticky so the label stays in view while a wide table scrolls sideways */}
-            <span className="sticky left-4 z-[1] ml-4 whitespace-nowrap bg-surface pr-2 font-label text-label uppercase text-muted">{label}</span>
+            <span className="sticky left-4 z-[1] ml-4 whitespace-nowrap bg-surface pr-2 t-label text-muted">{label}</span>
           </span>
         </td>
       </tr>

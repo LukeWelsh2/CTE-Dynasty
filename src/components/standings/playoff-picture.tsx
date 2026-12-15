@@ -7,21 +7,21 @@
  *   playoffRaceRows(view: RaceView, myTeamId): RaceRow[]                                                    (pure)
  *     seeds 1..N (settings.playoffs through view.schedule.plan) and then the first team out (`out: true`)
  *   PlayoffRace({ view, myTeamId, href?, linkLabel?, id?, title? })
- *     REF 51 / lt-spec §4.5: SectionHeader "Playoff Race" (ⓘ, "Standings ›" link) over flat rows — seed · disc ·
+ *     REF 51 / lt-spec §4.5: SectionHeader "Playoff Race" (ⓘ, "Standings" link) over flat rows — seed · disc ·
  *     name (+ YOU) · "Bye seed" / "QF vs ABC" / clinch tag · streak — RECORD and TITLE columns (GB when no odds have
  *     been run), the Playoff Line (CutLine) and the first team out ("1 game out"). `view` is loadStandingsView(ctx)
  *     (@/lib/playoffs/view); `href` defaults to "/standings", `linkLabel` to "Standings".
- *   PlayoffPicture({ view, myTeamId, title? })   "If the Season Ended Today" on /standings: byes, first-round games, in the hunt
+ *   playoffPathText(view, myTeamId, reseed): string | null                                                  (pure)
+ *     the viewer's way through the bracket if the season ended today ("a bye, then the 4/5 winner"), for the
+ *     /standings pointer to the bracket (the bracket is the one "if the season ended today" view, I-070)
  */
-import Link from "next/link";
-import { MoreLink, TeamLogo, TeamName } from "@/components/ui/core";
-import { SectionBar, YouTag } from "@/components/ui/fantasy";
+import { MoreLink } from "@/components/ui/core";
 import { SectionHeader } from "@/components/ui/viz";
 import type { Marker } from "@/lib/sim/clinch";
 import { roundHeading, roundPairings, type Pairing } from "@/lib/playoffs/structure";
 import type { StandingsView } from "@/lib/playoffs/view";
-import { cn, ordinal } from "@/lib/utils";
-import { ClinchTag, fmtProb, NumCol, rec, RankRow, type RankRowTeam } from "./bits";
+import { cn, ordinal, record } from "@/lib/utils";
+import { ClinchTag, fmtProb, NumCol, RankRow, type RankRowTeam } from "./bits";
 import { CutLine } from "./cut-line";
 
 export interface HubStandingRow {
@@ -36,7 +36,7 @@ export interface HubStandingRow {
 export function standingsHubValue(rows: readonly HubStandingRow[], myTeamId: string | null): string | null {
   if (!myTeamId) return null;
   const me = rows.find((r) => r.team.id === myTeamId);
-  return me ? `${ordinal(me.rank)} · ${rec(me.wins, me.losses, me.ties)}` : null;
+  return me ? `${ordinal(me.rank)} · ${record(me.wins, me.losses, me.ties)}` : null;
 }
 
 /** "Quarterfinals" → "QF", "Semifinals" → "SF", "Championship" → "Final", "Round of 16" → "R16". */
@@ -117,7 +117,7 @@ export function playoffRaceRows(view: RaceView, myTeamId: string | null): RaceRo
       marker,
       what,
       streak: r.streak,
-      record: rec(r.wins, r.losses, r.ties),
+      record: record(r.wins, r.losses, r.ties),
       title: title(id),
       gb: gbText(r.gamesBack),
       out: false,
@@ -135,7 +135,7 @@ export function playoffRaceRows(view: RaceView, myTeamId: string | null): RaceRo
       marker: view.markers.get(first.team.id) ?? null,
       what: gamesOutText(gb),
       streak: first.streak,
-      record: rec(first.wins, first.losses, first.ties),
+      record: record(first.wins, first.losses, first.ties),
       title: title(first.team.id),
       gb: gbText(first.gamesBack),
       out: true,
@@ -233,123 +233,48 @@ export function PlayoffRace({
   );
 }
 
-// ───────── "If the Season Ended Today" (/standings) ─────────
+// ───────── the viewer's path (the /standings pointer to the bracket) ─────────
 
-function PictureLine({ seedText, team, mine, record, odds, oddsTitle }: { seedText: string; team: RankRowTeam; mine: boolean; record: string; odds: string | null; oddsTitle: string }) {
-  return (
-    <Link
-      href={mine ? "/team" : `/teams/${team.id}`}
-      className="flex min-h-11 items-center gap-2.5 py-1 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
-    >
-      <span className="numeral min-w-5 shrink-0 text-right text-footnote font-bold text-muted">{seedText}</span>
-      <TeamLogo team={team} size={24} />
-      <span className="flex min-w-0 flex-1 items-center">
-        <TeamName team={team} className="text-callout text-ink" />
-        {mine && <YouTag />}
-      </span>
-      <span className="numeral shrink-0 text-footnote text-muted">{record}</span>
-      {odds !== null && (
-        <span className="numeral w-11 shrink-0 text-right text-headline text-ink" title={oddsTitle}>
-          {odds}
-        </span>
-      )}
-    </Link>
-  );
-}
+export type PathView = Pick<StandingsView, "standings" | "seeds" | "seedOf" | "seedLabel" | "schedule" | "clinch">;
 
-export function PlayoffPicture({ view, myTeamId, title }: { view: StandingsView; myTeamId: string | null; title?: string }) {
-  const byId = new Map(view.standings.map((r) => [r.team.id, r]));
+/**
+ * The viewer's way through the championship bracket if the season ended today, in sentence case: "a bye, then the 4/5
+ * winner" (with reseeding: "a bye, then the lowest seed left"), "Quarterfinals vs ABC, the 5th seed", "1½ games out
+ * of a playoff spot", "out of the playoff race". Null without a team in the table or a bracket of two or more.
+ */
+export function playoffPathText(view: PathView, myTeamId: string | null, reseed: boolean): string | null {
+  if (!myTeamId) return null;
   const plan = view.schedule.plan;
-  const r1 = plan.teams >= 2 ? (roundPairings(plan, 1, false, new Map()) ?? []) : [];
-  const teamAt = (seed: number) => byId.get(view.seeds[seed - 1] ?? "");
-  const byes = r1.filter((p) => p.away === null && p.home !== null).map((p) => p.home!);
-  const games = r1.filter((p) => p.home !== null && p.away !== null);
-  const roundName = roundHeading(1, plan.rounds);
-  // conference playoffs: each conference's opening games under its own bar
-  const gameGroups: { label: string; games: typeof games }[] = [];
-  for (const g of games) {
-    const conf = view.seedLabel.size ? view.conferenceOf.get(view.seeds[g.home! - 1] ?? "") : undefined;
-    const label = conf ? `${conf} · ${roundName}` : roundName;
-    const grp = gameGroups.find((x) => x.label === label);
-    if (grp) grp.games.push(g);
-    else gameGroups.push({ label, games: [g] });
-  }
-  const hasOdds = view.odds.odds.size > 0;
-  const bubble = view.playoffsStarted ? [] : view.standings.filter((r) => !view.seedOf.has(r.team.id) && view.clinch.get(r.team.id)?.playoffs !== "eliminated").slice(0, 3);
-  const lite = (t: (typeof view.standings)[number]["team"]): RankRowTeam => ({ id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor });
-  const line = (seed: number) => {
-    const r = teamAt(seed);
-    if (!r) return null;
-    const o = view.odds.odds.get(r.team.id);
-    return (
-      <PictureLine
-        key={seed}
-        seedText={view.seedLabel.get(r.team.id) ?? String(seed)}
-        team={lite(r.team)}
-        mine={r.team.id === myTeamId}
-        record={rec(r.wins, r.losses, r.ties)}
-        odds={hasOdds ? fmtProb(o?.champPct ?? 0) : null}
-        oddsTitle="Title chance"
-      />
-    );
+  const N = plan.teams;
+  const byId = new Map(view.standings.map((r) => [r.team.id, r]));
+  const me = byId.get(myTeamId);
+  if (!me || N < 2 || !view.seeds.length) return null;
+  const seed = view.seedOf.get(myTeamId) ?? null;
+  const labelOf = (s: number) => {
+    const id = view.seeds[s - 1];
+    return (id && view.seedLabel.get(id)) || String(s);
   };
-  const col = (label: string) => (hasOdds ? <span className="font-label text-label uppercase">{label}</span> : undefined);
-  const heading = title ?? (view.playoffsStarted ? "Final Seeds" : "If the Season Ended Today");
-  return (
-    <section aria-labelledby="playoff-picture">
-      <SectionHeader
-        id="playoff-picture"
-        title={heading}
-        action={<MoreLink href="/playoffs">Bracket</MoreLink>}
-        info={hasOdds ? <p>Seeded teams show their chance to win the title; teams in the hunt show their chance to make the playoffs.</p> : undefined}
-        infoTitle={heading}
-        className="mb-2"
-      />
-      {!view.seeds.length ? (
-        <p className="text-footnote text-muted">Seeds appear once games have been played.</p>
-      ) : (
-        <div className="space-y-3">
-          {byes.length > 0 && (
-            <SectionBar title="First-Round Bye" value={col("Title")} sticky={false} as="h3">
-              <ul className="[&>li+li]:border-t [&>li+li]:border-line">
-                {byes.map((s) => (
-                  <li key={s}>{line(s)}</li>
-                ))}
-              </ul>
-            </SectionBar>
-          )}
-          {gameGroups.map((grp) => (
-            <SectionBar key={grp.label} title={grp.label} value={col("Title")} sticky={false} as="h3">
-              <ul className="[&>li+li]:border-t [&>li+li]:border-line">
-                {grp.games.map((g) => (
-                  <li key={g.slot} className="py-1">
-                    {line(g.home!)}
-                    {line(g.away!)}
-                  </li>
-                ))}
-              </ul>
-            </SectionBar>
-          ))}
-          {bubble.length > 0 && (
-            <SectionBar title="In the Hunt" value={col("Playoffs")} sticky={false} as="h3">
-              <ul className="[&>li+li]:border-t [&>li+li]:border-line">
-                {bubble.map((r) => (
-                  <li key={r.team.id}>
-                    <PictureLine
-                      seedText=""
-                      team={lite(r.team)}
-                      mine={r.team.id === myTeamId}
-                      record={rec(r.wins, r.losses, r.ties)}
-                      odds={hasOdds ? fmtProb(view.odds.odds.get(r.team.id)?.playoffPct) : null}
-                      oddsTitle="Playoff chance"
-                    />
-                  </li>
-                ))}
-              </ul>
-            </SectionBar>
-          )}
-        </div>
-      )}
-    </section>
-  );
+  if (seed === null || seed > N) {
+    if (view.clinch.get(myTeamId)?.playoffs === "eliminated") return "out of the playoff race";
+    const last = byId.get(view.seeds[Math.min(N, view.seeds.length) - 1] ?? "");
+    if (!last) return null;
+    const gb = (last.wins - me.wins + (me.losses - last.losses)) / 2;
+    // level with the last seed: out on a tiebreaker; ahead of it: a division (or points) place took the spot
+    return gb > 0 ? `${gamesOutText(gb)} of a playoff spot` : gb === 0 ? "out of a playoff spot on a tiebreaker" : "outside the playoff spots today";
+  }
+  const r1 = roundPairings(plan, 1, false, new Map()) ?? [];
+  const p = r1.find((x) => x.home === seed || x.away === seed);
+  if (!p) return null;
+  if (p.home === null || p.away === null) {
+    if (reseed) return "a bye, then the lowest seed left";
+    const q = r1.find((x) => x.slot === (p.slot % 2 === 1 ? p.slot + 1 : p.slot - 1));
+    if (q && q.home !== null && q.away !== null) return `a bye, then the ${labelOf(q.home)}/${labelOf(q.away)} winner`;
+    return "a first-round bye";
+  }
+  const opp = p.home === seed ? p.away : p.home;
+  const oppRow = byId.get(view.seeds[opp - 1] ?? "");
+  const oppLabel = view.seedLabel.get(view.seeds[opp - 1] ?? "");
+  const oppSeed = oppLabel ? `${oppLabel} seed` : `${ordinal(opp)} seed`;
+  const round = roundHeading(1, plan.rounds);
+  return oppRow ? `${round} vs ${oppRow.team.abbrev}, the ${oppSeed}` : `${round} vs the ${oppSeed}`;
 }

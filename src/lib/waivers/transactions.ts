@@ -236,12 +236,38 @@ export async function loadTradeRows(leagueId: string, tz: string, f: TradeRowQue
   return { rows: f.take ? all.slice(0, f.take) : all, kpis: tradeKpis(all), total: all.length };
 }
 
+/** The trade states /trades/history lists (done, vetoed or undone): Moves › Trades' League Trades teaser uses them. */
+export const HISTORY_TRADE_STATUSES = ["COMPLETED", "REVERSED", "VETOED"] as const;
+
+type ListedTradeStatus = (typeof LEAGUE_TRADE_STATUSES)[number] | (typeof HISTORY_TRADE_STATUSES)[number];
+
 /**
- * The newest `take` league trades (every season) as compact rows, plus how many there are — for a teaser (the League
- * hub's Recent Trades). Same rows and order as `loadTradeRows`, but only the shown trades are read in full.
+ * How many trades /trades/history lists for a season (null = every season) and a team: the done, vetoed or undone
+ * trades made here (`trades`) plus the ones imported from the old site (`imported`, TRADE_HISTORY rows). The
+ * /transactions "League Trades" pointer row says this number, so it matches the page it opens.
  */
-export async function loadRecentTradeRows(leagueId: string, tz: string, take: number): Promise<{ rows: TradeRowData[]; total: number }> {
-  const where: Prisma.TradeWhereInput = { leagueId, status: { in: [...LEAGUE_TRADE_STATUSES] } };
+export async function countHistoryTrades(leagueId: string, f: { season?: number | null; teamId?: string | null } = {}): Promise<{ trades: number; imported: number }> {
+  const season = f.season != null ? { season: f.season } : {};
+  const [trades, imported] = await Promise.all([
+    db.trade.count({ where: { leagueId, status: { in: [...HISTORY_TRADE_STATUSES] }, ...season, ...(f.teamId ? { teams: { some: { teamId: f.teamId } } } : {}) } }),
+    db.transaction.count({ where: { leagueId, type: "TRADE_HISTORY", ...season, ...(f.teamId ? { OR: [{ teamId: f.teamId }, { relatedTeamId: f.teamId }] } : {}) } }),
+  ]);
+  return { trades, imported };
+}
+
+/**
+ * The newest `take` league trades (every season, or `opts.season`) as compact rows, plus how many there are — for a
+ * teaser (the League hub's Recent Trades; Moves › Trades' League Trades with `opts.statuses` = the history's states).
+ * Same rows and order as `loadTradeRows`, but only the shown trades are read in full.
+ */
+export async function loadRecentTradeRows(
+  leagueId: string,
+  tz: string,
+  take: number,
+  opts: { season?: number | null; statuses?: readonly ListedTradeStatus[] } = {},
+): Promise<{ rows: TradeRowData[]; total: number }> {
+  const where: Prisma.TradeWhereInput = { leagueId, status: { in: [...(opts.statuses ?? LEAGUE_TRADE_STATUSES)] } };
+  if (opts.season != null) where.season = opts.season;
   // the row date is completedAt ?? acceptedAt ?? createdAt, which SQL can't order by here: rank the light rows first
   const light = await db.trade.findMany({ where, select: { id: true, completedAt: true, acceptedAt: true, createdAt: true } });
   const ids = light

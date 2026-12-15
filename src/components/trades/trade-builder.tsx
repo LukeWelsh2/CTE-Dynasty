@@ -1,18 +1,24 @@
 "use client";
-// Trade builder: pick partner team(s), select players / rookie picks / FAB on each side, live validation and
+// Trade builder: pick partner team(s), select players / rookie picks / waiver budget on each side, live validation and
 // valuation, required drops, message, then propose (or counter).
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+// Press Box (A4): a compact "Trade With" row (no card) so the first asset row is on the first phone screen, with Add
+// Team as a row under the asset lists (I-076); "Choose a Partner" is a flat ruled list (I-077); the sides and Review are
+// underline tabs, "You Send · Chris Sends · Review" (P4.14, I-085). Trading closed is said once, by the trading window
+// line above the builder (I-075): the window reason is left out of the deal problems and the issue count, and the
+// floating bar reads "Trading Closed" with Send dimmed. On phones and tablets the floating bar is the one primary
+// button; the in-page submit shows from lg, where that bar is not used (I-156).
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, ChevronRight, Loader2, Plus, Send, Trash2, X } from "lucide-react";
+import { ChevronRight, Loader2, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, TeamLogo, TeamName, buttonClass } from "@/components/ui/core";
-import { SegmentedControl } from "@/components/ui/client";
+import { Badge, BarTotal, SectionBar, TeamLogo, TeamName, buttonClass } from "@/components/ui/core";
+import { SegmentedControl, tabPanelProps } from "@/components/ui/client";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn, fmtMoney } from "@/lib/utils";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import type { AssetTeam, TradeRulesSummary } from "@/lib/trades/assets";
 import { proposeTradeAction } from "@/lib/trades/actions";
-import { TeamAssetsPanel } from "@/components/trades/team-assets-panel";
+import { SideTab, TeamAssetsPanel } from "@/components/trades/team-assets-panel";
 import { PreviewPanel, type PreviewResponse } from "@/components/trades/preview-panel";
 import { VerdictText } from "@/components/trades/value-display";
 
@@ -62,6 +68,8 @@ export function TradeBuilder({
   const [mobileTeam, setMobileTeam] = useState<string>(myTeamId);
   const [pending, start] = useTransition();
   const abortRef = useRef<AbortController | null>(null);
+  // the step tabs' ids: each side's panel and the review are tab panels (H32)
+  const stepsId = useId();
 
   const teamIds = useMemo(() => [myTeamId, ...partners], [myTeamId, partners]);
   const otherTeams = teams.filter((t) => t.id !== myTeamId && !partners.includes(t.id));
@@ -140,7 +148,11 @@ export function TradeBuilder({
   const outgoingMine = new Set([...assets.values()].filter((a) => a.type === "PLAYER" && a.fromTeamId === myTeamId).map((a) => a.id));
   const dropCandidates = me.players.filter((p) => !outgoingMine.has(p.id)).sort((a, b) => a.value - b.value);
   const showDrops = dropsNeeded > 0 || capOver > 0 || drops.length > 0;
-  const errors = preview?.validation?.errors ?? [];
+  // the closed window is said once, above the builder (I-075): it is not a deal problem, so it leaves the red list and
+  // the issue count (Send stays dimmed through `rules.windowOpen`)
+  const closed = !rules.windowOpen;
+  const windowReason = closed ? rules.windowReason : null;
+  const errors = (preview?.validation?.errors ?? []).filter((e) => e !== windowReason);
   const canSubmit = rules.windowOpen && partners.length > 0 && assetList.length > 0 && !loading && !!preview && errors.length === 0;
 
   const submit = () =>
@@ -168,114 +180,99 @@ export function TradeBuilder({
 
   // a partner removed / swapped while its side was showing: fall back to my side
   const seg = mobileTeam === "review" || teamIds.includes(mobileTeam) ? mobileTeam : myTeamId;
-  const sendSeg = (id: string) => {
-    const n = selectedCount(id);
-    return `${id === myTeamId ? "You send" : `${teamById.get(id)?.abbrev ?? "?"} sends`}${n ? ` · ${n}` : ""}`;
-  };
   const showSeg = (id: string) => (seg === id ? "" : "hidden lg:flex");
   const goReview = () => {
     setMobileTeam("review");
     document.getElementById("trade-steps")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  const clearAll = () => {
+    setAssets(new Map());
+    setFaab(new Map());
+    setDrops([]);
+  };
 
   return (
     <div className="space-y-3">
-      {/* partner selection (the list below replaces it until a partner is picked) */}
-      <div className={cn("card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3", !partners.length && "hidden")}>
-        <span className="inline-flex items-center gap-2 text-headline text-ink">
-          <ArrowLeftRight size={16} className="text-muted" aria-hidden /> Trade with
-        </span>
-        {partners.map((p, i) => (
-          <span key={p} className="flex min-w-0 max-w-full flex-1 basis-[10rem] items-center gap-1 sm:flex-none">
-            {lockPartners ? (
-              (() => {
-                const t = teamById.get(p);
-                return t ? <TeamName team={t} title={teamLabel(t)} className="text-headline text-ink" /> : null;
-              })()
-            ) : (
-              <select
-                className="input h-10 min-w-0 flex-1 font-semibold sm:h-9 sm:w-auto"
-                value={p}
-                aria-label={`Trade partner ${i + 1}`}
-                onChange={(e) => setPartners((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
-              >
-                {[teamById.get(p)!, ...otherTeams].map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {teamLabel(t)} ({t.record})
-                  </option>
-                ))}
-              </select>
-            )}
-            {!lockPartners && partners.length > 1 && (
-              <button
-                type="button"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss"
-                aria-label={`Remove ${teamById.get(p)?.name}`}
-                onClick={() => setPartners((prev) => prev.filter((x) => x !== p))}
-              >
-                <X size={16} />
-              </button>
-            )}
-          </span>
-        ))}
-        {(canAddTeam && partners.length > 0) || assetList.length > 0 ? (
-          <span className="ml-auto flex items-center gap-1">
-            {canAddTeam && partners.length > 0 && (
-              <button type="button" className={buttonClass("plain", "md")} onClick={() => setPartners((prev) => [...prev, otherTeams[0]!.id])}>
-                <Plus size={15} /> Add team
-              </button>
-            )}
-            {assetList.length > 0 && (
-              <button
-                type="button"
-                className={buttonClass("ghost", "md", "text-muted")}
-                onClick={() => {
-                  setAssets(new Map());
-                  setFaab(new Map());
-                  setDrops([]);
-                }}
-              >
-                <Trash2 size={15} /> Clear
-              </button>
-            )}
-          </span>
-        ) : null}
+      {/* partner selection: one compact row (the list below replaces it until a partner is picked) */}
+      <div className={cn("flex min-w-0 items-center gap-2 border-b border-line pb-3", !partners.length && "hidden")}>
+        <span className="t-label shrink-0 text-muted">Trade With</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {partners.map((p, i) => (
+            <span key={p} className="flex min-w-0 max-w-full flex-1 basis-[9rem] items-center gap-1 sm:flex-none">
+              {lockPartners ? (
+                (() => {
+                  const t = teamById.get(p);
+                  return t ? <TeamName team={t} title={teamLabel(t)} className="text-headline text-ink" /> : null;
+                })()
+              ) : (
+                <select
+                  className="input input-sm min-w-0 flex-1 font-bold sm:w-auto sm:flex-none"
+                  value={p}
+                  aria-label={`Trade partner ${i + 1}`}
+                  onChange={(e) => setPartners((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
+                >
+                  {[teamById.get(p)!, ...otherTeams].map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {teamLabel(t)} ({t.record})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!lockPartners && partners.length > 1 && (
+                <button
+                  type="button"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken hover:text-loss"
+                  aria-label={`Remove ${teamById.get(p)?.name}`}
+                  onClick={() => setPartners((prev) => prev.filter((x) => x !== p))}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+        {/* from lg; below lg Clear sits in the floating bar, so the partner select keeps its width */}
+        {assetList.length > 0 && (
+          <button type="button" className={buttonClass("ghost", "sm", "hidden shrink-0 text-muted lg:inline-flex")} onClick={clearAll}>
+            <Trash2 size={15} aria-hidden /> Clear
+          </button>
+        )}
       </div>
 
       {!partners.length && (
-        <section>
-          <h2 className="mb-2 px-1 text-title-2 font-bold tracking-[-0.01em] text-ink">Choose a partner</h2>
-          <ul className="card divide-y divide-line/70 overflow-hidden lg:grid lg:grid-cols-2 lg:divide-y-0">
+        <SectionBar title="Choose a Partner" value={<BarTotal label="Teams" value={otherTeams.length} />}>
+          <ul className="lg:grid lg:grid-cols-2 lg:gap-x-6">
             {otherTeams.map((t) => (
-              <li key={t.id} className="lg:border-b lg:border-line/70 lg:odd:border-r">
+              <li key={t.id} className="border-b border-line">
                 <button
                   type="button"
                   onClick={() => setPartners([t.id])}
-                  className="flex min-h-[68px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-sunken/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600/50"
+                  className="flex min-h-[68px] w-full items-center gap-3 py-2.5 text-left transition-colors hover:bg-sunken/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50"
                 >
-                  <TeamLogo team={t} size={36} />
+                  <TeamLogo team={t} size={40} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 text-headline leading-5 text-ink">
+                    <span className="flex min-w-0 text-headline text-ink">
                       <TeamName team={t} title={teamLabel(t)} />
                     </span>
-                    <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
+                    {/* roster · budget move as one unit: on a phone they take their own line rather than being cut */}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-footnote text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
                       <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
-                      <span className="numeral min-w-0 truncate">
-                        {t.roster.active}/{t.roster.max}
-                        {rules.faab ? ` · $${t.faabBalance} FAB` : ""}
+                      <span className="numeral min-w-0 max-w-full truncate">
+                        {t.roster.active}/{t.roster.max} roster
+                        {rules.faab ? ` · ${fmtMoney(t.faabBalance)} budget` : ""}
                       </span>
                     </span>
                     {t.players[0] && (
-                      <span className="mt-0.5 block truncate text-footnote leading-4 text-muted" title={t.players.slice(0, 3).map((p) => p.fullName).join(", ")}>
+                      <span className="mt-0.5 block truncate text-footnote text-muted" title={t.players.slice(0, 3).map((p) => p.fullName).join(", ")}>
                         Top: {t.players.slice(0, 3).map((p) => p.fullName).join(", ")}
                       </span>
                     )}
                   </span>
                   {rules.capEnabled && (
                     <span className="shrink-0 text-right">
-                      <span className={cn("numeral block text-headline leading-5", t.cap.space < 0 ? "text-loss" : "text-ink")}>{fmtMoney(t.cap.space)}</span>
-                      <span className="block text-footnote leading-4 text-muted">cap room</span>
+                      <span className={cn("t-figure block text-figure", t.cap.space < 0 ? "text-loss" : "text-ink")}>{fmtMoney(t.cap.space)}</span>
+                      <span className="t-label block text-muted">Cap Room</span>
                     </span>
                   )}
                   <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
@@ -283,28 +280,34 @@ export function TradeBuilder({
               </li>
             ))}
           </ul>
-        </section>
+        </SectionBar>
       )}
 
       {partners.length > 0 && (
-        <div id="trade-steps" className="grid scroll-mt-3 gap-3 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div id="trade-steps" className="grid scroll-mt-3 gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="min-w-0">
             {/* phones / tablets: one side at a time, then the review */}
             <SegmentedControl
+              variant="tabs"
               full
               className="mb-3 lg:hidden"
-              ariaLabel="Trade side"
+              ariaLabel="Trade steps"
+              idBase={stepsId}
               value={seg}
               onChange={setMobileTeam}
               options={[
-                ...teamIds.map((id) => ({ value: id, label: sendSeg(id) })),
+                ...teamIds.map((id) => ({
+                  value: id,
+                  label: <SideTab teamId={id} mine={id === myTeamId} abbrev={teamById.get(id)?.abbrev ?? "?"} count={selectedCount(id)} />,
+                })),
                 {
                   value: "review",
+                  fit: true,
                   label: (
                     <span className="inline-flex items-center gap-1.5">
                       Review
                       {errors.length > 0 && (
-                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[rgb(208_31_43)] px-1 text-badge font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
+                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-loss px-1 text-badge font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
                           {errors.length}
                         </span>
                       )}
@@ -313,7 +316,7 @@ export function TradeBuilder({
                 },
               ]}
             />
-            <div className={cn("grid gap-3", teamIds.length > 2 ? "lg:grid-cols-3" : "lg:grid-cols-2", seg === "review" && "hidden lg:grid")}>
+            <div className={cn("grid gap-x-6 gap-y-3", teamIds.length > 2 ? "lg:grid-cols-3" : "lg:grid-cols-2", seg === "review" && "hidden lg:grid")}>
               {teamIds.map((id) => {
                 const t = teamById.get(id)!;
                 const sel = [...assets.values()].filter((a) => a.fromTeamId === id);
@@ -321,6 +324,7 @@ export function TradeBuilder({
                   <TeamAssetsPanel
                     key={id}
                     className={showSeg(id)}
+                    panelProps={tabPanelProps(stepsId, id)}
                     team={t}
                     isMe={id === myTeamId}
                     selectedPlayers={new Set(sel.filter((a) => a.type === "PLAYER").map((a) => a.id))}
@@ -354,61 +358,79 @@ export function TradeBuilder({
                 );
               })}
             </div>
+            {/* a third team: a row under the asset lists (not the ⋯ menu, which is the app's overflow sheet) */}
+            {canAddTeam && (
+              <button
+                type="button"
+                onClick={() => setPartners((prev) => [...prev, otherTeams[0]!.id])}
+                className={cn(
+                  "mt-3 flex min-h-12 w-full items-center gap-3 border-b border-line px-2 py-2 text-left transition-colors hover:bg-sunken/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50",
+                  seg === "review" && "hidden lg:flex",
+                )}
+              >
+                <Plus size={18} className="shrink-0 text-accent" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-callout font-bold text-accent">Add Team</span>
+                  <span className="block text-footnote text-muted">Up to {rules.maxTeams} teams in one trade</span>
+                </span>
+              </button>
+            )}
           </div>
 
-          <aside className={cn("space-y-3 lg:sticky lg:top-3 lg:block lg:max-h-[calc(100vh-1.5rem)] lg:self-start lg:overflow-y-auto", seg !== "review" && "hidden")} id="trade-summary">
-            <PreviewPanel preview={preview} loading={loading} capEnabled={rules.capEnabled} emptyText="Pick what each team sends to see values, cap impact and any rule problems." />
+          <aside className={cn("space-y-3 lg:sticky lg:top-3 lg:block lg:max-h-[calc(100vh-1.5rem)] lg:self-start lg:overflow-y-auto", seg !== "review" && "hidden")} {...tabPanelProps(stepsId, "review")}>
+            <PreviewPanel preview={preview} loading={loading} capEnabled={rules.capEnabled} hide={[windowReason]} emptyText="Pick what each team sends to see values, cap impact and any rule problems." />
             {showDrops && (
-              <section className="card overflow-hidden">
-                <div className="px-4 pb-2 pt-3">
-                  <h3 className="text-title-2 font-bold tracking-[-0.01em] text-ink">Players you&apos;ll drop</h3>
-                  <p className="mt-1 text-footnote text-muted">
-                    {/* the preview already counts the drops picked so far: both figures are what's still missing */}
-                    {dropsNeeded > 0 && `Your roster would be over the ${myImpact?.maxActive ?? rules.maxActive}-player limit — choose ${dropsNeeded} more to drop when the trade processes. `}
-                    {capOver > 0 &&
-                      `${
-                        myImpact && myImpact.capLimit !== null && myImpact.capBefore > myImpact.capLimit
-                          ? `You're already over the $${myImpact.capLimit} ${rules.capLimitLabel}, so the trade can't add to your payroll`
-                          : `You'd be over the $${myImpact?.capLimit ?? rules.capLimit} ${rules.capLimitLabel}`
-                      } — drops must free at least $${capOver}${drops.length ? " more" : ""} (dead money counts), or rework the deal.`}
-                    {dropsNeeded <= 0 && capOver <= 0 && "These players are released when the trade completes."}
-                  </p>
-                </div>
-                <ul className="scroll-thin max-h-72 divide-y divide-line/70 overflow-y-auto border-t border-line/70">
+              <SectionBar title="Players You'll Drop" sticky={false} value={drops.length ? <BarTotal label="Dropping" value={drops.length} /> : undefined}>
+                <p className="border-b border-line py-2 text-footnote text-muted">
+                  {/* the preview already counts the drops picked so far: both figures are what's still missing */}
+                  {dropsNeeded > 0 && `Your roster would be over the ${myImpact?.maxActive ?? rules.maxActive}-player limit — choose ${dropsNeeded} more to drop when the trade processes. `}
+                  {capOver > 0 &&
+                    `${
+                      myImpact && myImpact.capLimit !== null && myImpact.capBefore > myImpact.capLimit
+                        ? `You're already over the $${myImpact.capLimit} ${rules.capLimitLabel}, so the trade can't add to your payroll`
+                        : `You'd be over the $${myImpact?.capLimit ?? rules.capLimit} ${rules.capLimitLabel}`
+                    } — drops must free at least $${capOver}${drops.length ? " more" : ""} (dead money counts), or rework the deal.`}
+                  {dropsNeeded <= 0 && capOver <= 0 && "These players are released when the trade completes."}
+                </p>
+                <ul className="scroll-thin max-h-72 overflow-y-auto">
                   {dropCandidates.map((p) => {
                     const on = drops.includes(p.id);
                     return (
-                      <li key={p.id}>
-                        <label className={cn("flex min-h-[52px] cursor-pointer items-center gap-3 px-4 py-2", on && "bg-red-500/[0.06] dark:bg-red-400/10")}>
-                          <input type="checkbox" className="h-5 w-5 shrink-0 accent-red-600" checked={on} onChange={() => setDrops((d) => (d.includes(p.id) ? d.filter((x) => x !== p.id) : [...d, p.id]))} />
+                      <li key={p.id} className="border-b border-line">
+                        <label className={cn("flex min-h-[52px] cursor-pointer items-center gap-3 px-2 py-2", on && "bg-loss/10")}>
+                          <input type="checkbox" className="h-5 w-5 shrink-0 accent-loss" checked={on} onChange={() => setDrops((d) => (d.includes(p.id) ? d.filter((x) => x !== p.id) : [...d, p.id]))} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-headline leading-5 text-ink">{p.fullName}</span>
-                            <span className="numeral block truncate text-footnote leading-[18px] text-muted">
-                              {p.position} · ${p.salary} · {p.contractYears}y
+                            <span className="block truncate text-headline text-ink">{p.fullName}</span>
+                            <span className="numeral block truncate text-footnote text-muted">
+                              {p.position === "DEF" ? "DST" : p.position} · ${p.salary} · {p.contractYears}y
                             </span>
                           </span>
-                          <span className="numeral shrink-0 text-headline text-ink">{fmtValue(p.value)}</span>
+                          <span className="t-figure shrink-0 text-figure text-ink">{fmtValue(p.value)}</span>
                         </label>
                       </li>
                     );
                   })}
                 </ul>
-              </section>
+              </SectionBar>
             )}
             <section className="card p-4">
               <label className="block">
                 <span className="label">Message (optional)</span>
                 <textarea className="input min-h-[80px]" maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Pitch your offer…" />
               </label>
-              <button type="button" disabled={!canSubmit || pending} onClick={submit} className={buttonClass("primary", "lg", "mt-3 w-full")}>
+              {/* below lg the floating bar's Send is the one primary button (I-156) */}
+              <button type="button" disabled={!canSubmit || pending} onClick={submit} className={buttonClass("primary", "lg", "mt-3 hidden w-full lg:inline-flex")}>
                 {pending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                {counterOf ? "Send counter offer" : "Propose trade"}
+                {counterOf ? "Send Counter Offer" : "Propose Trade"}
               </button>
-              <p className="mt-2 text-footnote text-muted">
-                {!rules.windowOpen
-                  ? rules.windowReason
-                  : `Expires in ${rules.offerExpirationHours}h · ${rules.reviewType === "NONE" ? "processes once everyone accepts" : rules.reviewType === "COMMISSIONER" ? "then commissioner approval" : `then a ${rules.reviewPeriodHours}h league vote`}`}
-              </p>
+              {closed ? (
+                // why the button is dimmed, beside it (lg); below lg the window line above the builder says it
+                rules.windowReason && <p className="mt-2 hidden text-footnote text-muted lg:block">{rules.windowReason}</p>
+              ) : (
+                <p className="mt-2 text-footnote text-muted">
+                  Expires in {rules.offerExpirationHours}h · {rules.reviewType === "NONE" ? "processes once everyone accepts" : rules.reviewType === "COMMISSIONER" ? "then commissioner approval" : `then a ${rules.reviewPeriodHours}h league vote`}
+                </p>
+              )}
             </section>
           </aside>
         </div>
@@ -429,30 +451,47 @@ export function TradeBuilder({
                   <VerdictText
                     verdict={preview.evaluation.verdict}
                     teams={preview.evaluation.teams.map((t) => ({ teamId: t.teamId, name: t.name, label: teamLabel({ id: t.teamId, name: t.name }) }))}
-                    className={cn("text-callout font-semibold leading-5", VERDICT_TEXT[preview.evaluation.verdictTone])}
+                    className={cn("text-callout font-semibold", VERDICT_TEXT[preview.evaluation.verdictTone])}
                   />
                 ) : (
-                  <div className="truncate text-callout font-semibold leading-5 text-ink">{loading ? "Evaluating…" : "—"}</div>
+                  <div className="truncate text-callout font-semibold text-ink">{loading ? "Evaluating…" : "—"}</div>
                 )}
-                <div className="truncate text-footnote leading-4 text-muted">
-                  {assetList.length} asset{assetList.length === 1 ? "" : "s"} ·{" "}
-                  {errors.length ? (
-                    <span className="font-semibold text-loss">
-                      {errors.length} issue{errors.length === 1 ? "" : "s"}
-                    </span>
-                  ) : preview ? (
-                    `Fairness ${Math.round(preview.evaluation.fairness * 100)}%`
-                  ) : (
-                    "…"
-                  )}
+                {/* while trading is closed the status takes the asset count's place (the step tabs count each side);
+                    each fact keeps its words together and the line wraps between them (a 360px bar beside Review),
+                    so "Trading Closed" and the fairness figure are never cut */}
+                <div className="text-footnote text-muted">
+                  <span className="whitespace-nowrap">
+                    {closed ? (
+                      <span className="font-bold text-warn">Trading Closed</span>
+                    ) : (
+                      <>
+                        {assetList.length} asset{assetList.length === 1 ? "" : "s"}
+                      </>
+                    )}
+                    {" ·"}
+                  </span>{" "}
+                  <span className="whitespace-nowrap">
+                    {errors.length ? (
+                      <span className="font-bold text-loss">
+                        {errors.length} issue{errors.length === 1 ? "" : "s"}
+                      </span>
+                    ) : preview ? (
+                      `Fairness ${Math.round(preview.evaluation.fairness * 100)}%`
+                    ) : (
+                      "…"
+                    )}
+                  </span>
                 </div>
               </div>
+              <button type="button" onClick={clearAll} aria-label="Clear" title="Clear" className={buttonClass("ghost", "md", "w-11 shrink-0 px-0 text-muted sm:w-10")}>
+                <Trash2 size={16} aria-hidden />
+              </button>
               {seg !== "review" ? (
                 <button type="button" onClick={goReview} className={buttonClass("primary", "md")}>
                   Review
                 </button>
               ) : (
-                <button type="button" disabled={!canSubmit || pending} onClick={submit} className={buttonClass("primary", "md")}>
+                <button type="button" disabled={!canSubmit || pending} onClick={submit} className={buttonClass("primary", "md")} title={closed ? (rules.windowReason ?? "Trading Closed") : undefined}>
                   {pending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send
                 </button>
               )}
@@ -464,4 +503,4 @@ export function TradeBuilder({
   );
 }
 
-const VERDICT_TEXT = { fair: "text-win", slight: "text-amber-700 dark:text-amber-300", lopsided: "text-loss" } as const;
+const VERDICT_TEXT = { fair: "text-win", slight: "text-warn", lopsided: "text-loss" } as const;

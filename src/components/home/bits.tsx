@@ -11,7 +11,7 @@ export { MoreLink, WinProbBar } from "@/components/ui/core";
 export function ModuleError({ title, className }: { title: string; className?: string }) {
   return (
     <Panel title={title} className={className}>
-      <div className="flex items-start gap-2 text-sm text-muted" role="status">
+      <div className="flex items-start gap-2 text-post text-muted" role="status">
         <CircleAlert size={16} className="mt-0.5 shrink-0 text-loss" aria-hidden />
         <span>This section couldn&apos;t load right now. Refresh the page to try again.</span>
       </div>
@@ -22,7 +22,7 @@ export function ModuleError({ title, className }: { title: string; className?: s
 /** Inline empty message for small panels */
 export function PanelEmpty({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="px-1 py-5 text-center text-sm text-muted">
+    <div className="px-1 py-5 text-center text-post text-muted">
       <p>{children}</p>
       {action && <div className="mt-2">{action}</div>}
     </div>

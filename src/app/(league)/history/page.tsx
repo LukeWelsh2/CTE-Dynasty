@@ -1,8 +1,11 @@
 // /history — League history & records. Main question: "Who has won, and what are the league's records?"
-// Summary: this season's HIGH · AVERAGE · LOW team score. Three views (segmented): Overview (Champions by season,
-// Weekly High Scores — each opens its recap —, all-time standings, trophy case), Records (the records book, top 3
-// each + more) and Seasons (final or live standings for one season). Phones get lists with tap-to-expand rows; md+
-// keep the full tables.
+// A reading-width page (PageFrame "reading"). Kicker "Since 2026 · 1 Season · 12 Managers", then the three views (tabs):
+// Overview (Champions by season, Weekly High Scores — each opens its recap —, All-Time Standings, Trophy Case), Records
+// (the records book, top 3 each + more) and Seasons (final or live standings for one season, a season switch). Under
+// the tabs, this season's HIGH · AVERAGE · LOW team score (I-174). While the league has one season, All-Time Standings
+// equals that season's standings, so it waits behind a closed bar. Phones get lists with tap-to-expand rows; md+ keep
+// the tables. An open team reads as its team name with an OPEN TEAM tag and its former manager (I-173). Records use
+// record() (en dashes); stored season notes go through dashRecords() (OQ18).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Crown, Flame, Medal } from "lucide-react";
@@ -13,14 +16,17 @@ import { allTimeStandings, seasonScoreSpread, seasonSummaries, seasonTotals, wee
 import { recapHref } from "@/lib/recap/queries";
 import { playoffEndWeek } from "@/lib/commissioner/settings-validate";
 import { playoffSchedule } from "@/lib/playoffs/structure";
-import { Avatar, Badge, BarTotal, ButtonCard, ButtonStack, EmptyState, MoreLink, PageHeader, SectionBar, SeeAll, SegmentedLinks, StatGrid, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Avatar, Badge, BarTotal, ButtonCard, ButtonStack, Collapsible, EmptyState, MoreLink, PageFrame, PageHeader, SectionBar, SeeAll, SegmentedLinks, StatGrid, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { ShowMore } from "@/components/ui/client";
-import { DiscRow, ExpandRow, GlyphDisc, ManagerChip, ManagerName as IdentityName, NumCol, fmtRecord, pct3 } from "@/components/community/bits";
+import { DiscRow, ExpandRow, GlyphDisc, ManagerChip, ManagerName as IdentityName, NumCol, pct3 } from "@/components/community/bits";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { teamLabel } from "@/lib/manager-label";
-import { cn, fmtPts, ordinal } from "@/lib/utils";
+import { cn, dashRecords, fmtPts, ordinal, record } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "History & Records" };
+const PAGE = PAGE_TITLES["/history"];
+
+export const metadata: Metadata = { title: PAGE.title };
 export const dynamic = "force-dynamic";
 
 type View = "overview" | "records" | "seasons";
@@ -67,6 +73,19 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const decimals = ctx.settings.scoring.decimals;
   const pts = (n: number) => fmtPts(n, decimals);
   const myKey = [...history.managers.entries()].find(([, m]) => m.userId === ctx.user.id)?.[0];
+  const oneSeason = history.seasons.length <= 1;
+  // an open team (no manager, I-173): its team name with an OPEN TEAM tag; the grey line names the former manager
+  // (the latest archived owner who has left), else "No manager"
+  const formerManager = (teamId: string): string | null => {
+    const last = history.teamSeasons.filter((ts) => ts.teamId === teamId && ts.ownerId).sort((a, b) => b.season - a.season)[0];
+    const m = last?.ownerId ? history.managers.get(last.ownerId) : undefined;
+    return m && !m.isMember ? m.name : null;
+  };
+  const openTeamLine = (teamId: string | undefined) => {
+    const former = teamId ? formerManager(teamId) : null;
+    return former ? `Former manager: ${former}` : "No manager";
+  };
+  const OpenTag = () => <span className="ml-1.5 shrink-0 whitespace-nowrap t-label text-muted">Open Team</span>;
 
   // "2024 · Week 5 vs Avery - Gridiron Gang · Playoffs": the opponent with that game's manager's first name (§4.4)
   const gameMetaParts = (g: GameRow) => {
@@ -113,7 +132,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const abbrevOf = (teamId: string) => teamOf(teamId)?.abbrev ?? "";
   const FLAT = "[&>li+li]:border-t [&>li+li]:border-line";
 
-  const RankNum = ({ n }: { n: number }) => <span className={cn("numeral w-5 shrink-0 text-center text-headline", n === 1 ? "text-ink" : "text-muted")}>{n}</span>;
+  const RankNum = ({ n }: { n: number }) => <span className="t-figure w-5 shrink-0 text-center text-rank text-ink">{n}</span>;
 
   const ManagerName = ({ m }: { m: ManagerIdentity }) =>
     m.userId ? (
@@ -170,16 +189,144 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   const crownedAfter = finalWeek ? `Crowned after Week ${finalWeek}` : "No playoffs this season";
 
+  const ALL_TIME_INFO = "Regular season, every season. Titles and playoff records count championship-bracket games only.";
+  const allTimeBody =
+    allTime.length === 0 ? (
+        <p className="py-3 text-callout text-muted">No seasons played yet.</p>
+      ) : (
+        <>
+          {/* phones: rank · manager · record; tap for the rest */}
+          <ul className={cn(FLAT, "md:hidden")}>
+            {allTime.map((r, i) => {
+              const m = who(r.key);
+              return (
+                <ExpandRow
+                  key={r.key}
+                  summary={
+                    <>
+                      <RankNum n={i + 1} />
+                      {!m.userId && m.team ? <TeamLogo team={m.team} size={32} round /> : <Avatar name={m.name} src={m.avatarUrl} size={32} />}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-baseline">
+                          <IdentityName m={m} className="truncate text-subhead font-bold text-ink" />
+                          {r.key === myKey && <YouTag />}
+                          {!m.userId && <OpenTag />}
+                          {r.titles > 0 && (
+                            <span className="numeral ml-1.5 inline-flex shrink-0 items-center gap-0.5 self-center text-footnote font-bold text-ink">
+                              <Icon name="trophy" size={13} className="text-gold" title={`${r.titles} × ${trophy}`} />
+                              {r.titles}
+                            </span>
+                          )}
+                        </span>
+                        <span className="block truncate text-footnote text-muted">{!m.userId ? openTeamLine(m.team?.id) : m.isMember ? (m.team?.name ?? "—") : "Former manager"}</span>
+                      </span>
+                      <NumCol label="Record" value={record(r.wins, r.losses, r.ties)} />
+                      <NumCol label="Pct" value={pct3(r.pct)} />
+                    </>
+                  }
+                >
+                  <StatGrid
+                    cols={3}
+                    items={[
+                      { label: "Seasons", value: String(r.seasons) },
+                      { label: "PF", value: fmtPts(r.pf, 1) },
+                      { label: "PA", value: fmtPts(r.pa, 1) },
+                      { label: "Avg", value: fmtPts(r.avgPf, 1) },
+                      { label: "Playoffs", value: String(r.playoffApps), sub: r.playoffWins + r.playoffLosses ? `${record(r.playoffWins, r.playoffLosses)} W–L` : undefined },
+                      { label: "Best", value: r.bestFinish ? ordinal(r.bestFinish) : "—", sub: `${r.titles} title${r.titles === 1 ? "" : "s"}` },
+                    ]}
+                  />
+                  {m.userId && (
+                    <div className="mt-2">
+                      <MoreLink href={`/managers/${m.userId}`}>Profile</MoreLink>
+                    </div>
+                  )}
+                </ExpandRow>
+              );
+            })}
+          </ul>
+          {/* md+: the full table */}
+          <div className={cn("hidden overflow-x-auto md:block", allTime.length > 16 && "max-h-[75vh] overflow-y-auto")}>
+            <table className="tbl w-full">
+              <thead className="sticky top-0 z-10">
+                <tr>
+                  <th className="w-8 !text-center">#</th>
+                  <th className="text-left">Manager</th>
+                  <th className="num">Seasons</th>
+                  <th className="num">W–L–T</th>
+                  <th className="num">Win %</th>
+                  <th className="num">PF</th>
+                  <th className="num">PA</th>
+                  <th className="num">Avg</th>
+                  <th className="num">Playoffs</th>
+                  <th className="num">Playoff W–L</th>
+                  <th className="num">Titles</th>
+                  <th className="num">Best</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allTime.map((r, i) => {
+                  const m = who(r.key);
+                  return (
+                    <tr key={r.key} className={cn(r.key === myKey && "row-mine")}>
+                      <td className="text-center text-muted">{i + 1}</td>
+                      <td className="min-w-[180px]">
+                        <ManagerChip m={m} size={26} openLine={!m.userId ? openTeamLine(m.team?.id) : undefined} />
+                        {m.userId && !m.isMember && (
+                          <Badge variant="status" tone="faint" className="ml-8 mt-0.5">
+                            Former
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="num">{r.seasons}</td>
+                      <td className="num font-bold">{record(r.wins, r.losses, r.ties)}</td>
+                      <td className="num">{pct3(r.pct)}</td>
+                      <td className="num">{fmtPts(r.pf, 1)}</td>
+                      <td className="num">{fmtPts(r.pa, 1)}</td>
+                      <td className="num">{fmtPts(r.avgPf, 1)}</td>
+                      <td className="num">{r.playoffApps}</td>
+                      <td className="num">{r.playoffWins + r.playoffLosses ? record(r.playoffWins, r.playoffLosses) : "—"}</td>
+                      <td className="num font-bold">
+                        {r.titles ? (
+                          <span className="inline-flex items-center gap-0.5">
+                            <Icon name="trophy" size={12} className="text-gold" /> {r.titles}
+                          </span>
+                        ) : (
+                          "0"
+                        )}
+                      </td>
+                      <td className="num">{r.bestFinish ? ordinal(r.bestFinish) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      );
+  const nSeasons = history.seasons.length;
+  // this season's games final (two scores a game): the count the kicker used to carry (P2.8)
+  const seasonGames = Math.round(spread.games / 2);
   return (
-    <div className="mx-auto max-w-7xl">
-      <PageHeader
-        title="History"
-        subtitle={`Since ${est} · ${history.seasons.length} season${history.seasons.length === 1 ? "" : "s"} · ${history.managers.size} managers · ${history.completedGames} games final`}
+    <PageFrame width="reading">
+      <PageHeader title={PAGE.title} kicker={`Since ${est} · ${nSeasons} ${nSeasons === 1 ? "Season" : "Seasons"} · ${history.managers.size} Managers`} />
+
+      <SegmentedLinks
+        full
+        className={cn("sm:max-w-md", spread.games > 0 ? "mb-4" : "mb-6")}
+        ariaLabel="History view"
+        active={view}
+        options={[
+          { key: "overview", label: "Overview", href: "/history" },
+          { key: "records", label: "Records", href: "/history?view=records" },
+          { key: "seasons", label: "Seasons", href: "/history?view=seasons" },
+        ]}
       />
 
+      {/* this season's scoring spread, under the tabs (I-174); capped at the tabs' width from sm */}
       {spread.games > 0 && (
         <SummaryStrip
-          className="mb-4"
+          className="mb-6 sm:max-w-md"
           items={[
             {
               label: "High",
@@ -187,7 +334,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               sub: `${abbrevOf(spread.high!.teamId)} · Week ${spread.high!.week}`,
               title: `${ctx.season} high score: ${teamLabel(teamOf(spread.high!.teamId)?.name ?? "", seasonFirst(spread.high!.teamId))}, Week ${spread.high!.week}`,
             },
-            { label: "Average", value: pts(spread.average!), sub: "per team", title: `${ctx.season} average team score, ${spread.games} scores` },
+            {
+              label: "Average",
+              value: pts(spread.average!),
+              sub: `${seasonGames} ${seasonGames === 1 ? "game" : "games"} final`,
+              title: `${ctx.season} average team score: ${spread.games} scores in ${seasonGames} regular-season ${seasonGames === 1 ? "game" : "games"} (${history.completedGames} games final all-time)`,
+            },
             {
               label: "Low",
               value: pts(spread.low!.pf),
@@ -198,20 +350,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         />
       )}
 
-      <SegmentedLinks
-        full
-        className="mb-6 sm:max-w-md"
-        ariaLabel="History view"
-        active={view}
-        options={[
-          { key: "overview", label: "Overview", href: "/history" },
-          { key: "records", label: "Records", href: "/history?view=records" },
-          { key: "seasons", label: "Seasons", href: "/history?view=seasons" },
-        ]}
-      />
-
       {view === "overview" && (
-        <div className="grid grid-cols-1 gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6">
           <div className="min-w-0 space-y-6">
             {/* ── Champions ── */}
             <SectionBar title="Champions" value={<BarTotal label="Seasons" value={summaries.length || 1} />} info={`${trophy} winners by season. Tap a season for its runner-up, top seed and high score.`} infoTitle="About Champions">
@@ -269,7 +409,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             ) : (
                               <span className="block truncate text-headline">—</span>
                             ),
-                            sub: s.topSeed ? fmtRecord(s.topSeed.wins, s.topSeed.losses, s.topSeed.ties) : undefined,
+                            sub: s.topSeed ? record(s.topSeed.wins, s.topSeed.losses, s.topSeed.ties) : undefined,
                           },
                           {
                             label: "High Score",
@@ -280,7 +420,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       />
                       {s.inProgress && leader && (
                         <p className="numeral mt-2 text-footnote text-muted">
-                          Leader: <TeamName team={leader.team} wrap className="font-medium" /> · {fmtRecord(leader.wins, leader.losses, leader.ties)} · {fmtPts(leader.pointsFor, 1)} PF
+                          Leader: <TeamName team={leader.team} wrap className="font-medium" /> · {record(leader.wins, leader.losses, leader.ties)} · {fmtPts(leader.pointsFor, 1)} PF
                         </p>
                       )}
                       {s.inProgress && (
@@ -327,121 +467,18 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               )}
             </SectionBar>
 
-            {/* ── All-time standings ── */}
-            <SectionBar title="All-Time Standings" value={<BarTotal label="Managers" value={allTime.length} />} info="Regular season, every season. Titles and playoff records count championship-bracket games only." infoTitle="About All-Time Standings">
-              {allTime.length === 0 ? (
-                <p className="py-3 text-callout text-muted">No seasons played yet.</p>
-              ) : (
-                <>
-                  {/* phones: rank · manager · record; tap for the rest */}
-                  <ul className={cn(FLAT, "md:hidden")}>
-                    {allTime.map((r, i) => {
-                      const m = who(r.key);
-                      return (
-                        <ExpandRow
-                          key={r.key}
-                          summary={
-                            <>
-                              <RankNum n={i + 1} />
-                              <Avatar name={m.name} src={m.avatarUrl} size={32} />
-                              <span className="min-w-0 flex-1">
-                                <span className="flex min-w-0 items-baseline">
-                                  <IdentityName m={m} className="truncate text-subhead font-bold text-ink" />
-                                  {r.key === myKey && <YouTag />}
-                                  {r.titles > 0 && (
-                                    <span className="numeral ml-1.5 inline-flex shrink-0 items-center gap-0.5 self-center text-footnote font-bold text-ink">
-                                      <Icon name="trophy" size={13} className="text-gold" title={`${r.titles} × ${trophy}`} />
-                                      {r.titles}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="block truncate text-footnote text-muted">{m.isMember ? (m.team?.name ?? "—") : "Former manager"}</span>
-                              </span>
-                              <NumCol label="Record" value={fmtRecord(r.wins, r.losses, r.ties)} />
-                              <NumCol label="Pct" value={pct3(r.pct)} />
-                            </>
-                          }
-                        >
-                          <StatGrid
-                            cols={3}
-                            items={[
-                              { label: "Seasons", value: String(r.seasons) },
-                              { label: "PF", value: fmtPts(r.pf, 1) },
-                              { label: "PA", value: fmtPts(r.pa, 1) },
-                              { label: "Avg", value: fmtPts(r.avgPf, 1) },
-                              { label: "Playoffs", value: String(r.playoffApps), sub: r.playoffWins + r.playoffLosses ? `${r.playoffWins}-${r.playoffLosses} W-L` : undefined },
-                              { label: "Best", value: r.bestFinish ? ordinal(r.bestFinish) : "—", sub: `${r.titles} title${r.titles === 1 ? "" : "s"}` },
-                            ]}
-                          />
-                          {m.userId && (
-                            <div className="mt-2">
-                              <MoreLink href={`/managers/${m.userId}`}>Profile</MoreLink>
-                            </div>
-                          )}
-                        </ExpandRow>
-                      );
-                    })}
-                  </ul>
-                  {/* md+: the full table */}
-                  <div className={cn("hidden overflow-x-auto md:block", allTime.length > 16 && "max-h-[75vh] overflow-y-auto")}>
-                    <table className="tbl w-full">
-                      <thead className="sticky top-0 z-10">
-                        <tr>
-                          <th className="w-8 !text-center">#</th>
-                          <th className="text-left">Manager</th>
-                          <th className="num">Seasons</th>
-                          <th className="num">W-L-T</th>
-                          <th className="num">Win %</th>
-                          <th className="num">PF</th>
-                          <th className="num">PA</th>
-                          <th className="num">Avg</th>
-                          <th className="num">Playoffs</th>
-                          <th className="num">Playoff W-L</th>
-                          <th className="num">Titles</th>
-                          <th className="num">Best</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {allTime.map((r, i) => {
-                          const m = who(r.key);
-                          return (
-                            <tr key={r.key} className={cn(r.key === myKey && "row-mine")}>
-                              <td className="text-center text-muted">{i + 1}</td>
-                              <td className="min-w-[180px]">
-                                <ManagerChip m={m} size={26} />
-                                {!m.isMember && (
-                                  <Badge variant="status" tone="faint" className="ml-8 mt-0.5">
-                                    Former
-                                  </Badge>
-                                )}
-                              </td>
-                              <td className="num">{r.seasons}</td>
-                              <td className="num font-bold">{fmtRecord(r.wins, r.losses, r.ties)}</td>
-                              <td className="num">{pct3(r.pct)}</td>
-                              <td className="num">{fmtPts(r.pf, 1)}</td>
-                              <td className="num">{fmtPts(r.pa, 1)}</td>
-                              <td className="num">{fmtPts(r.avgPf, 1)}</td>
-                              <td className="num">{r.playoffApps}</td>
-                              <td className="num">{r.playoffWins + r.playoffLosses ? `${r.playoffWins}-${r.playoffLosses}` : "—"}</td>
-                              <td className="num font-bold">
-                                {r.titles ? (
-                                  <span className="inline-flex items-center gap-0.5">
-                                    <Icon name="trophy" size={12} className="text-gold" /> {r.titles}
-                                  </span>
-                                ) : (
-                                  "0"
-                                )}
-                              </td>
-                              <td className="num">{r.bestFinish ? ordinal(r.bestFinish) : "—"}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </SectionBar>
+            {/* ── All-Time Standings: while the league has one season it repeats that season's standings, so it waits
+                 behind a closed bar until a second season exists (I-174) ── */}
+            {oneSeason ? (
+              <Collapsible variant="bar" summary="All-Time Standings" meta={<BarTotal label="Managers" value={allTime.length} />}>
+                <p className="pb-2 text-footnote text-muted">{ALL_TIME_INFO}</p>
+                {allTimeBody}
+              </Collapsible>
+            ) : (
+              <SectionBar title="All-Time Standings" value={<BarTotal label="Managers" value={allTime.length} />} info={ALL_TIME_INFO} infoTitle="About All-Time Standings">
+                {allTimeBody}
+              </SectionBar>
+            )}
           </div>
 
           <aside className="min-w-0 space-y-6">
@@ -457,7 +494,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                     const m = who(r.key);
                     return (
                       <li key={r.key} className="flex min-h-16 items-center gap-3 py-2">
-                        <ManagerChip m={m} size={32} className="min-w-0 flex-1 text-callout" />
+                        <ManagerChip m={m} size={32} openLine={!m.userId ? openTeamLine(m.team?.id) : undefined} className="min-w-0 flex-1 text-callout" />
                         <span className="numeral flex shrink-0 items-center gap-2.5 text-headline text-ink">
                           {r.titles > 0 && (
                             <span className="inline-flex items-center gap-0.5" title={`${r.titles} × ${trophy}`}>
@@ -500,7 +537,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         (!anyGames ? (
           <EmptyState title="No Completed Games Yet">Records are set as soon as the first matchups go final.</EmptyState>
         ) : (
-          <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
             <RecordList title="Highest Score" rows={book.highest} />
             <RecordList title="Lowest Score" rows={book.lowest} />
             <RecordList title="Biggest Blowouts" rows={book.blowouts} unit="Margin" />
@@ -553,7 +590,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             {inProgress ? " · in progress" : ""}
                           </span>
                         </span>
-                        {block.record ? <NumCol label="Record" value={fmtRecord(r.wins, r.losses, r.ties)} /> : <NumCol label="PF" value={fmtPts(r.pointsFor, 1)} wide />}
+                        {block.record ? <NumCol label="Record" value={record(r.wins, r.losses, r.ties)} /> : <NumCol label="PF" value={fmtPts(r.pointsFor, 1)} wide />}
                       </li>
                     );
                   })}
@@ -567,6 +604,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <>
           {history.seasons.length > 1 && (
             <SegmentedLinks
+              variant="switch"
               className="mb-4"
               ariaLabel="Season"
               active={String(seasonSel)}
@@ -603,13 +641,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <span className="flex min-w-0 items-baseline">
                                 <TeamName team={r.team} manager={m.userId ? null : undefined} className="text-subhead font-bold text-ink" />
                                 {mine && <YouTag />}
+                                {!m.userId && <OpenTag />}
                               </span>
                               <span className="block truncate text-footnote text-muted">
-                                {m.name}
+                                {m.userId ? m.name : openTeamLine(r.team.id)}
                                 {bracket.has(r.team.id) ? " · Playoffs" : ""}
                               </span>
                             </span>
-                            <NumCol label="Record" value={fmtRecord(r.wins, r.losses, r.ties)} />
+                            <NumCol label="Record" value={record(r.wins, r.losses, r.ties)} />
                           </>
                         }
                       >
@@ -635,17 +674,20 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         key={t.id}
                         summary={
                           <>
-                            <span className="numeral w-8 shrink-0 text-center text-headline text-muted">{t.finalRank ? ordinal(t.finalRank) : "—"}</span>
+                            <span className="t-figure w-8 shrink-0 text-center text-rank text-muted">{t.finalRank ? ordinal(t.finalRank) : "—"}</span>
                             {team ? <TeamLogo team={team} size={40} round /> : <Avatar name={t.teamName} size={40} />}
                             <span className="min-w-0 flex-1">
-                              <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="block truncate text-subhead font-bold text-ink" />
+                              <span className="flex min-w-0 items-baseline">
+                                <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="truncate text-subhead font-bold text-ink" />
+                                {!m.userId && <OpenTag />}
+                              </span>
                               <span className="block truncate text-footnote text-muted">
-                                {m.name}
+                                {m.userId ? m.name : "No manager"}
                                 {t.champion ? " · Champion" : t.runnerUp ? " · Runner-up" : t.madePlayoffs ? " · Playoffs" : ""}
                               </span>
                             </span>
                             {t.champion && <Icon name="trophy" size={18} className="shrink-0 text-gold" title="Champion" />}
-                            <NumCol label="Record" value={fmtRecord(t.wins, t.losses, t.ties)} />
+                            <NumCol label="Record" value={record(t.wins, t.losses, t.ties)} />
                           </>
                         }
                       >
@@ -657,7 +699,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                             { label: "Reg. Season", value: t.regularSeasonRank ? ordinal(t.regularSeasonRank) : "—" },
                           ]}
                         />
-                        {t.notes && <p className="mt-2 text-footnote text-muted">{t.notes}</p>}
+                        {t.notes && <p className="mt-2 text-footnote text-muted">{dashRecords(t.notes)}</p>}
                       </ExpandRow>
                     );
                   })}
@@ -670,7 +712,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <tr>
                     <th className="w-10 !text-center">{isLive ? "Rank" : "Finish"}</th>
                     <th className="text-left">Team</th>
-                    <th className="num">W-L-T</th>
+                    <th className="num">W–L–T</th>
                     <th className="num">PF</th>
                     <th className="num">PA</th>
                     <th className="num">{isLive ? "Streak" : "Reg. Season"}</th>
@@ -689,12 +731,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <Link href={`/teams/${r.team.id}`} className="flex items-center gap-2 [@media(hover:hover)]:hover:underline">
                                 <TeamLogo team={r.team} size={24} />
                                 <span className="min-w-0">
-                                  <TeamName team={r.team} manager={m.userId ? null : undefined} className="block truncate font-bold" />
-                                  <span className="block truncate text-footnote text-muted">{m.name}</span>
+                                  <span className="flex min-w-0 items-baseline">
+                                    <TeamName team={r.team} manager={m.userId ? null : undefined} className="truncate font-bold" />
+                                    {!m.userId && <OpenTag />}
+                                  </span>
+                                  <span className="block truncate text-footnote text-muted">{m.userId ? m.name : openTeamLine(r.team.id)}</span>
                                 </span>
                               </Link>
                             </td>
-                            <td className="num font-bold">{fmtRecord(r.wins, r.losses, r.ties)}</td>
+                            <td className="num font-bold">{record(r.wins, r.losses, r.ties)}</td>
                             <td className="num">{fmtPts(r.pointsFor, 1)}</td>
                             <td className="num">{fmtPts(r.pointsAgainst, 1)}</td>
                             <td className="num">{r.streak || "—"}</td>
@@ -720,18 +765,21 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <div className="flex items-center gap-2">
                                 {team ? <TeamLogo team={team} size={24} /> : <Avatar name={t.teamName} size={24} />}
                                 <span className="min-w-0">
-                                  <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="block truncate font-bold" />
-                                  <span className="block truncate text-footnote text-muted">{m.name}</span>
+                                  <span className="flex min-w-0 items-baseline">
+                                    <TeamName team={{ name: t.teamName }} manager={prefixBeside(m)} className="truncate font-bold" />
+                                    {!m.userId && <OpenTag />}
+                                  </span>
+                                  <span className="block truncate text-footnote text-muted">{m.userId ? m.name : "No manager"}</span>
                                 </span>
                               </div>
                             </td>
-                            <td className="num font-bold">{fmtRecord(t.wins, t.losses, t.ties)}</td>
+                            <td className="num font-bold">{record(t.wins, t.losses, t.ties)}</td>
                             <td className="num">{fmtPts(t.pointsFor, 1)}</td>
                             <td className="num">{fmtPts(t.pointsAgainst, 1)}</td>
                             <td className="num">{t.regularSeasonRank ? ordinal(t.regularSeasonRank) : "—"}</td>
                             <td>
                               {t.champion ? (
-                                <Badge variant="status" tone="gold">
+                                <Badge variant="status" icon={<Icon name="trophy" size={11} filled className="shrink-0 text-gold" />}>
                                   Champion
                                 </Badge>
                               ) : t.runnerUp ? (
@@ -745,7 +793,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               ) : (
                                 <span className="text-footnote text-muted">—</span>
                               )}
-                              {t.notes && <span className="ml-1 text-footnote text-muted">{t.notes}</span>}
+                              {t.notes && <span className="ml-1 text-footnote text-muted">{dashRecords(t.notes)}</span>}
                             </td>
                           </tr>
                         );
@@ -764,6 +812,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           </SectionBar>
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

@@ -296,7 +296,7 @@ export async function loadTradeAssets(leagueId: string): Promise<AssetTeam[]> {
       secondaryColor: t.secondaryColor,
       managerName: t.owner?.name ?? null,
       manager: managerFirstName(t),
-      record: row ? record(row.wins, row.losses, row.ties) : "0-0",
+      record: row ? record(row.wins, row.losses, row.ties) : "0–0",
       rank: row?.rank ?? 0,
       outlook: values.outlooks[t.id] ?? "balanced",
       faabBalance: t.faabBalance,

@@ -1,5 +1,139 @@
 // League navigation config, shared by the desktop section bar (MAIN_NAV), the phone ⋯ sheet and the phone tab bar
-// (PHONE_TABS). Pure data and helpers only (no React), so it can be unit tested and imported from server code.
+// (PHONE_TABS), plus the one route → page name map (PAGE_TITLES) that the menus, CommishNav, ResearchTabs, PageHeader
+// titles and page metadata read, so a destination has one name everywhere. Pure data and helpers only (no React),
+// so it can be unit tested and imported from server code.
+
+// ───────── Page names ─────────
+
+/**
+ * A page's one name. `title`: its PageHeader title, its metadata title and its label in every menu. `short`: the
+ * scrolled phone top bar's title when the full one is wider than the bar's centred slot (114px at 360 in 17px caps),
+ * and the label in a tab row of sibling pages (CommishNav: "League Settings" → "Settings").
+ */
+export interface PageName {
+  title: string;
+  short?: string;
+}
+
+/**
+ * Every fixed route's name, by path (no query, no trailing slash). Pages named by their data — a team (the Roster
+ * switcher, /teams/<id>), a player, a manager, a trade, a draft room, the League hub (the league's name) — are not
+ * listed; Research's sub-tabs are in RESEARCH_PAGES (the section page itself is "Research").
+ */
+export const PAGE_TITLES = {
+  // Roster
+  "/team": { title: "Roster" },
+  "/team/insights": { title: "Lineup Insights", short: "Insights" },
+  "/team/contracts": { title: "Contracts & Cap", short: "Contracts" },
+  "/team/picks": { title: "Draft Picks", short: "Picks" },
+  "/team/keepers": { title: "Keepers" },
+  "/teams": { title: "All Teams" },
+  "/teams/grid": { title: "Roster Grid" },
+  // Research (one PageHeader over its seven sub-tabs)
+  "/research": { title: "Research" },
+  // Scoring
+  "/scoring": { title: "Scores" },
+  "/scoring/my": { title: "My Matchup", short: "Matchup" },
+  "/scoring/nfl": { title: "NFL Games" },
+  "/schedule": { title: "Schedule" },
+  // Standings
+  "/standings": { title: "Standings" },
+  "/standings/breakdown": { title: "Standings Breakdown", short: "Breakdown" },
+  "/standings/power": { title: "Power Rankings", short: "Power" },
+  "/playoffs": { title: "Playoff Bracket", short: "Bracket" },
+  // Moves, trades and transactions
+  "/moves": { title: "Moves" },
+  "/trades/new": { title: "Propose a Trade", short: "Propose" },
+  "/trades/calculator": { title: "Trade Calculator", short: "Calculator" },
+  "/trades/block": { title: "Trade Block", short: "Block" },
+  "/trades/history": { title: "Trade History", short: "History" },
+  "/transactions": { title: "Transactions" },
+  "/waivers": { title: "Waivers & Budget", short: "Waivers" },
+  // Draft
+  "/draft": { title: "Draft Center" },
+  "/draft/rookie": { title: "Rookie Draft Room", short: "Draft Room" },
+  "/draft/auction": { title: "Auction Room" },
+  "/draft/board": { title: "My Big Board" },
+  "/draft/results": { title: "Draft Results", short: "Results" },
+  "/draft/lottery": { title: "Draft Lottery", short: "Lottery" },
+  "/rookies": { title: "Rookie Rankings", short: "Rookies" },
+  // League
+  "/chat": { title: "Message Board" },
+  "/managers": { title: "Managers" },
+  "/rules": { title: "Rules" },
+  "/rules/suggestions": { title: "Rule Suggestions", short: "Suggestions" },
+  "/recaps": { title: "Weekly Recaps", short: "Recaps" },
+  "/history": { title: "History" },
+  "/notifications": { title: "Notifications" },
+  // Account (outside every tab and section)
+  "/settings/profile": { title: "Profile & Team", short: "Profile" },
+  "/settings/notifications": { title: "Alert Settings", short: "Alerts" },
+  // Commissioner (CommishNav shows the short names, in COMMISH_PAGES order)
+  "/commissioner": { title: "Commissioner", short: "Home" },
+  "/commissioner/settings": { title: "League Settings", short: "Settings" },
+  "/commissioner/settings/scoring": { title: "Scoring Rules", short: "Scoring" },
+  "/commissioner/members": { title: "Members" },
+  "/commissioner/rosters": { title: "Rosters" },
+  "/commissioner/trades": { title: "Trade Review", short: "Trades" },
+  "/commissioner/schedule": { title: "Schedule" },
+  "/commissioner/season": { title: "Season" },
+  "/commissioner/system": { title: "System" },
+  "/commissioner/feedback": { title: "Feedback" },
+  "/commissioner/import": { title: "Import League", short: "Import" },
+  "/commissioner/import/accuracy": { title: "Import Accuracy", short: "Accuracy" },
+} as const satisfies Record<string, PageName>;
+
+export type PagePath = keyof typeof PAGE_TITLES;
+
+/** The page name for a path (query, hash and a trailing slash ignored), or null for a page named by its data. */
+export function pageName(path: string): PageName | null {
+  return (PAGE_TITLES as Record<string, PageName>)[normalizePath(path)] ?? null;
+}
+
+/** One page of an ordered family (Research's sub-tabs, the commissioner's pages): its menu key, address and name. */
+export interface FamilyPage extends PageName {
+  key: string;
+  href: string;
+  /** what the page holds (menu sub-line) */
+  description?: string;
+}
+
+/**
+ * Research's seven sub-tabs, in strip order (ResearchTabs and the desktop Research menu read this). The section
+ * itself is "Research" (PAGE_TITLES["/research"]); a sub-page's metadata title is "<tab> · Research". Keys keep the
+ * desktop menu's old "players.*" ids.
+ */
+export const RESEARCH_PAGES: readonly FamilyPage[] = [
+  { key: "players.news", title: "News", href: "/research", description: "Latest headlines and analysis" },
+  { key: "players.injuries", title: "Injuries", href: "/research/injuries", description: "League-wide injury tracker" },
+  { key: "players.all", title: "Stats", href: "/research/stats", description: "Search every NFL player" },
+  { key: "players.rankings", title: "Rankings", href: "/research/rankings", description: "Dynasty, rest-of-season and weekly ranks" },
+  { key: "players.trends", title: "Trends", href: "/research/trends", description: "Most added / dropped, hot & cold" },
+  { key: "players.adp", title: "ADP", href: "/research/adp", description: "Where dynasty startup drafts take each player" },
+  { key: "players.depth-charts", title: "Depth Charts", href: "/research/depth-charts", description: "Every NFL team's depth chart" },
+];
+
+/** Injuries grouped by game: this week's Out, Doubtful and Questionable players (the old Inactives view). */
+export const OUT_AND_QUESTIONABLE = "/research/injuries?by=game";
+
+const commish = (key: string, href: PagePath, description: string): FamilyPage => ({ key, href, description, ...PAGE_TITLES[href] });
+
+/** The commissioner's pages in one order everywhere (CommishNav's strip shows `short ?? title`; the desktop menu `title`). */
+export const COMMISH_PAGES: readonly FamilyPage[] = [
+  commish("commish.home", "/commissioner", "Needs attention, shortcuts and recent actions"),
+  commish("commish.settings", "/commissioner/settings", "Every league rule, with version history"),
+  commish("commish.scoring", "/commissioner/settings/scoring", "Points for every stat, bonuses and presets"),
+  commish("commish.members", "/commissioner/members", "Managers, invites and dues"),
+  commish("commish.rosters", "/commissioner/rosters", "Contracts, adds, drops and picks for any team"),
+  commish("commish.trades", "/commissioner/trades", "Approve, veto or reverse trades · every action is logged"),
+  commish("commish.schedule", "/commissioner/schedule", "Matchups and score adjustments"),
+  commish("commish.season", "/commissioner/season", "League phase, league week, keeper window and rollover"),
+  commish("commish.system", "/commissioner/system", "Jobs, data feeds, email and the action log"),
+  commish("commish.feedback", "/commissioner/feedback", "Reports sent with Send Feedback"),
+  commish("commish.import", "/commissioner/import", "Bring in rosters, scores and picks from a league file"),
+];
+
+// ───────── Desktop sections ─────────
 
 /** A desktop section's child link. `key` is stable across wording / href changes (tests pin the keys, not labels). */
 export interface NavChild {
@@ -10,11 +144,11 @@ export interface NavChild {
 }
 
 export interface NavItem {
-  /** Stable id (e.g. "players"); children use "<section>.<child>" (e.g. "players.free-agents"). */
+  /** Stable id (e.g. "players"); children use "<section>.<child>" (e.g. "players.news"). */
   key: string;
   label: string;
   href: string;
-  /** path prefixes that mark this tab active */
+  /** path prefixes that mark this tab active ("…$" = that path exactly) */
   match?: string[];
   children?: NavChild[];
   commishOnly?: boolean;
@@ -28,55 +162,53 @@ export interface NavItem {
  */
 export const LANDING = "/team";
 
-/** The League hub (Stage 3): the desktop "Home" item and the phone League tab open it. */
+/** The League hub (Stage 3): the desktop League section, the logo / wordmark and the phone League tab open it. */
 export const LEAGUE_HUB = "/league";
 
+/** A child named by the title map: its label is the page's title. */
+const page = (key: string, href: PagePath, description?: string): NavChild => ({ key, label: PAGE_TITLES[href].title, href, ...(description ? { description } : {}) });
+const family = (p: FamilyPage): NavChild => ({ key: p.key, label: p.title, href: p.href, ...(p.description ? { description: p.description } : {}) });
+
 export const MAIN_NAV: NavItem[] = [
-  // "Home" is the League hub (the label stays "Home" on desktop); it lights on /league exactly ("$" = exact)
-  { key: "home", label: "Home", href: LEAGUE_HUB, match: ["/league$"] },
+  // no "Home": the League section and the logo own the League hub (/league)
   {
     key: "roster",
     label: "Roster",
     href: "/team",
     match: ["/team"],
     children: [
-      { key: "roster.lineup", label: "Roster & Lineup", href: "/team", description: "Set your starters, view stats" },
-      { key: "roster.insights", label: "Lineup Insights", href: "/team/insights", description: "Start/sit help, injury & bye alerts" },
-      { key: "roster.contracts", label: "Contracts & Cap", href: "/team/contracts", description: "Salaries, years, cap space" },
-      { key: "roster.picks", label: "Draft Picks", href: "/team/picks", description: "Your rookie picks (3 years)" },
-      { key: "roster.keepers", label: "Keepers", href: "/team/keepers", description: "End-of-year keeper designations" },
-      { key: "roster.all-teams", label: "All Teams", href: "/teams", description: "Every roster in the league" },
-      { key: "roster.grid", label: "Roster Grid", href: "/teams/grid", description: "Every roster side by side" },
+      page("roster.lineup", "/team", "Set your lineup, view stats"),
+      page("roster.insights", "/team/insights", "Start/sit help, injury & bye alerts"),
+      page("roster.contracts", "/team/contracts", "Salaries, years, cap space"),
+      page("roster.picks", "/team/picks", "Your rookie picks (3 years)"),
+      page("roster.keepers", "/team/keepers", "End-of-year keeper designations"),
+      page("roster.all-teams", "/teams", "Every roster in the league"),
+      page("roster.grid", "/teams/grid", "Every roster side by side"),
     ],
   },
   {
-    // Stage 4: the Players section opens Research (/research/stats = every player); Free Agents opens Moves › Waivers
+    // the Research tab's seven sub-tabs (the key stays "players" for tests); Free Agents lives under Transactions and
+    // Rookie Rankings under Draft
     key: "players",
-    label: "Players",
-    href: "/research/stats",
-    match: ["/research", "/players", "/news", "/injuries", "/rookies"],
+    label: PAGE_TITLES["/research"].title,
+    href: "/research",
+    match: ["/research", "/players", "/news", "/injuries"],
     children: [
-      { key: "players.all", label: "All Players", href: "/research/stats", description: "Search every NFL player" },
-      { key: "players.free-agents", label: "Free Agents", href: "/moves?seg=waivers", description: "Add players & place waiver bids" },
-      { key: "players.rankings", label: "Player Rankings", href: "/research/rankings", description: "Dynasty, rest-of-season and weekly ranks" },
-      { key: "players.trends", label: "Roster Trends", href: "/research/trends", description: "Most added / dropped, hot & cold" },
-      { key: "players.depth-charts", label: "Depth Charts", href: "/research/depth-charts", description: "Every NFL team's depth chart" },
-      { key: "players.news", label: "Player News", href: "/research", description: "Latest headlines and analysis" },
-      { key: "players.injuries", label: "Injury Report", href: "/research/injuries", description: "League-wide injury tracker" },
-      { key: "players.inactives", label: "Out & Questionable", href: "/research/injuries?view=inactives", description: "This week's injury designations and lineup risk" },
-      { key: "players.rookies", label: "Rookie Rankings", href: "/rookies", description: "Updated through the offseason" },
+      ...RESEARCH_PAGES.map(family),
+      { key: "players.inactives", label: "Out & Questionable", href: OUT_AND_QUESTIONABLE, description: "This week's injury designations and lineup risk" },
     ],
   },
   {
+    // the phone Matchup tab: Scores, my matchup, NFL games and the schedule
     key: "scoring",
     label: "Scoring",
     href: "/scoring",
     match: ["/scoring", "/schedule"],
     children: [
-      { key: "scoring.scoreboard", label: "Live Scoreboard", href: "/scoring", description: "Every matchup this week" },
-      { key: "scoring.my-matchup", label: "My Matchup", href: "/scoring/my", description: "Head-to-head live scoring" },
-      { key: "scoring.nfl", label: "NFL Games", href: "/scoring/nfl", description: "Kickoffs, live scores and finals by week" },
-      { key: "scoring.schedule", label: "Schedule", href: "/schedule", description: "Full season schedule" },
+      page("scoring.scoreboard", "/scoring", "Every matchup this week, live"),
+      page("scoring.my-matchup", "/scoring/my", "Head-to-head live scoring"),
+      page("scoring.nfl", "/scoring/nfl", "Kickoffs, live scores and finals by week"),
+      page("scoring.schedule", "/schedule", "Full season schedule"),
     ],
   },
   {
@@ -85,63 +217,67 @@ export const MAIN_NAV: NavItem[] = [
     href: "/standings",
     match: ["/standings", "/playoffs"],
     children: [
-      { key: "standings.standings", label: "Standings", href: "/standings" },
-      { key: "standings.breakdown", label: "Standings Breakdown", href: "/standings/breakdown", description: "Division tables and the schedule grid" },
-      { key: "standings.power", label: "Power Rankings", href: "/standings/power" },
-      { key: "standings.playoffs", label: "Playoff Bracket & Odds", href: "/playoffs", description: "Updated daily" },
+      page("standings.standings", "/standings"),
+      page("standings.breakdown", "/standings/breakdown", "Division tables and the schedule grid"),
+      page("standings.power", "/standings/power"),
+      page("standings.playoffs", "/playoffs", "Seeds, bracket and playoff odds, updated daily"),
     ],
   },
   {
-    // Stage 4: the Trade Center is Moves › Trades. /moves lights this section only on its Trades segment (activeSectionKey)
+    // the Trade Center is Moves › Trades. /moves lights this section only on its Trades segment (activeSectionKey)
     key: "trades",
     label: "Trades",
     href: "/moves?seg=trades",
     match: ["/trades", "/moves"],
     children: [
-      { key: "trades.center", label: "Trade Center", href: "/moves?seg=trades", description: "Offers sent & received" },
-      { key: "trades.propose", label: "Propose a Trade", href: "/trades/new" },
-      { key: "trades.calculator", label: "Trade Calculator", href: "/trades/calculator", description: "Value with salary, picks & injuries" },
-      { key: "trades.block", label: "Trade Block", href: "/trades/block" },
-      { key: "trades.history", label: "Trade History", href: "/trades/history" },
+      { key: "trades.center", label: "Trades", href: "/moves?seg=trades", description: "Offers sent & received" },
+      page("trades.propose", "/trades/new"),
+      page("trades.calculator", "/trades/calculator", "Value with salary, picks & injuries"),
+      page("trades.block", "/trades/block"),
+      page("trades.history", "/trades/history"),
     ],
   },
   {
+    // Moves › Waivers (/moves, /moves?seg=waivers) lights this section too, like /waivers (activeSectionKey)
     key: "transactions",
     label: "Transactions",
     href: "/transactions",
     match: ["/transactions", "/waivers"],
     children: [
-      { key: "transactions.log", label: "Transaction Log", href: "/transactions" },
-      { key: "transactions.waivers", label: "Waivers & Budget", href: "/waivers", description: "Pending claims and waiver budgets" },
+      page("transactions.log", "/transactions", "Every add, drop, trade and claim"),
+      page("transactions.waivers", "/waivers", "Pending claims and waiver budgets"),
+      // the free-agent list on Moves › Waivers
+      { key: "transactions.free-agents", label: "Free Agents", href: "/moves?seg=waivers", description: "Add players & place waiver bids" },
     ],
   },
   {
     key: "draft",
     label: "Draft",
     href: "/draft",
-    match: ["/draft"],
+    match: ["/draft", "/rookies"],
     children: [
-      { key: "draft.center", label: "Draft Center", href: "/draft" },
-      { key: "draft.rookie", label: "Rookie Draft Room", href: "/draft/rookie" },
-      { key: "draft.auction", label: "Salary Auction Room", href: "/draft/auction" },
-      { key: "draft.board", label: "My Big Board", href: "/draft/board" },
-      { key: "draft.results", label: "Draft Results", href: "/draft/results" },
+      page("draft.center", "/draft"),
+      page("draft.rookie", "/draft/rookie"),
+      page("draft.auction", "/draft/auction", "The salary auction"),
+      page("draft.board", "/draft/board"),
+      page("draft.results", "/draft/results"),
+      page("draft.rookies", "/rookies", "Updated through the offseason"),
     ],
   },
   {
     key: "league",
     label: "League",
-    href: "/league",
+    href: LEAGUE_HUB,
     overviewLabel: "League Hub",
-    // the hub itself lights "Home"; the section lights on its sub-pages
-    match: ["/league/", "/chat", "/managers", "/rules", "/recaps", "/history"],
+    // the hub exactly ("$") and its sub-pages, never /leagues
+    match: ["/league$", "/league/", "/chat", "/managers", "/rules", "/recaps", "/history"],
     children: [
-      { key: "league.chat", label: "League Chat", href: "/chat", description: "Live chat with the league" },
-      { key: "league.managers", label: "Managers", href: "/managers", description: "Profiles & in-depth stats" },
-      { key: "league.rules", label: "League Rules", href: "/rules" },
-      { key: "league.suggestions", label: "Rule Suggestions", href: "/rules/suggestions", description: "Propose & vote on changes" },
-      { key: "league.recaps", label: "Weekly Recaps", href: "/recaps" },
-      { key: "league.history", label: "History & Records", href: "/history" },
+      page("league.chat", "/chat", "Live chat with the league"),
+      page("league.managers", "/managers", "Profiles & in-depth stats"),
+      page("league.rules", "/rules", "The league's rulebook"),
+      page("league.suggestions", "/rules/suggestions", "Propose & vote on changes"),
+      page("league.recaps", "/recaps", "Every week's recap by the League Journalist"),
+      page("league.history", "/history", "Champions, records and past seasons"),
     ],
   },
   {
@@ -150,19 +286,7 @@ export const MAIN_NAV: NavItem[] = [
     href: "/commissioner",
     match: ["/commissioner"],
     commishOnly: true,
-    children: [
-      { key: "commish.home", label: "Commissioner Home", href: "/commissioner" },
-      { key: "commish.settings", label: "League Settings", href: "/commissioner/settings" },
-      { key: "commish.scoring", label: "Scoring Rules", href: "/commissioner/settings/scoring" },
-      { key: "commish.members", label: "Members & Invites", href: "/commissioner/members" },
-      { key: "commish.import", label: "Import League", href: "/commissioner/import", description: "Bring in rosters, scores and picks from a league file" },
-      { key: "commish.rosters", label: "Rosters & Contracts", href: "/commissioner/rosters" },
-      { key: "commish.trades", label: "Trades Review", href: "/commissioner/trades" },
-      { key: "commish.schedule", label: "Schedule & Scores", href: "/commissioner/schedule" },
-      { key: "commish.season", label: "Season & Phases", href: "/commissioner/season" },
-      { key: "commish.system", label: "Emails & Jobs", href: "/commissioner/system" },
-      { key: "commish.feedback", label: "Feedback Inbox", href: "/commissioner/feedback", description: "Reports sent with Send feedback" },
-    ],
+    children: COMMISH_PAGES.map(family),
   },
 ];
 
@@ -179,8 +303,8 @@ export function navItemActive(item: NavItem, path: string): boolean {
 /**
  * The child link that matches the current page best, for highlighting in the desktop menus and the phone ⋯ sheet:
  * the exact path, else the longest path prefix. A child whose href carries a query (`/moves?seg=trades`,
- * `/research/injuries?view=inactives`) matches only with `search` given, on its exact path with every one of its
- * params present in the page's query, and then beats its plain path. Without `search`, query hrefs never win (older
+ * `/research/injuries?by=game`) matches only with `search` given, on its exact path with every one of its params
+ * present in the page's query, and then beats its plain path. Without `search`, query hrefs never win (older
  * callers). `path` may carry its own query; `search` adds to it. The Moves page's default segment counts as given
  * (`/moves` = `/moves?seg=waivers`).
  */
@@ -193,7 +317,7 @@ export function activeChildHref(links: { href: string }[], path: string, search?
     const [hp, hq] = l.href.split("?");
     let score = -1;
     if (hq !== undefined) {
-      if (q && hp === p && [...new URLSearchParams(hq)].every(([k, v]) => q.get(k) === v)) score = 100_000 + l.href.length;
+      if (q && hp === p && queryHas(q, hq)) score = 100_000 + l.href.length;
     } else if (hp === "/" ? p === "/" : p === hp || p.startsWith(hp + "/")) score = hp.length;
     if (score > bestScore) {
       best = l.href;
@@ -203,9 +327,14 @@ export function activeChildHref(links: { href: string }[], path: string, search?
   return best;
 }
 
+/** Whether every param of the query string `want` ("a=1&b=2") is in `q` with that value. */
+function queryHas(q: URLSearchParams, want: string): boolean {
+  return [...new URLSearchParams(want)].every(([k, v]) => q.get(k) === v);
+}
+
 /** The page's query: the one inside `path` (if any) plus `search`, with the Moves default segment filled in. */
 function pageQuery(path: string, search = ""): URLSearchParams {
-  const inPath = (path.split("#")[0].split("?")[1] ?? "");
+  const inPath = path.split("#")[0].split("?")[1] ?? "";
   const q = new URLSearchParams(inPath);
   for (const [k, v] of new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)) q.set(k, v);
   if (normalizePath(path) === MOVES && q.get("seg") !== "trades") q.set("seg", "waivers");
@@ -217,14 +346,15 @@ export const MOVES = "/moves";
 
 /**
  * The desktop section that is current (its tab underlined; the ⋯ sheet opens it), reading the query too:
- * `/moves?seg=trades` → Trades; `/moves` on Waivers (`seg=waivers` or no `seg`, the default segment) → Players (Free
- * Agents lives there); every other page by the sections' `match` lists (`navItemActive`), so `/research/**` → Players and
- * `/waivers` → Transactions. `items` defaults to every section; null when none matches (e.g. /settings/profile).
+ * `/moves?seg=trades` → Trades; `/moves` on Waivers (`seg=waivers` or no `seg`, the default segment) → Transactions,
+ * the same section as /waivers (Free Agents lives there); every other page by the sections' `match` lists
+ * (`navItemActive`), so `/research/**` → Research ("players") and `/rookies` → Draft. `items` defaults to every
+ * section; null when none matches (e.g. /settings/profile).
  */
 export function activeSectionKey(path: string, search = "", items: NavItem[] = MAIN_NAV): string | null {
   const p = normalizePath(path);
   if (p === MOVES) {
-    const want = pageQuery(path, search).get("seg") === "trades" ? "trades" : "players";
+    const want = pageQuery(path, search).get("seg") === "trades" ? "trades" : "transactions";
     if (items.some((i) => i.key === want)) return want;
   }
   return items.find((i) => navItemActive(i, p))?.key ?? null;
@@ -237,12 +367,43 @@ export function visibleNav(isCommish: boolean, hiddenHrefs: string[] = []): NavI
   );
 }
 
+// ───────── Shell exceptions ─────────
+
+/**
+ * Pages that already show this week's league games, so the desktop score ticker hides there (I-027): the Scores page,
+ * the schedule's All Games view and the League hub (its This Week module). Exact paths; a query must match too. The
+ * matchup pages (/scoring/my, /scoring/<id>) keep the ticker as their game switcher.
+ */
+export const TICKER_HIDDEN: readonly string[] = ["/scoring", "/schedule?view=all", "/schedule?view=league", LEAGUE_HUB];
+
+/** Whether the score ticker hides on this page (`path` may carry its query; `search` adds to it). */
+export function tickerHidden(path: string, search = ""): boolean {
+  const p = normalizePath(path);
+  const q = pageQuery(path, search);
+  return TICKER_HIDDEN.some((h) => {
+    const [hp, hq] = h.split("?");
+    return hp === p && (hq === undefined || queryHas(q, hq));
+  });
+}
+
+/**
+ * Pages whose header already shows the viewer's own team, so the desktop top bar's team chip hides there (I-032):
+ * the Roster and its sub-pages, the viewer's /teams/<id>, Moves and the viewer's matchup (/scoring/my lands on
+ * /scoring/<myMatchupId>).
+ */
+export function isOwnTeamPage(path: string, opts: { myTeamId?: string | null; myMatchupId?: string | null } = {}): boolean {
+  const p = normalizePath(path);
+  if (p === "/team" || p.startsWith("/team/") || p === MOVES || p === "/scoring/my") return true;
+  if (opts.myTeamId && p === `/teams/${opts.myTeamId}`) return true;
+  return !!opts.myMatchupId && p === `/scoring/${opts.myMatchupId}`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
-// Phone tab bar (below md), Stage 4: Roster · Matchup · Research · Moves · League. Research (/research: News, Stats,
-// Rankings, Depth Charts, Trends, ADP, Injuries) also owns the player pages and the old list addresses that redirect
-// there; Moves (/moves: Waivers · Trades) owns the trade and waiver pages. The League tab opens the League hub
-// (/league) and lights on it and every League sub-page. "/" is a redirect (LANDING), so it lights no tab; /settings/**
-// lights no tab either.
+// Phone tab bar (below md), Stage 4: Roster · Matchup · Research · Moves · League. Research (/research: News,
+// Injuries, Stats, Rankings, Trends, ADP, Depth Charts) also owns the player pages and the old list addresses that
+// redirect there; Moves (/moves: Waivers · Trades) owns the trade and waiver pages; Matchup owns the scoring pages and
+// the schedule (the desktop Scoring section). The League tab opens the League hub (/league) and lights on it and every
+// League sub-page. "/" is a redirect (LANDING), so it lights no tab; /settings/** lights no tab either.
 
 export type TabKey = "roster" | "matchup" | "research" | "moves" | "league";
 
@@ -262,7 +423,7 @@ export const RESEARCH = "/research";
 
 export const PHONE_TABS: PhoneTab[] = [
   { key: "roster", label: "Roster", href: "/team", match: ["/team", "/teams"] },
-  { key: "matchup", label: "Matchup", href: "/scoring/my", match: ["/scoring"] },
+  { key: "matchup", label: "Matchup", href: "/scoring/my", match: ["/scoring", "/schedule"] },
   { key: "research", label: "Research", href: RESEARCH, match: [RESEARCH, "/players", "/news", "/injuries"] },
   { key: "moves", label: "Moves", href: MOVES, match: [MOVES, "/trades", "/waivers"] },
   {
@@ -272,7 +433,6 @@ export const PHONE_TABS: PhoneTab[] = [
     match: [
       "/league",
       "/standings",
-      "/schedule",
       "/playoffs",
       "/draft",
       "/rookies",

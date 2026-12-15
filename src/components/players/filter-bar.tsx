@@ -66,13 +66,14 @@ export function PlayerFilterBar({
 
   return (
     <div className="mb-3 space-y-2.5">
-      <ScrollRow role="tablist" aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      {/* the position chips filter the list: a radio group (one checked), not tabs */}
+      <ScrollRow role="radiogroup" aria-label="Position" className="-mx-4 scroll-px-4 gap-2 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0">
         {positions.map((p) => (
           <button
             key={p}
             type="button"
-            role="tab"
-            aria-selected={filters.pos === p}
+            role="radio"
+            aria-checked={filters.pos === p}
             data-active={filters.pos === p || undefined}
             onClick={() => go({ pos: p, sort: p !== filters.pos && filters.sort.startsWith("stat:") ? "pts" : filters.sort })}
             className={chipClass(filters.pos === p, "md", "min-w-[48px]")}
@@ -156,9 +157,9 @@ export function PlayerFilterBar({
           <button
             type="button"
             onClick={() => start(() => router.push(pathname, { scroll: false }))}
-            className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-control px-3 text-footnote font-semibold text-brand-600 hover:bg-brand-600/[0.08] dark:text-brand-400 sm:col-span-1 sm:ml-auto sm:h-9"
+            className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-control px-3 text-footnote font-semibold text-accent hover:bg-accent/[0.08] sm:col-span-1 sm:ml-auto sm:h-9"
           >
-            <RotateCcw size={14} aria-hidden /> Reset filters
+            <RotateCcw size={14} aria-hidden /> Reset Filters
           </button>
         )}
       </div>

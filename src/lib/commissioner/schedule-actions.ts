@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { publish, topics } from "@/lib/realtime/bus";
 import { teamLabelOf } from "@/lib/manager-names";
 import { refreshWeekMatchups } from "@/lib/scoreboard";
 import { firstWeekAfterLocked, isLockedMatchup, lockedRangeMessage, lockedWeekMessage } from "@/lib/matchup-lock";
@@ -53,12 +54,12 @@ export async function regenerateSchedule(raw: { fromWeek: number; overwriteResul
       await audit(tx, ctx, "schedule.regenerate", {
         targetType: "season",
         targetId: String(ctx.season),
-        details: { summary: `Weeks ${fromWeek}-${last} (${s.matchups.scheduleType.replace(/_/g, " ").toLowerCase()}), ${plan.length} matchups${played ? `, ${played} played results replaced` : ""}` },
+        details: { summary: `Weeks ${fromWeek}–${last} (${s.matchups.scheduleType.replace(/_/g, " ").toLowerCase()}), ${plan.length} matchups${played ? `, ${played} played results replaced` : ""}` },
       });
     });
     for (let w = fromWeek; w <= Math.min(last, ctx.week); w++) await refreshWeekMatchups(ctx.league.id, ctx.season, w, s);
     revalidateSchedule();
-    return { ok: true, message: `Schedule regenerated for Weeks ${fromWeek}-${last} (${plan.length} matchups).` };
+    return { ok: true, message: `Schedule regenerated for Weeks ${fromWeek}–${last} (${plan.length} matchups).` };
   } catch (e) {
     return fail(e);
   }
@@ -194,17 +195,26 @@ export async function recalculateWeek(raw: { week: number }): Promise<ActionResu
   }
 }
 
+// The one League Week control (Commissioner › Season). Any commissioner may pin the week, as the Season page's
+// earlier control allowed; the change is logged and every open page refreshes.
 export async function setWeekOverride(raw: { week: number | null }): Promise<ActionResult> {
   try {
-    const ctx = await requireFullPowers();
+    const ctx = await requireCommish();
     const { week } = z.object({ week: weekSchema.nullable() }).parse(raw);
     if (week !== null && week > lastFantasyWeek(ctx.settings)) return { ok: false, error: `The fantasy season ends in Week ${lastFantasyWeek(ctx.settings)}.` };
+    if (week === ctx.league.weekOverride) return { ok: true, message: "No changes." };
     await db.$transaction(async (tx) => {
       await tx.league.update({ where: { id: ctx.league.id }, data: { weekOverride: week } });
-      await audit(tx, ctx, "league.week_override", { targetType: "league", targetId: ctx.league.id, details: { summary: week === null ? "Following the NFL calendar" : `Pinned to Week ${week}` } });
+      await audit(tx, ctx, "league.week_override", {
+        targetType: "league",
+        targetId: ctx.league.id,
+        details: { summary: week === null ? "Following the NFL calendar" : `Pinned to Week ${week}`, from: ctx.league.weekOverride, to: week },
+      });
     });
     if (week !== null) await refreshWeekMatchups(ctx.league.id, ctx.season, week, ctx.settings).catch(() => {});
+    publish(topics.league(ctx.league.id), "scores.refresh", { week: week ?? ctx.nfl.week });
     revalidateSchedule();
+    revalidatePath("/commissioner/season");
     return { ok: true, message: week === null ? "The league week now follows the NFL calendar." : `League pinned to Week ${week}.` };
   } catch (e) {
     return fail(e);

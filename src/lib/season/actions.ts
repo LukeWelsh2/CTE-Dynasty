@@ -123,26 +123,8 @@ export async function lockKeepersNowAction(): Promise<ActionResult> {
   }
 }
 
-// ───────────────────────────── Week override ─────────────────────────────
-
-const weekSchema = z.object({ week: z.number().int().min(1).max(18).nullable() });
-
-export async function setWeekOverrideAction(input: z.input<typeof weekSchema>): Promise<ActionResult> {
-  const parsed = weekSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Week must be between 1 and 18." };
-  try {
-    const ctx = await assertCommissioner();
-    const { league } = ctx;
-    if (league.weekOverride === parsed.data.week) return { ok: true, message: "No changes." };
-    await db.league.update({ where: { id: league.id }, data: { weekOverride: parsed.data.week } });
-    await audit(league.id, ctx.user.id, "season.week_override", { from: league.weekOverride, to: parsed.data.week });
-    publish(topics.league(league.id), "scores.refresh", { week: parsed.data.week ?? ctx.nfl.week });
-    revalidateAll();
-    return { ok: true, message: parsed.data.week ? `Current week pinned to Week ${parsed.data.week}.` : "The league now follows the NFL week." };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
+// The League Week override is set by setWeekOverride in @/lib/commissioner/schedule-actions (Commissioner › Season):
+// one action writes it, audits from/to, publishes scores.refresh and revalidates Schedule and Season.
 
 // ───────────────────────────── Rollover ─────────────────────────────
 

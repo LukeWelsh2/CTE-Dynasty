@@ -15,7 +15,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/client";
-import { ButtonLink, Note, Skeleton, TeamLogo, TeamName } from "@/components/ui/core";
+import { ButtonLink, Note, SectionBarSkeleton, Skeleton, TeamLogo, TeamName } from "@/components/ui/core";
 import { BarTotal, RosterRow, RosterStat, SectionBar, SlotPill, YouTag, fmtPoints } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { MatchupHeader, type MatchupHeaderSide } from "@/components/ui/matchup-header";
@@ -276,7 +276,7 @@ function GameBody({
     return (
       <div aria-busy="true" aria-label="Loading the game" className="space-y-3">
         <Skeleton className="h-32 w-full rounded-card" />
-        <Skeleton className="h-8 w-full rounded-md" />
+        <SectionBarSkeleton />
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-14 w-full rounded-md" />
         ))}
@@ -331,9 +331,29 @@ function GameBody({
         decimals={decimals}
         className="mt-2"
       />
-      {final && winner && (
-        <p className="mt-2 text-center text-footnote text-muted">
-          <b className="font-bold text-ink">Final</b> · <TeamName team={winner} wrap className="font-medium" /> won by {fmtScore(Math.abs(lScore - rScore), decimals)}
+      {/* the final line gives the margin at callout size (the header already names both teams and the bar shows the
+          winner, I-017); a tie on points names who advanced on the tiebreaker, which only the bar shows otherwise */}
+      {final && (
+        <p className="mx-auto mt-2 max-w-[560px] text-balance text-center text-callout text-muted">
+          <b className="font-bold text-ink">Final</b>
+          {lScore !== rScore ? (
+            <>
+              {" · won by "}
+              <b className="t-figure font-bold text-ink">{fmtScore(Math.abs(lScore - rScore), decimals)}</b>
+            </>
+          ) : (
+            <>
+              {" · tied at "}
+              <b className="t-figure font-bold text-ink">{fmtScore(lScore, decimals)}</b>
+              {winner && (
+                <>
+                  {" · "}
+                  <TeamName team={winner} wrap className="font-medium text-ink" />
+                  {" won the tiebreaker"}
+                </>
+              )}
+            </>
+          )}
         </p>
       )}
       {multi && (
@@ -390,10 +410,7 @@ function PlayersBlock({
     </span>
   );
   const value = live ? (
-    <span className="whitespace-nowrap text-footnote text-muted">
-      <span className="font-label text-label uppercase">Playing:</span> <b className="numeral font-bold text-ink">{s.inProgress}</b> ·{" "}
-      <span className="font-label text-label uppercase">To Play:</span> <b className="numeral font-bold text-ink">{s.yetToPlay}</b>
-    </span>
+    <BarTotal label="Playing" value={s.inProgress} second={{ label: "To Play", value: s.yetToPlay }} />
   ) : pre ? (
     <BarTotal label="Proj" value={s.projected.toFixed(1)} />
   ) : (

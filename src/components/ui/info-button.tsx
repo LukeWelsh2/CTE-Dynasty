@@ -1,5 +1,5 @@
 "use client";
-// ⓘ button (design system v4 §7 "ⓘ info button"): explanations, rules and footnotes live behind it instead of sitting
+// ⓘ button (design system v5 §7 "ⓘ info button"): explanations, rules and footnotes live behind it instead of sitting
 // as paragraphs in the page flow. A tap opens a grey tip IN PLACE, right under the heading it belongs to (bg-sunken,
 // radius 12, 12/16 grey text, bold terms in ink); a second tap (or Escape) closes it. Nothing moves to a sheet.
 //
@@ -51,6 +51,16 @@ function findAnchor(button: HTMLElement): HTMLElement {
   return node;
 }
 
+/**
+ * The button's accessible name: "About <title>" as the title is written ("About NFL Games", "About Marcus - Helmet to
+ * Helmet": no lowercasing, so names and abbreviations survive), never "About about …" (a title that already starts
+ * with "About" keeps one), and "More info" when the title has no words of its own.
+ */
+export function infoLabel(title: React.ReactNode): string {
+  const subject = typeof title === "string" || typeof title === "number" ? String(title).trim().replace(/^about(\s+|$)/i, "").trim() : "";
+  return subject ? `About ${subject}` : "More info";
+}
+
 export function InfoButton({
   title,
   children,
@@ -61,7 +71,7 @@ export function InfoButton({
   /** what the tip explains (read by screen readers before the tip) */
   title: React.ReactNode;
   children: React.ReactNode;
-  /** accessible name of the button (defaults to "About <title>") */
+  /** accessible name of the button (defaults to "About <title>", see infoLabel) */
   label?: string;
   className?: string;
   size?: number;
@@ -90,7 +100,7 @@ export function InfoButton({
     };
   }, [open]);
 
-  const name = label ?? (typeof title === "string" ? `About ${title.toLowerCase()}` : "More info");
+  const name = label ?? infoLabel(title);
 
   return (
     <>
@@ -114,7 +124,8 @@ export function InfoButton({
         }}
         className={[
           // a 24px box around the 16px glyph (layout stays 16 tall), grown to a 44px hit area
-          "relative -my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle text-muted transition-colors duration-150 after:absolute after:-inset-2.5 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 active:opacity-50 aria-expanded:text-brand-600 dark:aria-expanded:text-brand-400 [@media(hover:hover)]:hover:text-brand-600 dark:[@media(hover:hover)]:hover:text-brand-400",
+          // upright and untracked inside a leaning or caps head
+          "relative -my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle not-italic tracking-normal text-muted transition-colors duration-150 after:absolute after:-inset-2.5 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:opacity-50 aria-expanded:text-accent [@media(hover:hover)]:hover:text-accent",
           className,
         ]
           .filter(Boolean)
@@ -138,7 +149,7 @@ export function InfoButton({
                 buttonRef.current?.focus();
               }
             }}
-            className="my-2 block rounded-bcard bg-sunken px-4 py-3 text-left text-xs font-normal normal-case leading-4 tracking-normal text-muted [text-wrap:pretty] [&_a]:text-brand-600 [&_a]:underline-offset-2 hover:[&_a]:underline dark:[&_a]:text-brand-400 [&_b]:font-bold [&_b]:text-ink [&_li+li]:mt-1 [&_p+p]:mt-2 [&_strong]:font-bold [&_strong]:text-ink"
+            className="my-2 block rounded-bcard bg-sunken px-4 py-3 text-left font-sans text-footnote font-normal normal-case not-italic tracking-normal text-muted [text-wrap:pretty] [&_a]:text-accent [&_a]:underline-offset-2 hover:[&_a]:underline [&_b]:font-bold [&_b]:text-ink [&_li+li]:mt-1 [&_p+p]:mt-2 [&_strong]:font-bold [&_strong]:text-ink"
           >
             <span className="sr-only">{title}: </span>
             {children}

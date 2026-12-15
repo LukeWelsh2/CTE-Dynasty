@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "../forms";
 import { safeAppPath } from "@/lib/feedback/logic";
 
-export const metadata = { title: "Sign in" };
+export const metadata = { title: "Sign In" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   if (await getCurrentUser()) redirect("/");

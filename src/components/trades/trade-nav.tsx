@@ -1,6 +1,10 @@
-// Section navigation + league trade-rules strip shared by every trade page, the pure (client-safe) cap wording and
-// drop math the trade pages and the accept dialog share, and the rows of the Trade Rules sheet (tradeRulesSheetData).
+// The trade pages' sibling row (TradesNav: Propose · Calculator · Block · History, the MAIN_NAV short names), the
+// league trade-rules strip of /trades/new (the one trading-window notice, I-075), the pure (client-safe) cap wording and
+// drop math the trade pages and the accept dialog share, and the facts of the Trade Rules and Trading Is Closed sheets
+// (tradeRulesSheetData, tradingClosedData).
+import Link from "next/link";
 import { Ban, CalendarClock, Gavel, Lock, Scale, ShieldCheck, Ticket, Timer, DollarSign, Users } from "lucide-react";
+import { pageName } from "@/components/layout/nav-config";
 import { InfoButton, TabLinks } from "@/components/ui/core";
 import type { TradeRulesSummary } from "@/lib/trades/assets";
 import type { LeagueSettings } from "@/lib/settings/schema";
@@ -39,23 +43,37 @@ export function acceptDropTally(candidates: readonly AcceptDropCap[], dropIds: r
   };
 }
 
-export function TradesNav({ active, showBlock, isCommish, counts }: { active: string; showBlock: boolean; isCommish?: boolean; counts?: { received?: number } }) {
+/**
+ * A trade page's tab name: its MAIN_NAV short name ("Calculator"), else `short` ("Block": "Trade Block" would push the
+ * four tabs past a 360px phone's width, segmentedFits).
+ */
+function navLabel(path: "/trades/new" | "/trades/calculator" | "/trades/block" | "/trades/history", short: string): string {
+  return pageName(path)?.short ?? short;
+}
+
+/**
+ * The sibling row of the calculator, history and block pages (I-149): Propose · Calculator · Block · History, at
+ * most four, so they share a 360px phone's width. Offers is the top bar's back circle and the main nav; the
+ * commissioner's review lives in the commissioner pages; /trades/new has no row. Pass it as PageHeader's `nav`.
+ * (`isCommish` and `counts` are accepted for older callers and ignored.)
+ */
+export function TradesNav({ active, showBlock, className }: { active: string; showBlock: boolean; isCommish?: boolean; counts?: { received?: number }; className?: string }) {
   const tabs = [
-    { key: "center", label: counts?.received ? `Offers (${counts.received})` : "Offers", href: "/moves?seg=trades" },
-    { key: "new", label: "Propose", href: "/trades/new" },
-    { key: "calculator", label: "Calculator", href: "/trades/calculator" },
-    ...(showBlock ? [{ key: "block", label: "Trade Block", href: "/trades/block" }] : []),
-    { key: "history", label: "History", href: "/trades/history" },
-    ...(isCommish ? [{ key: "commish", label: "Commissioner Review", href: "/commissioner/trades" }] : []),
+    { key: "new", label: navLabel("/trades/new", "Propose"), href: "/trades/new" },
+    { key: "calculator", label: navLabel("/trades/calculator", "Calculator"), href: "/trades/calculator" },
+    ...(showBlock ? [{ key: "block", label: navLabel("/trades/block", "Block"), href: "/trades/block" }] : []),
+    { key: "history", label: navLabel("/trades/history", "History"), href: "/trades/history" },
   ];
-  return <TabLinks tabs={tabs} active={active} />;
+  return <TabLinks tabs={tabs} active={active} ariaLabel="Trade pages" className={className} />;
 }
 
 /**
  * The trading window as one status line (open / closing this week / closed) with every league trade rule behind an ⓘ
- * sheet — the rules are reference material, the window is the one thing a manager needs at a glance.
+ * sheet — the rules are reference material, the window is the one thing a manager needs at a glance. On /trades/new it
+ * is the page's one "trading is closed" notice (I-075): `planHref` adds the inline "Plan in the Calculator" link while
+ * the window is shut.
  */
-export function TradeRulesStrip({ rules, className }: { rules: TradeRulesSummary; className?: string }) {
+export function TradeRulesStrip({ rules, className, planHref }: { rules: TradeRulesSummary; className?: string; planHref?: string }) {
   const review =
     rules.reviewType === "NONE"
       ? "No review"
@@ -91,7 +109,17 @@ export function TradeRulesStrip({ rules, className }: { rules: TradeRulesSummary
         )}
       >
         <span aria-hidden className={cn("mt-[5px] h-2 w-2 shrink-0 rounded-full", !rules.windowOpen ? "bg-loss" : urgent ? "bg-warn" : "bg-win")} />
-        <span className="line-clamp-2 min-w-0">{windowText}</span>
+        <span className="line-clamp-2 min-w-0">
+          {windowText}
+          {!rules.windowOpen && planHref && (
+            <>
+              {" "}
+              <Link href={planHref} className="whitespace-nowrap text-accent hover:underline">
+                Plan in the Calculator ›
+              </Link>
+            </>
+          )}
+        </span>
       </span>
       <span className="ml-auto flex shrink-0 items-center text-footnote font-medium text-muted">
         Rules
@@ -123,7 +151,7 @@ export interface RuleLineData {
 export interface TradeRulesSheetData {
   /** "Trading open" / "Trading closed" */
   subtitle: string;
-  /** settings.general.commissionerMessage */
+  /** settings.general.commissionerMessage (the sheet points to it on the League hub's League Notes) */
   message: string | null;
   sections: { title: string; value?: { label: string; value: string }; rows: RuleLineData[] }[];
 }
@@ -132,10 +160,27 @@ function dayText(d: Date, tz: string, withTime = false): string {
   return d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) });
 }
 
+/** "Mon, Nov 23 at 8:15 PM" (league time zone). */
+function dayAtTime(d: Date, tz: string): string {
+  const day = d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
+  const time = d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  return `${day} at ${time}`;
+}
+
+/** The Checks row for the salary cap: "$300 hard cap; must stay under after the trade". */
+function capCheckText(rules: Pick<TradeRulesSummary, "requireCapCompliance" | "capMode" | "capLimit">, settings: LeagueSettings): string {
+  const cap = settings.salaryCap;
+  if (!cap.enabled) return "None";
+  const size = cap.capType === "SOFT" ? `${fmtMoney(cap.cap)} soft cap${cap.softCapMaxOverage ? `, up to ${fmtMoney(cap.cap + cap.softCapMaxOverage)}` : ""}` : `${fmtMoney(cap.cap)} hard cap`;
+  const rule =
+    rules.requireCapCompliance && rules.capLimit !== null ? "must stay under after the trade" : rules.capMode !== "OFF" && rules.capLimit !== null ? "only a warning in trades" : "not enforced in trades";
+  return `${size}; ${rule}`;
+}
+
 /**
  * Every trade rule the league runs, from settings and the phase-aware summary: Calendar (deadline, reopen week, offer
- * expiry), Review (who approves, period, vetoes, voters), Checks (roster limit, cap, picks, budget, counts, locks)
- * and Contracts (length, cap, floor, waiver budget). Built on the server; the sheet only renders it.
+ * expiry), Checks (the review, roster limit, the salary cap once, picks, counts, locks) and Contracts (length, cap
+ * floor, waiver budget). Built on the server; the sheet only renders it (I-155: each fact once).
  */
 export function tradeRulesSheetData(
   rules: TradeRulesSummary,
@@ -156,21 +201,21 @@ export function tradeRulesSheetData(
     win.open ? { label: "Trading window", value: win.note ?? "Open", stack: true } : { label: "Trading reopens", value: win.reopen?.label ?? win.reason ?? "Closed", stack: true },
     { label: "Offers expire", value: `After ${rules.offerExpirationHours} hours` },
   ];
-  const review: RuleLineData[] =
+  const review: RuleLineData =
     rules.reviewType === "NONE"
-      ? [{ label: "Review", value: "None: trades process right away" }]
+      ? { label: "Review", value: "None: trades process right away" }
       : rules.reviewType === "COMMISSIONER"
-        ? [{ label: "Review", value: "Commissioner approval" }]
-        : [
-            { label: "Review", value: "League vote" },
-            { label: "Review period", value: `${rules.reviewPeriodHours} hours` },
-            { label: "Vetoes to block", value: String(rules.vetoVotesRequired) },
-            { label: "Who votes", value: rules.voteEligibility === "ALL_TEAMS" ? "Every team" : "Teams not in the trade" },
-          ];
+        ? { label: "Review", value: "Commissioner approval" }
+        : {
+            label: "Review",
+            value: `League vote: ${rules.vetoVotesRequired} veto${rules.vetoVotesRequired === 1 ? "" : "es"} within ${rules.reviewPeriodHours} hours block a trade; ${rules.voteEligibility === "ALL_TEAMS" ? "every team votes" : "teams not in the trade vote"}`,
+            stack: true,
+          };
   const untradable = [!rules.irTradable && "IR", !rules.taxiTradable && "taxi"].filter(Boolean).join(" and ");
   const checks: RuleLineData[] = [
-    { label: "Roster", value: `Up to ${rules.maxActive} active players after the trade` , stack: true },
-    ...(rules.capEnabled ? [{ label: "Salary cap", value: tradeCapRuleText(rules), stack: true }] : []),
+    review,
+    { label: "Roster", value: `Up to ${rules.maxActive} active players after the trade`, stack: true },
+    { label: "Salary Cap", value: capCheckText(rules, settings), stack: settings.salaryCap.enabled },
     ...(rules.picks && rules.pickSeasons.length
       ? [{ label: "Draft picks", value: `${rules.pickSeasons[0]}\u2013${rules.pickSeasons[rules.pickSeasons.length - 1]} tradable${rules.picksNeedDues ? " once dues are paid" : ""}` }]
       : [{ label: "Draft picks", value: "Not tradable" }]),
@@ -187,14 +232,9 @@ export function tradeRulesSheetData(
   const cap = settings.salaryCap;
   const contracts: RuleLineData[] = [
     { label: "Length", value: c.minYears === c.maxYears ? `${c.maxYears} year${c.maxYears === 1 ? "" : "s"}` : `${c.minYears} to ${c.maxYears} years` },
-    ...(cap.enabled
-      ? [
-          { label: "Salary cap", value: `${fmtMoney(cap.cap)}, ${cap.capType === "SOFT" ? `soft (up to ${fmtMoney(cap.cap + (cap.softCapMaxOverage ?? 0))})` : "hard"}` },
-          ...(cap.floor ? [{ label: "Cap floor", value: fmtMoney(cap.floor) }] : []),
-        ]
-      : [{ label: "Salary cap", value: "None" }]),
+    ...(cap.enabled && cap.floor ? [{ label: "Cap floor", value: fmtMoney(cap.floor) }] : []),
     ...(settings.waivers.type === "FAB"
-      ? [{ label: "Waiver budget", value: `${rules.faab ? "Tradable" : "Not tradable"} \u00b7 ${fmtMoney(settings.waivers.faabBudget)} to start` }]
+      ? [{ label: "Waiver Budget", value: `${rules.faab ? "Tradable" : "Not tradable"} \u00b7 ${fmtMoney(settings.waivers.faabBudget)} to start` }]
       : []),
   ];
   return {
@@ -202,16 +242,15 @@ export function tradeRulesSheetData(
     message: settings.general.commissionerMessage?.trim() || null,
     sections: [
       { title: "Calendar", value: { label: "Week", value: String(week) }, rows: calendar },
-      { title: "Review", rows: review },
       { title: "Checks", rows: checks },
-      { title: "Contracts", value: { label: "Years", value: c.minYears === c.maxYears ? String(c.maxYears) : `${c.minYears}\u2013${c.maxYears}` }, rows: contracts },
+      { title: "Contracts", rows: contracts },
     ],
   };
 }
 
-/** The closed sheet's facts: tiles (DEADLINE / CLOSED / REOPENS), its sub-title and the sentence. */
+/** The closed sheet's facts: tiles (DEADLINE / CLOSED / REOPENS) and a sentence that adds only what the tiles can't
+ *  (I-155): when it closed, or why. The sheet follows it with "Plan offers in the Calculator ›". */
 export interface TradingClosedData {
-  subtitle: string | null;
   tiles: { label: string; value: string }[];
   sentence: string;
 }
@@ -224,10 +263,10 @@ export function tradingClosedData(win: Pick<TradeWindowInfo, "reason" | "deadlin
     ...(pastDeadline && win.deadlineAt ? [{ label: "Closed", value: win.deadlineAt.toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" }) }] : []),
     ...(win.reopen ? [{ label: "Reopens", value: win.reopen.tile }] : []),
   ];
-  const first = pastDeadline
+  const sentence = pastDeadline
     ? win.deadlineAt
-      ? `The trade deadline passed ${dayText(win.deadlineAt, tz, true)}.`
-      : `The trade deadline (end of Week ${win.deadlineWeek}) has passed.`
-    : (win.reason ?? "Trading is closed right now.");
-  return { subtitle: pastDeadline ? win.deadlineLabel : null, tiles, sentence: [first, win.reopen?.sentence].filter(Boolean).join(" ") };
+      ? `Closed ${dayAtTime(win.deadlineAt, tz)}.`
+      : `Closed at the end of Week ${win.deadlineWeek}.`
+    : (win.reason ?? win.reopen?.sentence ?? "Trading is closed right now.");
+  return { tiles, sentence };
 }

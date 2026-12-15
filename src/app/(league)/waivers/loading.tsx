@@ -1,6 +1,6 @@
-// Waivers & Budget skeleton: large title, the Transactions | Waivers & Budget control, the KPI trio, then grey bars
-// over rows in the page's two columns (one column on phones).
-import { Skeleton } from "@/components/ui/core";
+// Waivers & Budget skeleton (Press Box): the page name (no kicker), the KPI trio, then the two columns (one on
+// phones): the Your Claims pointer and Recent Results; the Waiver Order (or Waiver Budget) under its ruled head.
+import { SectionBarSkeleton, Skeleton } from "@/components/ui/core";
 
 function Rows({ n }: { n: number }) {
   return (
@@ -22,23 +22,26 @@ function Rows({ n }: { n: number }) {
 export default function Loading() {
   return (
     <div aria-busy="true" aria-label="Loading waivers">
-      <Skeleton className="mb-2 h-8 w-56 rounded-lg" />
-      <Skeleton className="mb-4 h-4 w-64 rounded" />
-      <Skeleton className="mb-3 h-8 w-full rounded-full sm:w-80" />
-      <Skeleton className="h-[72px] rounded-card" />
+      <Skeleton className="mb-4 h-10 w-64 max-w-full rounded-md md:h-[50px] md:w-96" />
+      <div className="grid grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="flex flex-col items-center gap-1.5 px-2">
+            <Skeleton className="h-3 w-14 rounded" />
+            <Skeleton className="h-7 w-16 rounded" />
+            <Skeleton className="h-3 w-12 rounded" />
+          </div>
+        ))}
+      </div>
       <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="space-y-6">
+          <Skeleton className="h-16 rounded-bcard" />
           <div>
-            <Skeleton className="h-8 rounded-md" />
-            <Rows n={2} />
-          </div>
-          <div>
-            <Skeleton className="h-8 rounded-md" />
+            <SectionBarSkeleton title="Recent Results" />
             <Rows n={4} />
           </div>
         </div>
         <div>
-          <Skeleton className="h-8 rounded-md" />
+          <SectionBarSkeleton />
           <Rows n={5} />
         </div>
       </div>

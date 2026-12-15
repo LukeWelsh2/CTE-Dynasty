@@ -1,6 +1,7 @@
 "use client";
 // One-tap "Apply" for insight recommendations (v4): saves a complete lineup via the unchanged lineup server action.
-// Row size: a 40px blue capsule on phones, 32px from sm (with a 44px hit area); md: the 44/40px page button.
+// Row size: a 40px capsule on phones, 32px from sm (with a 44px hit area); md: the 44/40px page button. Insights'
+// "Apply N Changes · +13.4" is the one primary button; its per-row Apply buttons are tinted (I-059).
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ export function ApplyLineupButton({
   lineup: LineupAssignmentLite[];
   label?: string;
   successMessage?: string;
-  variant?: "primary" | "secondary" | "gold" | "success";
+  variant?: "primary" | "secondary" | "tinted" | "gold" | "success";
   disabled?: boolean;
   /** xs: 40px on phones / 32px from sm (row buttons) · md: 44px / 40px from sm */
   size?: "xs" | "md";

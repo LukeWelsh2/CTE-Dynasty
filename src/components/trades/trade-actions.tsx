@@ -12,6 +12,8 @@ import { Modal, Toggle } from "@/components/ui/client";
 import { acceptDropTally } from "@/components/trades/trade-nav";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { cn, fmtMoney } from "@/lib/utils";
+import { fmtValue } from "@/lib/value/model";
+import { rosterStatusWord } from "@/lib/waivers/tx-logic";
 import {
   acceptTradeAction,
   cancelTradeAction,
@@ -197,19 +199,19 @@ export function RespondButtons({
                       aria-label={`Drop ${c.fullName}`}
                       checked={on}
                       onChange={() => setDrops((d) => (d.includes(c.id) ? d.filter((x) => x !== c.id) : [...d, c.id]))}
-                      className="h-5 w-5 shrink-0 accent-brand-600"
+                      className="h-5 w-5 shrink-0 accent-accent"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-headline text-ink">{c.fullName}</span>
                       <span className="block truncate text-footnote text-muted">
-                        {c.position}
-                        {c.status !== "ACTIVE" ? ` · ${c.status}` : ""} · value {c.value.toFixed(1)}
+                        {c.position === "DEF" ? "DST" : c.position}
+                        {c.status !== "ACTIVE" ? ` · ${rosterStatusWord(c.status)}` : ""} · value {fmtValue(c.value)}
                         {c.deadMoney ? <span className="text-loss"> · {fmtMoney(c.deadMoney)} dead money</span> : null}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block font-label text-label uppercase text-muted">Salary</span>
-                      <span className="numeral block text-headline text-ink">{fmtMoney(c.salary)}</span>
+                      <span className="t-label block text-muted">Salary</span>
+                      <span className="t-figure block text-figure text-ink">{fmtMoney(c.salary)}</span>
                       {c.capHit !== c.salary && <span className="numeral block text-footnote text-muted">{fmtMoney(c.capHit)} on cap</span>}
                     </span>
                   </label>

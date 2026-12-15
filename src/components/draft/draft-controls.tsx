@@ -66,7 +66,7 @@ export function DraftControls({
     <div className="flex flex-wrap items-center gap-1.5">
       {status === "SCHEDULED" && (
         <Button size={size} variant="success" onClick={() => run("start")} disabled={pending}>
-          <Play size={13} /> {b("start") ? "Starting…" : "Start now"}
+          <Play size={13} /> {b("start") ? "Starting…" : "Start Now"}
         </Button>
       )}
       {status === "LIVE" && (
@@ -81,12 +81,12 @@ export function DraftControls({
       )}
       {(status === "LIVE" || status === "PAUSED" || (status === "COMPLETE" && hasActivity)) && hasActivity && (
         <Button size={size} variant="secondary" onClick={() => run("undo")} disabled={pending} title={type === "AUCTION" ? "Undo the open nomination or the last sale" : "Undo the last pick"}>
-          <Undo2 size={13} /> {type === "AUCTION" ? "Undo last lot" : "Undo last pick"}
+          <Undo2 size={13} /> {type === "AUCTION" ? "Undo Last Lot" : "Undo Last Pick"}
         </Button>
       )}
       {(status === "LIVE" || status === "PAUSED") && (
         <Button size={size} variant="ghost" onClick={() => run("complete")} disabled={pending}>
-          <Square size={13} /> End draft
+          <Square size={13} /> End Draft
         </Button>
       )}
       {showDelete && !hasActivity && !(status === "COMPLETE" && type === "AUCTION") && (
@@ -121,12 +121,12 @@ export function RescheduleButton({ draftId, current, timezone }: { draftId: stri
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Schedule start"
+        title="Schedule Start"
         size="sm"
         footer={
           <>
             <Button variant="ghost" size="md" onClick={() => save(null)} disabled={pending}>
-              Clear time
+              Clear Time
             </Button>
             <Button size="md" onClick={() => save(value || null)} disabled={pending || !value}>
               Save
@@ -145,7 +145,7 @@ export function RescheduleButton({ draftId, current, timezone }: { draftId: stri
 }
 
 /** Manual order editor (round-1 slot order for rookie drafts; nomination order for auctions). */
-export function OrderEditor({ draftId, teams, label = "Edit order", canReset = true }: { draftId: string; teams: RoomTeam[]; label?: string; canReset?: boolean }) {
+export function OrderEditor({ draftId, teams, label = "Edit Order", canReset = true }: { draftId: string; teams: RoomTeam[]; label?: string; canReset?: boolean }) {
   const router = useRouter();
   const teamLabel = useTeamLabel();
   const [open, setOpen] = useState(false);
@@ -197,13 +197,13 @@ export function OrderEditor({ draftId, teams, label = "Edit order", canReset = t
               </Button>
             )}
             <Button size="md" onClick={save} disabled={pending}>
-              Save order
+              Save Order
             </Button>
           </>
         }
       >
         <p className="mb-2 text-footnote text-muted">Use the arrows (or drag on desktop). Slot 1 picks first.</p>
-        <ol className="divide-y divide-line/70">
+        <ol className="divide-y divide-line">
           {order.map((t, i) => (
             <li
               key={t.id}
@@ -217,9 +217,9 @@ export function OrderEditor({ draftId, teams, label = "Edit order", canReset = t
               className={cn("flex min-h-12 items-center gap-2 py-1", drag === i && "opacity-50")}
             >
               <GripVertical size={14} className="hidden cursor-grab text-muted sm:block" aria-hidden />
-              <span className="numeral w-6 text-right text-headline text-muted">{i + 1}</span>
-              <TeamLogo team={t} size={28} />
-              <span className="flex min-w-0 flex-1 text-headline sm:text-sm">
+              <span className="w-6 text-right t-figure text-rank text-muted">{i + 1}</span>
+              <TeamLogo team={t} size={32} />
+              <span className="flex min-w-0 flex-1 text-headline">
                 <TeamName team={t} title={teamLabel(t)} />
               </span>
               <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => setOrder((o) => moveItem(o, i, i - 1))}>

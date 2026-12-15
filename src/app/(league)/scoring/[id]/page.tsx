@@ -1,5 +1,6 @@
-// /scoring/[id] — one fantasy matchup (design system v4 §6.1, REF/30–36): the week banner with ‹ › week arrows, the
-// scoreboard, [my team · Matchup · opponent] and the Matchup body (MatchupView). The two team segments are S2-A's
+// /scoring/[id] — one fantasy matchup (design system §6.1, REF/30–36): the week banner with ‹ › week arrows and the
+// week sheet behind its label, the scoreboard (projections labelled PROJ before kickoff; the margin once final), the
+// [first name · Matchup · first name] tabs and the Matchup body (MatchupView). The two team segments are S2-A's
 // Roster rows (LineupEditor chrome="rows"), loaded here in parallel and streamed in behind the Matchup segment: my own
 // team is editable (every move saves at once, with Undo), any other team read-only.
 import { Suspense } from "react";
@@ -78,6 +79,8 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
       liveWeek={liveWeek}
       simulated={!!sim && sim.week === matchup.week && matchup.season === ctx.season}
       nav={nav}
+      // the week state's clock: the same in the server and the browser render (weekState's next kickoff)
+      asOf={Date.now()}
       // a past season's week: that season in League History (the scoreboard only covers this season)
       allScoresHref={matchup.season === ctx.season ? `/scoring?week=${matchup.week}` : `/history?season=${matchup.season}`}
       others={detail.others}

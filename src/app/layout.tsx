@@ -34,12 +34,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {/* the self-hosted v4 faces (globals.css): Figtree for all text and Saira 800 for scores are preloaded so phones
-            never flash the fallback */}
+        {/* the self-hosted faces above the fold (globals.css) are preloaded so phones never flash the fallback: Figtree
+            for text, Saira 800 for scores and crests, and the Barlow voice — 700 (heads), 700 italic (page names) and
+            600 (tabs, tiles, chips, kickers and figures) */}
         <link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/saira-extra-condensed-latin-800.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/barlow-semi-condensed-latin-700.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/barlow-semi-condensed-latin-700-italic.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/barlow-semi-condensed-latin-600.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen bg-surface font-sans text-ink">
         {children}

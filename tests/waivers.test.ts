@@ -139,7 +139,7 @@ test("EARLIEST_CLAIM tiebreaker favours the first claim placed", () => {
 test("a bid larger than the team's FAB is invalid and the next bid wins", () => {
   const r = run({ teams: [team("A", { faab: 20 }), team("B")], claims: [claim("A", "p1", 30, { id: "a" }), claim("B", "p1", 15, { id: "b" })] });
   assert.equal(status(r, "a")?.status, "INVALID");
-  assert.match(status(r, "a")!.note, /Not enough FAB: \$20 left for a \$30 bid/);
+  assert.match(status(r, "a")!.note, /Not enough waiver budget: \$20 left for a \$30 bid/);
   assert.equal(status(r, "b")?.status, "WON");
 });
 

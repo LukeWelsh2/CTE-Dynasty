@@ -20,7 +20,7 @@ function StoryCard({ n, onOpen }: { n: NewsLite; onOpen: () => void }) {
           </GreyBox>
         )}
         <p className="mt-1.5 text-footnote text-muted">
-          {n.ago} · <span className="font-semibold text-brand-600 dark:text-brand-400">Read</span>
+          {n.ago} · <span className="font-semibold text-accent">Read</span>
         </p>
       </button>
     </li>
@@ -47,17 +47,17 @@ export function NewsTab({
     const others = open.players.filter((p) => p.id !== head.player.id);
     return (
       <div className="px-4 pb-8 pt-2">
-        <button type="button" onClick={() => onStory(null)} className="-ml-2 inline-flex h-11 items-center gap-1 rounded-full px-2 text-button text-brand-600 active:opacity-50 dark:text-brand-400">
+        <button type="button" onClick={() => onStory(null)} className="-ml-2 inline-flex h-11 items-center gap-1 rounded-full px-2 text-button text-accent active:opacity-50">
           <Back size={19} />
           News
         </button>
         <NewsArticle headline={open.headline} body={open.body ?? open.summary} analysis={open.analysis} publishedAt={open.publishedAt} tz={head.tz} url={open.url} className="mt-1" />
         {others.length > 0 && (
           <div className="mt-5">
-            <p className="mb-2 font-label text-label uppercase text-muted">Also in This Story</p>
+            <p className="mb-2 t-label text-muted">Also in This Story</p>
             <div className="flex flex-wrap gap-2" data-also="">
               {others.map((p) => (
-                <button key={p.id} type="button" onClick={() => onPlayer(p.id, p.name)} className={chipClass(false, "md")}>
+                <button key={p.id} type="button" onClick={() => onPlayer(p.id, p.name)} className={chipClass(false, "md", undefined, { name: true })}>
                   {p.name}
                 </button>
               ))}

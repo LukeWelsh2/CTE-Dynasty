@@ -1,7 +1,8 @@
 "use client";
 // Horizontally scrolling row (tabs, pills, the score ticker): snaps to its children, fades the edge that has
 // more content (so phones show the row scrolls) and scrolls the active child into view on mount. It is its
-// own module (no imports from ./core) so server components like TabLinks can render it.
+// own module (no imports from ./core) so server components like TabLinks can render it. `gutter` runs the row to the
+// screen edges on phones while snapped children keep the 16px page gutter (scroll padding).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -9,11 +10,20 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 type Fade = "" | "l" | "r" | "lr";
 
+/** Edge-to-edge on phones: -16px margins, 16px padding and 16px scroll padding, so the first chip snaps to the
+ *  gutter, not the screen edge; "sm" / "md" go back inside the page column from that width. */
+const GUTTER = {
+  all: "-mx-4 px-4 scroll-px-4",
+  sm: "-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0",
+  md: "-mx-4 px-4 scroll-px-4 md:mx-0 md:px-0 md:scroll-px-0",
+} as const;
+
 export function ScrollRow({
   as: Tag = "div",
   className,
   children,
   snap = true,
+  gutter,
   ...rest
 }: {
   as?: "div" | "nav" | "ul";
@@ -21,6 +31,9 @@ export function ScrollRow({
   children: React.ReactNode;
   /** snap children to the start edge while scrolling (default on) */
   snap?: boolean;
+  /** run edge to edge on phones and keep the 16px gutter when snapping: `true` at every width, "sm" / "md" up to
+   *  that width */
+  gutter?: boolean | "sm" | "md";
 } & Omit<React.HTMLAttributes<HTMLElement>, "className" | "children">) {
   const ref = useRef<HTMLElement | null>(null);
   const [fade, setFade] = useState<Fade>("");
@@ -80,7 +93,12 @@ export function ScrollRow({
       ref={ref as never}
       onScroll={update}
       data-fade={fade || undefined}
-      className={cn("scroll-thin scroll-fade flex overflow-x-auto overscroll-x-contain", snap && "snap-x snap-proximity [&>*]:snap-start", className)}
+      className={cn(
+        "scroll-thin scroll-fade flex overflow-x-auto overscroll-x-contain",
+        snap && "snap-x snap-proximity [&>*]:snap-start",
+        gutter && GUTTER[gutter === true ? "all" : gutter],
+        className,
+      )}
       {...rest}
     >
       {children}

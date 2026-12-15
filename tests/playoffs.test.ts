@@ -555,7 +555,7 @@ test("tiebreakNotes explains why a team sits above the team it is tied with", ()
   const d = row("d", 4, { pct: 0.4 });
   const h2h = { "a|b": { w: 1, l: 0 }, "b|a": { w: 0, l: 1 }, "b|c": { w: 0, l: 0 } };
   const notes = tiebreakNotes([a, b, c, d], h2h, ["H2H", "POINTS_FOR", "COIN_FLIP"]);
-  assert.equal(notes.get("a"), "Ahead of B: won the head-to-head (1-0)");
+  assert.equal(notes.get("a"), "Ahead of B: won the head-to-head (1–0)");
   assert.equal(notes.get("b"), "Ahead of C through the other tied teams (C has more points for)");
   assert.equal(notes.has("c"), false, "c is not tied with d");
   assert.equal(tiebreakNotes([a, b], {}, ["POINTS_FOR"]).get("a"), "Ahead of B: more points for (1500.00 to 1400.00)");
@@ -651,7 +651,7 @@ test("bracketSegments: both side brackets off → Championship only (the page sh
   const settings = settingsWith({ playoffs: { consolationBracket: false, toiletBowl: false, rookiePickBrackets: false, placementGames: [] } });
   const segs = bracketSegments(settings, segView([{ kind: "WINNERS", title: "Championship bracket", picks: null }], null));
   assert.deepEqual(segs.map((s) => s.label), ["Championship"]);
-  assert.equal(segmentsFit(["Championship", "Picks 1–3", "Picks 4–6", "Placement"]), false, "four segments become a chip row");
+  assert.equal(segmentsFit(["Championship", "Picks 1–3", "Picks 4–6", "Placement"]), false, "four segments become a scrolling chip row");
 });
 
 test("treeLayout: 6-team championship geometry (byes, champion node, 3rd place card)", () => {

@@ -1,7 +1,9 @@
 // /rules/suggestions — the league's rule suggestion board: propose, discuss, vote, adopt.
-// Main question: "What's up for a vote, and have I voted?" Summary: voting · in discussion · adopted · votes to pass.
-// Controls: status chips (with counts) + category / sort. Primary: proposals as flat rows under a section bar (vote
-// buttons, status pill, title, 2-line excerpt, support bar, meta). Secondary: recently adopted; "How It Works" collapsed.
+// Main question: "What's up for a vote, and have I voted?" The KPI trio is the page's one count summary (I-099):
+// Voting Now · Awaiting Decision · Adopted; the votes to pass are the kicker, the threshold sentence sits behind the
+// title's ⓘ. Controls: status chips (no counts; a closed vote waiting for the commissioner has its own) + category /
+// sort. Primary: proposals as flat rows under a section bar (vote buttons, status pill, title, 2-line excerpt, support
+// bar, meta). Secondary: recently adopted; "How It Works" collapsed. Tallies count current members only (I-041).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Scale } from "lucide-react";
@@ -14,6 +16,7 @@ import {
   STATUS_META,
   matchesStatus,
   sortProposals,
+  splitMemberVotes,
   tallyVotes,
   voteOutcome,
   votingEnded,
@@ -22,7 +25,7 @@ import {
   type ProposalStatus,
   type StatusFilter,
 } from "@/lib/proposals/logic";
-import { Avatar, BarTotal, ButtonCard, ButtonLink, ButtonStack, Chip, Collapsible, EmptyState, PageHeader, SectionBar, SummaryStrip } from "@/components/ui/core";
+import { Avatar, ButtonLink, Chip, Collapsible, EmptyState, PageFrame, PageHeader, SectionBar, SummaryStrip } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { DiscRow, GlyphDisc } from "@/components/community/bits";
@@ -36,6 +39,7 @@ export const dynamic = "force-dynamic";
 const FILTERS: { key: StatusFilter; label: string; title: string }[] = [
   { key: "active", label: "Active", title: "Active Proposals" },
   { key: "VOTING", label: "Voting", title: "Up for a Vote" },
+  { key: "AWAITING", label: "Awaiting Decision", title: "Awaiting a Decision" },
   { key: "OPEN", label: "Discussion", title: "In Discussion" },
   { key: "ADOPTED", label: "Adopted", title: "Adopted" },
   { key: "REJECTED", label: "Rejected", title: "Rejected" },
@@ -78,25 +82,28 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
   const authorBy = new Map(authors.map((a) => [a.id, a]));
   const teamBy = new Map(members.map((m) => [m.userId, m.team?.name ?? null]));
   const managers = members.length;
+  const memberIds = new Set(members.map((m) => m.userId));
 
   const list = rows.map((r) => {
-    const tally = tallyVotes(r.votes.map((v) => v.value), managers);
+    // a manager who left keeps the vote on record, uncounted (the proposal page shows it apart)
+    const tally = tallyVotes(splitMemberVotes(r.votes, memberIds).counted.map((v) => v.value), managers);
     return { ...r, tally, support: tally.support, oppose: tally.oppose, myVote: r.votes.find((v) => v.userId === ctx.user.id)?.value ?? null, outcome: voteOutcome(tally, threshold) };
   });
 
   const status = (FILTERS.some((f) => f.key === sp.status) ? sp.status : "active") as StatusFilter;
   const category = PROPOSAL_CATEGORIES.some((c) => c.value === sp.category) ? sp.category! : "";
   const sort = (SORTS.some((s) => s.value === sp.sort) ? sp.sort : "ending") as ProposalSort;
-  const counts = new Map(FILTERS.map((f) => [f.key, list.filter((p) => matchesStatus(p.status, f.key) && (!category || p.category === category)).length]));
   const shown = sortProposals(
-    list.filter((p) => matchesStatus(p.status, status) && (!category || p.category === category)),
+    list.filter((p) => matchesStatus(p, status, now) && (!category || p.category === category)),
     sort,
     now,
   );
-  const recentAdopted = list.filter((p) => p.status === "ADOPTED").sort((a, b) => (b.resolvedAt?.getTime() ?? 0) - (a.resolvedAt?.getTime() ?? 0)).slice(0, 5);
+  const adopted = list.filter((p) => p.status === "ADOPTED");
+  const recentAdopted = [...adopted].sort((a, b) => (b.resolvedAt?.getTime() ?? 0) - (a.resolvedAt?.getTime() ?? 0)).slice(0, 5);
   const needVotes = list.filter((p) => p.status === "VOTING" && votingOpen(p, now) && p.myVote === null).length;
   const needed = voteOutcome(tallyVotes([], managers), threshold).needed;
   const votingNow = list.filter((p) => p.status === "VOTING" && votingOpen(p, now)).length;
+  const awaiting = list.filter((p) => votingEnded(p, now)).length;
   const filterHref = (key: StatusFilter) => {
     const q = new URLSearchParams();
     if (key !== "active") q.set("status", key);
@@ -107,12 +114,19 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <PageFrame>
       <ProposalLiveRefresh leagueId={ctx.league.id} />
       <PageHeader
         title="Rule Suggestions"
         shortTitle="Suggestions"
-        subtitle={`${needed} of ${managers} managers (${threshold}%) must support a rule to pass`}
+        kicker={`${needed} of ${managers} Votes to Pass`}
+        info={
+          <p>
+            {needed} of the league&apos;s {managers} managers ({threshold}%) must support a rule for it to pass. Votes count only while their manager is in the
+            league.
+          </p>
+        }
+        infoTitle="About Votes to Pass"
         actions={
           <>
             <ButtonLink href="/rules" variant="secondary" size="sm">
@@ -123,38 +137,25 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         }
       />
 
+      {/* the page's one count summary (I-099): the chips below carry no counts */}
       <SummaryStrip
+        className="lg:max-w-2xl"
         items={[
-          { label: "Voting", value: String(votingNow), sub: needVotes ? `${needVotes} need you` : "open now", tone: needVotes ? "brand" : undefined, href: "/rules/suggestions?status=VOTING" },
-          { label: "In Talks", value: String(counts.get("OPEN") ?? 0), sub: "open", title: "In discussion", href: "/rules/suggestions?status=OPEN" },
-          { label: "Adopted", value: String(list.filter((p) => p.status === "ADOPTED").length), sub: "all time", href: "/rules/suggestions?status=ADOPTED" },
-          { label: "To Pass", value: `${needed}/${managers}`, sub: `${threshold}%` },
+          { label: "Voting Now", value: String(votingNow), sub: needVotes ? `${needVotes} need your vote` : "open votes", tone: needVotes ? "brand" : undefined, href: "/rules/suggestions?status=VOTING" },
+          { label: "Awaiting", value: String(awaiting), sub: "a decision", title: "Vote closed, awaiting the commissioner's decision", href: "/rules/suggestions?status=AWAITING" },
+          { label: "Adopted", value: String(adopted.length), sub: "all time", href: "/rules/suggestions?status=ADOPTED" },
         ]}
       />
-
-      {needVotes > 0 && (
-        <ButtonStack className="mt-4">
-          <ButtonCard
-            href="/rules/suggestions?status=VOTING"
-            icon={<Scale aria-hidden />}
-            title={needVotes === 1 ? "1 Rule Needs Your Vote" : `${needVotes} Rules Need Your Vote`}
-            detail="Vote"
-          />
-        </ButtonStack>
-      )}
 
       <div className="mt-6 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <div className="mb-2 space-y-2">
             <ScrollRow as="nav" aria-label="Filter by status" snap={false} className="-mx-4 gap-1 px-4 sm:mx-0 sm:px-0">
-              {FILTERS.map((f) => {
-                const n = counts.get(f.key) ?? 0;
-                return (
-                  <Chip key={f.key} href={filterHref(f.key)} active={f.key === status} count={n} scroll={false}>
-                    {f.label}
-                  </Chip>
-                );
-              })}
+              {FILTERS.map((f) => (
+                <Chip key={f.key} href={filterHref(f.key)} active={f.key === status} scroll={false}>
+                  {f.label}
+                </Chip>
+              ))}
             </ScrollRow>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-4">
               <UrlSelect param="category" label="Category" value={category} options={[{ value: "", label: "All" }, ...PROPOSAL_CATEGORIES.map((c) => ({ value: c.value, label: categoryTitle(c.value) }))]} />
@@ -162,7 +163,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
             </div>
           </div>
 
-          <SectionBar title={FILTERS.find((f) => f.key === status)?.title ?? "Proposals"} value={<BarTotal label="Shown" value={shown.length} />}>
+          <SectionBar title={FILTERS.find((f) => f.key === status)?.title ?? "Proposals"}>
             {shown.length === 0 ? (
               <EmptyState variant="row" title={list.length ? "No Proposals Match" : "No Rule Suggestions Yet"} icon={<Scale />}>
                 {list.length ? (
@@ -211,7 +212,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                             <span className="truncate font-bold text-ink">{name}</span>
                             {teamBy.get(p.authorId) && <span className="hidden sm:inline">· {teamBy.get(p.authorId)}</span>}
                           </Link>
-                          <span title={fmtDateTime(p.createdAt, tz)}>{timeAgo(p.createdAt)}</span>
+                          <span title={fmtDateTime(p.createdAt, tz)}>{timeAgo(p.createdAt, tz)}</span>
                           <Link href={`/rules/suggestions/${p.id}#comments`} className="inline-flex min-h-8 items-center gap-1 [@media(hover:hover)]:hover:text-ink">
                             <Icon name="chatBubble" size={13} /> {p._count.comments}
                             <span className="sr-only"> comment{p._count.comments === 1 ? "" : "s"}</span>
@@ -223,7 +224,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                           )}
                           {p.resolvedAt && !["OPEN", "VOTING"].includes(p.status) && (
                             <span>
-                              {STATUS_META[p.status as ProposalStatus]?.label ?? p.status} {timeAgo(p.resolvedAt)}
+                              {STATUS_META[p.status as ProposalStatus]?.label ?? p.status} {timeAgo(p.resolvedAt, tz)}
                             </span>
                           )}
                         </div>
@@ -242,7 +243,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-4">
-          <SectionBar title="Recently Adopted" value={<BarTotal label="All Time" value={list.filter((p) => p.status === "ADOPTED").length} />} sticky={false}>
+          <SectionBar title="Recently Adopted" sticky={false}>
             {recentAdopted.length ? (
               <ul className="[&>li+li]:border-t [&>li+li]:border-line">
                 {recentAdopted.map((p) => (
@@ -286,7 +287,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
           </section>
         </aside>
       </div>
-    </div>
+    </PageFrame>
   );
 }
 

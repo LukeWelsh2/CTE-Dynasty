@@ -16,6 +16,7 @@ import { leagueSeeds } from "./seeding";
 import { conferenceOf, conferencePlayoffs } from "@/lib/conferences";
 import { payoutStatuses, type PayoutStatus } from "@/lib/payouts";
 import { managerFirstNameMap, placeholderLabel, teamLabel } from "@/lib/manager-label";
+import { record } from "@/lib/utils";
 import {
   advKey,
   bracketPlan,
@@ -752,7 +753,7 @@ function applyMedianResults(views: BracketGameView[], rows: Matchup[]) {
         else ties++;
       }
       const n = wins + losses + ties;
-      side.median = !n ? null : n === 1 ? (wins ? "W" : losses ? "L" : "T") : `${wins}-${losses}${ties ? `-${ties}` : ""}`;
+      side.median = !n ? null : n === 1 ? (wins ? "W" : losses ? "L" : "T") : record(wins, losses, ties);
     }
   }
 }
@@ -840,7 +841,7 @@ export async function loadPlayoffsView(ctx: LeagueContext, odds: OddsState): Pro
       current: stored.winners.map((e) => e.teamId),
       standingsSeeds,
       manual,
-      options: data.standings.map((r) => ({ id: r.team.id, name: r.team.name, record: `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`, rank: r.rank })),
+      options: data.standings.map((r) => ({ id: r.team.id, name: r.team.name, record: record(r.wins, r.losses, r.ties), rank: r.rank })),
     };
   }
 

@@ -1,208 +1,157 @@
-// Research › Injuries: two segments over today's loaders.
-//   Injury Report (default; src/lib/players/injuries.ts): "Which of my players are hurt?" Pills Players · Position, the
-//     KPI strip (my injured starters, my injured players, league starters, rostered), the lineup alert, then one bar per
-//     designation group (Out, IR / PUP, Doubtful, Questionable, Other): phones get player rows (owner lead, designation
-//     · body part · practice, the latest note under it), md+ the full table.
-//   Out & Questionable (?view=inactives; src/lib/players/inactives.ts): "Which starters won't play this week?"
-//     Pills Players · Position · Group By · Designations, the KPI strip, the alert, then one bar per NFL game (kickoff
-//     order) or team, each row with its owner and, for a starter, the lineup slot he fills (the lineup risk).
-// Query params keep their names (scope, pos; with view=inactives also by and level), so /injuries and
-// /players/inactives redirect here unchanged. Where the data comes from sits in each ⓘ.
+// Research › Injuries: one view of this week's injury designations (src/lib/players/injuries.ts; I-050 merged the old
+// Injury Report and Out & Questionable segments). "Which of my players are hurt, and who won't play this week?"
+//   Pills Players (My Roster · Starters · Rostered · All Players, each with its count in the picker) · Position ·
+//   Group By (Designation · Game · Team) · Designations (All · Out & Doubtful), the meta line (when the report was
+//   checked; the sources, the "not the official inactive list" note and SLOT behind ⓘ), the lineup alert (my listed
+//   starters by designation, then Edit Lineup; one quiet line when none is listed; no KPI strip: I-051), then one bar
+//   per group: designation (IR / PUP folded), NFL game (live, then upcoming by kickoff; played games last, folded
+//   under "Played") or NFL team. Phones get player rows (the first 10 of a group, then Show More), md+ the table.
+// /injuries, /players/inactives and an old ?view=inactives address all land here (next.config.ts); a leftover `view`
+// is dropped below.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { OwnerTag, PracticeTag } from "@/components/players/tags";
+import { redirect } from "next/navigation";
 import { PlayerCardButton } from "@/components/players/player-card";
-import { BarCount, MetaLine, NoMatchRow, ResearchBar, ResearchBody } from "@/components/research/bits";
+import { shortName } from "@/components/players/research-bits";
+import { OwnerTag, PracticeTag } from "@/components/players/tags";
+import { MetaLine, NoMatchRow, ResearchBar, ResearchBody } from "@/components/research/bits";
 import { FilterPills } from "@/components/research/filter-pills";
 import { InjuryItem } from "@/components/research/injury-row";
 import { LoadFailed } from "@/components/research/load-failed";
 import { choicePill, positionPill, whoPill } from "@/components/research/pill-defs";
-import { Alert, Badge, InjuryTag, NflLogo, PlayerHeadshot, SegmentedLinks, SummaryStrip, TeamName } from "@/components/ui/core";
-import { PosPill } from "@/components/ui/fantasy";
+import { ShowMore } from "@/components/ui/client";
+import { Alert, Badge, BarTotal, Collapsible, InjuryTag, LiveDot, NflLogo, PlayerHeadshot } from "@/components/ui/core";
+import { PosPill, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
 import { teamLabel } from "@/lib/manager-label";
 import { fmtCalendarDate, fmtDateTime, fmtKickoff, fmtWeekdayTime } from "@/lib/players/format";
-import { inactivesHref, loadInactives, parseInactiveFilters, type InactiveFilters, type InactiveRow, type InactiveSection } from "@/lib/players/inactives";
-import { injuriesHref, loadInjuryReport, parseInjuryFilters, type InjuryFilters, type InjuryRow } from "@/lib/players/injuries";
-import { INJURY_GROUPS, injurySeverity, positionFilterOptions, type InjuryGroup, type PlayerRowData } from "@/lib/players/logic";
+import {
+  INJURY_POSITIONS,
+  injuriesHref,
+  loadInjuries,
+  parseInjuryFilters,
+  type InjuryData,
+  type InjuryFilters,
+  type InjuryGame,
+  type InjuryRow,
+  type InjuryScope,
+  type InjurySection,
+} from "@/lib/players/injuries";
+import type { PlayerRowData } from "@/lib/players/logic";
 import { lastJobFinished } from "@/lib/players/news";
 import { loadRowDeps, playerRowsFor } from "@/lib/players/search";
-import { cn, timeAgo } from "@/lib/utils";
+import { slotWord } from "@/lib/ui/words";
+import { cn, scoreline, timeAgo } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Injuries · Research" };
 
-type Ctx = Awaited<ReturnType<typeof getLeagueContext>>;
 type Sp = Record<string, string | string[] | undefined>;
 
-const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-/** Designation groups as section-bar titles (Title Case, written out) */
-const GROUP_TITLE: Record<InjuryGroup, string> = {
-  OUT: "Out",
-  IR: "Injured Reserve / PUP",
-  DOUBTFUL: "Doubtful",
-  QUESTIONABLE: "Questionable",
-  OTHER: "Other Designations",
-};
-
-/** The injury positions: the league's fantasy positions without Flex and team defenses (they have no report). */
-const INJURY_POSITIONS = ["QB", "RB", "WR", "TE", "K", "DL", "LB", "DB"];
+/** Phone rows shown per group before "Show N More" */
+const FIRST_ROWS = 10;
 
 export default async function ResearchInjuriesPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const ctx = await getLeagueContext();
   const sp = await searchParams;
-  const view = first(sp.view) === "inactives" ? "inactives" : "report";
-  return (
-    <>
-      <SegmentedLinks
-        options={[
-          { key: "report", label: "Injury Report", href: "/research/injuries" },
-          {
-            key: "inactives",
-            label: "Out & Questionable",
-            href: "/research/injuries?view=inactives",
-          },
-        ]}
-        active={view}
-        full
-        ariaLabel="Injuries"
-        scroll={false}
-        className="mt-4"
-      />
-      {view === "inactives" ? <InactivesView ctx={ctx} sp={sp} /> : <ReportView ctx={ctx} sp={sp} />}
-    </>
-  );
-}
-
-/** Line 3's designation colour: Out / Doubtful and worse in the loss colour. */
-const severe = (status: string | null | undefined) => injurySeverity(status) >= 2;
-
-function LineupAlert({ names }: { names: string[] }) {
-  if (!names.length) return null;
-  return (
-    <Alert tone="error" className="mt-3">
-      <b className="text-loss">Check Your Lineup:</b> {names.join(", ")}.{" "}
-      <Link href="/team" className="font-bold text-brand-600 dark:text-brand-400">
-        Edit Lineup ›
-      </Link>
-    </Alert>
-  );
-}
-
-// ───────────────────────────── Injury Report ─────────────────────────────
-
-async function ReportView({ ctx, sp }: { ctx: Ctx; sp: Sp }) {
-  const hasTeam = !!ctx.myTeam;
-  const f = parseInjuryFilters(sp, hasTeam);
+  const f = parseInjuryFilters(sp, !!ctx.myTeam);
+  // an old Out & Questionable address arrives as ?by=game&view=inactives: keep its filters, drop the view
+  if (sp.view !== undefined) redirect(injuriesHref(f));
   const tz = ctx.settings.general.timezone;
-  const pills = [
-    whoPill(
-      [
-        ...(ctx.myTeam ? [{ value: "mine", label: "My Roster", sub: ctx.myTeam.name || "Your players", team: { id: ctx.myTeam.id, name: ctx.myTeam.name } }] : []),
-        { value: "rostered", label: "Rostered", sub: "On any league roster" },
-        { value: "all", label: "All Players", sub: "Adds fantasy-relevant free agents" },
-      ],
-      f.scope,
-      (v) => injuriesHref(f, { scope: v as InjuryFilters["scope"] }),
-    ),
-    positionPill(ctx.settings, f.pos, (p) => injuriesHref(f, { pos: p }), INJURY_POSITIONS),
-  ];
+  const href = (patch: Partial<InjuryFilters>) => injuriesHref(f, patch);
 
-  let data: Awaited<ReturnType<typeof loadInjuryReport>> | null = null;
+  let data: InjuryData | null = null;
   let rows: PlayerRowData[] = [];
   try {
-    data = await loadInjuryReport(ctx, f);
+    data = await loadInjuries(ctx, f);
     rows = await playerRowsFor(
       ctx,
-      data.rows.map((r) => r.player.id),
+      data.sections.flatMap((s) => s.rows.map((r) => r.player.id)),
       await loadRowDeps(ctx),
     );
   } catch (e) {
     console.error("[research/injuries]", e);
   }
-  const updated = await lastJobFinished("sync-news").catch(() => null);
+  const checked = (await lastJobFinished("sync-news").catch(() => null)) ?? data?.reportAt ?? null;
   const byId = new Map(rows.map((r) => [r.id, r]));
+
+  // each scope's count (under the Position and Designations filters) sits in the picker: what picking it would list
+  const listed = (scope: InjuryScope) => (data ? `${data.counts[scope]} listed` : undefined);
+  const pills = [
+    whoPill(
+      [
+        ...(ctx.myTeam
+          ? [{ value: "mine", label: "My Roster", sub: ctx.myTeam.name || "Your players", team: { id: ctx.myTeam.id, name: ctx.myTeam.name }, detail: listed("mine") }]
+          : []),
+        { value: "starters", label: "Starters", sub: `Week ${ctx.week} lineups, any team`, detail: listed("starters") },
+        { value: "rostered", label: "Rostered", sub: "On any league roster", detail: listed("rostered") },
+        { value: "all", label: "All Players", sub: "Rostered plus free agents", detail: listed("all") },
+      ],
+      f.scope,
+      (v) => href({ scope: v as InjuryScope }),
+    ),
+    positionPill(ctx.settings, f.pos, (p) => href({ pos: p }), INJURY_POSITIONS),
+    choicePill("by", "Group By", f.by, [
+      { value: "status", label: "By Designation", sub: "Out, IR / PUP, doubtful, questionable, other", href: href({ by: "status" }) },
+      { value: "game", label: "By Game", sub: "Live and upcoming games first, played games last", href: href({ by: "game" }) },
+      { value: "team", label: "By Team", sub: "NFL teams A to Z", href: href({ by: "team" }) },
+    ]),
+    choicePill("level", "Designations", f.level, [
+      { value: "all", label: "All Designations", sub: "Out, IR / PUP, doubtful, suspended, questionable", href: href({ level: "all" }) },
+      { value: "out", label: "Out & Doubtful", sub: "Players unlikely to play", href: href({ level: "out" }) },
+    ]),
+  ];
 
   const info = (
     <>
-      <p>Designations from the NFL&apos;s injury report and Sleeper&apos;s player feed, checked every 10 minutes, with practice participation and each player&apos;s fantasy owner.</p>
+      <p>
+        Every player with an injury designation this week (out, injured reserve / PUP, doubtful, suspended, questionable) from the NFL&apos;s injury report and
+        Sleeper&apos;s player feed, checked every 10 minutes{data?.reportAt ? `; the latest report entry is from ${fmtDateTime(data.reportAt, tz)}` : ""}, with practice
+        participation and each player&apos;s fantasy owner. A row without an update time carries the designation from the player feed; a practice tag read from a
+        note comes from the latest report text.
+      </p>
       <p className="mt-2">
-        <b className="text-ink">Rostered</b> shows players on a team in this league; <b className="text-ink">All Players</b> adds fantasy-relevant free agents. A practice
-        tag read from a note comes from the latest report text.
+        It is <b className="text-ink">not</b> the official game-day inactive list. Teams announce those about 90 minutes before kickoff and none of the feeds the app syncs
+        carries them, so a questionable player can still be inactive. Check your lineup again close to kickoff.
+      </p>
+      <p className="mt-2">
+        <b className="text-ink">SLOT</b> is the lineup spot a fantasy team starts him in for Week {ctx.week}
+        {data?.carried ? `; ${data.carried} team${data.carried === 1 ? " hasn't" : "s haven't"} saved a Week ${ctx.week} lineup yet, so their last lineup is used` : ""}.{" "}
+        <b className="text-ink">Starters</b> lists the players in any team&apos;s Week {ctx.week} lineup; <b className="text-ink">Rostered</b>, the players on a team in this
+        league; <b className="text-ink">All Players</b> adds fantasy-relevant free agents. The Players picker shows how many each would list.
       </p>
     </>
   );
 
   return (
     <>
-      <FilterPills pills={pills} subTab="Injuries" />
-      <MetaLine info={info} infoTitle="About the Injury Report">
-        {updated ? `Week ${ctx.week} · updated ${timeAgo(updated)} · ${fmtWeekdayTime(updated, tz)}` : `Week ${ctx.week} injury report`}
+      <FilterPills pills={pills} subTab="Injuries" fit={2} />
+      <MetaLine info={info} infoTitle="Injuries">
+        {checked ? `Week ${ctx.week} · updated ${timeAgo(checked, tz)} · ${fmtWeekdayTime(checked, tz)}` : `Week ${ctx.week} injury report`}
       </MetaLine>
       <ResearchBody sub="injuries">
         {!data ? (
           <LoadFailed what="the injury report" />
         ) : (
           <>
-            {ctx.myTeam && (
-              <SummaryStrip
-                className="max-[379px]:grid-cols-2"
-                items={[
-                  {
-                    label: "Starters",
-                    value: data.summary.myInjuredStarters,
-                    sub: data.summary.myStartersOut ? `${data.summary.myStartersOut} out` : "none out",
-                    tone: data.summary.myInjuredStarters ? "bad" : "good",
-                    title: `My injured starters · Week ${ctx.week}`,
-                  },
-                  { label: "My Team", value: data.summary.myInjured, sub: `${data.summary.myIr} IR / PUP`, title: "My injured players" },
-                  { label: "League", value: data.summary.leagueInjuredStarters, sub: `${data.summary.questionableStarters} Q`, title: `Injured starters in the league · Week ${ctx.week}` },
-                  { label: "Total", value: data.summary.leagueRosteredInjured, sub: "rostered", title: "Rostered and injured, league-wide" },
-                ]}
-              />
-            )}
-            <LineupAlert names={data.rows.filter((r) => r.myStarter).map((r) => `${r.player.fullName} (${r.injury.status})`)} />
-            {data.rows.length === 0 ? (
-              <section className="mt-4">
+            {ctx.myTeam && <LineupAlert mine={data.mine} byId={byId} />}
+            {data.total === 0 ? (
+              <section className="mt-6">
                 <NoMatchRow
                   icon={<Icon name="check" size={20} />}
-                  title={f.scope === "mine" ? "Your Roster Is Healthy" : "No Injured Players"}
-                  sub={f.scope === "mine" ? "None of your players has an injury designation." : "Nobody matching these filters is on the injury report."}
+                  title={f.scope === "mine" ? "Your Roster Is Healthy" : f.scope === "starters" ? "No Starters Are Listed" : "No Injured Players"}
+                  sub={
+                    f.scope === "mine"
+                      ? "None of your players has an injury designation."
+                      : f.scope === "starters"
+                        ? `No Week ${ctx.week} starter matching these filters has an injury designation.`
+                        : "Nobody matching these filters is on the injury report."
+                  }
                   clearHref="/research/injuries"
                 />
               </section>
             ) : (
-              INJURY_GROUPS.map((g) => {
-                const list = data.rows.filter((r) => r.group === g.key);
-                if (!list.length) return null;
-                return (
-                  <section key={g.key} className="mt-4">
-                    <ResearchBar title={GROUP_TITLE[g.key]} value={<BarCount shown={list.length} total={list.length} label="Players" />} />
-                    <div className="md:hidden">
-                      {list.map((r) => {
-                        const row = byId.get(r.player.id);
-                        return row ? (
-                          <InjuryItem
-                            key={r.player.id}
-                            row={row}
-                            status={r.injury.status ?? "Injured"}
-                            severe={severe(r.injury.status)}
-                            bodyPart={r.injury.bodyPart}
-                            practice={r.practice.value}
-                            practiceDerived={r.practice.derived}
-                            note={r.injury.note}
-                            small={reportSmall(r, ctx.week)}
-                          />
-                        ) : null;
-                      })}
-                    </div>
-                    <div className="mt-2 hidden md:block">
-                      <ReportTable rows={list} week={ctx.week} tz={tz} />
-                    </div>
-                  </section>
-                );
-              })
+              <Sections data={data} f={f} byId={byId} week={ctx.week} tz={tz} />
             )}
           </>
         )}
@@ -211,41 +160,206 @@ async function ReportView({ ctx, sp }: { ctx: Ctx; sp: Sp }) {
   );
 }
 
-/** "Updated 3h ago · est. return Dec 14 · Your starter" (who starts him: the owner lead already names the team). */
-function reportSmall(r: InjuryRow, week: number): React.ReactNode {
+// ───────────────────────────── The lineup alert ─────────────────────────────
+
+/** "Out", "Questionable", "on IR": how a designation reads after "1 Starter". */
+function statusPhrase(status: string): string {
+  if (status === "IR" || status === "PUP") return `on ${status}`;
+  if (status === "Sus") return "Suspended";
+  return status;
+}
+
+/**
+ * My listed starters, one line per designation (the most severe first): "1 Starter Out: K. Walker III", "4 Starters
+ * Questionable: D. Henry, S. Barkley, … · Edit Lineup ›" (the link ends the last line). The loss tone only when one of
+ * them is Out or Doubtful (or worse); none listed is one quiet line. It replaces the old Starters KPI (I-051).
+ */
+function LineupAlert({ mine, byId }: { mine: InjuryRow[]; byId: Map<string, PlayerRowData> }) {
+  if (!mine.length)
+    return (
+      <p className="mt-3 flex items-center gap-1.5 text-footnote text-muted">
+        <Icon name="check" size={14} className="shrink-0 text-win" />
+        None of your starters is listed.
+      </p>
+    );
+  const lines: { status: string; severity: number; names: string[] }[] = [];
+  for (const r of mine) {
+    const status = r.injury.status ?? "Injured";
+    let line = lines.find((l) => l.status === status);
+    if (!line) lines.push((line = { status, severity: r.severity, names: [] }));
+    line.names.push(byId.get(r.player.id)?.short ?? shortName(r.player.fullName, r.player.position));
+  }
+  lines.sort((a, b) => b.severity - a.severity);
+  const severe = lines.some((l) => l.severity >= 2);
   return (
-    <>
-      {r.injury.updatedAt ? `Updated ${timeAgo(r.injury.updatedAt)}` : "Official designation"}
-      {r.injury.returnDate ? ` · est. return ${fmtCalendarDate(r.injury.returnDate)}` : ""}
-      {r.myStarter ? (
-        <>
-          {" · "}
-          <b className="font-bold text-loss">Your starter · Week {week}</b>
-        </>
-      ) : r.starterFor ? (
-        <>
-          {" · "}
-          <b className="font-bold text-ink" title={`Starting for ${teamLabel(r.starterFor.name, r.starterFor.manager)} in Week ${week}`}>
-            Starter
-          </b>
-        </>
-      ) : null}
-      {r.rosterStatus && r.rosterStatus !== "ACTIVE" ? ` · ${r.rosterStatus}` : ""}
-    </>
+    <Alert tone={severe ? "error" : "warn"} className="mt-3 md:max-w-[720px]">
+      {lines.map((l, i) => (
+        <p key={l.status}>
+          <b className={cn("font-bold", l.severity >= 2 ? "text-loss" : "text-ink")}>
+            {l.names.length} {l.names.length === 1 ? "Starter" : "Starters"} {statusPhrase(l.status)}:
+          </b>{" "}
+          {l.names.join(", ")}
+          {i === lines.length - 1 && (
+            <>
+              {" · "}
+              {/* a 44px-tall hit area around the inline link (nothing else in the alert is tappable) */}
+              <Link href="/team" className="relative whitespace-nowrap font-bold text-accent after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']">
+                Edit Lineup ›
+              </Link>
+            </>
+          )}
+        </p>
+      ))}
+    </Alert>
   );
 }
 
-function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: string }) {
+// ───────────────────────────── The groups ─────────────────────────────
+
+function Sections({ data, f, byId, week, tz }: { data: InjuryData; f: InjuryFilters; byId: Map<string, PlayerRowData>; week: number; tz: string }) {
+  const open = data.sections.filter((s) => !s.played);
+  const played = data.sections.filter((s) => s.played);
+  const block = (s: InjurySection) => <SectionBlock key={s.key} sec={s} f={f} byId={byId} week={week} tz={tz} />;
+  return (
+    <div className="mt-6 space-y-6">
+      {open.map(block)}
+      {played.length > 0 && (
+        <Collapsible
+          variant="bar"
+          summary="Played"
+          meta={<BarTotal label="Games" value={played.length} second={{ label: "Players", value: played.reduce((n, s) => n + s.rows.length, 0) }} />}
+          bodyClassName="space-y-6 pt-3"
+        >
+          {played.map(block)}
+        </Collapsible>
+      )}
+    </div>
+  );
+}
+
+/** A game's line under its bar: "Kickoff Sun 1:00 PM", "Live · Q3 8:17 · 10–9", "Final · MIN 10–NE 9". */
+function gameLine(g: InjuryGame | null, tz: string, matchup: boolean): React.ReactNode {
+  if (!g) return null;
+  const vs = matchup ? `${g.awayTeam} @ ${g.homeTeam} · ` : "";
+  if (g.state === "post") return `${vs}Final · ${g.awayTeam} ${g.awayScore}–${g.homeTeam} ${g.homeScore}`;
+  if (g.state === "in")
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <LiveDot className="shrink-0" />
+        <span className="truncate">
+          {vs}Live{g.statusDetail ? ` · ${g.statusDetail}` : ""} · {scoreline(g.awayScore, g.homeScore)}
+        </span>
+      </span>
+    );
+  return `${vs}Kickoff ${fmtKickoff(g.startTime, tz)}`;
+}
+
+function SectionBlock({ sec, f, byId, week, tz }: { sec: InjurySection; f: InjuryFilters; byId: Map<string, PlayerRowData>; week: number; tz: string }) {
+  const title =
+    f.by === "game" && sec.game ? (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <NflLogo abbr={sec.game.awayTeam} size={18} />
+        <span className="truncate">{sec.title}</span>
+        <NflLogo abbr={sec.game.homeTeam} size={18} />
+      </span>
+    ) : f.by === "team" && sec.key !== "none" ? (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <NflLogo abbr={sec.key} size={18} />
+        <span className="truncate">{sec.title}</span>
+      </span>
+    ) : (
+      sec.title
+    );
+  const line = f.by === "status" ? null : (gameLine(sec.game, tz, f.by === "team") ?? (f.by === "team" && sec.key !== "none" ? "Bye week" : "On a bye or without an NFL team"));
+  const items = sec.rows.map((r) => {
+    const row = byId.get(r.player.id);
+    return row ? (
+      <InjuryItem
+        key={r.player.id}
+        row={row}
+        status={r.injury.status ?? "Injured"}
+        severe={r.severity >= 2}
+        showStatus={sec.mixed}
+        bodyPart={r.injury.bodyPart}
+        practice={r.practice.value}
+        practiceDerived={r.practice.derived}
+        col={slotCol(r, week)}
+        note={r.injury.note}
+        small={rowSmall(r, tz)}
+      />
+    ) : null;
+  });
+  const body = (
+    <>
+      {line != null && <p className="py-2 text-footnote text-muted">{line}</p>}
+      <div className={cn("-mx-4 px-4 md:hidden", line != null && "border-t border-line")}>
+        <ShowMore initial={FIRST_ROWS} buttonClassName="-mx-4 w-[calc(100%+2rem)]">
+          {items}
+        </ShowMore>
+      </div>
+      <div className={cn("hidden md:block", line == null && "mt-2")}>
+        <InjuryTable rows={sec.rows} showStatus={sec.mixed} tz={tz} week={week} />
+      </div>
+    </>
+  );
+  // IR / PUP is folded: long-term absences, one tap away
+  if (sec.group === "IR")
+    return (
+      <Collapsible variant="bar" summary={title} meta={<BarTotal label="Players" value={sec.rows.length} />} bodyClassName="pb-0 pt-0">
+        {body}
+      </Collapsible>
+    );
+  return (
+    <section>
+      <ResearchBar title={title} value={<BarTotal label="Players" value={sec.rows.length} />} />
+      {body}
+    </section>
+  );
+}
+
+/** A starter's lineup risk: SLOT = the spot he fills, red when he is ruled out. */
+function slotCol(r: InjuryRow, week: number) {
+  if (!r.starter) return null;
+  return {
+    label: "Slot",
+    value: slotKey(r.starter.slot),
+    tone: r.risk === "out" ? ("bad" as const) : undefined,
+    title: `${teamLabel(r.starter.name, r.starter.manager)} starts him at ${slotWord(r.starter.slot)} in Week ${week}${r.starter.carried ? " (lineup carried over from an earlier week)" : ""}`,
+  };
+}
+
+/** "Your starter · Updated 3h ago · est. return Dec 14 · IR": the flag first (the meta line already names the week). */
+/** Non-breaking spaces inside a part, so the small print wraps only after a " · " ("est. return Dec 14" stays whole). */
+const keep = (s: string) => s.replace(/ /g, "\u00a0");
+
+function rowSmall(r: InjuryRow, tz: string): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  if (r.starter?.isMine)
+    parts.push(
+      <b key="s" className="font-bold text-loss">
+        {keep(`Your starter${r.starter.carried ? " (last lineup)" : ""}`)}
+      </b>,
+    );
+  if (r.injury.updatedAt) parts.push(keep(`Updated ${timeAgo(r.injury.updatedAt, tz)}`));
+  if (r.injury.returnDate) parts.push(keep(`est. return ${fmtCalendarDate(r.injury.returnDate)}`));
+  if (r.rosterStatus) parts.push(r.rosterStatus);
+  if (!parts.length) return null;
+  return parts.flatMap((p, i) => (i ? ["\u00a0· ", p] : [p]));
+}
+
+// ───────────────────────────── md+ table ─────────────────────────────
+
+function InjuryTable({ rows, showStatus, tz, week }: { rows: InjuryRow[]; showStatus: boolean; tz: string; week: number }) {
   return (
     <div className="scroll-thin overflow-x-auto">
       <table className="tbl text-footnote">
         <thead>
           <tr>
-            <th className="tbl-sticky min-w-[200px]">Player</th>
+            <th className="tbl-sticky min-w-[240px]">Player</th>
             <th>Pos</th>
             <th>NFL</th>
             <th>Owner</th>
-            <th>Status</th>
+            {showStatus && <th>Status</th>}
             <th>Injury</th>
             <th>Practice</th>
             <th className="min-w-[280px]">Latest Note</th>
@@ -255,21 +369,24 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.player.id} className={cn(r.myStarter && "row-mine")}>
+            <tr key={r.player.id} className={cn(r.starter?.isMine && "row-mine")}>
               <td className="tbl-sticky">
                 <div className="flex items-center gap-2">
-                  <PlayerCardButton playerId={r.player.id} playerName={r.player.fullName}>
+                  <PlayerCardButton playerId={r.player.id} playerName={r.player.fullName} className="relative z-[1]">
                     <PlayerHeadshot player={r.player} size={28} />
                   </PlayerCardButton>
                   <div className="min-w-0">
-                    <Link href={`/players/${r.player.id}`} className="block truncate font-semibold text-ink hover:underline">
+                    {/* the whole cell opens the player page (the photo opens the quick card) */}
+                    <Link href={`/players/${r.player.id}`} className="block truncate font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline">
                       {r.player.fullName}
                     </Link>
-                    {r.myStarter && <Badge tone="red">Your Starter · Wk {week}</Badge>}
-                    {!r.myStarter && r.starterFor && (
-                      <span className="block text-footnote text-muted">
-                        Starting for <TeamName team={r.starterFor} manager={r.starterFor.manager} wrap className="font-medium" />
-                      </span>
+                    {r.starter && (
+                      <Badge
+                        tone={r.starter.isMine ? "red" : "neutral"}
+                        title={`${teamLabel(r.starter.name, r.starter.manager)} starts him at ${slotWord(r.starter.slot)} in Week ${week}${r.starter.carried ? " (last lineup)" : ""}`}
+                      >
+                        {r.starter.isMine ? "Your Starter" : "Starter"} · {slotKey(r.starter.slot)}
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -283,18 +400,20 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
                     <NflLogo abbr={r.player.team} size={16} /> {r.player.team}
                   </span>
                 ) : (
-                  <span className="text-muted">FA</span>
+                  <span className="font-voice text-label uppercase text-muted">FA</span>
                 )}
               </td>
               <td className="whitespace-nowrap">
                 <OwnerTag owner={r.owner} />
-                {r.rosterStatus && r.rosterStatus !== "ACTIVE" && <span className="ml-1 text-badge font-bold text-muted">{r.rosterStatus}</span>}
+                {r.rosterStatus && <span className="ml-1 font-voice text-label uppercase text-muted">{r.rosterStatus}</span>}
               </td>
-              <td className="whitespace-nowrap">
-                <span className="inline-flex items-center gap-1">
-                  <InjuryTag status={r.injury.status} /> <span className="font-semibold">{r.injury.status}</span>
-                </span>
-              </td>
+              {showStatus && (
+                <td className="whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1">
+                    <InjuryTag status={r.injury.status} /> <span className="font-semibold">{r.injury.status}</span>
+                  </span>
+                </td>
+              )}
               <td className="whitespace-nowrap">{r.injury.bodyPart ?? "—"}</td>
               <td>
                 <span title={r.practice.derived ? "From the latest injury-report note" : undefined}>
@@ -307,7 +426,7 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
                     <p>{r.injury.note}</p>
                     {r.injury.detail && (
                       <details className="mt-0.5">
-                        <summary className="cursor-pointer text-footnote font-semibold text-brand-600 dark:text-brand-400">More</summary>
+                        <summary className="cursor-pointer text-footnote font-semibold text-accent">More</summary>
                         <p className="mt-0.5 text-muted">{r.injury.detail}</p>
                       </details>
                     )}
@@ -317,7 +436,7 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
                 )}
               </td>
               <td className="whitespace-nowrap text-muted" title={r.injury.updatedAt ? fmtDateTime(r.injury.updatedAt, tz) : undefined}>
-                {r.injury.updatedAt ? timeAgo(r.injury.updatedAt) : "—"}
+                {r.injury.updatedAt ? timeAgo(r.injury.updatedAt, tz) : "—"}
               </td>
               <td className="whitespace-nowrap">{r.injury.returnDate ? fmtCalendarDate(r.injury.returnDate) : "—"}</td>
             </tr>
@@ -326,191 +445,4 @@ function ReportTable({ rows, week, tz }: { rows: InjuryRow[]; week: number; tz: 
       </table>
     </div>
   );
-}
-
-// ───────────────────────────── Out & Questionable ─────────────────────────────
-
-function gameLine(s: InactiveSection, tz: string): string | null {
-  const g = s.game;
-  if (!g) return null;
-  if (g.state === "post") return `Final · ${g.awayTeam} ${g.awayScore}–${g.homeTeam} ${g.homeScore}`;
-  if (g.state === "in") return `Live · ${g.statusDetail ?? ""} · ${g.awayScore}–${g.homeScore}`;
-  return `Kickoff ${fmtKickoff(g.startTime, tz)}`;
-}
-
-async function InactivesView({ ctx, sp }: { ctx: Ctx; sp: Sp }) {
-  const f = parseInactiveFilters(sp, ctx.settings);
-  const tz = ctx.settings.general.timezone;
-  const pills = [
-    whoPill(
-      [
-        { value: "rostered", label: "Rostered", sub: "On any league roster" },
-        { value: "starters", label: "Starters", sub: `In a Week ${ctx.week} starting lineup` },
-        { value: "all", label: "All Players", sub: "Adds every listed player" },
-      ],
-      f.scope,
-      (v) => inactivesHref(f, { scope: v as InactiveFilters["scope"] }),
-    ),
-    positionPill(
-      ctx.settings,
-      f.pos,
-      (p) => inactivesHref(f, { pos: p }),
-      positionFilterOptions(ctx.settings).filter((p) => p !== "DEF"),
-    ),
-    choicePill("by", "Group By", f.by, [
-      { value: "game", label: "By Game", sub: "NFL games in kickoff order", href: inactivesHref(f, { by: "game" }) },
-      { value: "team", label: "By Team", sub: "NFL teams A to Z", href: inactivesHref(f, { by: "team" }) },
-    ]),
-    choicePill("level", "Designations", f.level, [
-      { value: "all", label: "All Designations", sub: "Out, IR / PUP, doubtful, suspended, questionable", href: inactivesHref(f, { level: "all" }) },
-      { value: "out", label: "Out & Doubtful", sub: "Players unlikely to play", href: inactivesHref(f, { level: "out" }) },
-    ]),
-  ];
-
-  let data: Awaited<ReturnType<typeof loadInactives>> | null = null;
-  let rows: PlayerRowData[] = [];
-  try {
-    data = await loadInactives(ctx, f);
-    rows = await playerRowsFor(
-      ctx,
-      data.sections.flatMap((s) => s.rows.map((r) => r.player.id)),
-      await loadRowDeps(ctx),
-    );
-  } catch (e) {
-    console.error("[research/injuries?view=inactives]", e);
-  }
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const s = data?.summary;
-
-  const info = data && (
-    <>
-      <p>
-        Every player with an injury designation this week (out, injured reserve / PUP, doubtful, suspended, questionable) from the NFL&apos;s injury report and
-        Sleeper&apos;s player feed, synced every 10 minutes{data.reportAt ? `; the latest report entry is from ${fmtDateTime(data.reportAt, tz)}` : ""}.
-      </p>
-      <p className="mt-2">
-        It is <b className="text-ink">not</b> the official game-day inactive list. Teams announce those about 90 minutes before kickoff and none of the feeds the app syncs
-        carries them, so a questionable player can still be inactive. Check your lineup again close to kickoff.
-      </p>
-      <p className="mt-2">
-        <b className="text-ink">SLOT</b> is the lineup spot a fantasy team starts him in for Week {ctx.week}
-        {data.carried ? `; ${data.carried} team${data.carried === 1 ? " hasn't" : "s haven't"} saved a Week ${ctx.week} lineup yet, so their last lineup is used` : ""}.
-      </p>
-    </>
-  );
-
-  return (
-    <>
-      <FilterPills pills={pills} subTab="Injuries" fit={2} />
-      <MetaLine info={info} infoTitle="What This List Uses">
-        {data?.reportAt ? `Week ${ctx.week} · injury report updated ${timeAgo(data.reportAt)}` : `Week ${ctx.week} injury report`}
-      </MetaLine>
-      <ResearchBody sub="inactives">
-        {!data || !s ? (
-          <LoadFailed what="this week's designations" />
-        ) : (
-          <>
-            <SummaryStrip
-              className="max-[379px]:grid-cols-2"
-              items={[
-                ...(ctx.myTeam
-                  ? [{ label: "Mine", value: s.myAtRisk, sub: s.myOut ? `${s.myOut} ruled out` : "none out", tone: s.myOut ? ("bad" as const) : s.myAtRisk ? undefined : ("good" as const), title: "My starters with a designation" }]
-                  : []),
-                { label: "Out", value: s.startersOut, sub: "starters", tone: s.startersOut ? ("bad" as const) : undefined, title: "Starters ruled out league-wide" },
-                { label: "Q / D", value: s.startersQuestionable, sub: "starters", title: "Questionable or doubtful starters league-wide" },
-                { label: "Listed", value: s.listed, sub: "rostered", title: "Rostered players with a designation" },
-              ]}
-            />
-            <LineupAlert names={data.mine.map((r) => `${r.player.fullName} (${r.injury.status})`)} />
-            {data.sections.length === 0 ? (
-              <section className="mt-4">
-                <NoMatchRow
-                  icon={<Icon name="check" size={20} />}
-                  title={f.scope === "starters" ? "No Starters Are Listed" : "Nobody Is Listed"}
-                  sub={f.scope === "starters" ? `No starting-lineup player has an injury designation for Week ${ctx.week}.` : "No player matching these filters has an injury designation."}
-                  clearHref="/research/injuries?view=inactives"
-                />
-              </section>
-            ) : (
-              <div className="md:max-w-[760px]">
-                {data.sections.map((sec) => (
-                  <section key={sec.key} className="mt-4">
-                    <ResearchBar
-                      title={
-                        <span className="inline-flex min-w-0 items-center gap-1.5">
-                          {f.by === "game" && sec.game ? (
-                            <>
-                              <NflLogo abbr={sec.game.awayTeam} size={18} />
-                              <span className="truncate">{sec.title}</span>
-                              <NflLogo abbr={sec.game.homeTeam} size={18} />
-                            </>
-                          ) : (
-                            <>
-                              {f.by === "team" && <NflLogo abbr={sec.key} size={18} />}
-                              <span className="truncate">{sec.title}</span>
-                            </>
-                          )}
-                        </span>
-                      }
-                      value={<BarCount shown={sec.rows.length} total={sec.rows.length} label="Listed" />}
-                    />
-                    <p className="py-2 text-footnote text-muted">{gameLine(sec, tz) ?? (f.by === "team" ? "Bye week" : "No game this week")}</p>
-                    <div className="border-t border-line">
-                      {sec.rows.map((r) => {
-                        const row = byId.get(r.player.id);
-                        return row ? (
-                          <InjuryItem
-                            key={r.player.id}
-                            row={row}
-                            status={r.injury.status ?? "Injured"}
-                            severe={r.severity >= 2}
-                            bodyPart={r.injury.bodyPart}
-                            col={slotCol(r, ctx.week)}
-                            note={r.injury.note}
-                            small={inactiveSmall(r)}
-                          />
-                        ) : null;
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </ResearchBody>
-    </>
-  );
-}
-
-/** A starter's lineup risk: SLOT = the spot he fills, red when he is ruled out. */
-function slotCol(r: InactiveRow, week: number) {
-  if (!r.starter) return null;
-  return {
-    label: "Slot",
-    value: r.starter.slot,
-    tone: r.risk === "out" ? ("bad" as const) : undefined,
-    title: `${teamLabel(r.starter.name, r.starter.manager)} starts him at ${r.starter.slot} in Week ${week}${r.starter.carried ? " (lineup carried over from an earlier week)" : ""}`,
-  };
-}
-
-/** "Your starter" / "Starts for ABC" (+ roster status) under the note. */
-function inactiveSmall(r: InactiveRow): React.ReactNode {
-  const parts: React.ReactNode[] = [];
-  if (r.starter)
-    parts.push(
-      r.starter.isMine ? (
-        <b key="s" className="font-bold text-loss">
-          Your starter{r.starter.carried ? " (last lineup)" : ""}
-        </b>
-      ) : (
-        <span key="s">
-          Starts for <b className="font-bold text-ink">{r.starter.abbrev}</b>
-          {r.starter.carried ? " (last lineup)" : ""}
-        </span>
-      ),
-    );
-  if (r.rosterStatus) parts.push(<span key="r">{r.rosterStatus}</span>);
-  if (!parts.length) return null;
-  return parts.flatMap((p, i) => (i ? [" · ", p] : [p]));
 }

@@ -6,13 +6,13 @@ export const PROPOSAL_CATEGORIES = [
   { value: "SCORING", label: "Scoring" },
   { value: "ROSTER", label: "Roster" },
   { value: "TRADES", label: "Trades" },
-  { value: "WAIVERS", label: "Waivers & FAB" },
+  { value: "WAIVERS", label: "Waivers & Waiver Budget" },
   { value: "PLAYOFFS", label: "Playoffs" },
   { value: "DRAFT", label: "Draft" },
-  { value: "KEEPERS", label: "Keepers & contracts" },
-  { value: "CAP", label: "Salary cap" },
+  { value: "KEEPERS", label: "Keepers & Contracts" },
+  { value: "CAP", label: "Salary Cap" },
   { value: "GENERAL", label: "General" },
-  { value: "FUN", label: "Fun & side bets" },
+  { value: "FUN", label: "Fun & Side Bets" },
 ] as const;
 
 export type ProposalCategory = (typeof PROPOSAL_CATEGORIES)[number]["value"];
@@ -79,6 +79,19 @@ export function allowedTransitions(p: { status: string; authorId: string }, acto
 }
 
 // ───────────────────────────── Votes ─────────────────────────────
+
+/**
+ * The votes that count (I-041): only current league members'. A manager who has left keeps the vote on record (the
+ * proposal page shows it apart, as a muted Former Manager chip) but it never moves a tally, a pass or a notice. The
+ * one filter the proposal page, the board's list and the deadline job share.
+ */
+export function splitMemberVotes<V extends { userId: string }>(votes: readonly V[], memberIds: ReadonlySet<string> | readonly string[]): { counted: V[]; former: V[] } {
+  const ids: ReadonlySet<string> = memberIds instanceof Set ? memberIds : new Set(memberIds as readonly string[]);
+  const counted: V[] = [];
+  const former: V[] = [];
+  for (const v of votes) (ids.has(v.userId) ? counted : former).push(v);
+  return { counted, former };
+}
 
 export interface Tally {
   support: number;
@@ -261,11 +274,17 @@ export function patchPaths(patch: Record<string, unknown>, prefix = ""): { path:
   return out;
 }
 
-/** Proposal list filter keys used in the URL */
-export type StatusFilter = "active" | "all" | ProposalStatus;
+/** Proposal list filter keys used in the URL. "VOTING": a vote still open; "AWAITING": a vote that closed and waits for
+ *  the commissioner's decision (its own chip and state, I-099). */
+export type StatusFilter = "active" | "all" | "AWAITING" | ProposalStatus;
 
-export function matchesStatus(status: string, filter: StatusFilter): boolean {
+/** Whether a proposal belongs under a status filter (a bare status string can't tell an open vote from a closed one). */
+export function matchesStatus(p: string | { status: string; votingEndsAt: Date | string | null }, filter: StatusFilter, now: Date = new Date()): boolean {
+  const status = typeof p === "string" ? p : p.status;
+  const ended = typeof p !== "string" && votingEnded(p, now);
   if (filter === "all") return true;
   if (filter === "active") return isActive(status);
+  if (filter === "AWAITING") return ended;
+  if (filter === "VOTING") return status === "VOTING" && !ended;
   return status === filter;
 }

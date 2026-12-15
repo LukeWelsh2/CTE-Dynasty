@@ -1,50 +1,26 @@
-// The League hub's button-card stacks (REF/50, 50b; proto renderLeague nav + "More"; system.md §7 button cards).
-//   HubNavStack: Schedule · Standings · Playoff Bracket (once a bracket exists) · Waiver Order · Message Board (live
-//     unread + the last post) · Notifications (live unread) · League Journalist — each with its value at the right.
-//   HubMoreStack: Rules · Rule Suggestions · Transactions · Managers (avatars) · Power Rankings (when the league shows
-//     them; the top three) · Draft · History · Commissioner and Invite Code (commissioners only).
-// Server components; the two live cards are client islands (live-card.tsx), the copy buttons too.
+// The League hub's one directory (REF/50, 50b; system.md §7 button cards; I-052): one entry per destination, the
+// one with live data, each button card with its value at the right —
+//   Schedule (this week's opponent) · Standings (league-level: clinched spots or the leader) · Playoff Bracket (once a
+//   bracket exists) · Playoff Odds (only while neither the race nor the bracket preview shows the odds) · Waiver Order
+//   · Message Board (from md: phones have the top bar's chat circle; live unread + the last post) · Rules (League Info
+//   behind its ⓘ) · Rule Suggestions · Weekly Recaps (only for weeks without a Latest Recap) · Transactions (only when
+//   Recent Trades can't show) · Managers (avatars) · Power Rankings (when the league shows them) · Draft (only while
+//   there are no Draft Results, or a draft is live) · History · Commissioner and Invite Code (commissioners only).
+// Notifications live on the bell; scores on the Matchup tab and This Week; my place on the race's YOU row (I-095).
+// One column on phones, two from md (I-170), one again in the desktop rail. Server component; the Message Board card
+// is a client island (live-card.tsx), the copy buttons and the ⓘ too.
 import Link from "next/link";
 import { Avatar, ButtonCard, ButtonStack, LiveDot, SectionHeader, TeamName } from "@/components/ui/core";
+import { Icon } from "@/components/ui/icons";
+import { InfoButton } from "@/components/ui/info-button";
 import { CopyButton } from "@/components/community/copy-button";
 import { BracketHubValueText } from "@/components/standings/bracket-preview";
-import { MessageBoardCard, NotificationsCard } from "@/components/league/live-card";
+import { MessageBoardCard } from "@/components/league/live-card";
 import { Fit } from "@/components/league/hub-header";
 import { previewText } from "@/components/home/logic";
 import { countWords } from "@/lib/hub/values";
 import { cn } from "@/lib/utils";
 import type { HubMore, HubNav } from "@/lib/hub/load";
-
-export function HubNavStack({ data, userId, className }: { data: HubNav; userId: string; className?: string }) {
-  const { schedule, standings, bracket, waiver, chat, notifications, journalist } = data;
-  const last = chat.last ? `${chat.last.author}: ${previewText(chat.last.body, 90)}` : null;
-  return (
-    <nav aria-label="League pages" className={className}>
-      <ButtonStack>
-        <ButtonCard href="/schedule" title="Schedule" detail={<Fit text={schedule.text} short={schedule.short} />} />
-        <ButtonCard href="/standings" title="Standings" detail={standings ?? undefined} />
-        {bracket.shown && (
-          <ButtonCard
-            href="/playoffs"
-            title="Playoff Bracket"
-            detail={
-              bracket.hub ? (
-                <span className="inline-flex min-w-0 items-center gap-1">
-                  <BracketHubValueText value={bracket.hub} />
-                  {bracket.seed && bracket.hub.kind !== "champion" ? <span className="shrink-0 max-[374px]:hidden">· You: {bracket.seed} seed</span> : null}
-                </span>
-              ) : undefined
-            }
-          />
-        )}
-        <ButtonCard href={waiver.href} title={waiver.title} detail={waiver.text ? <Fit text={waiver.text} short={waiver.short} /> : undefined} />
-        <MessageBoardCard userId={userId} initialUnread={chat.unread} channelIds={chat.channelIds} generalId={chat.generalId} names={chat.names} last={last} />
-        <NotificationsCard userId={userId} initialUnread={notifications} />
-        <ButtonCard href="/recaps" title="League Journalist" detail={journalist.week ? `Week ${journalist.week}` : undefined} />
-      </ButtonStack>
-    </nav>
-  );
-}
 
 /** Up to five 20px discs (one initial each, so a disc never hides the next one's letters) and "+N" for the rest. */
 function AvatarStrip({ members }: { members: HubMore["members"] }) {
@@ -63,12 +39,12 @@ function AvatarStrip({ members }: { members: HubMore["members"] }) {
 }
 
 /** The commissioner's invite code: copy the code or the sign-up link (an imported league: its per-team links). */
-function InviteCard({ invite }: { invite: NonNullable<HubMore["invite"]> }) {
+function InviteCard({ invite, className }: { invite: NonNullable<HubMore["invite"]>; className?: string }) {
   // 44px tap targets (the text keeps its size; the box grows)
   const link = "inline-flex min-h-11 shrink-0 items-center text-callout text-brand-600 hover:underline dark:text-brand-400";
   if (invite.imported)
     return (
-      <div className="rounded-bcard bg-raised px-4 py-3 shadow-bcard">
+      <div className={cn("rounded-bcard bg-raised px-4 py-3 shadow-bcard", className)}>
         <p className="text-subhead font-bold text-ink">Invite Managers</p>
         <p className="mt-0.5 text-footnote text-muted">This league was imported: each team has its own invite link, so every manager claims the right team.</p>
         <div className="-mb-3 flex flex-wrap gap-x-4">
@@ -82,7 +58,7 @@ function InviteCard({ invite }: { invite: NonNullable<HubMore["invite"]> }) {
       </div>
     );
   return (
-    <div className="rounded-bcard bg-raised px-4 py-3 shadow-bcard">
+    <div className={cn("rounded-bcard bg-raised px-4 py-3 shadow-bcard", className)}>
       <div className="flex min-h-9 items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block text-subhead font-bold text-ink">Invite Code</span>
@@ -100,39 +76,132 @@ function InviteCard({ invite }: { invite: NonNullable<HubMore["invite"]> }) {
   );
 }
 
-export function HubMoreStack({ data, showPower, className }: { data: HubMore; showPower: boolean; className?: string }) {
-  const { rules, votes, trades, importedTrades, teams, members, power, firstWeek, draft, seasons, commish, invite } = data;
-  const allTrades = trades + importedTrades;
-  const commishTodo = commish ? [commish.approvals ? countWords(commish.approvals, "trade to approve", "trades to approve") : null, commish.openTeams ? countWords(commish.openTeams, "open team") : null].filter(Boolean).join(" · ") : "";
+/**
+ * The Rules card with League Info behind its ⓘ (I-052): a button card whose link is stretched over the box, so the ⓘ
+ * beside the title stays its own button. The tip opens in place under the card (the whole grid's width).
+ */
+function RulesCard({ value, info }: { value: string; info: React.ReactNode }) {
   return (
-    <section aria-labelledby="more-title" className={className}>
-      <SectionHeader id="more-title" title="More" />
-      <ButtonStack>
-        <ButtonCard href="/rules" title="Rules" detail={rules} />
+    <div
+      data-info-anchor
+      className="relative flex min-h-12 w-full items-center gap-2 rounded-bcard bg-raised px-4 py-2 shadow-bcard transition-colors duration-press has-[>a:active]:bg-pressed has-[>a:active]:duration-0 has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-accent [@media(hover:hover)]:has-[>a:hover]:bg-sunken"
+    >
+      <Link href="/rules" aria-label={`Rules · ${value}`} className="absolute inset-0 rounded-bcard focus:outline-none" />
+      <span className="pointer-events-none relative min-w-0 truncate text-button text-ink">Rules</span>
+      <InfoButton title="League Info" className="relative z-10">
+        {info}
+      </InfoButton>
+      <span className="pointer-events-none relative ml-auto min-w-0 max-w-[50%] shrink truncate text-callout text-muted numeral">{value}</span>
+      <Icon name="chevronRight" size={13} className="pointer-events-none relative shrink-0 text-faint" />
+    </div>
+  );
+}
+
+export interface HubDirectoryShow {
+  /** the league-level Standings value (standingsLeagueValue), or null */
+  standings: string | null;
+  /** the Playoff Odds card: only while neither the race nor the bracket preview shows the odds */
+  odds: boolean;
+  /** the Weekly Recaps card: only for weeks without a Latest Recap */
+  recaps: boolean;
+  /** the Transactions card: only when Recent Trades (and its See All) can't show */
+  transactions: boolean;
+  /** the Draft card: only while there are no Draft Results (or a draft is live) */
+  draft: boolean;
+}
+
+export function HubDirectory({
+  nav,
+  more,
+  show,
+  showPower,
+  userId,
+  leagueInfo,
+  className,
+}: {
+  /** the live-valued cards (null: they failed to load; the plain links still show) */
+  nav: HubNav | null;
+  more: HubMore | null;
+  show: HubDirectoryShow;
+  showPower: boolean;
+  userId: string;
+  /** League Info, behind the Rules card's ⓘ */
+  leagueInfo: React.ReactNode;
+  className?: string;
+}) {
+  const last = nav?.chat.last ? `${nav.chat.last.author}: ${previewText(nav.chat.last.body, 90)}` : null;
+  const allTrades = more ? more.trades + more.importedTrades : 0;
+  const commishTodo = more?.commish
+    ? [more.commish.approvals ? countWords(more.commish.approvals, "trade to approve", "trades to approve") : null, more.commish.openTeams ? countWords(more.commish.openTeams, "open team") : null]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const draft = more?.draft ?? null;
+  return (
+    <nav aria-labelledby="league-pages-title" className={className}>
+      <SectionHeader id="league-pages-title" title="League Pages" />
+      <ButtonStack className="md:grid-cols-2 lg:grid-cols-1">
+        <ButtonCard href="/schedule" title="Schedule" detail={nav?.schedule.text ? <Fit text={nav.schedule.text} short={nav.schedule.short} /> : undefined} />
+        <ButtonCard href="/standings" title="Standings" detail={show.standings ?? undefined} />
+        {nav?.bracket.shown && <ButtonCard href="/playoffs" title="Playoff Bracket" detail={nav.bracket.hub ? <BracketHubValueText value={nav.bracket.hub} /> : undefined} />}
+        {show.odds && <ButtonCard href="/playoffs?view=odds" title="Playoff Odds" />}
+        {nav && <ButtonCard href={nav.waiver.href} title={nav.waiver.title} detail={nav.waiver.text ? <Fit text={nav.waiver.text} short={nav.waiver.short} /> : undefined} />}
+        {nav && (
+          // phones reach the board from the top bar's chat circle; the desktop bar has none (I-052)
+          <MessageBoardCard
+            className="max-md:hidden"
+            userId={userId}
+            initialUnread={nav.chat.unread}
+            channelIds={nav.chat.channelIds}
+            generalId={nav.chat.generalId}
+            names={nav.chat.names}
+            last={last}
+          />
+        )}
+        {more ? <RulesCard value={more.rules} info={leagueInfo} /> : <ButtonCard href="/rules" title="Rules" />}
         <ButtonCard
           href="/rules/suggestions"
           title="Rule Suggestions"
-          subtitle={votes.first ? `Vote: ${votes.first}` : undefined}
-          detail={votes.voting ? countWords(votes.voting, "open vote") : votes.open ? `${votes.open} in talks` : undefined}
+          subtitle={more?.votes.first ? `Vote: ${more.votes.first}` : undefined}
+          detail={more?.votes.voting ? countWords(more.votes.voting, "open vote") : more?.votes.open ? `${more.votes.open} in talks` : undefined}
         />
+        {show.recaps && (
+          <ButtonCard
+            href="/recaps"
+            title="Weekly Recaps"
+            subtitle={nav?.journalist.count ? undefined : "The League Journalist writes one after each week's games are final"}
+            detail={nav?.journalist.week ? `Week ${nav.journalist.week}` : undefined}
+          />
+        )}
+        {show.transactions && (
+          <ButtonCard
+            href="/transactions"
+            title="Transactions"
+            detail={
+              more ? (
+                <Fit text={more.importedTrades ? `${countWords(allTrades, "trade")} · ${more.importedTrades} imported` : countWords(allTrades, "trade")} short={countWords(allTrades, "trade")} />
+              ) : undefined
+            }
+          />
+        )}
         <ButtonCard
-          href="/transactions"
-          title="Transactions"
-          detail={<Fit text={importedTrades ? `${countWords(allTrades, "trade")} · ${importedTrades} imported` : countWords(allTrades, "trade")} short={countWords(allTrades, "trade")} />}
+          href="/managers"
+          title="Managers"
+          subtitle={more?.members.length ? <AvatarStrip members={more.members} /> : undefined}
+          detail={more ? countWords(more.teams, "team") : undefined}
         />
-        <ButtonCard href="/managers" title="Managers" subtitle={members.length ? <AvatarStrip members={members} /> : undefined} detail={countWords(teams, "team")} />
         {showPower && (
           <ButtonCard
             href="/standings/power"
             title="Power Rankings"
             subtitle={
-              power
-                ? power.map((p, i) =>
+              more?.power
+                ? more.power.map((p, i) =>
                     // after the first team, each team is one unit: one that doesn't fit is replaced by the "…" as a
                     // whole, so the line never ends inside a manager's first name
                     i ? (
                       <span key={p.id} className="inline-block">
-                        {"\u00a0·\u00a0"}
+                        {" · "}
                         {i + 1} <TeamName team={p} wrap className="font-medium" />
                       </span>
                     ) : (
@@ -143,32 +212,34 @@ export function HubMoreStack({ data, showPower, className }: { data: HubMore; sh
                   )
                 : undefined
             }
-            detail={power ? undefined : `After Week ${firstWeek}`}
+            detail={more && !more.power ? `After Week ${more.firstWeek}` : undefined}
           />
         )}
-        <ButtonCard
-          href="/draft"
-          title="Draft"
-          detail={
-            draft?.live ? (
-              <span className="inline-flex items-center gap-1.5">
-                <LiveDot className="shrink-0" />
-                Live
-              </span>
-            ) : draft && draft.total ? (
-              countWords(draft.total, "player")
-            ) : undefined
-          }
-        />
-        <ButtonCard href="/history" title="History" detail={countWords(seasons, "season")} />
-        {commish && <ButtonCard href="/commissioner" title="Commissioner" detail={commishTodo || undefined} />}
-        {invite && <InviteCard invite={invite} />}
+        {(show.draft || draft?.live) && (
+          <ButtonCard
+            href="/draft"
+            title="Draft"
+            detail={
+              draft?.live ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <LiveDot className="shrink-0" />
+                  Live
+                </span>
+              ) : draft && draft.total ? (
+                countWords(draft.total, "player")
+              ) : undefined
+            }
+          />
+        )}
+        <ButtonCard href="/history" title="History" detail={more ? countWords(more.seasons, "season") : undefined} />
+        {more?.commish && <ButtonCard href="/commissioner" title="Commissioner" detail={commishTodo || undefined} />}
+        {more?.invite && <InviteCard invite={more.invite} className="md:col-span-2 lg:col-span-1" />}
       </ButtonStack>
-    </section>
+    </nav>
   );
 }
 
-/** The two stacks' placeholders while the page streams (also the loading.tsx shape). */
+/** A card stack's placeholder while the page streams (the loading shape's cards). */
 export function CardStackSkeleton({ count, className }: { count: number; className?: string }) {
   return (
     <div className={cn("grid gap-2", className)} aria-hidden>

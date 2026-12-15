@@ -1,11 +1,12 @@
 "use client";
-// Commissioner season controls: phase, keeper window, week override and the typed-confirmation rollover.
+// Commissioner season controls: the League Phase picker (numbered steps with Done / Current / Next), the keeper
+// window and the typed-confirmation rollover. The League Week control is the schedule-tools WeekOverrideForm.
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, RotateCcw } from "lucide-react";
+import { AlertTriangle, CalendarRange, Loader2, Lock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { buttonClass } from "@/components/ui/core";
-import { lockKeepersNowAction, rolloverAction, setKeeperWindowAction, setPhaseAction, setWeekOverrideAction } from "@/lib/season/actions";
+import { Badge, buttonClass } from "@/components/ui/core";
+import { lockKeepersNowAction, rolloverAction, setKeeperWindowAction, setPhaseAction } from "@/lib/season/actions";
 import { cn } from "@/lib/utils";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -30,9 +31,14 @@ function useAction() {
   return { pending, run };
 }
 
-export function PhaseForm({ current, phases }: { current: string; phases: { key: string; label: string; description: string }[] }) {
+/**
+ * The league's phases as numbered steps (1–5): each says Done, Current or Next, and the radio holds the pending
+ * choice until Set Phase (current and selected are separate marks). The rollover line closes the list.
+ */
+export function PhaseForm({ current, phases, nextSeason }: { current: string; phases: { key: string; label: string; description: string }[]; nextSeason: number }) {
   const [phase, setPhase] = useState(current);
   const { pending, run } = useAction();
+  const at = phases.findIndex((p) => p.key === current);
   return (
     <form
       onSubmit={(e) => {
@@ -42,31 +48,59 @@ export function PhaseForm({ current, phases }: { current: string; phases: { key:
         run(() => setPhaseAction({ phase: phase as "PRESEASON" }));
       }}
     >
-      <fieldset className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        <legend className="sr-only">League phase</legend>
-        {phases.map((p) => (
-          <label
-            key={p.key}
-            className={cn(
-              "flex cursor-pointer gap-2 rounded-md border px-3 py-2 transition-colors",
-              phase === p.key ? "border-brand-500 bg-brand-50 dark:border-brand-400 dark:bg-brand-900/30" : "border-line bg-panel hover:bg-sunken",
-            )}
-          >
-            <input type="radio" name="phase" value={p.key} checked={phase === p.key} onChange={() => setPhase(p.key)} className="mt-1 accent-brand-600" />
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 text-sm font-semibold text-ink">
-                {p.label}
-                {p.key === current && <span className="rounded bg-gold-300/40 px-1 text-[10px] font-bold uppercase text-gold-600 dark:text-gold-300">Current</span>}
-              </span>
-              <span className="mt-0.5 block text-xs text-muted">{p.description}</span>
+      <fieldset>
+        <legend className="sr-only">League Phase</legend>
+        <ol className="divide-y divide-line">
+          {phases.map((p, i) => {
+            const state = at < 0 ? null : i < at ? "done" : i === at ? "current" : i === at + 1 ? "next" : null;
+            return (
+              <li key={p.key}>
+                <label className="flex cursor-pointer items-start gap-3 py-3">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-figure text-figure-sm",
+                      state === "done" ? "bg-win text-white" : state === "current" ? "bg-brand-600 text-white" : "bg-sunken text-muted",
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-callout font-semibold text-ink">{p.label}</span>
+                      {state === "done" && (
+                        <Badge variant="status" tone="win">
+                          Done
+                        </Badge>
+                      )}
+                      {state === "current" && (
+                        <Badge variant="status" tone="brand">
+                          Current
+                        </Badge>
+                      )}
+                      {state === "next" && <Badge variant="status">Next</Badge>}
+                    </span>
+                    <span className="mt-0.5 block text-footnote text-muted">{p.description}</span>
+                  </span>
+                  <input type="radio" name="phase" value={p.key} checked={phase === p.key} onChange={() => setPhase(p.key)} className="mt-0.5 h-5 w-5 shrink-0 accent-accent" />
+                </label>
+              </li>
+            );
+          })}
+          <li className="flex items-center gap-3 py-3">
+            <span aria-hidden className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
+              <CalendarRange size={14} />
             </span>
-          </label>
-        ))}
+            <a href="#rollover" className="text-callout text-muted transition-colors hover:text-accent">
+              Rollover → {nextSeason} Preseason
+            </a>
+          </li>
+        </ol>
       </fieldset>
-      <div className="mt-3 flex justify-end">
-        <button type="submit" disabled={pending || phase === current} className={buttonClass("primary", "sm")}>
+      <div className="flex justify-end border-t border-line pt-3">
+        <button type="submit" disabled={pending || phase === current} className={buttonClass("primary", "md")}>
           {pending && <Loader2 size={14} className="animate-spin" />}
-          Set phase
+          Set Phase
         </button>
       </div>
     </form>
@@ -89,16 +123,16 @@ export function KeeperWindowForm({ opens, deadline, tzLabel, canLock }: { opens:
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
-          <span className="label">Window opens ({tzLabel})</span>
+          <span className="label">Window Opens ({tzLabel})</span>
           <input type="datetime-local" value={o} onChange={(e) => setO(e.target.value)} className="input" />
         </label>
         <label>
-          <span className="label">Keeper deadline ({tzLabel})</span>
+          <span className="label">Keeper Deadline ({tzLabel})</span>
           <input type="datetime-local" value={d} onChange={(e) => setD(e.target.value)} className="input" />
         </label>
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={notifyLeague} onChange={(e) => setNotify(e.target.checked)} className="accent-brand-600" />
+      <label className="flex min-h-11 items-center gap-2 text-callout text-ink">
+        <input type="checkbox" checked={notifyLeague} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-accent" />
         Notify every manager when the window is open
       </label>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -110,7 +144,7 @@ export function KeeperWindowForm({ opens, deadline, tzLabel, canLock }: { opens:
             onClick={() => run(() => setKeeperWindowAction({ windowOpens: "", deadline: d, openNow: true, notifyLeague }))}
             title="Open the window right now with the deadline above"
           >
-            Open now
+            Open Now
           </button>
           <button
             type="button"
@@ -121,7 +155,7 @@ export function KeeperWindowForm({ opens, deadline, tzLabel, canLock }: { opens:
               setD("");
             }}
           >
-            Clear dates
+            Clear Dates
           </button>
           {canLock && (
             <button
@@ -134,45 +168,15 @@ export function KeeperWindowForm({ opens, deadline, tzLabel, canLock }: { opens:
               }}
             >
               {lock.pending ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
-              Lock keepers now
+              Lock Keepers Now
             </button>
           )}
         </div>
         <button type="submit" disabled={pending} className={buttonClass("primary", "sm")}>
           {pending && <Loader2 size={14} className="animate-spin" />}
-          Save keeper window
+          Save Keeper Window
         </button>
       </div>
-    </form>
-  );
-}
-
-export function WeekOverrideForm({ current, nflWeek }: { current: number | null; nflWeek: number }) {
-  const [week, setWeek] = useState(current === null ? "" : String(current));
-  const { pending, run } = useAction();
-  return (
-    <form
-      className="flex flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => setWeekOverrideAction({ week: week === "" ? null : Number(week) }));
-      }}
-    >
-      <label className="min-w-[200px] flex-1">
-        <span className="label">Current fantasy week</span>
-        <select value={week} onChange={(e) => setWeek(e.target.value)} className="input">
-          <option value="">Follow the NFL (Week {nflWeek})</option>
-          {Array.from({ length: 18 }, (_, i) => i + 1).map((w) => (
-            <option key={w} value={w}>
-              Pin to Week {w}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" disabled={pending || week === (current === null ? "" : String(current))} className={buttonClass("primary", "md")}>
-        {pending && <Loader2 size={14} className="animate-spin" />}
-        Save
-      </button>
     </form>
   );
 }
@@ -195,21 +199,22 @@ export function RolloverForm({ toSeason, confirmText, needsForce, resumable }: {
       }}
     >
       {needsForce && !resumable && (
-        <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100">
-          <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="mt-0.5 accent-amber-600" />
-          <span>Force the rollover even though the league isn&apos;t in the Offseason or Keeper phase.</span>
+        <label className="flex items-start gap-2 rounded-tile bg-sunken px-3 py-2.5 text-callout text-ink">
+          <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+          <span>Force the rollover even though the league isn&apos;t in the Offseason or Keeper Window phase.</span>
         </label>
       )}
       <label className="block">
         <span className="label">
-          Type <b className="font-mono text-ink">{confirmText}</b> to confirm
+          Type <b className="font-semibold text-ink">{confirmText}</b> to confirm
         </span>
-        <input value={text} onChange={(e) => setText(e.target.value)} className="input font-mono uppercase" autoComplete="off" spellCheck={false} aria-label="Rollover confirmation" />
+        <input value={text} onChange={(e) => setText(e.target.value)} className="input uppercase" autoComplete="off" spellCheck={false} aria-label="Rollover confirmation" />
       </label>
       <div className="flex justify-end">
         <button type="submit" disabled={!ok || pending} className={buttonClass("danger", "md")}>
           {pending ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
-          {resumable ? "Finish rollover" : `Roll over to ${toSeason}`}
+          {resumable ? "Finish Rollover" : `Roll Over to ${toSeason}`}
         </button>
       </div>
     </form>

@@ -31,7 +31,14 @@ export function FitText({ forms, className, as: Tag = "span", id }: { forms: str
       }
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    // measured before the self-hosted faces loaded (wider fallback metrics), the text may have stepped down needlessly:
+    // fit again once the fonts are ready (the same pattern as band.tsx's BandName)
+    let live = true;
+    document.fonts?.ready.then(() => live && setI(0)).catch(() => {});
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
   }, []);
   return (
     <Tag ref={ref as React.Ref<never>} id={id} className={cn("block min-w-0 truncate", className)} title={forms[0]}>
@@ -56,7 +63,7 @@ export function KV({ label, value, className }: { label: React.ReactNode; value:
  */
 export function TabLink({ children, onClick, label }: { children: React.ReactNode; onClick: () => void; label?: string }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} className="-my-2.5 inline-flex min-h-11 items-center text-callout text-brand-600 active:opacity-50 dark:text-brand-400">
+    <button type="button" onClick={onClick} aria-label={label} className="-my-2.5 inline-flex min-h-11 items-center text-callout text-accent active:opacity-50">
       {children}
     </button>
   );
@@ -100,7 +107,7 @@ export function TabError({ message, onRetry }: { message: string; onRetry: () =>
   return (
     <div className="px-4 py-8 text-center">
       <p className="text-body text-ink">{message}</p>
-      <button type="button" onClick={onRetry} className="mt-2 min-h-11 text-callout text-brand-600 dark:text-brand-400">
+      <button type="button" onClick={onRetry} className="mt-2 min-h-11 text-callout text-accent">
         Try Again
       </button>
     </div>

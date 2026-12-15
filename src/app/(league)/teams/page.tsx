@@ -1,12 +1,15 @@
-// All Teams — "How do the league's teams compare?" (v4 sub-page): the large title, the My Team chip row, a segmented
-// sort (Standings · Cap Room · Waiver Budget, only the ones the league uses), then one flat ranked list under a grey
-// section bar. Each row (rank, disc, name + YOU, manager line, the view's number with a bar to scale) taps open in
-// place to the details: rank, record, PF and waiver budget, the cap meter with dead money, roster counts, the top
-// salaries, and links to the team page and to propose a trade. A row's name has no manager first name in front: its
-// sub-line is the manager (docs/DESIGN.md §4.4).
+// All Teams — "How do the league's teams compare?" (Press Box sub-page): the large title under the season kicker, the
+// My Team chips, a switch (Record · Cap Room · Waiver Budget, only the ones the league uses), then one ranked list
+// under a "12 Teams" ruled head (its value: the cap or the budget the view measures against), closed by a link to the
+// full standings. Each row (rank, disc, name + YOU, manager line) taps open in place to the details the row doesn't
+// show (I-125): below lg the row carries the view's number with a bar to scale, and the expander drops whatever the row
+// already says (the Record view's rank, record and PF; the Budget view's budget). From lg the row spreads Record, PF,
+// Cap Room and Waiver Budget into columns under one caption row, so the page uses its width. Either way the expander
+// keeps the cap meter, roster counts, the top salaries and the links. A row's name has no manager first name in
+// front: its sub-line is the manager (docs/DESIGN.md §4.4).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BarTotal, ButtonLink, EmptyState, KeyChips, PageHeader, SectionBar, SegmentedLinks, StatGrid, TeamLogo, YouTag } from "@/components/ui/core";
+import { BarTotal, ButtonLink, EmptyState, KeyChips, PageHeader, SectionBar, SeeAll, SegmentedLinks, StatGrid, TeamLogo, YouTag } from "@/components/ui/core";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
@@ -19,7 +22,8 @@ import { managerLabel } from "@/lib/manager-label";
 
 export const metadata: Metadata = { title: "All Teams" };
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
+// the lg columns: one width per column, shared by the caption row and every team row
+const COL = "hidden w-24 shrink-0 text-right lg:block";
 
 export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getLeagueContext();
@@ -31,33 +35,67 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
   const view = teamsView(sp.view, opts);
   const sorted = sortTeams(teams, view);
   const maxOf = (k: "capSpace" | "faab") => Math.max(1, ...teams.map((t) => t[k] ?? 0));
-  const views = teamsViewOptions(opts);
+  // the standings sort is named for what its rows show (the record); /standings is the full table
+  const views = teamsViewOptions(opts).map((v) => (v.key === "standings" ? { ...v, label: "Record" } : v));
   const canTrade = settings.trades.enabled && !!ctx.myTeam;
-  const barValue =
-    view === "cap" ? <BarTotal label="Cap" value={fmtMoney(settings.salaryCap.cap)} /> : view === "budget" ? <BarTotal label="Budget" value={fmtMoney(settings.waivers.faabBudget)} /> : <span className="text-footnote text-muted">{teams.length} teams</span>;
+  const barValue = view === "cap" ? <BarTotal label="Cap" value={fmtMoney(settings.salaryCap.cap)} /> : view === "budget" ? <BarTotal label="Budget" value={fmtMoney(settings.waivers.faabBudget)} /> : undefined;
 
   return (
     <div>
-      <PageHeader title="All Teams" subtitle={`${ctx.season} season · tap a team for details`} />
+      <PageHeader title="All Teams" subtitle={`${ctx.season} Season`} />
       {ctx.myTeam && <TeamTabs active="teams" keepers={settings.keepers.enabled} />}
       {teams.length === 0 ? (
         <EmptyState title="No Teams Yet">The commissioner hasn&apos;t created any teams.</EmptyState>
       ) : (
-        <div className="lg:max-w-3xl">
-          {views.length > 1 && <SegmentedLinks options={views} active={view} ariaLabel="Rank teams by" scroll={false} full />}
-          <SectionBar title={view === "cap" ? "By Cap Room" : view === "budget" ? "By Waiver Budget" : "Standings"} value={barValue} className="mt-4">
+        <div>
+          {views.length > 1 && (
+            <div className="sm:max-w-md">
+              <SegmentedLinks variant="switch" options={views} active={view} ariaLabel="Rank teams by" scroll={false} full />
+            </div>
+          )}
+          <SectionBar title={`${teams.length} Teams`} value={barValue} className="mt-4">
+            {/* lg: one caption row for the columns */}
+            <div aria-hidden className="hidden min-h-8 items-center gap-3 border-b border-line lg:flex">
+              <span className="w-6 shrink-0" />
+              <span className="w-9 shrink-0" />
+              <span className="min-w-0 flex-1 t-label text-muted">Team</span>
+              <span className={cn(COL, "t-label text-muted")}>Record</span>
+              <span className={cn(COL, "t-label text-muted")}>PF</span>
+              {opts.capOn && <span className={cn(COL, "t-label text-muted")}>Cap Room</span>}
+              {opts.budgetOn && <span className={cn(COL, "t-label text-muted")}>Budget</span>}
+              <span className="w-3 shrink-0" />
+            </div>
             <ul>
               {sorted.map((t, i) => {
                 const mine = t.team.id === ctx.myTeam?.id;
                 const href = mine ? "/team" : `/teams/${t.team.id}`;
                 const division = t.team.division ? divisions.get(t.team.division) : null;
                 const budget = t.faab !== null && !t.faabUnknown ? fmtMoney(t.faab) : "—";
+                const capBad = (t.capSpace ?? 0) < 0;
                 const value =
                   view === "cap"
-                    ? { main: fmtMoney(t.capSpace ?? 0), sub: (t.capSpace ?? 0) < 0 ? "over the cap" : "cap room", pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, bad: (t.capSpace ?? 0) < 0 }
+                    ? { main: fmtMoney(t.capSpace ?? 0), sub: capBad ? "over the cap" : "cap room", pct: ((t.capSpace ?? 0) / maxOf("capSpace")) * 100, bad: capBad }
                     : view === "budget"
                       ? { main: budget, sub: t.faabUnknown ? "not set" : "budget left", pct: t.faabUnknown ? 0 : ((t.faab ?? 0) / maxOf("faab")) * 100, bad: false }
-                      : { main: dash(t.record), sub: `${fmtPts(t.pointsFor, 0)} PF`, pct: null, bad: false };
+                      : { main: t.record, sub: `${fmtPts(t.pointsFor, 0)} PF`, pct: null, bad: false };
+                // the expander states only what the row doesn't (I-125)
+                const phoneStats = [
+                  ...(view !== "standings"
+                    ? [
+                        { label: "Rank", value: t.rank ? ordinal(t.rank) : "—" },
+                        { label: "Record", value: t.record },
+                        { label: "PF", value: fmtPts(t.pointsFor, 1) },
+                      ]
+                    : []),
+                  ...(view !== "budget" && opts.budgetOn ? [{ label: "Budget", value: budget }] : []),
+                ];
+                const lgStats = view !== "standings" ? [{ label: "Rank", value: t.rank ? ordinal(t.rank) : "—" }] : [];
+                const extra = (
+                  <>
+                    {t.streak ? ` · ${t.streak}` : ""}
+                    {division ? ` · ${division}` : ""}
+                  </>
+                );
                 return (
                   <li key={t.team.id} className="border-b border-line last:border-b-0">
                     <details className="group">
@@ -65,7 +103,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                         aria-label={`${t.team.name}${mine ? " (your team)" : ""}: details`}
                         className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-2 transition-colors duration-press active:bg-pressed-fill [&::-webkit-details-marker]:hidden"
                       >
-                        <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
+                        <span className="w-6 shrink-0 text-center t-figure text-rank text-ink">{view === "standings" ? (t.rank ?? "—") : i + 1}</span>
                         <TeamLogo team={t.team} size={36} />
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-baseline">
@@ -76,32 +114,36 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                           </span>
                           <span className="block truncate text-footnote text-muted">
                             {managerLabel(t.team, t.owner)}
-                            {t.streak && view === "standings" ? ` · ${t.streak}` : ""}
-                            {view !== "standings" ? ` · ${dash(t.record)}` : division ? ` · ${division}` : ""}
+                            {view === "standings" ? (
+                              extra
+                            ) : (
+                              <>
+                                <span className="lg:hidden"> · {t.record}</span>
+                                <span className="hidden lg:inline">{extra}</span>
+                              </>
+                            )}
                           </span>
                           {value.pct !== null && (
-                            <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-meter" aria-hidden>
-                              <span className={cn("block h-full rounded-full", value.bad ? "bg-loss" : mine ? "bg-brand-600 dark:bg-brand-400" : "bg-muted/60")} style={{ width: `${Math.max(2, Math.min(100, value.pct))}%` }} />
+                            <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-meter lg:max-w-60" aria-hidden>
+                              <span className={cn("block h-full rounded-full", value.bad ? "bg-loss" : mine ? "bg-accent" : "bg-muted/60")} style={{ width: `${Math.max(2, Math.min(100, value.pct))}%` }} />
                             </span>
                           )}
                         </span>
-                        <span className="shrink-0 text-right">
-                          <span className={cn("numeral block text-headline", value.bad ? "text-loss" : "text-ink")}>{value.main}</span>
+                        {/* below lg: the view's number */}
+                        <span className="shrink-0 text-right lg:hidden">
+                          <span className={cn("block t-figure text-figure", value.bad ? "text-loss" : "text-ink")}>{value.main}</span>
                           <span className="numeral block text-footnote text-muted">{value.sub}</span>
                         </span>
-                        <Icon name="chevronDown" size={12} strokeWidth={2} className="shrink-0 text-muted transition-transform duration-quick group-open:rotate-180" />
+                        {/* lg: every number in its column */}
+                        <span className={cn(COL, "t-figure text-figure text-ink")}>{t.record}</span>
+                        <span className={cn(COL, "t-figure text-figure text-ink")}>{fmtPts(t.pointsFor, 1)}</span>
+                        {opts.capOn && <span className={cn(COL, "t-figure text-figure", capBad ? "text-loss" : "text-ink")}>{t.capSpace !== null ? fmtMoney(t.capSpace) : "—"}</span>}
+                        {opts.budgetOn && <span className={cn(COL, "t-figure text-figure text-ink")}>{budget}</span>}
+                        <Icon name="chevronDown" size={12} strokeWidth={2} className="w-3 shrink-0 text-muted transition-transform duration-quick group-open:rotate-180" />
                       </summary>
                       <div className="-mx-4 space-y-3 bg-sunken px-4 pb-4 pt-3 sm:mx-0 sm:rounded-md">
-                        <StatGrid
-                          cols={4}
-                          size="sm"
-                          items={[
-                            { label: "Rank", value: t.rank ? ordinal(t.rank) : "—" },
-                            { label: "Record", value: dash(t.record) },
-                            { label: "PF", value: fmtPts(t.pointsFor, 1) },
-                            { label: "Budget", value: budget },
-                          ]}
-                        />
+                        {phoneStats.length > 0 && <StatGrid cols={phoneStats.length >= 4 ? 4 : phoneStats.length === 3 ? 3 : 2} size="sm" items={phoneStats} className="lg:hidden" />}
+                        {lgStats.length > 0 && <StatGrid cols={4} size="sm" items={lgStats} className="hidden lg:grid" />}
                         {t.capSpace !== null && (
                           <div>
                             <div className="mb-1.5 flex items-baseline justify-between gap-3 text-footnote">
@@ -109,8 +151,12 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                                 Cap used{t.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(t.deadMoney)} dead</span>}
                               </span>
                               <span className="numeral shrink-0 text-ink">
-                                <b className="font-bold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)} ·{" "}
-                                <b className={cn("font-bold", t.capSpace < 0 ? "text-loss" : "text-win")}>{t.capSpace < 0 ? `${fmtMoney(-t.capSpace)} over` : `${fmtMoney(t.capSpace)} room`}</b>
+                                <b className="font-bold">{fmtMoney(t.committed)}</b> / {fmtMoney(settings.salaryCap.cap)}
+                                {/* the room is the row's number in the Cap Room view and a column from lg */}
+                                <span className={view === "cap" ? "hidden" : "lg:hidden"}>
+                                  {" · "}
+                                  <b className={cn("font-bold", capBad ? "text-loss" : "text-win")}>{capBad ? `${fmtMoney(-(t.capSpace ?? 0))} over` : `${fmtMoney(t.capSpace ?? 0)} room`}</b>
+                                </span>
                               </span>
                             </div>
                             <CapMeter committed={t.committed} deadMoney={t.deadMoney} cap={settings.salaryCap.cap} />
@@ -127,7 +173,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                         />
                         {t.top.length > 0 && (
                           <div>
-                            <h3 className="font-label text-label uppercase text-muted">Top Salaries</h3>
+                            <h3 className="t-label text-muted">Top Salaries</h3>
                             <ul>
                               {t.top.map((p) => (
                                 <li key={p.id} className="flex min-h-10 items-center gap-2 border-b border-line text-callout last:border-b-0">
@@ -160,6 +206,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                 );
               })}
             </ul>
+            <SeeAll href="/standings">Full Standings</SeeAll>
           </SectionBar>
         </div>
       )}

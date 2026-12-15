@@ -1,22 +1,25 @@
-// Transactions (v4) — "What moves has the league made?"
-// Large title → KPI four for the trades in the current filter (Completed · Reversed · Players · Picks) → "League Trades"
-// (compact TradeRows, tap → /trades/[id]) → the full Transaction Log: type chips + Filters sheet (team · season · week ·
-// player) + CSV capsule, then one flat list per day under a sticky grey day bar. Every filter, the CSV export and the
-// pagination keep their old URL contract. Stored descriptions say "FAB"; they are shown as "Waiver budget" here only
-// (budgetWords) — the rows and the CSV are untouched.
+// Transactions (Press Box) — "What moves has the league made?"
+// Kicker (the season, and the filtered team) → large title → the Transaction Log, first at every width: type chips +
+// Filters sheet (team · season · week · player) + CSV capsule, then one flat list per day under a grey day bar. Each
+// row states the move once (I-080, I-181): the type as a label eyebrow, then the player, the bid / salary / years /
+// dead-money chips and a roster move ("Active → IR"); the stored sentence only for what that line can't say
+// (txRowNote: a commissioner note, an extra clause, a row with no player), shown through budgetWords. The trade
+// counts live on /trades/history (I-081): below lg "League Trades" is one pointer row after the log, from lg the
+// compact rows sit in a rail beside it, and one "Waivers & Budget" card points to /waivers (I-030). Every filter, the
+// CSV export and the pagination keep their URL contract; the stored rows and the CSV are untouched.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, Wallet } from "lucide-react";
+import { ArrowLeftRight, ClipboardList } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SectionHeader, SummaryStrip, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SectionHeader, SeeAll, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { LiveRefresh } from "@/components/waivers/countdown";
 import { TxFilters } from "@/components/waivers/tx-filters";
 import { TradeRow, tradeStatusWord } from "@/components/trades/trade-row";
-import { loadTradeRows, parseTxQuery, queryTransactions, txFilterOptions, type LogEntry, type LogRow, type TxQuery } from "@/lib/waivers/transactions";
-import { TX_FILTERS, budgetWords, txTone, txTypeLabel } from "@/lib/waivers/tx-logic";
+import { countHistoryTrades, loadTradeRows, parseTxQuery, queryTransactions, txFilterOptions, type LogEntry, type LogRow, type TxQuery } from "@/lib/waivers/transactions";
+import { TX_FILTERS, budgetWords, txRowNote, txStatusMove, txTypeLabel, txYears } from "@/lib/waivers/tx-logic";
 import { fmtTime } from "@/lib/waivers/format";
 import { bidVisible } from "@/lib/waivers/logic";
 import { teamLabel } from "@/lib/manager-label";
@@ -44,28 +47,23 @@ function weekLabel(w: number) {
   return w === 0 ? "Preseason" : `Week ${w}`;
 }
 
-/** gold is for trophies only — draft / auction rows read purple. */
-function typeTone(type: string) {
-  const t = txTone(type);
-  return t === "gold" ? "purple" : t;
-}
-
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await getLeagueContext();
   const sp = await searchParams;
   const { league, settings, myTeam } = ctx;
   const tz = settings.general.timezone;
   const q = parseTxQuery(sp, { season: league.season });
-  const [teams, opts, result, trades, firstNames] = await Promise.all([
+  const [teams, opts, result, trades, history, firstNames] = await Promise.all([
     db.team.findMany({ where: { leagueId: league.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     txFilterOptions(league.id),
     queryTransactions(league.id, q),
     loadTradeRows(league.id, tz, { season: q.season, teamId: q.teamId, week: q.week, q: q.q }),
+    countHistoryTrades(league.id, { season: q.season, teamId: q.teamId }),
     loadManagerFirstNames(league.id),
   ]);
   const seasons = [...new Set([league.season, ...opts.seasons])].sort((a, b) => b - a);
   const filtered = q.type !== "all" || !!q.teamId || q.week !== null || !!q.q || q.season !== league.season;
-  // the filtered team, shown as "Avery - Gridiron Gang" in the subtitle and the count line
+  // the filtered team, shown as "Avery - Gridiron Gang" in the kicker and the count line
   const filterTeam = q.teamId ? (teams.find((t) => t.id === q.teamId) ?? null) : null;
   /** the plain "Avery - Gridiron Gang" of a title attribute */
   const label = (t: { id: string; name: string }) => teamLabel(t.name, firstNames[t.id]);
@@ -73,6 +71,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const budget = settings.waivers.type === "FAB";
   const myTeamId = myTeam?.id ?? null;
   const scope = q.season === null ? "All Seasons" : q.season === league.season ? "This Season" : String(q.season);
+  const scopeWords = q.season === null ? "in all seasons" : q.season === league.season ? "this season" : `in ${q.season}`;
+
+  // League Trades on /trades/history for the same season and team (its own filters; week and player stay here)
+  const hp = new URLSearchParams();
+  if (q.teamId) hp.set("team", q.teamId);
+  if (q.season !== null) hp.set("season", String(q.season));
+  const historyHref = hp.toString() ? `/trades/history?${hp.toString()}` : "/trades/history";
+  const historyTotal = history.trades + history.imported;
 
   // day groups (league time zone)
   const dayKey = (d: Date) => d.toLocaleDateString("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -86,8 +92,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
   const tradesInfo = (
     <p>
-      Completed and reversed trades for the team, season, week and player filters below (the type chips only narrow the log). Players and picks count what moved in
-      completed trades. A trade &ldquo;In Review&rdquo; has been accepted and is waiting for the review period or the commissioner.
+      Completed and reversed trades for the team, season, week and player filters (the type chips only narrow the log). A trade &ldquo;In Review&rdquo; has been
+      accepted and is waiting for the review period or the commissioner. Every trade, with the players and picks each one moved, is on Trade History.
     </p>
   );
 
@@ -95,57 +101,27 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     <div>
       <LiveRefresh leagueId={league.id} types={["transaction", "waivers.processed", "season.rollover"]} />
       <PageHeader
-        title="Transactions"
-        subtitle={
-          <>
-            {q.season === null ? "All seasons" : `${q.season} season`}
-            {filterTeam && (
-              <>
-                {" · "}
-                <TeamName team={filterTeam} wrap />
-              </>
-            )}
-          </>
+        kicker={
+          <span className="flex min-w-0 items-baseline">
+            <span className="shrink-0 whitespace-pre">
+              {q.season === null ? "All Seasons" : `${q.season} Season`}
+              {filterTeam ? " · " : ""}
+            </span>
+            {filterTeam && <TeamName team={filterTeam} className="min-w-0" />}
+          </span>
         }
+        title="Transactions"
       />
 
-      <SummaryStrip
-        items={[
-          { label: "Completed", value: trades.kpis.completed, title: "Completed trades" },
-          { label: "Reversed", value: trades.kpis.reversed, title: "Trades the commissioner reversed" },
-          { label: "Players", value: trades.kpis.players, title: "Players moved in completed trades" },
-          { label: "Picks", value: trades.kpis.picks, title: "Draft picks moved in completed trades" },
-        ]}
-      />
-
-      <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
-        {/* rail (first on phones): League Trades + waiver links */}
-        <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
-          <SectionBar id="trades" title="League Trades" value={<BarTotal label={scope} value={trades.total} />} info={tradesInfo} infoTitle="League Trades">
-            {trades.rows.length ? (
-              <ShowMore as="ul" initial={5} moreLabel={trades.rows.length > 5 ? `Show All ${trades.rows.length} Trades` : undefined}>
-                {trades.rows.map((t) => (
-                  <TradeRow key={t.id} trade={t} myTeamId={myTeamId} />
-                ))}
-              </ShowMore>
-            ) : (
-              <EmptyRow icon={<ArrowLeftRight aria-hidden />} title="No Trades Yet" sub={filtered ? "No trades match these filters." : `No trades in ${league.season} yet.`} />
-            )}
-          </SectionBar>
-          <ButtonStack label="Waiver links">
-            <ButtonCard href="/waivers" icon={<ClipboardList aria-hidden />} title="Waiver Claims" subtitle="Pending claims, results and the waiver order" />
-            {budget && <ButtonCard href="/waivers#budget" icon={<Wallet aria-hidden />} title="Waiver Budget" subtitle="Every team's remaining budget" />}
-          </ButtonStack>
-        </div>
-
-        {/* the full log */}
+      <div className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
+        {/* the full log: first at every width (I-081) */}
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <SectionHeader
             id="log"
             title="Transaction Log"
             action={
               filtered ? (
-                <Link href="/transactions" className="-my-2 inline-flex min-h-11 items-center px-1 text-callout font-semibold text-brand-600 dark:text-brand-400">
+                <Link href="/transactions" className="-my-2 inline-flex min-h-11 items-center px-1 text-callout font-semibold text-accent">
                   Reset
                 </Link>
               ) : undefined
@@ -180,7 +156,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           {result.entries.length ? (
             <div className="space-y-4">
               {groups.map((g) => (
-                <SectionBar key={g.day} title={g.day} as="h3" value={<span className="numeral">{g.entries.length}</span>}>
+                <SectionBar key={g.day} title={g.day} as="h3" value={<span className="t-figure text-figure-md text-ink">{g.entries.length}</span>}>
                   <ul>
                     {g.entries.map((e) => (
                       <LogItem key={e.key} entry={e} tz={tz} myTeamId={myTeamId} budget={budget} reveal={reveal} label={label} />
@@ -213,6 +189,47 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             </nav>
           )}
         </div>
+
+        {/* below lg: two pointer rows after the log; from lg: League Trades as compact rows beside it */}
+        <aside className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1" aria-label="League trades and waivers">
+          <SectionBar id="trades" className="hidden lg:block" title="League Trades" value={<BarTotal label={scope} value={trades.total} />} info={tradesInfo} infoTitle="League Trades">
+            {trades.rows.length ? (
+              <ShowMore as="ul" initial={5} moreLabel={trades.rows.length > 5 ? `Show All ${trades.rows.length} Trades` : undefined}>
+                {trades.rows.map((t) => (
+                  <TradeRow key={t.id} trade={t} myTeamId={myTeamId} />
+                ))}
+              </ShowMore>
+            ) : (
+              <EmptyRow icon={<ArrowLeftRight aria-hidden />} title="No Trades Yet" sub={filtered ? "No trades match these filters." : `No trades in ${league.season} yet.`} />
+            )}
+            <SeeAll href={historyHref}>Every League Trade</SeeAll>
+          </SectionBar>
+          <ButtonStack label="Related pages">
+            <ButtonCard
+              href={historyHref}
+              className="lg:hidden"
+              icon={<ArrowLeftRight aria-hidden />}
+              title="League Trades"
+              subtitle={
+                <>
+                  {historyTotal ? historyTotal : "None"} {scopeWords}
+                  {filterTeam && (
+                    <>
+                      {" · "}
+                      <TeamName team={filterTeam} />
+                    </>
+                  )}
+                </>
+              }
+            />
+            <ButtonCard
+              href="/waivers"
+              icon={<ClipboardList aria-hidden />}
+              title={budget ? "Waivers & Budget" : "Waivers"}
+              subtitle={budget ? "Results, every team's budget and the order" : "Results and the waiver order"}
+            />
+          </ButtonStack>
+        </aside>
       </div>
     </div>
   );
@@ -247,14 +264,14 @@ function EntryLogo({ entry }: { entry: LogEntry }) {
   if (entry.kind === "trade" && entry.trade) {
     const [a, b] = entry.trade.sides;
     return (
-      <span className="relative mt-0.5 h-9 w-9 shrink-0" aria-hidden>
-        {a && <TeamLogo team={a.team} size={26} className="absolute left-0 top-0" />}
-        {b && <TeamLogo team={b.team} size={26} className="absolute bottom-0 right-0 ring-2 ring-surface" />}
+      <span className="relative mt-0.5 h-10 w-10 shrink-0" aria-hidden>
+        {a && <TeamLogo team={a.team} size={24} className="absolute left-0 top-0" />}
+        {b && <TeamLogo team={b.team} size={24} className="absolute bottom-0 right-0 ring-2 ring-surface" />}
       </span>
     );
   }
-  if (!entry.team) return <span className="mt-0.5 h-9 w-9 shrink-0 rounded-full bg-sunken" aria-hidden />;
-  return <TeamLogo team={entry.team} size={36} className="mt-0.5" />;
+  if (!entry.team) return <span className="mt-0.5 h-10 w-10 shrink-0 rounded-full bg-sunken" aria-hidden />;
+  return <TeamLogo team={entry.team} size={40} className="mt-0.5" />;
 }
 
 function EntryTeam({ entry, myTeamId, label }: { entry: LogEntry; myTeamId: string | null; label: Label }) {
@@ -289,36 +306,53 @@ function PlayerName({ p }: { p: NonNullable<LogRow["player"]> }) {
   );
 }
 
-/** "$17 BID", "$4 SAL", "$2 DEAD": a quiet grey pill, tabular, never wraps. */
-function Money({ amount, kind }: { amount: number; kind: "bid" | "sal" | "dead" }) {
-  const title = kind === "bid" ? "Winning waiver budget bid" : kind === "dead" ? "Dead money this season" : "Salary";
+/** "$17 BID", "$4 SAL", "2 YRS", "$2 DEAD": a quiet grey chip, a tabular figure and a label word, never wraps. */
+function Chip({ value, kind }: { value: number; kind: "bid" | "sal" | "yrs" | "dead" }) {
+  const title = kind === "bid" ? "Winning waiver budget bid" : kind === "dead" ? "Dead money this season" : kind === "yrs" ? "Contract years" : "Salary";
+  const word = kind === "bid" ? "Bid" : kind === "dead" ? "Dead" : kind === "yrs" ? (value === 1 ? "Yr" : "Yrs") : "Sal";
   return (
-    <span title={title} className={cn("numeral inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-sunken px-2 text-footnote font-semibold", kind === "dead" ? "text-loss" : "text-ink")}>
-      ${amount}
-      <span className="font-label text-label uppercase text-muted">{kind}</span>
+    <span title={title} className="inline-flex shrink-0 items-baseline whitespace-nowrap rounded-full bg-sunken px-2 py-px">
+      <span className={cn("t-figure text-figure-sm font-bold", kind === "dead" ? "text-loss" : "text-ink")}>{kind === "yrs" ? value : `$${value}`}</span>
+      <span className="ml-1 t-label text-muted">{word}</span>
     </span>
   );
 }
 
+/**
+ * One transaction row, stated once (I-080): the type as the eyebrow, then the player (position, NFL team, injury), the
+ * money and years chips and the roster move; the stored sentence only for what that line can't say.
+ */
 function RowLine({ row, budget, reveal }: { row: LogRow; budget: boolean; reveal: Reveal }) {
   const dead = row.type === "DROP" && Array.isArray(row.details.deadMoney) ? deadNow(row.details.deadMoney) : 0;
+  const note = txRowNote({ type: row.type, description: row.description ?? "", hasPlayer: !!row.player });
+  // the years chip only when the printed note doesn't already say them
+  const years = row.player ? txYears(row.description ?? "") : null;
+  const showYears = years !== null && (note === null || txYears(note) === null);
+  const move = txStatusMove(row.details);
+  const bid = budget && row.faabAmount !== null && row.type === "WAIVER" && reveal(row.team?.id, true) ? row.faabAmount : null;
+  const salary = row.salary !== null && row.type !== "DROP" && row.type !== "TRADE" ? row.salary : null;
+  const line = !!row.player || bid !== null || salary !== null || showYears || dead > 0 || !!move;
   return (
     <div className="min-w-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-callout">
-        <Badge tone={typeTone(row.type)}>{txTypeLabel(row.type)}</Badge>
-        {row.player && (
-          <span className="flex min-w-0 max-w-full items-center gap-1.5">
-            <PosPill pos={row.player.position} />
-            <PlayerName p={row.player} />
-            <span className="shrink-0 text-footnote text-muted">{row.player.position === "DEF" ? "" : (row.player.team ?? "FA")}</span>
-            <InjuryLetter status={row.player.injuryStatus} className="text-footnote" />
-          </span>
-        )}
-        {budget && row.faabAmount !== null && row.type === "WAIVER" && reveal(row.team?.id, true) && <Money amount={row.faabAmount} kind="bid" />}
-        {row.salary !== null && row.type !== "DROP" && row.type !== "TRADE" && <Money amount={row.salary} kind="sal" />}
-        {dead > 0 && <Money amount={dead} kind="dead" />}
-      </div>
-      {row.description && <p className="mt-1 line-clamp-2 text-footnote text-muted">{budgetWords(row.description)}</p>}
+      <div className="eyebrow">{txTypeLabel(row.type)}</div>
+      {line && (
+        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-callout">
+          {row.player && (
+            <span className="flex min-w-0 max-w-full items-center gap-1.5">
+              <PosPill pos={row.player.position} />
+              <PlayerName p={row.player} />
+              <span className="shrink-0 text-footnote text-muted">{row.player.position === "DEF" ? "" : (row.player.team ?? "FA")}</span>
+              <InjuryLetter status={row.player.injuryStatus} className="text-footnote" />
+            </span>
+          )}
+          {bid !== null && <Chip value={bid} kind="bid" />}
+          {salary !== null && <Chip value={salary} kind="sal" />}
+          {showYears && years !== null && <Chip value={years} kind="yrs" />}
+          {dead > 0 && <Chip value={dead} kind="dead" />}
+          {move && <span className="shrink-0 whitespace-nowrap text-footnote text-muted">{move}</span>}
+        </div>
+      )}
+      {note && <p className="mt-0.5 text-footnote text-muted">{budgetWords(note)}</p>}
     </div>
   );
 }
@@ -337,10 +371,12 @@ function SingleEntry({ entry, budget, reveal }: { entry: LogEntry; budget: boole
         <RowLine key={r.id} row={r} budget={budget} reveal={reveal} />
       ))}
       {entry.declaredDrop && (
-        <div className="flex min-w-0 items-center gap-1.5 text-callout">
-          <Badge tone="red">Drop</Badge>
-          <PosPill pos={entry.declaredDrop.position} />
-          <PlayerName p={entry.declaredDrop} />
+        <div className="min-w-0">
+          <div className="eyebrow">{txTypeLabel("DROP")}</div>
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-callout">
+            <PosPill pos={entry.declaredDrop.position} />
+            <PlayerName p={entry.declaredDrop} />
+          </div>
         </div>
       )}
       {entry.waiver && (entry.waiver.competing.length > 0 || entry.waiver.priority) && (
@@ -368,10 +404,8 @@ function SingleEntry({ entry, budget, reveal }: { entry: LogEntry; budget: boole
 function TradeEntry({ trade: t, myTeamId }: { trade: NonNullable<LogEntry["trade"]>; myTeamId: string | null }) {
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="brand">
-          <ArrowLeftRight size={11} aria-hidden /> Trade
-        </Badge>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="eyebrow">{txTypeLabel("TRADE")}</span>
         {t.status !== "COMPLETED" && (
           <Badge variant="status" tone={statusTone(t.status)}>
             {tradeStatusWord(t.status)}
@@ -379,12 +413,12 @@ function TradeEntry({ trade: t, myTeamId }: { trade: NonNullable<LogEntry["trade
         )}
         <Link
           href={`/trades/${t.id}`}
-          className="relative -my-1 inline-flex min-h-8 items-center text-footnote font-semibold text-brand-600 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:underline dark:text-brand-400"
+          className="relative -my-1 inline-flex min-h-8 items-center text-footnote font-semibold text-accent after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:underline"
         >
           View Trade
         </Link>
       </div>
-      <ul className="mt-1.5 space-y-1">
+      <ul className="mt-1 space-y-1">
         {t.sides.map((s) => (
           <li key={s.team.id} className="min-w-0 text-footnote leading-6 text-muted">
             <span className="font-semibold text-ink">{s.team.abbrev}</span>

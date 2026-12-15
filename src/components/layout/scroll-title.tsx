@@ -1,12 +1,15 @@
 "use client";
 // The phone top bar's centre and the shell's back-navigation memory (design system v4 §7 "Top bar", §12 #13).
 //
-//   - `ScrollTitle`: the league name at rest; once the page's large title (published through the kit's shell context:
-//     `PageHeader`, or `usePublishContext`) has scrolled under the bar, the page's context (Matchup: the score) or
-//     title cross-fades in, in the same spot. Every title fits by one rule: centred on the screen when it fits twice the
-//     smaller half of the room between the bar's chrome (left circle + 8 … pill group − 8); otherwise slid off centre
-//     to the nearest place inside the room; otherwise the published `shortTitle`. Only a plain title too long even
-//     then is cut with an ellipsis inside the room (a page that shows a time or a score publishes a short form).
+//   - `ScrollTitle`: at rest a tab root shows the league wordmark and a pushed page an empty centre (`home` = null);
+//     once the page's large title (published through the kit's shell context: `PageHeader`, or `usePublishContext`)
+//     has scrolled under the bar, the page's context (Matchup: the score) or title cross-fades in, in the same spot,
+//     upright in the voice (17px caps). A page that publishes a title button (the Message Board's channel picker) gets
+//     that button as the centre, at rest and scrolled. Every title fits by one rule: centred on the screen when it fits
+//     twice the smaller half of the room between the bar's chrome (left circle + 8 … pill group − 8); otherwise slid
+//     off centre to the nearest place inside the room; otherwise the published `shortTitle` (or, for a plain title that
+//     is the page's name in nav-config's PAGE_TITLES, its short form there). Only a title too long even then is cut
+//     with an ellipsis inside the room (a page that shows a time or a score publishes a short form).
 //   - `ShellHistory` (mounted once, by the top bar): keeps this tab's stack of in-app pages in sessionStorage, so the
 //     back circle knows whether Back stays in the app, and remembers each page's scroll position, restoring it after a
 //     Back / Forward when the page did not restore it itself. An in-app link to another page's `#anchor` (a stored
@@ -16,9 +19,10 @@
 //     current tab's root (`backRootFor`).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useShellTitle } from "@/components/ui/shell-context";
-import { backRootFor, normalizePath } from "./nav-config";
+import { backRootFor, normalizePath, pageName } from "./nav-config";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -62,7 +66,9 @@ function placeSlot(bar: HTMLElement, slot: HTMLElement, inner: HTMLElement, clip
   // (max-w-full), and a rich title (logo + name, a one-line TeamName) then truncates inside its own `min-w-0 truncate`
   // part, which scrollWidth cannot see — the capped width would always say "fits centred" and cut it short
   slot.style.cssText = "max-width:none;width:max-content";
-  const w = Math.max(inner.getBoundingClientRect().width, inner.scrollWidth);
+  // plus the slot's own side padding (only the title button has any, px-2): the box set below must hold it too
+  const cs = getComputedStyle(slot);
+  const w = Math.max(inner.getBoundingClientRect().width, inner.scrollWidth) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
   slot.style.cssText = "";
   const fit = fitTitle(w, L, R, c);
   if (fit.mode === "centre") return true;
@@ -81,27 +87,37 @@ function placeSlot(bar: HTMLElement, slot: HTMLElement, inner: HTMLElement, clip
 
 const SLOT =
   // the CSS box before measuring (and whenever the title fits centred): centred on the bar, as wide as twice the smaller
-  // half-room (the pill group, 99, is the wider side): 100% − 2 × (16 + 99 + 8)
-  "absolute left-1/2 top-1 flex h-[45px] max-w-[calc(100%-246px)] -translate-x-1/2 items-center justify-center overflow-hidden whitespace-nowrap text-headline-lg text-ink transition-opacity duration-quick ease-out";
+  // half-room (the pill group, 99, is the wider side): 100% − 2 × (16 + 99 + 8). The voice, upright 17px caps (the
+  // wordmark leans on its own)
+  "absolute left-1/2 top-1 flex h-[45px] max-w-[calc(100%-246px)] -translate-x-1/2 items-center justify-center overflow-hidden whitespace-nowrap font-voice uppercase text-bar text-ink transition-opacity duration-quick ease-out";
+
+const filled = (n: ReactNode) => n != null && n !== false && n !== "";
 
 /**
- * The top bar's centre on phones. `home` is shown at rest (the league name); the page's published context (or title)
- * replaces it once the page's large title has scrolled under the bar. `barRef` is the bar row; its `[data-tb-left]`
- * and `[data-tb-right]` children are the chrome the title must clear.
+ * The top bar's centre on phones. `home` is shown at rest (the league wordmark on a tab root; null on a pushed page,
+ * which rests empty); the page's published context (or title) replaces it once the page's large title has scrolled
+ * under the bar, and a published title button replaces both. `barRef` is the bar row; its `[data-tb-left]` and
+ * `[data-tb-right]` children are the chrome the title must clear.
  */
 export function ScrollTitle({ home, barRef }: { home: ReactNode; barRef: RefObject<HTMLElement | null> }) {
-  const { title, shortTitle, context, largeTitleRef, version } = useShellTitle();
+  const { title, shortTitle, context, button, largeTitleRef, version } = useShellTitle();
+  const path = usePathname() ?? "/";
   const [past, setPast] = useState(false);
   const [short, setShort] = useState(false);
   const homeSlot = useRef<HTMLSpanElement>(null);
   const homeInner = useRef<HTMLSpanElement>(null);
   const ctxSlot = useRef<HTMLSpanElement>(null);
   const ctxInner = useRef<HTMLSpanElement>(null);
+  const btnSlot = useRef<HTMLButtonElement>(null);
+  const btnInner = useRef<HTMLSpanElement>(null);
 
   const full = context ?? title;
-  const hasCtx = full != null && full !== false && full !== "";
-  const hasShort = shortTitle != null && shortTitle !== false && shortTitle !== "";
-  const shown = hasCtx && past;
+  const hasCtx = filled(full);
+  // a plain title that is this page's name in the title map borrows the map's short form when it published none
+  const mapped = pageName(path);
+  const shortForm = filled(shortTitle) ? shortTitle : !filled(context) && typeof title === "string" && mapped?.short && mapped.title === title ? mapped.short : null;
+  const hasShort = filled(shortForm);
+  const shown = hasCtx && past && !button;
 
   // a new publisher starts from its full form
   useEffect(() => setShort(false), [version]);
@@ -148,12 +164,13 @@ export function ScrollTitle({ home, barRef }: { home: ReactNode; barRef: RefObje
     const bar = barRef.current;
     if (!bar) return;
     if (homeSlot.current && homeInner.current) placeSlot(bar, homeSlot.current, homeInner.current, true);
+    if (btnSlot.current && btnInner.current) placeSlot(bar, btnSlot.current, btnInner.current, true);
     if (ctxSlot.current && ctxInner.current) {
       const ok = placeSlot(bar, ctxSlot.current, ctxInner.current, short || !hasShort);
       if (!ok && !short && hasShort) setShort(true);
     }
   }, [barRef, short, hasShort]);
-  useIsoLayoutEffect(fit, [fit, home, full, shortTitle, version]);
+  useIsoLayoutEffect(fit, [fit, home, full, shortForm, button, version]);
   useEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
@@ -167,6 +184,24 @@ export function ScrollTitle({ home, barRef }: { home: ReactNode; barRef: RefObje
     };
   }, [barRef, fit]);
 
+  if (button)
+    return (
+      <button
+        ref={btnSlot}
+        type="button"
+        onClick={button.onClick}
+        aria-haspopup={button.haspopup ?? "dialog"}
+        aria-expanded={button.expanded}
+        aria-label={button.ariaLabel}
+        className={cn(SLOT, "rounded-full px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:opacity-60")}
+      >
+        <span ref={btnInner} className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <span className="min-w-0 truncate">{button.label}</span>
+          <ChevronDown size={15} strokeWidth={2.5} aria-hidden className="shrink-0 text-muted" />
+        </span>
+      </button>
+    );
+
   return (
     <>
       <span ref={homeSlot} aria-hidden={shown || undefined} className={cn(SLOT, shown ? "pointer-events-none opacity-0" : "opacity-100")}>
@@ -177,7 +212,7 @@ export function ScrollTitle({ home, barRef }: { home: ReactNode; barRef: RefObje
       {hasCtx && (
         <span ref={ctxSlot} aria-hidden={!shown || undefined} className={cn(SLOT, "tabular-nums", shown ? "opacity-100" : "pointer-events-none opacity-0")}>
           <span ref={ctxInner} className="inline-block min-w-0 max-w-full">
-            {short && hasShort ? shortTitle : full}
+            {short && hasShort ? shortForm : full}
           </span>
         </span>
       )}

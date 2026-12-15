@@ -1,26 +1,34 @@
-// Playoff Bracket (bracket-spec §2; REF/56, 56b, 57): the large title, the state line and a seed note, one segment
-// per bracket the league runs (bracketSegments: Championship, the side brackets, Placement Games), the bracket tree
-// (a tap opens the game sheet), the bracket's rules note, Last Place Odds on the Toilet Bowl, and Championship Odds.
-// ?view=odds keeps the Monte Carlo pieces (every team's playoff / bye / title odds with the leverage swing, the seed
-// heat map and the odds trend). Commissioners get Advance Bracket, Recompute Odds and Set Seeds.
+// Playoff Bracket (bracket-spec §2; Press Box) — "The playoff bracket as it stands today". The state line over the
+// page name ("If the season ended today · after Week 11"; a commissioner's seeds in the sub-line), ⓘ How the Bracket
+// Works (this bracket's rules and how seeding works today, I-142), the Standings tabs, a switch with one segment per
+// bracket the league runs (bracketSegments: Championship, the side brackets, Placement Games), then the bracket tree (a
+// tap opens the game sheet; from md each slot shows the team's §4.4 label and logo, I-143). Beside it from xl (under it
+// below xl): Last Place Odds on the Toilet Bowl, Championship Odds and All Playoff Odds. The bracket is the site's one
+// "if the season ended today" view; /standings points here (I-070).
+// ?view=odds is the one odds page (I-070): every team's playoff / bye / title odds with the leverage swing, the seed
+// heat map and the odds trend; &season=YYYY shows a finished season's last odds (from the /standings Season menu).
+// Commissioners get Advance Bracket, Recompute Odds and Set Seeds.
 import type { Metadata } from "next";
 import { RefreshCw, StepForward } from "lucide-react";
-import { ButtonCard, Chip, EmptyState, Note, PageHeader, SegmentedLinks, TabLinks, TeamName } from "@/components/ui/core";
+import { ButtonCard, Chip, EmptyState, Note, PageFrame, PageHeader, SegmentedLinks, TabLinks, TeamName } from "@/components/ui/core";
 import { ActionButton } from "@/components/ui/client";
 import { SectionBar } from "@/components/ui/fantasy";
-import { SectionHeader, SummaryStrip, type SummaryItem } from "@/components/ui/viz";
+import { SummaryStrip, type SummaryItem } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { getLeagueContext } from "@/lib/league";
 import { db } from "@/lib/db";
 import { managerFirstNameMap, placeholderLabel, TEAM_MANAGER_SELECT } from "@/lib/manager-label";
-import { loadOdds, loadOddsHistory, loadPlayoffsView, loadStandingsView, settingsSummary, type BracketView, type PlayoffsView } from "@/lib/playoffs/view";
+import { loadOdds, loadOddsHistory, loadPlayoffsView, loadStandingsView, settingsSummary, type BracketView, type PlayoffsView, type StandingsView } from "@/lib/playoffs/view";
 import { advanceBracketAction, recomputePlayoffOddsAction } from "@/lib/playoffs/actions";
-import { bracketPlan, bracketSegments, bracketStateLine, pickSegment, reseedNote, segmentsFit, type BracketSegment } from "@/lib/playoffs/structure";
+import { bracketPlan, bracketSegments, bracketStateLine, pickSegment, reseedNote, roundHeading, segmentsFit, type BracketSegment } from "@/lib/playoffs/structure";
 import { ODDS_STYLE } from "@/lib/playoffs/odds-format";
 import { beatsFromWeekly, bracketOutcomeOdds } from "@/lib/sim/bracket-outcome";
 import { slotBasedSd } from "@/lib/sim/inputs";
+import { regularSeasonLastWeek } from "@/lib/live/format";
+import { seasonLine } from "@/lib/ui/words";
 import type { LeagueSettings } from "@/lib/settings/schema";
-import { fmtProb, fmtWhen, MarkerLegend } from "@/components/standings/bits";
+import { fmtProb, fmtWhen, MarkerLegend, StandingsTabs } from "@/components/standings/bits";
 import { BracketBoard, type BoardNode, type BoardTeam } from "@/components/standings/bracket";
 import { ChampionshipOdds, ChampionshipOddsInfo, championshipRows, LastPlaceOdds, titleExits, titleFinish, type ChampTeam, type LastPlaceRow } from "@/components/standings/championship-odds";
 import { hubViewOf } from "@/components/standings/bracket-preview";
@@ -29,11 +37,18 @@ import { OddsList } from "@/components/standings/odds-list";
 import { OddsTrendChart } from "@/components/standings/odds-trend-chart";
 import { LiveRefresh } from "@/components/standings/live-refresh";
 import { SeedEditor } from "@/components/standings/seed-editor";
-import { ordinal, timeAgo } from "@/lib/utils";
+import { ordinal, record, timeAgo } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Playoff Bracket" };
+const PAGE = PAGE_TITLES["/playoffs"];
+/** the odds view's own name: a view of the Bracket tab ("Playoff Bracket & Odds" in the nav), not a destination of its own */
+const ODDS_PAGE = { title: "Playoff Odds", short: "Odds" } as const;
 
-const rec = (w: number, l: number, t = 0) => (t ? `${w}–${l}–${t}` : `${w}–${l}`);
+type SP = { bracket?: string; view?: string; season?: string };
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const sp = await searchParams;
+  return { title: sp.view === "odds" ? ODDS_PAGE.title : PAGE.title };
+}
 
 /** The rules note under a bracket (settings only; never a fixed count). */
 function rulesNote(settings: LeagueSettings, view: PlayoffsView, b: BracketView, seg: BracketSegment): React.ReactNode {
@@ -81,21 +96,145 @@ function rulesNote(settings: LeagueSettings, view: PlayoffsView, b: BracketView,
   );
 }
 
-export default async function PlayoffsPage({ searchParams }: { searchParams: Promise<{ bracket?: string; view?: string }> }) {
+/** The odds empty state (I-070): when the odds come, and the commissioner's Run Them Now. */
+function NoOdds({ commish }: { commish: boolean }) {
+  return (
+    <EmptyState title="No Odds Yet">
+      Odds are calculated each morning; the first run hasn&apos;t happened yet.
+      {commish && (
+        <div className="mt-3 flex justify-center">
+          <ActionButton action={recomputePlayoffOddsAction} variant="secondary" size="sm" title="Advance the bracket if a round is final, then run the simulations">
+            <RefreshCw size={15} aria-hidden /> Run Them Now
+          </ActionButton>
+        </div>
+      )}
+    </EmptyState>
+  );
+}
+
+/** What the All Playoff Odds ⓘ says (this season's odds and a finished season's). */
+function allOddsInfo(latest: { computedAt: Date } | null, tz: string, previousThrough: number | null, leverageWeek: number | null) {
+  return (
+    <>
+      <p>
+        Each simulation plays out the rest of the regular season and the bracket. Weekly team scores come from each roster&apos;s optimal projected lineup (current injuries removed), with
+        week-to-week noise, league-wide high/low weeks and uncertainty in each team&apos;s true strength. Ties use this league&apos;s tiebreakers and seeding rules.
+      </p>
+      <p>
+        <b>Finals</b> is the chance to reach the championship game; <b>Title</b> to win it, the same numbers as the bracket&apos;s Championship Odds. Under 1% and over 99% show as &lt;1% and
+        &gt;99% until it&apos;s decided.
+      </p>
+      {latest && (
+        <p>
+          Last run {fmtWhen(latest.computedAt, tz)}
+          {previousThrough ? ` · ▲▼ compare with the odds after Week ${previousThrough}` : ""}.
+        </p>
+      )}
+      {leverageWeek !== null && <p>Week {leverageWeek} swing = playoff odds with a win minus odds with a loss.</p>}
+      <MarkerLegend />
+    </>
+  );
+}
+
+const TREND_INFO = <p>After each week&apos;s results. Weeks before daily tracking began are reconstructed from results and points-per-game at the time.</p>;
+
+/** A finished season's odds (?view=odds&season=YYYY): its last snapshot, read-only. */
+async function PastSeasonOdds({ view, leagueId, myTeamId, tz, tabs, managerNames }: { view: StandingsView; leagueId: string; myTeamId: string | null; tz: string; tabs: React.ReactNode; managerNames: Record<string, string> }) {
+  const rows: OddsRow[] = [];
+  for (const r of view.standings) {
+    const o = view.odds.odds.get(r.team.id);
+    if (!o) continue;
+    const t = r.team;
+    rows.push({
+      team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division },
+      owner: view.owners.get(t.id) ?? null,
+      odds: { ...o, marker: view.markers.get(t.id) ?? o.marker },
+      prev: view.odds.previous.get(t.id) ?? null,
+      clinch: view.clinch.get(t.id) ?? o.clinch ?? null,
+    });
+  }
+  const history = rows.length ? await loadOddsHistory(leagueId, view.season) : [];
+  const latest = view.odds.latest;
+  const plan = view.schedule.plan;
+  const showDivision = rows.some((r) => r.team.division);
+  const initialTrend = [myTeamId, ...[...rows].sort((a, b) => b.odds.champPct - a.odds.champPct).map((r) => r.team.id)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i).slice(0, 3);
+  return (
+    <PageFrame className="space-y-6">
+      <div>
+        <PageHeader title={ODDS_PAGE.title} shortTitle={ODDS_PAGE.short} kicker={`${view.season} Season · Final odds`} nav={tabs} className="mb-3" />
+        <Chip href={`/standings?season=${view.season}`} size="sm" icon={<Icon name="chevronLeft" size={13} />}>
+          {view.season} Standings
+        </Chip>
+      </div>
+      <SectionBar
+        id="all-odds"
+        title="All Playoff Odds"
+        value={latest ? `${latest.simulations.toLocaleString()} sims` : undefined}
+        info={allOddsInfo(latest, tz, view.odds.previousThrough, null)}
+        infoTitle="All Playoff Odds"
+      >
+        {rows.length ? (
+          <>
+            <div className="pt-2 md:hidden">
+              <OddsList rows={phoneOddsRows(rows, myTeamId, showDivision, false, null)} swingLabel={null} hasRemaining={false} />
+            </div>
+            <div className="hidden md:block">
+              <OddsTable rows={rows} myTeamId={myTeamId} showDivision={showDivision} hasRemaining={false} leverageWeek={null} />
+            </div>
+          </>
+        ) : (
+          <EmptyState title="No Odds That Season">The playoff odds weren&apos;t calculated in the {view.season} season.</EmptyState>
+        )}
+      </SectionBar>
+      {rows.length > 0 && (
+        <SectionBar
+          id="seeds"
+          title="Seed Chances"
+          value={plan.byes ? `Byes: 1–${plan.byes}` : undefined}
+          info={<p>The chance of finishing as each seed, from the same simulations. Blank = never in {(latest?.simulations ?? 0).toLocaleString()} simulated seasons.</p>}
+        >
+          <div className="pt-3">
+            <SeedHeatmap rows={rows} playoffTeams={plan.teams} byes={plan.byes} myTeamId={myTeamId} simulations={latest?.simulations ?? 0} managerNames={managerNames} />
+          </div>
+        </SectionBar>
+      )}
+      {rows.length > 0 && history.length > 0 && (
+        <SectionBar id="trend" title="Odds Trend" info={history.length > 1 ? TREND_INFO : undefined}>
+          <div className="pt-3">
+            <OddsTrendChart teams={view.standings.map((r) => ({ id: r.team.id, name: r.team.name, abbrev: r.team.abbrev }))} history={history} initial={initialTrend} byes={plan.byes} />
+          </div>
+        </SectionBar>
+      )}
+    </PageFrame>
+  );
+}
+
+export default async function PlayoffsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const ctx = await getLeagueContext();
   const { settings, season } = ctx;
   const leagueId = ctx.league.id;
-  const odds = await loadOdds(leagueId, season);
   const oddsView = sp.view === "odds";
+  const myTeamId = ctx.myTeam?.id ?? null;
+  const tz = settings.general.timezone;
+  // the Standings tabs (I-068): this page and its odds view are the Bracket tab
+  const tabs = <StandingsTabs active="playoffs" showPower={settings.standings.showPowerRankings} />;
+  const teamOwners = () => db.team.findMany({ where: { leagueId }, select: { id: true, ...TEAM_MANAGER_SELECT } });
+
+  // a finished season's odds (the /standings Season menu → All Odds); an unknown season falls through to this one
+  const seasonParam = sp.season ? Number(sp.season) : NaN;
+  if (oddsView && Number.isInteger(seasonParam) && seasonParam !== season) {
+    const [past, owners] = await Promise.all([loadStandingsView(ctx, seasonParam), teamOwners()]);
+    if (past.season !== season) return <PastSeasonOdds view={past} leagueId={leagueId} myTeamId={myTeamId} tz={tz} tabs={tabs} managerNames={managerFirstNameMap(owners)} />;
+  }
+
+  const odds = await loadOdds(leagueId, season);
   const [view, standings, history, owners] = await Promise.all([
     loadPlayoffsView(ctx, odds),
     loadStandingsView(ctx),
     oddsView ? loadOddsHistory(leagueId, season) : Promise.resolve([]),
-    db.team.findMany({ where: { leagueId }, select: { id: true, ...TEAM_MANAGER_SELECT } }),
+    teamOwners(),
   ]);
-  const myTeamId = ctx.myTeam?.id ?? null;
-  const tz = settings.general.timezone;
   // the manager line under a team (bracket sheet, odds rows): the owner, else the imported league's manager to invite
   const ownerOf = new Map(owners.map((o) => [o.id, o.owner?.name ?? placeholderLabel(o)]));
   // teamId → manager first name, for the plain-string tooltips (rendered names use <TeamName>, which reads the shell's map)
@@ -108,17 +247,17 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
 
   if (!view) {
     return (
-      <div>
-        <PageHeader title="Playoff Bracket" shortTitle="Bracket" />
+      <PageFrame>
+        <PageHeader title={oddsView ? ODDS_PAGE.title : PAGE.title} shortTitle={oddsView ? ODDS_PAGE.short : PAGE.short} nav={tabs} />
         <EmptyState icon={<Icon name="trophy" size={22} />} title="No Bracket Yet">
           The playoff bracket appears once the league has at least two teams.
         </EmptyState>
-      </div>
+      </PageFrame>
     );
   }
 
   // ── shared facts ──
-  const recordOf = new Map(standings.standings.map((r) => [r.team.id, rec(r.wins, r.losses, r.ties)]));
+  const recordOf = new Map(standings.standings.map((r) => [r.team.id, record(r.wins, r.losses, r.ties)]));
   const rankOf = new Map(standings.standings.map((r) => [r.team.id, r.rank]));
   const bracketSeed = new Map(view.stored.winners.map((e) => [e.teamId, e.displaySeed]));
   const seedOf = new Map<string, number | null>([...view.teams.keys()].map((id) => [id, view.mode === "LIVE" ? (bracketSeed.get(id) ?? null) : (standings.seedOf.get(id) ?? null)]));
@@ -133,17 +272,17 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
   const state = bracketStateLine(hub, standings.lastFinalWeek);
   const live = view.liveGames > 0;
   const latest = odds.latest;
-  const regularEndWeek = settings.general.firstWeek + settings.general.regularSeasonWeeks - 1;
-  // Under the state line: only what changes the bracket (a commissioner's seeds). How seeding works today goes in the
-  // footnote at the end of the page (bracket-spec §2.8).
+  const regularEndWeek = regularSeasonLastWeek(settings);
+  // Under the page name: only what changes the bracket (a commissioner's seeds). How seeding works today is in the ⓘ.
   const seedNote = view.mode === "LIVE" && view.stored.manual ? "Seeds were set by the commissioner." : null;
-  const seedingFootnote =
+  const seedingNote =
     view.mode === "PROJECTED"
       ? standings.gamesLeft
-        ? ` Seeds come from today's standings; the bracket locks when Week ${regularEndWeek} is final.`
-        : " Seeds come from the final standings; the bracket is created as the playoffs begin."
-      : "";
+        ? `Seeds come from today's standings; the bracket locks when Week ${regularEndWeek} is final.`
+        : "Seeds come from the final standings; the bracket is created as the playoffs begin."
+      : null;
 
+  // the kicker (P2.11): the state line only, in caps — "IF THE SEASON ENDED TODAY · AFTER WEEK 11"
   const stateLine = (
     <span className="flex min-w-0 items-center gap-1.5">
       {state.kind === "live" && live && <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-live-dot" />}
@@ -162,14 +301,8 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
       )}
     </span>
   );
-  const subtitle = (
-    <>
-      {stateLine}
-      {seedNote && <span className="mt-1 block text-footnote text-muted">{seedNote}</span>}
-    </>
-  );
 
-  // ── Monte Carlo odds rows (the odds sub-view and Championship Odds) ──
+  // ── Monte Carlo odds rows (the odds view and Championship Odds) ──
   const rows: OddsRow[] = [];
   for (const o of odds.odds.values()) {
     const team = view.teams.get(o.teamId);
@@ -187,7 +320,8 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
         <ActionButton action={advanceBracketAction} variant="secondary" size="sm" title="Create the bracket after the regular season, or seed the next round once a round is final">
           <StepForward size={15} aria-hidden /> Advance Bracket
         </ActionButton>
-        {recompute}
+        {/* before the first run the odds' empty state carries the same action (Run Them Now): one button, not two */}
+        {rows.length > 0 && recompute}
         {view.seeding && <SeedEditor seeding={view.seeding} byes={view.schedule.plan.byes} compact />}
       </div>
       {view.seeding && !view.seeding.open && <Note className="pt-0">{view.seeding.reason}</Note>}
@@ -195,7 +329,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
     </SectionBar>
   ) : null;
 
-  // ───────────────────────── ?view=odds: the Monte Carlo pieces ─────────────────────────
+  // ───────────────────────── ?view=odds: the one odds page ─────────────────────────
   if (oddsView) {
     const myRow = myTeamId ? rows.find((r) => r.team.id === myTeamId) : undefined;
     const mySeed = myTeamId ? (standings.seedOf.get(myTeamId) ?? null) : null;
@@ -206,16 +340,37 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
             ? { label: "Bye", value: fmtProb(myRow.odds.byePct, myRow.clinch?.bye) }
             : { label: "Final", value: fmtProb(myRow.odds.finalsPct, myRow.clinch?.playoffs === "eliminated" ? "eliminated" : null) },
           { label: "Title", value: fmtProb(myRow.odds.champPct, myRow.clinch?.playoffs === "eliminated" ? "eliminated" : null) },
-          { label: "Seed", value: mySeed ? (standings.seedLabel.get(myTeamId!) ?? `#${mySeed}`) : "—", sub: view.mode === "LIVE" ? "locked" : "today" },
+          { label: "Seed", value: mySeed ? (standings.seedLabel.get(myTeamId!) ?? `#${mySeed}`) : "—", sub: view.mode === "LIVE" ? "Locked" : "Today" },
         ]
       : [];
     const showDivision = settings.general.divisions.length > 0 && rows.some((r) => r.team.division);
     const initialTrend = [myTeamId, ...[...rows].sort((a, b) => b.odds.champPct - a.odds.champPct).map((r) => r.team.id)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i).slice(0, 3);
+    // the standings family's season line (I-046): "Through Week 11 · Playoffs start Week 15", or the playoff round
+    const noGames = standings.standings.every((r) => r.wins + r.losses + r.ties === 0);
+    const roundIdx = view.schedule.roundWeeks.findIndex((ws) => ws.includes(ctx.week));
+    const kicker =
+      noGames && ctx.week >= settings.general.firstWeek && !standings.playoffsStarted
+        ? `No games played yet · Playoffs start Week ${view.schedule.firstWeek}`
+        : seasonLine(
+            {
+              season,
+              phase: ctx.league.phase,
+              week: ctx.week,
+              firstWeek: settings.general.firstWeek,
+              lastRegularWeek: regularEndWeek,
+              playoffStartWeek: view.schedule.firstWeek,
+              playoffTeams,
+              roundName: roundIdx >= 0 ? roundHeading(roundIdx + 1, view.schedule.plan.rounds) : null,
+              lastWeek: view.schedule.lastWeek,
+              throughWeek: standings.lastFinalWeek || undefined,
+            },
+            "standings",
+          );
     return (
-      <div className="space-y-6">
+      <PageFrame className="space-y-6">
         <LiveRefresh leagueId={leagueId} scoreTicks={live} />
         <div>
-          <PageHeader title="Playoff Bracket" shortTitle="Bracket" subtitle={subtitle} className="mb-3" />
+          <PageHeader title={ODDS_PAGE.title} shortTitle={ODDS_PAGE.short} kicker={kicker} subtitle={seedNote} nav={tabs} className="mb-3" />
           <Chip href="/playoffs" size="sm" icon={<Icon name="chevronLeft" size={13} />}>
             Bracket
           </Chip>
@@ -224,23 +379,8 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
         <SectionBar
           id="all-odds"
           title="All Playoff Odds"
-          value={latest ? `${latest.simulations.toLocaleString()} sims · ${timeAgo(latest.computedAt)}` : undefined}
-          info={
-            <>
-              <p>
-                Each simulation plays out the rest of the regular season and the bracket. Weekly team scores come from each roster&apos;s optimal projected lineup (current injuries removed),
-                with week-to-week noise, league-wide high/low weeks and uncertainty in each team&apos;s true strength. Ties use this league&apos;s tiebreakers and seeding rules.
-              </p>
-              {latest && (
-                <p>
-                  Last run {fmtWhen(latest.computedAt, tz)}
-                  {odds.previousThrough ? ` · ▲▼ compare with the odds after Week ${odds.previousThrough}` : ""}.
-                </p>
-              )}
-              {hasRemaining && leverageWeek !== null && <p>Week {leverageWeek} swing = playoff odds with a win minus odds with a loss.</p>}
-              <MarkerLegend />
-            </>
-          }
+          value={latest ? `${latest.simulations.toLocaleString()} sims · ${timeAgo(latest.computedAt, tz)}` : undefined}
+          info={allOddsInfo(latest, tz, odds.previousThrough, leverageWeek)}
           infoTitle="All Playoff Odds"
         >
           {rows.length ? (
@@ -253,10 +393,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
               </div>
             </>
           ) : (
-            <EmptyState title="Odds Haven't Been Calculated Yet">
-              They refresh every morning once the season is under way{ctx.isCommish ? " — or run them now." : "."}
-              {recompute && <div className="mt-3 flex justify-center">{recompute}</div>}
-            </EmptyState>
+            <NoOdds commish={ctx.isCommish} />
           )}
         </SectionBar>
         {rows.length > 0 && (
@@ -272,14 +409,14 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
           </SectionBar>
         )}
         {rows.length > 0 && (
-          <SectionBar id="trend" title="Odds Trend" info={history.length > 1 ? <p>After each week&apos;s results. Weeks before daily tracking began are reconstructed from results and points-per-game at the time.</p> : undefined}>
+          <SectionBar id="trend" title="Odds Trend" info={history.length > 1 ? TREND_INFO : undefined}>
             <div className="pt-3">
               <OddsTrendChart teams={[...view.teams.values()].map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev }))} history={history} initial={initialTrend} byes={view.schedule.plan.byes} />
             </div>
           </SectionBar>
         )}
         {commissioner}
-      </div>
+      </PageFrame>
     );
   }
 
@@ -288,18 +425,21 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
   const seg = pickSegment(segments, sp.bracket)!;
   const bracket = seg.kind === "PLACEMENT" ? view.placement! : view.brackets.find((b) => b.kind === seg.kind)!;
   const href = (s: BracketSegment) => (s.kind === "WINNERS" ? "/playoffs" : `/playoffs?bracket=${s.key}`);
-  const segControl =
+  // the brackets are a switch under the Standings tabs (one underline strip per screen, H30): the short names in the
+  // capsule while they fit a 360px phone, else the full names as the switch's scrolling chip row
+  const picker =
     segments.length < 2 ? null : segmentsFit(segments.map((s) => s.short)) ? (
       <SegmentedLinks
         full
+        variant="switch"
         ariaLabel="Brackets"
         active={seg.key}
         scroll={false}
-        className="[&_.segmented-item]:px-1.5"
+        className="mb-4 md:max-w-md"
         options={segments.map((s) => ({ key: s.key, label: s.short, href: href(s), title: s.label !== s.short ? s.label : undefined }))}
       />
     ) : (
-      <TabLinks className="mb-0" active={seg.key} tabs={segments.map((s) => ({ key: s.key, label: s.label, href: href(s) }))} />
+      <TabLinks variant="switch" ariaLabel="Brackets" className="mb-4" active={seg.key} tabs={segments.map((s) => ({ key: s.key, label: s.label, href: href(s) }))} />
     );
   const lastName = settings.niche.lastPlaceTrophyName?.trim() || null;
   const node: BoardNode | null =
@@ -311,6 +451,14 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
         : bracket.kind === "TOILET" && !bracket.picks
           ? { label: "Last Place", gold: false, trophy: true, trophyName: settings.niche.tacoTrophy ? lastName : null }
           : { label: "Winner", gold: false, trophy: true };
+
+  // ⓘ How the Bracket Works (I-142): this bracket's rules, then how the seeds are set today
+  const howItWorks = (
+    <>
+      <p>{rulesNote(settings, view, bracket, seg)}</p>
+      {seedingNote && <p>{seedingNote}</p>}
+    </>
+  );
 
   // Championship Odds
   const eliminated = new Set([...standings.clinch.entries()].filter(([, c]) => c.playoffs === "eliminated").map(([id]) => id));
@@ -402,48 +550,44 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
     }
   }
 
-  const oddsInfo = <ChampionshipOddsInfo style={ODDS_STYLE} simulations={latest?.simulations ?? null} previousThrough={odds.previousThrough} bracketMode={view.mode === "LIVE"} />;
+  const champInfo = <ChampionshipOddsInfo style={ODDS_STYLE} simulations={latest?.simulations ?? null} previousThrough={odds.previousThrough} bracketMode={view.mode === "LIVE"} />;
 
   return (
-    // desktop: one centred reading column (the board fits 720; the lists and the segmented control don't stretch to 1400)
-    <div className="lg:mx-auto lg:max-w-3xl">
+    <PageFrame>
       <LiveRefresh leagueId={leagueId} scoreTicks={live} />
-      <PageHeader title="Playoff Bracket" shortTitle="Bracket" subtitle={subtitle} className="mb-4 sm:mb-4" />
-      {segControl && <div className="mb-4">{segControl}</div>}
-      <BracketBoard
-        key={seg.key}
-        bracket={bracket}
-        third={seg.kind === "WINNERS" ? view.third : null}
-        name={seg.label}
-        node={node}
-        teams={teams}
-        myTeamId={myTeamId}
-        decimals={settings.scoring.decimals ?? 2}
-        tz={tz}
-        reseed={view.stored.reseed}
-      />
-      <div className="mt-8 space-y-8">
-        {lastPlace && <LastPlaceOdds rows={lastPlace.rows} trophyName={settings.niche.tacoTrophy ? lastName : null} info={lastPlace.info} />}
-        {(odds.odds.size > 0 || view.champion) && champ.main.length + champ.out.length > 0 ? (
-          <ChampionshipOdds main={champ.main} out={champ.out} asOf={asOf} info={oddsInfo} compareWhen={odds.previousThrough ? `after Week ${odds.previousThrough}` : null} />
-        ) : (
-          <section aria-labelledby="odds">
-            <SectionHeader id="odds" title="Championship Odds" info={oddsInfo} infoTitle="About the odds" className="mb-0" />
-            <EmptyState title="Odds Haven't Been Calculated Yet">
-              They refresh every morning once the season is under way{ctx.isCommish ? " — or run them now." : "."}
-              {recompute && <div className="mt-3 flex justify-center">{recompute}</div>}
-            </EmptyState>
-          </section>
-        )}
+      <PageHeader title={PAGE.title} shortTitle={PAGE.short} kicker={stateLine} subtitle={seedNote} info={howItWorks} infoTitle="How the Bracket Works" nav={tabs} />
+      {/* xl+: the bracket is the main column and the odds sit in a 340px rail beside it (the Matchup page's rail
+          pattern, from xl like it: at lg a rail would leave a 3-round bracket ~620px and cut most §4.4 labels short);
+          the commissioner's tools stay under the bracket. Below xl: the bracket, the odds, the tools in one column. */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-x-8">
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+          {picker}
+          <BracketBoard
+            key={seg.key}
+            bracket={bracket}
+            third={seg.kind === "WINNERS" ? view.third : null}
+            name={seg.label}
+            node={node}
+            teams={teams}
+            myTeamId={myTeamId}
+            decimals={settings.scoring.decimals ?? 2}
+            tz={tz}
+            reseed={view.stored.reseed}
+          />
+        </div>
+        <aside aria-label="Odds" className="mt-8 min-w-0 space-y-8 md:max-xl:max-w-[720px] xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:mt-0">
+          {lastPlace && <LastPlaceOdds rows={lastPlace.rows} trophyName={settings.niche.tacoTrophy ? lastName : null} info={lastPlace.info} />}
+          {(odds.odds.size > 0 || view.champion) && champ.main.length + champ.out.length > 0 ? (
+            <ChampionshipOdds main={champ.main} out={champ.out} asOf={asOf} info={champInfo} compareWhen={odds.previousThrough ? `after Week ${odds.previousThrough}` : null} />
+          ) : (
+            <SectionBar id="odds" title="Championship Odds" info={champInfo} infoTitle="About the Odds">
+              <NoOdds commish={ctx.isCommish} />
+            </SectionBar>
+          )}
+          <ButtonCard href="/playoffs?view=odds" title="All Playoff Odds" subtitle={`Playoffs, ${view.schedule.plan.byes ? "byes, " : ""}finals and titles · seed chances · trend`} />
+        </aside>
+        {commissioner && <div className="mt-8 min-w-0 md:max-xl:max-w-[720px] xl:col-start-1 xl:row-start-2">{commissioner}</div>}
       </div>
-      <Note as="p" className="mt-4">
-        {rulesNote(settings, view, bracket, seg)}
-        {seedingFootnote}
-      </Note>
-      <div className="mt-6 space-y-6">
-        <ButtonCard href="/playoffs?view=odds" title="All Playoff Odds" subtitle={`Playoffs, ${view.schedule.plan.byes ? "byes, " : ""}finals and titles · seed chances · trend`} />
-        {commissioner}
-      </div>
-    </div>
+    </PageFrame>
   );
 }

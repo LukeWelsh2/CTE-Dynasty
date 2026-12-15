@@ -1,19 +1,19 @@
 "use client";
-// Client-side UI widgets, design system v4 (docs/DESIGN.md): the sheet / dialog (Modal), dropdown menus, the theme
-// control, submit / action buttons, client tabs, the segmented control (a grey track with a white sliding thumb), the
-// switch, the search field and the live (tweening) number. Server-safe pieces live in ./core.
+// Client-side UI widgets, design system v5 (docs/DESIGN.md, Press Box): the sheet / dialog (Modal), dropdown menus, the
+// theme control, submit / action buttons, the segmented control (a switch: the 32px capsule with a white sliding thumb;
+// or tabs: the 40px underline strip with a sliding 3px underline), the toggle, the search field and the live (tweening)
+// number. Server-safe pieces live in ./core.
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useFormStatus } from "react-dom";
 import { Loader2, Moon, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
-import { buttonClass, chipClass, menuItemClass, SheetGrabber } from "./core";
+import { buttonClass, menuItemClass, SheetGrabber } from "./core";
 import { Back, ChevronDown, Close, Icon, Magnifier } from "./icons";
 import { ScrollRow } from "./scroll-row";
 import { openSheet, type SheetHandle } from "./sheet-history";
 import { cnV4 } from "@/lib/ui/tw-merge";
 import { parseThemePref, resolveTheme, THEME_COLOR, THEME_OPTIONS, THEME_STORAGE_KEY, type ThemePref } from "@/lib/ui/theme";
-import { segmentedFits } from "@/lib/ui/segmented";
 
 export { TrendChart, type TrendSeries } from "./trend-chart";
 export { InfoButton } from "./info-button";
@@ -85,10 +85,11 @@ function trapTab(e: KeyboardEvent, root: HTMLElement | null) {
 }
 
 /**
- * Dialog. Phones: the v4 bottom sheet — radius 37 top corners, a grabber, the title at the left (18/24 bold) with an
- * optional grey subtitle, a 32px grey close circle, a 20% scrim; the body scrolls and the actions (`footer`) sit under
- * it: one action fills the width, two share it, three or more stack; a primary is 48 high, the others 44. From sm up: a
- * centred dialog. `backLabel` / `onBack` put "‹ Label" above the title (a sheet opened from another sheet).
+ * Dialog. Phones: the bottom sheet — radius 37 top corners, a grabber, the title at the left (a voice head, `.t-head`:
+ * Title Case source set in caps 20/24) with an optional grey subtitle, a 32px grey close circle, a 20% scrim; the body
+ * scrolls and the actions (`footer`) sit under it: one action fills the width, two share it, three or more stack; a
+ * primary is 48 high, the others 44. From sm up: a centred dialog. `backLabel` / `onBack` put "‹ Label" above the title
+ * (a sheet opened from another sheet).
  *
  * Closing: ×, a tap on the scrim, Escape, a swipe down (the header, or the body from its top) and browser / Android
  * Back (the sheet is one history entry; see ./sheet-history). Focus moves into the sheet, Tab stays inside it, and
@@ -318,7 +319,7 @@ export function Modal({
               type="button"
               onClick={onBack}
               aria-label={`Back to ${back}`}
-              className="-ml-2 inline-flex h-11 max-w-full items-center gap-1 justify-self-start rounded-full px-2 text-button text-brand-600 transition-opacity duration-press [grid-area:back] active:opacity-50 active:duration-0 dark:text-brand-400"
+              className="-ml-2 inline-flex h-11 max-w-full items-center gap-1 justify-self-start rounded-full px-2 text-button text-accent transition-opacity duration-press [grid-area:back] active:opacity-50 active:duration-0"
             >
               <Back size={19} />
               <span className="min-w-0 truncate">{back}</span>
@@ -326,7 +327,7 @@ export function Modal({
           )}
           <div className="min-w-0 [grid-area:title]">
             {hasTitle && (
-              <h2 id={titleId} className="text-title-2 text-ink [overflow-wrap:anywhere]">
+              <h2 id={titleId} className="t-head text-ink [overflow-wrap:anywhere]">
                 {title}
               </h2>
             )}
@@ -528,12 +529,22 @@ const THEME_GLYPH: Record<ThemePref, typeof Sun> = { light: Sun, dark: Moon, sys
 /**
  * The theme control: Light · Dark · Match Phone (saved in localStorage `cte-theme`, applied at once; Match Phone
  * follows the phone's setting live). `variant="icon"` (default): a round button opening a small menu (the desktop top
- * bar). `variant="segmented"`: a three-option segmented control (the ⋯ sheet).
+ * bar). `variant="segmented"`: a three-option switch (the capsule; the ⋯ sheet).
  */
 export function ThemeToggle({ className, variant = "icon" }: { className?: string; variant?: "icon" | "segmented" }) {
   const [pref, setPref] = useThemePref();
   if (variant === "segmented") {
-    return <SegmentedControl<ThemePref> ariaLabel="Theme" full value={pref} onChange={setPref} options={THEME_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} className={className} />;
+    return (
+      <SegmentedControl<ThemePref>
+        variant="switch"
+        ariaLabel="Theme"
+        full
+        value={pref}
+        onChange={setPref}
+        options={THEME_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+        className={className}
+      />
+    );
   }
   const Glyph = THEME_GLYPH[pref];
   const current = THEME_OPTIONS.find((o) => o.value === pref)?.label ?? "Light";
@@ -564,7 +575,7 @@ export function ThemeToggle({ className, variant = "icon" }: { className?: strin
             <G size={17} />
             <span className="min-w-0 flex-1">{o.label}</span>
             {on && (
-              <span className="flex text-brand-600 dark:text-brand-400">
+              <span className="flex text-accent">
                 <Icon name="check" size={17} />
               </span>
             )}
@@ -705,12 +716,19 @@ function onRovingKey(e: React.KeyboardEvent<HTMLElement>, role: "radio" | "tab")
   next.click(); // select (radio) / activate (tab); the selected one again is a no-op
 }
 
+/** A tab's / tab panel's element id: `idBase` plus the option value (characters an id should not carry become "_"). */
+function segId(idBase: string, part: "tab" | "panel", value: string): string {
+  return `${idBase}-${part}-${value.replace(/[^\w-]/g, "_")}`;
+}
+
 /**
- * The v4 segmented control's track: a 32px grey capsule, the selected option a white thumb that slides (180ms), its
- * label ink and the others grey (14/20 500). Each 28px option keeps a 44px hit area: the scroller pads 6px above and
- * below so nothing clips it. `full`: equal segments that fill the width, a long label ending in "…" (the prototype's
- * `.seg`); `fit` / `phone`: segments sized to their labels (the row scrolls sideways only if they ever outgrow it).
- * Keyboard: one Tab stop (the selected option), arrow keys move and select.
+ * The track of a switch or a tab strip (globals.css `.segmented`). `kind="radio"` — the switch: the 32px capsule
+ * (`.segmented-switch`, the grey track), the selected option a white thumb that slides (180ms), caps 13/16 items.
+ * `kind="tab"` — the tabs: the 40px strip on a hairline, caps 14/16 items, the selected one ink over a 3px accent
+ * underline that slides the same way. Every option keeps a 44px hit area (the scroller pads 6px above and below so
+ * nothing clips it). `full`: equal options that fill the width, a long label ending in "…"; `fit` / `phone`: options
+ * sized to their labels (the row scrolls sideways only if they ever outgrow it). Keyboard: one Tab stop (the selected
+ * option), arrow keys move and select.
  */
 function SegmentedTrack<T extends string>({
   options,
@@ -720,6 +738,7 @@ function SegmentedTrack<T extends string>({
   className,
   ariaLabel,
   kind,
+  idBase,
 }: {
   options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean; fit?: boolean }[];
   value: T | undefined;
@@ -728,6 +747,8 @@ function SegmentedTrack<T extends string>({
   className?: string;
   ariaLabel?: string;
   kind: "radio" | "tab";
+  /** tabs: the base of the tab ids (`<idBase>-tab-<value>`); the selected tab then controls `<idBase>-panel-<value>` */
+  idBase?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number; animate: boolean } | null>(null);
@@ -746,23 +767,33 @@ function SegmentedTrack<T extends string>({
     ro.observe(el);
     return () => ro.disconnect();
   }, [measure]);
+  const tab = kind === "tab";
   const equal = fill === "full";
   // roving tabIndex: the selected option, else the first enabled one, is the control's single Tab stop
   const stop = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   return (
     <div className={cn("flex min-w-0", fill === "full" ? "w-full" : fill === "phone" ? "w-full sm:w-fit sm:max-w-full" : "w-fit max-w-full", className)}>
       <ScrollRow
-        role={kind === "tab" ? "tablist" : "radiogroup"}
+        role={tab ? "tablist" : "radiogroup"}
         aria-label={ariaLabel}
         snap={false}
         className="-my-1.5 min-w-0 flex-1 py-1.5"
         onKeyDown={(e) => onRovingKey(e, kind)}
       >
-        <div ref={trackRef} className={cn("segmented relative", equal && "flex w-full", fill === "phone" && "flex w-max min-w-full sm:inline-flex sm:min-w-0")}>
+        <div
+          ref={trackRef}
+          className={cn("segmented relative", !tab && "segmented-switch", equal && "flex w-full", fill === "phone" && "flex w-max min-w-full sm:inline-flex sm:min-w-0")}
+        >
           {thumb && (
             <span
               aria-hidden
-              className={cn("pointer-events-none absolute bottom-[2px] left-0 top-[2px] rounded-full bg-[rgb(var(--c-thumb))]", thumb.animate && "transition-[transform,width] duration-quick ease-out-expo")}
+              className={cn(
+                // tabs: the 3px underline under the selected tab; a switch: the white capsule thumb
+                tab
+                  ? "pointer-events-none absolute bottom-0 left-0 h-[3px] rounded-t-[3px] bg-accent"
+                  : "pointer-events-none absolute bottom-[2px] left-0 top-[2px] rounded-full bg-[rgb(var(--c-thumb))]",
+                thumb.animate && "transition-[transform,width] duration-quick ease-out-expo",
+              )}
               style={{ width: thumb.w, transform: `translateX(${thumb.x}px)` }}
             />
           )}
@@ -773,8 +804,11 @@ function SegmentedTrack<T extends string>({
                 key={o.value}
                 type="button"
                 role={kind}
+                id={tab && idBase ? segId(idBase, "tab", o.value) : undefined}
+                // only the shown panel exists, so only the selected tab points at it
+                aria-controls={tab && idBase && sel ? segId(idBase, "panel", o.value) : undefined}
                 aria-checked={kind === "radio" ? sel : undefined}
-                aria-selected={kind === "tab" ? sel : undefined}
+                aria-selected={tab ? sel : undefined}
                 tabIndex={o.value === stop ? 0 : -1}
                 data-seg-selected={sel ? "true" : undefined}
                 data-active={sel ? "true" : undefined}
@@ -782,11 +816,13 @@ function SegmentedTrack<T extends string>({
                 disabled={o.disabled}
                 onClick={() => onChange(o.value)}
                 className={cn(
-                  "segmented-item relative z-[1] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] disabled:opacity-dim",
-                  // the sliding thumb draws the selection once measured (before that the item's own white fill does)
+                  "segmented-item relative z-[1] after:absolute after:inset-x-0 after:content-[''] disabled:opacity-dim",
+                  // a 28px switch option grows 8px each way to 44; a 40px tab 2px each way
+                  tab ? "after:-inset-y-0.5" : "after:-inset-y-2",
+                  // the sliding thumb draws the selection once measured (before that the option's own fill / underline does)
                   thumb && "data-[active=true]:!bg-transparent",
-                  // equal thirds (quarters…): a long label is cut with "…" instead of widening its segment; a `fit`
-                  // segment keeps its label's width and the others share the rest
+                  // equal thirds (quarters…): a long label is cut with "…" instead of widening its option; a `fit`
+                  // option keeps its label's width and the others share the rest
                   equal && (o.fit ? "flex-none px-3" : "min-w-0 flex-1 basis-0 px-2.5"),
                   fill === "phone" && "flex-1 sm:flex-none",
                 )}
@@ -802,60 +838,14 @@ function SegmentedTrack<T extends string>({
 }
 
 /**
- * Tabs switched on the client: up to 4 (or `variant="segmented"`) a segmented control while the labels fit a phone
- * (`segmentedFits`), else a row of chips.
+ * A switch or tabs held in client state (for URL-driven options use `SegmentedLinks` / `TabLinks` from ./core).
+ *
+ * `variant="switch"` (default): the 32px capsule — a value or a filter inside a view ("Week · Season", "Light · Dark",
+ * a sort); role radiogroup. `variant="tabs"`: the 40px underline strip — the views of one page or sheet; role tablist.
+ * Pass `idBase` (e.g. from `useId()`) and spread `tabPanelProps(idBase, value)` on the panel it shows, so the panel is
+ * a labelled tabpanel. One strip per screen: a second control under it is a switch. Arrow keys move and select; the
+ * control is one Tab stop. A team name in a label stays untracked inside the caps (TeamName marks itself).
  */
-export function ClientTabs({
-  tabs,
-  initial,
-  className,
-  variant = "underline",
-  full,
-}: {
-  tabs: { key: string; label: React.ReactNode; content: React.ReactNode }[];
-  initial?: string;
-  className?: string;
-  /** `underline` (default) is kept for older call sites: the tab count decides the look */
-  variant?: "underline" | "segmented";
-  /** segmented only: stretch to the container width */
-  full?: boolean;
-}) {
-  const [active, setActive] = useState(initial ?? tabs[0]?.key);
-  const segmented = variant === "segmented" || (tabs.length <= 4 && segmentedFits(tabs.map((t) => t.label)));
-  return (
-    <div className={className}>
-      {segmented ? (
-        <SegmentedTrack
-          kind="tab"
-          options={tabs.map((t) => ({ value: t.key, label: t.label }))}
-          value={active}
-          onChange={setActive}
-          fill={variant === "segmented" ? (full ? "full" : "fit") : "phone"}
-          className="mb-3"
-        />
-      ) : (
-        <ScrollRow role="tablist" className="-my-1.5 mb-1.5 gap-2 py-1.5" onKeyDown={(e) => onRovingKey(e, "tab")}>
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={t.key === active}
-              tabIndex={t.key === active ? 0 : -1}
-              onClick={() => setActive(t.key)}
-              className={chipClass(t.key === active)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </ScrollRow>
-      )}
-      {tabs.find((t) => t.key === active)?.content}
-    </div>
-  );
-}
-
-/** Segmented control (client state). For URL-driven options use `SegmentedLinks` from ./core. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -863,16 +853,41 @@ export function SegmentedControl<T extends string>({
   full,
   className,
   ariaLabel,
+  variant = "switch",
+  idBase,
 }: {
-  /** `fit`: with `full`, this segment keeps its label's width (a short middle "Matchup" between two long names) */
+  /** `fit`: with `full`, this option keeps its label's width (a short middle "Matchup" between two long names) */
   options: { value: T; label: React.ReactNode; title?: string; disabled?: boolean; fit?: boolean }[];
   value: T;
   onChange: (v: T) => void;
   full?: boolean;
   className?: string;
   ariaLabel?: string;
+  /** `switch` (default): the capsule; `tabs`: the underline strip (role tablist) */
+  variant?: "switch" | "tabs";
+  /** tabs: the base of the tab and panel ids — pass the same value to `tabPanelProps` */
+  idBase?: string;
 }) {
-  return <SegmentedTrack kind="radio" options={options} value={value} onChange={onChange} fill={full ? "full" : "fit"} className={className} ariaLabel={ariaLabel} />;
+  return (
+    <SegmentedTrack
+      kind={variant === "tabs" ? "tab" : "radio"}
+      options={options}
+      value={value}
+      onChange={onChange}
+      fill={full ? "full" : "fit"}
+      className={className}
+      ariaLabel={ariaLabel}
+      idBase={idBase}
+    />
+  );
+}
+
+/**
+ * The props of the panel a `variant="tabs"` SegmentedControl shows: `<div {...tabPanelProps(idBase, value)}>` (role
+ * tabpanel, its id, labelled by the selected tab). For client components (this module is a client module).
+ */
+export function tabPanelProps(idBase: string, value: string): { role: "tabpanel"; id: string; "aria-labelledby": string } {
+  return { role: "tabpanel", id: segId(idBase, "panel", value), "aria-labelledby": segId(idBase, "tab", value) };
 }
 
 // ───────── Fields ─────────
@@ -946,7 +961,7 @@ export function SearchField({
         autoCapitalize="none"
         spellCheck={false}
         onChange={onChange ? (e) => onChange(e.target.value) : undefined}
-        className="-my-1 h-11 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-[16px] leading-6 text-ink outline-none placeholder:text-muted focus:outline-none focus-visible:outline-none"
+        className="-my-1 h-11 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-body text-ink outline-none placeholder:text-muted focus:outline-none focus-visible:outline-none"
       />
     </label>
   );
@@ -1049,7 +1064,7 @@ export function ShowMore({
       aria-expanded={open}
       onClick={() => setOpen((o) => !o)}
       className={cn(
-        "flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-brand-600 transition-colors duration-press active:bg-pressed active:duration-0 dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken",
+        "flex min-h-12 w-full items-center justify-center gap-1.5 border-t border-line text-callout text-accent transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken",
         buttonClassName,
       )}
     >

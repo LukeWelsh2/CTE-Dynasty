@@ -1,9 +1,12 @@
-// Web version of a weekly recap (server components) rendered from the stored RecapContent, design system v4 (REF/62):
-// the article head (headline, "Week 11 · Final · Tue, Nov 24", the story), "Matchup of the Week" as a grey box, the
-// "Awards" list, then every module as a grey section bar over flat rows: Final Scores, Lineup Efficiency, Top NFL
-// Performers, Standings Movement, Playoff Odds Movers, Trades and Transactions, the next week's preview and Injuries
-// to Watch. Section anchors (#motw, #awards, #scores, #efficiency, #performers, #standings, #odds, #transactions,
-// #next, #injuries) are kept. Explanations sit behind ⓘ; per-game detail behind a disclosure row.
+// Web version of a weekly recap (server components) rendered from the stored RecapContent (Press Box): the article head
+// (headline, "Week 11 · Final · Tue, Nov 24"), the jump chips (under the page's numbers trio), the story, "Matchup of
+// the Week" as a grey box, the "Awards" list, then every module as a ruled section bar over flat rows: Final Scores,
+// Lineup Efficiency, Top NFL Performers, Standings Movement, Playoff Odds Movers, Transactions (a quiet week says so in
+// its row, without a bar count), the next week's preview and Injuries to Watch. Section anchors (#motw, #awards,
+// #scores, #efficiency, #performers, #standings, #odds, #transactions, #next, #injuries) are kept. Explanations sit
+// behind ⓘ; per-game detail behind a disclosure row. Each fact has one home: the Closest Game award points to Matchup
+// of the Week when it is the same game, and a Final Scores row keeps a blurb's score sentence behind its expander (the
+// row shows the scores). Stored text (written before records used en dashes) goes through dashRecords().
 import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, HeartPulse, Repeat, UserMinus, UserPlus } from "lucide-react";
@@ -31,9 +34,10 @@ import {
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { ShowMore } from "@/components/ui/client";
 import { Icon } from "@/components/ui/icons";
-import { cn } from "@/lib/utils";
+import { cn, dashRecords, record } from "@/lib/utils";
+import { slotWord } from "@/lib/ui/words";
 import { budgetWords } from "@/lib/waivers/tx-logic";
-import { previewGameParts, recapGameParts, showWinnerLow, type RecapLinePart } from "@/lib/recap/compute";
+import { isMotwRepeat, previewGameParts, recapGameParts, showWinnerLow, splitScoreLead, type RecapLinePart } from "@/lib/recap/compute";
 import { teamLabel } from "@/lib/manager-label";
 import type { RecapContent, RecapMatchup, RecapSide, RecapTeam } from "@/lib/recap/types";
 import { AwardIcon, EffBar, fmtWhen, MoveArrow, pctText, pts, RecapLogo, recapManager, safeColor, TeamName, teamOf, WinProbChart } from "./bits";
@@ -43,15 +47,30 @@ type C = RecapContent;
 // flat rows on the page, full-width hairlines between them
 const FLAT = "[&>li+li]:border-t [&>li+li]:border-line";
 
-function PlayerName({ p, className }: { p: { id: string; name: string; position: string; nflTeam: string | null }; className?: string }) {
+// a 44px hit area around a one-line link in a row (not for links inside running text: those would overlap the lines)
+const HIT = "relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']";
+// the link covers its whole row (the row is `relative`; other links in the row sit above it with `relative z-10`)
+const STRETCH = "after:absolute after:inset-0 after:content-['']";
+
+const PLAYER_LINK = "py-[3px] font-bold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400";
+
+/** A player's name linking to the player page; `target` widens the tap target (the name then truncates inside, so the
+ *  link's hit area is never clipped with it: don't pass `truncate` with a target). */
+function PlayerName({ p, className, target }: { p: { id: string; name: string; position: string; nflTeam: string | null }; className?: string; target?: "hit" | "row" }) {
+  if (!target)
+    return (
+      <Link href={`/players/${p.id}`} title={p.name} className={cn(PLAYER_LINK, className)}>
+        {p.name}
+      </Link>
+    );
   return (
-    <Link href={`/players/${p.id}`} title={p.name} className={cn("py-[3px] font-bold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400", className)}>
-      {p.name}
+    <Link href={`/players/${p.id}`} title={p.name} className={cn(PLAYER_LINK, "inline-flex min-w-0 max-w-full", target === "hit" ? HIT : STRETCH, className)}>
+      <span className="truncate">{p.name}</span>
     </Link>
   );
 }
 
-/** Jump chips for the recap's modules: one row of grey chips that scrolls sideways on phones. */
+/** Jump chips for the recap's modules (under the numbers trio): one row of grey chips that scrolls sideways on phones. */
 export function SectionNav({ c }: { c: C }) {
   const items = [
     c.matchupOfWeek && { id: "motw", label: "Matchup of the Week" },
@@ -82,7 +101,7 @@ export function SectionNav({ c }: { c: C }) {
 export function RecapHeadline({ c, meta }: { c: C; meta: string }) {
   return (
     <header className="mb-4">
-      <h2 className="text-headline-lg text-ink [text-wrap:pretty]">{c.headline}</h2>
+      <h2 className="text-headline-lg text-ink [text-wrap:pretty]">{dashRecords(c.headline)}</h2>
       <p className="mt-1 text-footnote text-muted">{meta}</p>
     </header>
   );
@@ -91,10 +110,10 @@ export function RecapHeadline({ c, meta }: { c: C; meta: string }) {
 export function RecapStory({ c }: { c: C }) {
   return (
     <div className="mb-6">
-      <p className="max-w-[70ch] text-body text-article [text-wrap:pretty]">{c.intro}</p>
+      <p className="max-w-[70ch] text-body text-article [text-wrap:pretty]">{dashRecords(c.intro)}</p>
       {c.specialNote && (
         <GreyBox className="mt-4" title="Special Note" icon={<Icon name="trophy" size={20} className="text-gold" />}>
-          {c.specialNote}
+          {dashRecords(c.specialNote)}
         </GreyBox>
       )}
     </div>
@@ -104,7 +123,9 @@ export function RecapStory({ c }: { c: C }) {
 /** Previous / next week and the archive, plus when the recap was written and emailed. */
 export function RecapWeekNav({ c, sentAt, prev, next }: { c: C; sentAt: Date | null; prev: number | null; next: number | null }) {
   const href = (w: number) => `/recaps/${w}?season=${c.season}`;
-  const pill = "inline-flex min-h-10 items-center rounded-full bg-pill px-3.5 text-callout text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken";
+  // a 40px capsule with a 44px hit area
+  const pill =
+    "relative inline-flex min-h-10 items-center rounded-full bg-pill px-3.5 text-callout text-ink shadow-[inset_0_0_0_1px_rgb(var(--c-line))] after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-[''] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken";
   return (
     <footer className="mt-8">
       <nav aria-label="Other weeks" className="flex items-center justify-between gap-2">
@@ -141,7 +162,7 @@ function GameLine({ c, m, className }: { c: C; m: RecapMatchup; className?: stri
   const parts = recapGameParts(g, { id: m.home.teamId, name: teamOf(c.teams, m.home.teamId).name }, { id: m.away.teamId, name: teamOf(c.teams, m.away.teamId).name }, c.decimals);
   return (
     <p className={cn("flex min-w-0 items-baseline gap-1.5 text-footnote", className)}>
-      <span className="shrink-0 rounded-sm bg-sunken px-1.5 font-label text-label uppercase text-muted">{g.decided ? `${g.legs}-Week Total` : `Week ${g.leg} of ${g.legs}`}</span>
+      <span className="t-label shrink-0 rounded-sm bg-sunken px-1.5 text-muted">{g.decided ? `${g.legs}-Week Total` : `Week ${g.leg} of ${g.legs}`}</span>
       <span className={cn("min-w-0", g.decided ? "font-bold text-ink" : "text-muted")}>
         <LineParts c={c} parts={parts} nameClassName={g.decided ? undefined : "font-medium"} />
       </span>
@@ -179,17 +200,17 @@ function SideLine({ c, side, won, tie, top, myTeamId }: { c: C; side: RecapSide;
           <TeamName team={{ ...t, owner: null }} logo={false} className="text-subhead" />
           {myTeamId && side.teamId === myTeamId && <YouTag />}
         </div>
-        {(t.record || t.owner) && <div className="truncate text-footnote text-muted">{[t.record, t.owner].filter(Boolean).join(" · ")}</div>}
+        {(t.record || t.owner) && <div className="truncate text-footnote text-muted">{[dashRecords(t.record), t.owner].filter(Boolean).join(" · ")}</div>}
         {top && side.top && (
           <div className="mt-0.5 flex min-w-0 items-baseline gap-1 text-footnote text-muted">
             <span className="shrink-0">Top</span>
-            <PlayerName p={side.top} className="min-w-0 truncate" />
+            <PlayerName p={side.top} target="hit" className="min-w-0" />
             <span className="numeral shrink-0">{pts(side.top.points, c.decimals)}</span>
           </div>
         )}
       </div>
-      {won && <span className="shrink-0 font-label text-label uppercase text-win">Win</span>}
-      {tie && <span className="shrink-0 font-label text-label uppercase text-muted">Tie</span>}
+      {won && <span className="shrink-0 font-voice text-label uppercase text-win">Win</span>}
+      {tie && <span className="shrink-0 font-voice text-label uppercase text-muted">Tie</span>}
       <span className={cn("w-[72px] shrink-0 text-right font-score text-score-row", won ? "text-ink" : "text-muted")}>{pts(side.score, c.decimals)}</span>
     </div>
   );
@@ -208,8 +229,8 @@ export function MatchupOfWeek({ c, myTeamId }: { c: C; myTeamId?: string | null 
     <section className="mb-6" aria-labelledby="motw">
       <SectionHeader id="motw" title="Matchup of the Week" action={<MoreLink href={`/scoring/${m.id}`}>Box Score</MoreLink>} />
       <GreyBox title={motw.reasonLabel} icon={<Icon name="vsBox" size={20} />}>
-        <p>{motw.summary}</p>
-        {m.blurb !== motw.summary && <p className="mt-2 text-post text-muted">{m.blurb}</p>}
+        <p>{dashRecords(motw.summary)}</p>
+        {m.blurb !== motw.summary && <p className="mt-2 text-post text-muted">{dashRecords(m.blurb)}</p>}
       </GreyBox>
       <Collapsible summary="Scores and Win Probability" meta={`Margin ${pts(margin, c.decimals)}`} className="mt-1">
         <div className="[&>div+div]:border-t [&>div+div]:border-line">
@@ -239,7 +260,7 @@ export function MatchupOfWeek({ c, myTeamId }: { c: C; myTeamId?: string | null 
           )}
           {pre !== null && (
             <div>
-              <div className="mb-1.5 flex justify-between font-label text-label uppercase text-muted">
+              <div className="t-label mb-1.5 flex justify-between text-muted">
                 <span className="numeral">
                   {away.abbrev} {pctText(1 - pre)}
                 </span>
@@ -272,6 +293,8 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
       <ul className={cn(FLAT, "border-y border-line")}>
         {c.awards.map((a) => {
           const t = a.teamId ? teamOf(c.teams, a.teamId) : null;
+          // the Closest Game award for the Matchup of the Week's own game points there instead of telling it again
+          const repeat = isMotwRepeat(a, c.matchupOfWeek);
           return (
             <li key={a.key} className="flex gap-3 py-3">
               {t && t.id ? <RecapLogo team={t} size={32} className="mt-0.5" /> : <AwardIcon k={a.key} size={16} className="mt-0.5" />}
@@ -290,11 +313,20 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
                   </span>
                   <span className="numeral shrink-0 text-headline text-ink">{a.value}</span>
                 </div>
-                <p className="mt-0.5 text-post text-muted">{a.detail}</p>
+                {repeat ? (
+                  <p className="mt-0.5 text-post text-muted">
+                    The same game as the Matchup of the Week.{" "}
+                    <a href="#motw" className="relative font-medium text-accent after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] [@media(hover:hover)]:hover:underline">
+                      Read It
+                    </a>
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-post text-muted">{dashRecords(a.detail)}</p>
+                )}
                 {a.player && (
                   <div className="mt-1.5 flex items-center gap-2 text-footnote">
                     <PlayerHeadshot player={{ id: a.player.id, fullName: a.player.name, position: a.player.position }} size={24} />
-                    <PlayerName p={a.player} className="min-w-0 truncate" />
+                    <PlayerName p={a.player} target="hit" className="min-w-0" />
                     <span className="shrink-0 text-muted">
                       {a.player.position}
                       {a.player.nflTeam ? ` · ${a.player.nflTeam}` : ""}
@@ -344,19 +376,25 @@ function SideNotes({ c, side }: { c: C; side: RecapSide }) {
 function MatchupItem({ c, m, myTeamId }: { c: C; m: RecapMatchup; myTeamId: string | null }) {
   // a week of a multi-week game that isn't over has no winner, but it isn't a tie either
   const tie = m.winnerTeamId === null && !(m.game && !m.game.decided);
-  const label = m.rivalry ?? m.label ?? (m.kind === "PLAYOFF" ? "Playoffs" : m.kind === "CONSOLATION" ? "Consolation" : null);
+  // the section says "Final Scores": a row's label is its rivalry, its round or Matchup of the Week (no "Final")
+  const label = m.rivalry ?? m.label ?? (m.kind === "PLAYOFF" ? "Playoffs" : m.kind === "CONSOLATION" ? "Consolation" : c.matchupOfWeek?.matchupId === m.id ? "Matchup of the Week" : null);
+  // the blurb's opening sentence only restates the score shown just above: it waits behind the expander, and the row
+  // keeps the rest (the bench story, the loser's star). A multi-week game's blurb (its combined score) stays whole.
+  const blurb = dashRecords(m.blurb);
+  const { lead, rest } = m.game ? { lead: null, rest: blurb } : splitScoreLead(blurb, [m.home.score, m.away.score], c.decimals);
   return (
     <li className="py-2">
       <div className="flex min-h-8 items-center justify-between gap-2">
-        <span className="truncate font-label text-label uppercase text-muted">{label ?? (c.matchupOfWeek?.matchupId === m.id ? "Matchup of the Week" : "Final")}</span>
+        {label ? <span className="t-label truncate text-muted">{label}</span> : <span />}
         <MoreLink href={`/scoring/${m.id}`}>Box Score</MoreLink>
       </div>
       <SideLine c={c} side={m.away} won={m.winnerTeamId === m.away.teamId} tie={tie} myTeamId={myTeamId} />
       <SideLine c={c} side={m.home} won={m.winnerTeamId === m.home.teamId} tie={tie} myTeamId={myTeamId} />
       <GameLine c={c} m={m} className="pb-1" />
-      <p className="pt-1 text-post text-article">{m.blurb}</p>
-      {/* each team's top player, biggest bench miss and lineup efficiency: one tap away */}
-      <Collapsible summary="Top Players, Bench and Efficiency">
+      {rest && <p className="pt-1 text-post text-article">{rest}</p>}
+      {/* the score sentence, each team's top player, biggest bench miss and lineup efficiency: one tap away */}
+      <Collapsible summary={lead ? "Game Story, Top Players and Bench" : "Top Players, Bench and Efficiency"}>
+        {lead && <p className="pb-3 text-post text-article">{lead}</p>}
         <div className="grid grid-cols-2 gap-3 rounded-md bg-sunken p-3">
           <SideNotes c={c} side={m.away} />
           <SideNotes c={c} side={m.home} />
@@ -374,7 +412,7 @@ export function ScoresGrid({ c, myTeamId = null }: { c: C; myTeamId?: string | n
       className="mb-6"
       title="Final Scores"
       value={`${c.matchups.length} game${c.matchups.length === 1 ? "" : "s"}`}
-      info={<p>Every game of the week. Open a game&apos;s details for each team&apos;s top performer, biggest bench miss and lineup efficiency.</p>}
+      info={<p>Every game of the week. Open a game&apos;s details for how it was won, each team&apos;s top performer, biggest bench miss and lineup efficiency.</p>}
     >
       <ul className={FLAT}>
         {c.matchups.map((m) => (
@@ -444,18 +482,19 @@ export function TopPerformers({ c }: { c: C }) {
         {c.topPerformers.map((p, i) => {
           const owner = p.ownerTeamId ? teamOf(c.teams, p.ownerTeamId) : null;
           return (
-            <li key={p.id} className="flex min-h-16 items-center gap-3 py-2.5">
-              <span className="numeral w-5 shrink-0 text-center text-headline text-muted">{i + 1}</span>
+            // the whole row opens the player; the owner's team link sits above it
+            <li key={p.id} className="relative flex min-h-16 items-center gap-3 py-2.5">
+              <span className="t-figure w-5 shrink-0 text-center text-rank text-ink">{i + 1}</span>
               <PlayerHeadshot player={{ id: p.id, fullName: p.name, position: p.position }} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <PlayerName p={p} className="min-w-0 truncate text-subhead" />
+                  <PlayerName p={p} target="row" className="min-w-0 text-subhead" />
                   <PosBadge pos={p.position} />
                   {p.nflTeam && <span className="shrink-0 text-footnote text-muted">{p.nflTeam}</span>}
                 </div>
                 {p.statLine && <div className="truncate text-footnote text-muted">{p.statLine}</div>}
                 {/* the Benched tag drops under the team when the line can't hold both, so the team name keeps its room */}
-                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-footnote">
+                <div className="relative z-10 mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-footnote">
                   {owner ? (
                     <>
                       <TeamName team={owner} logo={16} className="min-w-0" />
@@ -509,7 +548,7 @@ export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | nu
                 <span className="sr-only">Change</span>
               </th>
               <th>Team</th>
-              <th className="num w-[72px]">W-L</th>
+              <th className="num w-[72px]">W–L</th>
               <th className="num w-[72px]">PF</th>
             </tr>
           </thead>
@@ -538,7 +577,7 @@ export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | nu
                         {s.result}
                       </span>
                     )}
-                    {s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`}
+                    {record(s.wins, s.losses, s.ties)}
                   </td>
                   <td className="num">{pts(s.pointsFor, c.decimals)}</td>
                 </tr>
@@ -588,7 +627,7 @@ export function TransactionsBlock({ c }: { c: C }) {
   const summary = `${tx.adds} add${tx.adds === 1 ? "" : "s"} · ${tx.drops} drop${tx.drops === 1 ? "" : "s"} · ${tx.trades.length} trade${tx.trades.length === 1 ? "" : "s"}`;
   if (!tx.trades.length && !tx.moves.length) {
     return (
-      <SectionBar id="transactions" className="mb-6" title="Trades and Transactions" value={summary}>
+      <SectionBar id="transactions" className="mb-6" title="Transactions">
         <EmptyState variant="row" title="A Quiet Week on the Wire" icon={<Repeat size={20} />}>
           No trades, adds or drops in Week {c.week}.
         </EmptyState>
@@ -599,7 +638,7 @@ export function TransactionsBlock({ c }: { c: C }) {
     <SectionBar
       id="transactions"
       className="mb-6"
-      title="Trades and Transactions"
+      title="Transactions"
       value={summary}
       info={
         <p>
@@ -614,7 +653,7 @@ export function TransactionsBlock({ c }: { c: C }) {
           <li key={tr.tradeId} className="py-3">
             <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote">
               <ArrowLeftRight size={15} className="text-muted" aria-hidden />
-              <span className="font-label text-label uppercase text-muted">Trade</span>
+              <span className="t-label text-muted">Trade</span>
               <span className="text-muted">{fmtWhen(tr.at, c.timezone)}</span>
               {tr.status === "REVERSED" && (
                 <Badge variant="status" tone="red">
@@ -626,7 +665,7 @@ export function TransactionsBlock({ c }: { c: C }) {
               {tr.sides.map((s) => (
                 <div key={s.teamId} className="min-w-0 rounded-md bg-sunken p-3">
                   <TeamName team={teamOf(c.teams, s.teamId)} logo={20} className="text-subhead" />
-                  <div className="mt-1.5 font-label text-label uppercase text-muted">Receives</div>
+                  <div className="t-label mt-1.5 text-muted">Receives</div>
                   <ul className="mt-0.5 space-y-0.5 text-post text-ink">{s.received.length ? s.received.map((r) => <li key={r}>{budgetWords(r)}</li>) : <li className="text-muted">Nothing</li>}</ul>
                 </div>
               ))}
@@ -693,9 +732,10 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
   const nw = c.nextWeek;
   if (!nw) return null;
   return (
+    // looking ahead is a new topic: 32 above it (the week's modules sit 24 apart)
     <SectionBar
       id="next"
-      className="mb-6"
+      className="mb-6 mt-8"
       title={`Week ${nw.week} Preview`}
       value={nw.historical ? "Pre-game projections" : "Projections"}
       info={<p>{nw.historical ? `Pre-game projections and win probabilities. This recap was written after Week ${nw.week} kicked off.` : "Projected scores and win probabilities as of this recap."}</p>}
@@ -717,8 +757,8 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
                   note={m.game ? <LineParts c={c} parts={previewGameParts(c, m)} nameClassName="font-medium" /> : undefined}
                   homeWinProb={m.home.winProb}
                   decimals={c.decimals}
-                  away={{ team: { ...a, id: a.id || `away-${m.id}` }, score: 0, projected: m.away.projected, record: a.record, manager: recapManager(a) }}
-                  home={{ team: { ...h, id: h.id || `home-${m.id}` }, score: 0, projected: m.home.projected, record: h.record, manager: recapManager(h) }}
+                  away={{ team: { ...a, id: a.id || `away-${m.id}` }, score: 0, projected: m.away.projected, record: dashRecords(a.record), manager: recapManager(a) }}
+                  home={{ team: { ...h, id: h.id || `home-${m.id}` }, score: 0, projected: m.home.projected, record: dashRecords(h.record), manager: recapManager(h) }}
                   logo={(t) => <RecapLogo team={t.id === a.id ? a : h} size={24} />}
                 />
               </li>
@@ -732,7 +772,7 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
       )}
       <SeeAll href={`/scoring?week=${nw.week}`}>Week {nw.week} Scoreboard</SeeAll>
       {nw.marquee.length > 0 && (
-        <SectionBar title="NFL Games to Watch" value="Most league starters" className="mt-4" sticky={false} as="h3">
+        <SectionBar title="NFL Games to Watch" value="Most league starters" className="mt-6" sticky={false} as="h3">
           <ul className={cn(FLAT, "sm:grid sm:grid-cols-2 sm:gap-x-6 sm:[&>li+li]:border-t-0 sm:[&>li]:border-b sm:[&>li]:border-line")}>
             {nw.marquee.map((g) => (
               <li key={g.id} className="flex flex-col gap-1 py-2.5">
@@ -777,15 +817,16 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
           {c.injuries.map((r) => {
             const t = teamOf(c.teams, r.teamId);
             return (
-              <li key={`${r.teamId}-${r.player.id}`} className="flex min-h-14 items-center gap-3 py-2">
+              // the whole row opens the player
+              <li key={`${r.teamId}-${r.player.id}`} className="relative flex min-h-14 items-center gap-3 py-2">
                 <PlayerHeadshot player={{ id: r.player.id, fullName: r.player.name, position: r.player.position }} size={32} />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <PlayerName p={r.player} className="min-w-0 truncate text-subhead" />
+                    <PlayerName p={r.player} target="row" className="min-w-0 text-subhead" />
                     <InjuryTag status={r.status} />
                   </div>
                   <div className="truncate text-footnote text-muted">
-                    {r.slot} · {r.player.position}
+                    {slotWord(r.slot)} · {r.player.position}
                     {r.player.nflTeam ? ` ${r.player.nflTeam}` : ""}
                     {r.bodyPart ? ` · ${r.bodyPart}` : ""}
                     {r.practice ? ` · ${r.practice}` : ""}

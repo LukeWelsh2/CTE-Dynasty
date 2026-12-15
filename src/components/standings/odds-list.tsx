@@ -1,15 +1,17 @@
 "use client";
-// Phone playoff odds (docs/DESIGN.md §5.2, v4 list): one 64px row per team — logo 40 · team (+ YOU) / record ·
-// clinch · manager · two label-over-value numbers chosen by a segmented column switcher (Odds | Seeding |
-// Projection); tapping a row opens every column of the desktop table as a stat grid. md+ shows OddsTable instead.
-// Props are frozen (the Standings page's odds view uses this list too).
+// Phone playoff odds (docs/DESIGN.md §5.2 list) on the one odds page, /playoffs?view=odds: one 64px row per team —
+// logo 40 · team (+ YOU) / record · clinch · manager · two label-over-value readouts (NumCol) chosen by a segmented
+// column switcher (Odds | Seeding | Projection); tapping a row opens every column of the desktop table as a stat
+// grid. md+ shows OddsTable instead.
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Stat, TeamLogo, TeamName } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
 import { YouTag } from "@/components/ui/fantasy";
+import type { Marker } from "@/lib/sim/clinch";
 import { cn } from "@/lib/utils";
+import { ClinchTag, NumCol } from "./bits";
 
 export interface PhoneOddsRow {
   team: { id: string; name: string; abbrev: string; logoUrl: string | null; primaryColor: string; secondaryColor: string };
@@ -53,7 +55,6 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
     <div>
       <SegmentedControl ariaLabel="Columns" full value={mode} onChange={setMode} options={modes.map(([value, label]) => ({ value, label }))} className="mb-2" />
       <ol aria-label="Playoff odds">
-
         {rows.map((r, i) => {
           const expanded = open === r.team.id;
           const a =
@@ -80,25 +81,20 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                     <TeamName team={r.team} manager={r.owner ? null : undefined} title={r.team.name} className="text-headline text-ink" />
                     {r.mine && <YouTag />}
                   </span>
+                  {/* the clinch tag in words first, as in the standings and power rows: "CLINCHED · 9–2 · Avery Cole" */}
                   <span className="mt-0.5 block truncate text-footnote text-muted">
+                    {r.marker && (
+                      <>
+                        <ClinchTag marker={r.marker.code as Marker} />
+                        {" · "}
+                      </>
+                    )}
                     {r.record}
-                    {r.marker ? (
-                      <span className="font-bold" title={r.marker.title}>
-                        {" "}
-                        · {r.marker.code}
-                      </span>
-                    ) : null}
                     {r.owner ? ` · ${r.owner}` : ""}
                   </span>
                 </span>
-                <span className="flex w-14 shrink-0 flex-col items-end">
-                  <span className="whitespace-nowrap font-label text-label uppercase text-muted">{heads[mode][0]}</span>
-                  <span className="numeral whitespace-nowrap text-headline text-ink">{a}</span>
-                </span>
-                <span className="flex w-14 shrink-0 flex-col items-end">
-                  <span className="whitespace-nowrap font-label text-label uppercase text-muted">{heads[mode][1]}</span>
-                  <span className="numeral whitespace-nowrap text-headline text-ink">{b}</span>
-                </span>
+                <NumCol label={heads[mode][0]} value={a} wide />
+                <NumCol label={heads[mode][1]} value={b} wide />
                 <ChevronDown size={14} className={cn("w-3.5 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
               </button>
               {expanded && (
@@ -115,7 +111,7 @@ export function OddsList({ rows, swingLabel, hasRemaining }: { rows: PhoneOddsRo
                     <Stat size="sm" label="Avg Seed" value={r.avgSeed} />
                     {swingLabel && r.swing !== null && <Stat size="sm" label={swingLabel} value={r.swing} />}
                   </div>
-                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout text-brand-600 hover:underline dark:text-brand-400">
+                  <Link href={r.mine ? "/team" : `/teams/${r.team.id}`} className="mt-2 inline-flex min-h-10 items-center text-callout text-accent hover:underline">
                     Team Page ›
                   </Link>
                 </div>

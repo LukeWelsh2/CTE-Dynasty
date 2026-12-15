@@ -23,6 +23,7 @@ import { postSystemMessage } from "@/lib/chat-system";
 import { publish, topics } from "@/lib/realtime/bus";
 import { reverseStandingsOrder } from "@/lib/waivers/logic";
 import { patchLeagueSettings } from "@/lib/season/settings";
+import { record } from "@/lib/utils";
 import {
   capAfterRollover,
   faabForNewSeason,
@@ -145,7 +146,7 @@ export async function previewRollover(leagueId: string): Promise<RolloverPreview
     const r = rec.get(t.id);
     return {
       team: { id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor },
-      record: r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}` : "0-0",
+      record: r ? record(r.wins, r.losses, r.ties) : record(0, 0),
       kept: acts.filter((a) => a.kind === "KEEP").map((a) => ({ name: a.spot.name, salary: a.kind === "KEEP" ? a.salary : 0 })),
       released: acts.filter((a) => a.kind === "RELEASE").map((a) => ({ name: a.spot.name, salary: a.spot.salary })).sort((a, b) => b.salary - a.salary),
       rolled: sum?.rolled ?? 0,
@@ -279,7 +280,7 @@ export async function rolloverSeason(leagueId: string, opts: { actorId?: string 
   await markState(leagueId, from, { status: "complete", at: new Date().toISOString(), toSeason: to });
   for (const t of createdTx) broadcastTransaction(leagueId, t);
   const totals = summarize(plan);
-  const body = `The ${to} league year has begun: ${totals.kept} keepers kept, ${totals.released} expiring contracts released, FAB reset to $${settings.waivers.faabBudget}${settings.waivers.faabRollover ? " plus unused FAB" : ""}.`;
+  const body = `The ${to} league year has begun: ${totals.kept} keepers kept, ${totals.released} expiring contracts released, waiver budgets reset to $${settings.waivers.faabBudget}${settings.waivers.faabRollover ? " plus any unused budget" : ""}.`;
   await notify({ userIds: await leagueUserIds(leagueId), leagueId, type: "COMMISSIONER", title: `Welcome to the ${to} season`, body, url: "/transactions?type=keepers" }).catch((e) => console.error("[season] notify failed", e));
   await postSystemMessage(leagueId, body, { channel: "general", kind: "SYSTEM", data: { kind: "rollover", season: to } }).catch(() => null);
   publish(topics.league(leagueId), "season.rollover", { from, to });

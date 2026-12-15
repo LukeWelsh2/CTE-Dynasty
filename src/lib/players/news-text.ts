@@ -81,3 +81,111 @@ export function notificationBodyText(type: string | null | undefined, body: stri
   if (!body) return "";
   return type === "INJURY" ? stripOutletCredit(body) : body;
 }
+
+// ───────── Story grouping (Research › News, I-091) ─────────
+
+/** What grouping needs of a story. */
+export interface GroupableStory {
+  id: string;
+  headline: string;
+  body: string | null;
+  publishedAt: string;
+  /** the head's player (null: a team or league story) */
+  playerId: string | null;
+  team: string | null;
+}
+
+/** One story and the near-copies folded into it ("+1 More Source"). */
+export interface StoryGroupItem<T> {
+  story: T;
+  more: T[];
+}
+
+/** Back-to-back stories about one player (or one team, or the league) under one head. */
+export interface StoryGroup<T> {
+  /** "p:<playerId>", "t:<team>" or "nfl" */
+  key: string;
+  playerId: string | null;
+  team: string | null;
+  items: StoryGroupItem<T>[];
+}
+
+/** Two feeds' copies of one story arrive within this window of each other. */
+export const NEAR_DUPLICATE_MS = 15 * 60 * 1000;
+
+const STOP_WORDS = new Set(
+  "the and for with his her him its was were has had have will would could should after before from into over that this than then they their them there what when where who whom which while about against during since until been being are not but also out off per via says said week".split(
+    " ",
+  ),
+);
+
+/** A text's content words: lower case, letters and digits only, three or more characters, no stop words. */
+export function storyWords(text: string | null | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const w of (text ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3 && !STOP_WORDS.has(w)) out.add(w);
+  return out;
+}
+
+/** |A ∩ B| / min(|A|, |B|): 1 when one text's words all appear in the other. */
+export function wordOverlap(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const w of a) if (b.has(w)) n++;
+  return n / Math.min(a.size, b.size);
+}
+
+const groupKey = (s: GroupableStory) => (s.playerId ? `p:${s.playerId}` : s.team ? `t:${s.team}` : "nfl");
+
+/** The first sentence of a note (where two feeds' copies of a story agree most). */
+function firstSentence(text: string | null): string {
+  const t = stripOutletCredit(text);
+  const m = /^(.{20,}?[.!?])\s/.exec(t);
+  return m ? m[1]! : t;
+}
+
+/**
+ * Whether `b` is another feed's copy of `a`: the same player (or team), published within 15 minutes, and a very
+ * similar headline (most of the shorter one's words in the other) or opening sentence.
+ */
+export function nearDuplicateStories(a: GroupableStory, b: GroupableStory): boolean {
+  if (a.id === b.id || groupKey(a) !== groupKey(b)) return false;
+  const ta = Date.parse(a.publishedAt);
+  const tb = Date.parse(b.publishedAt);
+  if (!Number.isFinite(ta) || !Number.isFinite(tb) || Math.abs(ta - tb) > NEAR_DUPLICATE_MS) return false;
+  const ha = storyWords(stripOutletCredit(a.headline) || a.headline);
+  const hb = storyWords(stripOutletCredit(b.headline) || b.headline);
+  if (Math.min(ha.size, hb.size) >= 3 && wordOverlap(ha, hb) >= 0.6) return true;
+  const ba = storyWords(firstSentence(a.body));
+  const bb = storyWords(firstSentence(b.body));
+  return Math.min(ba.size, bb.size) >= 5 && wordOverlap(ba, bb) >= 0.7;
+}
+
+/**
+ * The feed as groups (stories newest first, as listed): back-to-back stories about the same player (or the same team,
+ * or the league) share one head, and a story that copies one already shown within 15 minutes (nearDuplicateStories)
+ * folds into it as "+1 More Source", even with another player's story between them. Nothing is dropped: every story
+ * is a group item or one of its `more`.
+ */
+export function groupStories<T extends GroupableStory>(stories: T[]): StoryGroup<T>[] {
+  const out: StoryGroup<T>[] = [];
+  for (const s of stories) {
+    const at = Date.parse(s.publishedAt);
+    // a copy of a story already shown (the groups of the last 15 minutes)
+    let twin: StoryGroupItem<T> | undefined;
+    for (let g = out.length - 1; g >= 0 && !twin; g--) {
+      const group = out[g]!;
+      // the list runs newest first: once a group's oldest story is over 15 minutes newer, so is every earlier one
+      const oldest = Date.parse(group.items[group.items.length - 1]!.story.publishedAt);
+      if (Number.isFinite(at) && Number.isFinite(oldest) && oldest - at > NEAR_DUPLICATE_MS) break;
+      if (group.key === groupKey(s)) twin = group.items.find((it) => nearDuplicateStories(it.story, s));
+    }
+    if (twin) {
+      twin.more.push(s);
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (last && last.key === groupKey(s)) last.items.push({ story: s, more: [] });
+    else out.push({ key: groupKey(s), playerId: s.playerId, team: s.playerId ? null : s.team, items: [{ story: s, more: [] }] });
+  }
+  return out;
+}

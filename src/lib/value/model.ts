@@ -476,7 +476,7 @@ export function faabValue(amount: number, env: ValueEnv): AssetValue {
   const value = Math.max(0, amount) * perDollar * seasonFactor;
   return {
     value,
-    components: [{ key: "faab", label: "FAB dollars", value, note: `$${amount} × ${perDollar.toFixed(2)} per $${s.waivers.faabRollover ? "" : ` × ${Math.round(seasonFactor * 100)}% of waiver season left`}` }],
+    components: [{ key: "faab", label: "Waiver Budget dollars", value, note: `$${amount} × ${perDollar.toFixed(2)} per $${s.waivers.faabRollover ? "" : ` × ${Math.round(seasonFactor * 100)}% of waiver season left`}` }],
     notes: [],
   };
 }
@@ -682,8 +682,10 @@ export function classifyOutlooks(
   return out;
 }
 
-/** Display rounding for values */
+/** Display rounding for values: whole numbers from 10, one decimal below, and an empty side as "0" (not "0.0", I-156).
+ *  Trade values, not points: never fmtPoints. Signed deltas keep their own one-decimal format. */
 export function fmtValue(v: number): string {
   const r = Math.round(v * 10) / 10;
+  if (r === 0) return "0";
   return Math.abs(r) >= 10 ? Math.round(r).toString() : r.toFixed(1);
 }

@@ -1,5 +1,5 @@
 "use client";
-// Status control for one feedback report on /commissioner/feedback: New / Planned / Fixed / Won't fix plus an
+// Status control for one feedback report on /commissioner/feedback: New / Planned / Fixed / Won't Fix plus an
 // optional note. Saving writes the action log; switching to Fixed notifies the sender (with the note).
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -51,7 +51,7 @@ export function FeedbackStatusForm({ id, status, sender, notifies }: { id: strin
       </label>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={!changed || pending}>
-          {pending && <Loader2 size={14} className="animate-spin" />} Save status
+          {pending && <Loader2 size={14} className="animate-spin" />} Save Status
         </button>
         {alertsSender && sender && <span className="text-footnote text-muted">{sender} gets an alert when you save.</span>}
       </div>

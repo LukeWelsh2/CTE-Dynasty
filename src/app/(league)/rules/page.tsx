@@ -1,15 +1,20 @@
-// /rules — the league's rules. Main question: "What are our rules?" Top: the commissioner's note, the four money
-// numbers and the starting lineup; then Scoring / Contracts / Calendar / Prizes summed up from the settings; then the
-// Full Rulebook: every chapter as a collapsed row (a URL hash like /rules#scoring opens its chapter) with plain prose,
-// the key tables and every raw setting one more tap away, plus the money ledger and the settings change log.
+// /rules (Rules) — the league's rules in two layers (I-097). Main question: "What are our rules?" The page name under
+// the settings version (the kicker); then At a Glance (the four money numbers) and the Starting Lineup; a one-line
+// "From the Commissioner ›" pointer when the commissioner has left a message (the message itself lives in League Notes
+// on the League hub); then the Full Rulebook: every chapter as a collapsed row (a URL hash like /rules#scoring or
+// /rules#prizes opens its chapter) with plain prose, the key tables and every raw setting one more tap away, the League
+// Constitution, the money ledger and the settings change log. Chapter metas show only what At a Glance does not.
+// A reading-width page (PageFrame).
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { expandSlots } from "@/lib/settings/schema";
 import { TEAM_MANAGER_SELECT, managerFirstName } from "@/lib/manager-label";
-import { BarTotal, ButtonCard, ButtonStack, Collapsible, GreyBox, PageHeader, PosBadge, SectionBar, SectionHeader, TeamName } from "@/components/ui/core";
+import { ButtonCard, ButtonStack, PageFrame, PageHeader, PosBadge, SectionHeader, TeamName } from "@/components/ui/core";
 import { SlotPill, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { KeyTiles } from "@/components/community/bits";
 import { DetailsHashOpener } from "@/components/community/details-hash";
 import { STAT_CATALOG, STAT_GROUPS } from "@/lib/settings/stat-catalog";
@@ -35,14 +40,16 @@ import { auditLabel } from "@/lib/commissioner/dashboard";
 import { fmtDateTime, hourLabel } from "@/lib/commissioner/time";
 import { loadLedger } from "@/lib/commissioner/ledger-data";
 import { LedgerTable } from "@/components/commissioner/ledger-table";
-import { AllSettings, Chapter, ChapterLabel, Prose, RuleRow, SetList, SetRow, listWords, presetLabel, ruleWords, scoringSummary, weekdays } from "./_components/rule-bits";
+import { slotWord } from "@/lib/ui/words";
+import { AllSettings, Chapter, ChapterLabel, Prose, presetLabel, ruleWords, scoringSummary, weekdays } from "./_components/rule-bits";
 
-export const metadata = { title: "League Rules" };
+const PAGE = PAGE_TITLES["/rules"];
+export const metadata = { title: PAGE.title };
 
 const sectionNames = (keys: string[]) => keys.map((k) => (SECTION_LABELS[k as SettingsSection] ?? k).toLowerCase()).join(", ");
 const money = (n: number) => `$${n.toLocaleString()}`;
-const dst = (p: string) => (p === "DEF" ? "DST" : p);
-const cap1 = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** a position as the site writes it (DST → DEF, I-037); positions otherwise stay as stored */
+const dst = (p: string) => slotWord(p);
 
 type ChangeEntry = { path?: string };
 
@@ -108,14 +115,20 @@ export default async function RulesPage() {
   // ── lineup words for screen readers: "11 starters: QB, 2 RB, 3 WR, …"
   const slotCount = new Map<string, number>();
   for (const sl of slots) slotCount.set(sl.key, (slotCount.get(sl.key) ?? 0) + 1);
-  const pillCode = (key: string) => dst(slotKey(key));
-  const lineupWords = [...slotCount].map(([k, n]) => (n > 1 ? `${n} ${pillCode(k)}` : k === "FLEX" ? "Flex" : slotKey(k) === "SF" ? "Superflex" : pillCode(k))).join(", ");
+  // the pills show the short codes (SlotPill); the words come from slotWord (I-037)
+  const pillCode = (key: string) => slotKey(key);
+  const lineupWords = [...slotCount]
+    .map(([k, n]) => {
+      const w = slotWord(k) !== k ? slotWord(k) : pillCode(k);
+      return n > 1 ? `${n} ${w}` : w;
+    })
+    .join(", ");
 
   // ── calendar
   const deadlinePassed = !!deadlineGame && deadlineGame.startTime.getTime() < Date.now();
   const deadlineDay = deadlineGame ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(deadlineGame.startTime) : null;
-  const tradeDeadline = !s.trades.enabled ? "Trading is off" : s.trades.deadlineWeek ? `Week ${s.trades.deadlineWeek}` : "No deadline";
-  const alsoPlayed = [s.playoffs.thirdPlaceGame && "third-place game", s.playoffs.consolationBracket && "consolation bracket", s.playoffs.toiletBowl && "toilet bowl"].filter(Boolean) as string[];
+  // chapter metas: only what At a Glance doesn't show (I-097)
+  const waiverRuns = s.waivers.type === "FREE_FOR_ALL" ? "First come, first served" : s.waivers.processDays.length ? `${weekdays(s.waivers.processDays)} ${hourLabel(s.waivers.processHour)}` : "No waiver runs";
 
   // ── the ⓘ behind At a Glance: the rule behind each number
   const glanceInfo = [
@@ -127,26 +140,9 @@ export default async function RulesPage() {
   ].join(" ");
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <PageFrame width="reading">
       <DetailsHashOpener />
-      <PageHeader title="Rules" subtitle={`Version ${league.settingsVersion}${updated ? ` · Updated ${updated}` : " · Original settings"}`} />
-
-      {(s.general.commissionerMessage || constitution.length > 0) && (
-        <GreyBox title="From the Commissioner" icon={<Icon name="chatBubble" />} className="mb-6">
-          {s.general.commissionerMessage && <p className="mt-2 max-w-[70ch] whitespace-pre-line">{s.general.commissionerMessage}</p>}
-          {constitution.length > 0 && (
-            <Collapsible summary="League Constitution" meta={`${constitution.length} part${constitution.length === 1 ? "" : "s"}`} className={s.general.commissionerMessage ? "mt-2 border-t border-line" : ""}>
-              <div className="max-w-[70ch] space-y-2">
-                {constitution.map((p, i) => (
-                  <p key={i} className="whitespace-pre-line">
-                    {p}
-                  </p>
-                ))}
-              </div>
-            </Collapsible>
-          )}
-        </GreyBox>
-      )}
+      <PageHeader title={PAGE.title} kicker={`Version ${league.settingsVersion}${updated ? ` · Updated ${updated}` : " · Original Settings"}`} />
 
       <section className="mb-6" aria-labelledby="rules-glance">
         <SectionHeader id="rules-glance" title="At a Glance" info={glanceInfo} infoTitle="About These Numbers" />
@@ -177,73 +173,41 @@ export default async function RulesPage() {
         />
       </section>
 
-      <SectionBar title="Scoring" value={<BarTotal label="Format" value={presetShort} />} className="mb-6">
-        <SetList>
-          <RuleRow label="Scoring settings">{scoringSummary(s)}</RuleRow>
-          <SetRow label="Decimals" value={s.scoring.decimals === 0 ? "Whole points" : `${s.scoring.decimals} place${s.scoring.decimals === 1 ? "" : "s"}`} />
-        </SetList>
-        <a href="#scoring" className="flex min-h-11 items-center border-t border-line text-callout font-bold text-brand-600 dark:text-brand-400">
-          Every Scoring Value
-        </a>
-      </SectionBar>
-
-      <SectionBar title="Contracts" value={s.contracts.enabled ? <BarTotal label="Years" value={`${s.contracts.minYears}–${s.contracts.maxYears}`} /> : <BarTotal label="Contracts" value="Off" />} className="mb-6">
-        <SetList>
-          {s.contracts.enabled && <SetRow label="Length" value={`${s.contracts.minYears} to ${s.contracts.maxYears} years`} />}
-          <SetRow label="Salary cap" value={capOn ? `${money(s.salaryCap.cap)}, ${s.salaryCap.capType === "HARD" ? "hard" : "soft"}` : "None"} />
-          <SetRow label="Cap floor" value={capOn && s.salaryCap.floor ? money(s.salaryCap.floor) : "None"} />
-          {capOn && <SetRow label="Minimum salary" value={money(s.salaryCap.minSalary)} />}
-        </SetList>
-      </SectionBar>
-
-      <SectionBar title="Calendar" value={<BarTotal label="Week" value={ctx.week} />} className="mb-6">
-        <SetList>
-          <SetRow label="Regular season" value={`${s.general.regularSeasonWeeks} weeks`} sub={`Weeks ${s.general.firstWeek}–${lastReg}`} />
-          <SetRow
-            label="Waivers run"
-            value={s.waivers.type === "FREE_FOR_ALL" || !s.waivers.processDays.length ? "No waiver runs" : `${weekdays(s.waivers.processDays)} ${hourLabel(s.waivers.processHour)}`}
-            sub={s.waivers.type === "FREE_FOR_ALL" ? "First come, first served" : undefined}
-          />
-          <SetRow label="Trade deadline" value={tradeDeadline} sub={deadlineDay ? `${deadlinePassed ? "Passed · " : ""}last game ${deadlineDay}` : undefined} />
-          <SetRow
-            label="Playoffs"
-            value={s.playoffs.teams ? `${s.playoffs.teams} teams · Weeks ${s.playoffs.startWeek}–${lastWeek}` : "No playoffs"}
-            sub={s.playoffs.teams && s.playoffs.byes ? `${s.playoffs.byes} bye${s.playoffs.byes === 1 ? "" : "s"}` : undefined}
-          />
-          {s.playoffs.teams > 0 && alsoPlayed.length > 0 && <SetRow label="Also played" value={cap1(listWords(alsoPlayed))} />}
-        </SetList>
-      </SectionBar>
-
-      <SectionBar title="Prizes" value={<BarTotal label="Dues" value={dues > 0 ? money(dues) : "Free"} />} className="mb-6">
-        <SetList>
-          {s.general.payouts.map((p, i) => (
-            <SetRow key={i} label={p.place} value={p.amount ? money(p.amount) : "—"} />
-          ))}
-          {s.niche.weeklyHighScorePrize > 0 && <SetRow label="Weekly high score" value={money(s.niche.weeklyHighScorePrize)} />}
-          {s.general.championTrophyName && (
-            <SetRow
-              label="Trophy"
-              value={
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="trophy" size={14} className="shrink-0 text-gold" />
-                  {s.general.championTrophyName}
-                </span>
-              }
-            />
-          )}
-          {!s.general.payouts.length && !s.niche.weeklyHighScorePrize && !s.general.championTrophyName && <SetRow label="Payouts" value="None set" />}
-        </SetList>
-      </SectionBar>
+      {/* the commissioner's message lives in League Notes on the hub: here a one-line pointer (I-097) */}
+      {s.general.commissionerMessage && (
+        <div className="mb-6 border-y border-line">
+          <Link
+            href="/league#notes"
+            className="-mx-4 flex min-h-12 items-center gap-3 px-4 text-callout font-bold text-ink transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
+          >
+            <Icon name="chatBubble" size={20} className="shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 truncate">From the Commissioner</span>
+            <Icon name="chevronRight" size={13} className="shrink-0 text-faint" />
+          </Link>
+        </div>
+      )}
 
       <section aria-labelledby="rules-book" className="mb-6">
         <SectionHeader id="rules-book" title="Full Rulebook" sub="Tap a chapter to read it" />
         <div className="border-b border-line">
+          {constitution.length > 0 && (
+            <Chapter id="constitution" title="League Constitution" meta={`${constitution.length} ${constitution.length === 1 ? "part" : "parts"}`}>
+              <div className="max-w-[70ch] space-y-2 text-body text-article">
+                {constitution.map((p, i) => (
+                  <p key={i} className="whitespace-pre-line">
+                    {p}
+                  </p>
+                ))}
+              </div>
+            </Chapter>
+          )}
+
           <Chapter id="basics" title="League Basics" meta={`${leagueType} · ${rc.teamCount} teams`}>
             <Prose lines={basicsProse(s, rc)} />
             <AllSettings section="general" value={s.general} lk={lk} teams={teamRefs} only={["identity", "season", "divisions", "managers"]} />
           </Chapter>
 
-          <Chapter id="rosters" title="Rosters and Lineups" meta={`${starters} starters`}>
+          <Chapter id="rosters" title="Rosters and Lineups" meta={`${s.roster.maxActiveRoster}-player roster`}>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <ChapterLabel>Starting Lineup ({starters})</ChapterLabel>
@@ -260,7 +224,7 @@ export default async function RulesPage() {
                       <tr key={sl.key}>
                         <td>
                           <PosBadge pos={sl.eligible.length === 1 ? sl.eligible[0] : sl.key === "SFLEX" ? "SFLEX" : "FLEX"} className="mr-1.5" />
-                          <span className="font-bold">{sl.label}</span>
+                          <span className="font-bold">{slotWord(sl.label) || slotWord(sl.key)}</span>
                         </td>
                         <td className="num">{sl.count}</td>
                         <td className="text-footnote text-muted">{sl.eligible.map(dst).join(", ")}</td>
@@ -313,6 +277,8 @@ export default async function RulesPage() {
           </Chapter>
 
           <Chapter id="scoring" title="Scoring" meta={presetShort}>
+            {/* the one-line sum-up that used to sit in the Scoring bar above the rulebook */}
+            <p className="mb-2 max-w-[70ch] text-callout font-bold text-ink [text-wrap:pretty]">{scoringSummary(s)}</p>
             <Prose lines={scoringProse(s)} />
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {statGroups.map((g) => {
@@ -342,7 +308,7 @@ export default async function RulesPage() {
                                 {ov.length > 0 && (
                                   <span className="ml-1.5 inline-flex flex-wrap gap-1">
                                     {ov.map((o) => (
-                                      <span key={o.pos} className="rounded-sm bg-sunken px-1 text-footnote font-bold text-brand-600 dark:text-brand-400">
+                                      <span key={o.pos} className="rounded-sm bg-sunken px-1 text-footnote font-bold text-accent">
                                         {dst(o.pos)} {o.v}
                                       </span>
                                     ))}
@@ -410,7 +376,7 @@ export default async function RulesPage() {
                         .sort((a, b) => a.min - b.min)
                         .map((r) => (
                           <tr key={`${r.min}-${r.max}`}>
-                            <td>{r.max >= 99 ? `${r.min}+ yards` : `${r.min}-${r.max} yards`}</td>
+                            <td>{r.max >= 99 ? `${r.min}+ yards` : `${r.min}–${r.max} yards`}</td>
                             <td className="num font-bold">{r.points}</td>
                           </tr>
                         ))}
@@ -431,7 +397,7 @@ export default async function RulesPage() {
                     <tbody>
                       {missRanges.map((r) => (
                         <tr key={`${r.min}-${r.max}`}>
-                          <td>{r.min === r.max ? `${r.min} yards` : `${r.min}-${r.max} yards`}</td>
+                          <td>{r.min === r.max ? `${r.min} yards` : `${r.min}–${r.max} yards`}</td>
                           <td className="num font-bold">{r.points > 0 ? `+${r.points}` : r.points}</td>
                         </tr>
                       ))}
@@ -463,7 +429,7 @@ export default async function RulesPage() {
                           const lo = i === 0 ? 0 : sorted[i - 1].max + 1;
                           return (
                             <tr key={t.max}>
-                              <td>{t.max >= top ? `${lo}+` : lo === t.max ? `${lo}` : `${lo}-${t.max}`}</td>
+                              <td>{t.max >= top ? `${lo}+` : lo === t.max ? `${lo}` : `${lo}–${t.max}`}</td>
                               <td className="num font-bold">{t.points > 0 ? `+${t.points}` : t.points}</td>
                             </tr>
                           );
@@ -499,7 +465,7 @@ export default async function RulesPage() {
             <AllSettings section="playoffs" value={s.playoffs} lk={lk} teams={teamRefs} />
           </Chapter>
 
-          <Chapter id="cap" title="Salary Cap and Dead Money" meta={capOn ? money(s.salaryCap.cap) : "Off"}>
+          <Chapter id="cap" title="Salary Cap and Dead Money" meta={capOn ? (s.salaryCap.capType === "HARD" ? "Hard cap" : "Soft cap") : "Off"}>
             <Prose lines={capProse(s)} />
             <AllSettings section="salaryCap" value={s.salaryCap} lk={lk} teams={teamRefs} />
           </Chapter>
@@ -551,7 +517,7 @@ export default async function RulesPage() {
             <AllSettings section="keepers" value={s.keepers} lk={lk} teams={teamRefs} />
           </Chapter>
 
-          <Chapter id="waivers" title="Waivers and Free Agency" meta={fab ? `Budget ${money(s.waivers.faabBudget)}` : s.waivers.type === "PRIORITY" ? "Priority" : "Open"}>
+          <Chapter id="waivers" title="Waivers and Free Agency" meta={waiverRuns}>
             <Prose lines={waiverProse(s)} />
             {undroppable.length > 0 && (
               <p className="mt-2 text-callout">
@@ -563,6 +529,12 @@ export default async function RulesPage() {
 
           <Chapter id="trades" title="Trades and Pick Trading" meta={s.trades.enabled ? (s.trades.deadlineWeek ? `Deadline Week ${s.trades.deadlineWeek}` : "No deadline") : "Off"}>
             <Prose lines={tradeProse(s)} />
+            {deadlineDay && (
+              <p className="mt-2 text-callout text-muted">
+                Week {s.trades.deadlineWeek}&apos;s last game: {deadlineDay}
+                {deadlinePassed ? " · the deadline has passed" : ""}.
+              </p>
+            )}
             <AllSettings section="trades" value={s.trades} lk={lk} teams={teamRefs} />
           </Chapter>
 
@@ -631,7 +603,8 @@ export default async function RulesPage() {
             <AllSettings section="niche" value={s.niche} lk={lk} teams={teamRefs} />
           </Chapter>
 
-          <Chapter id="dues" title="Dues and Payouts" meta={dues > 0 ? money(dues) : "Free"}>
+          {/* the hub's "Prizes ›" opens this chapter (/rules#prizes) */}
+          <Chapter id="prizes" title="Dues and Prizes" meta={dues > 0 ? `${money(dues * rc.teamCount)} pot` : s.general.payouts.length ? `${s.general.payouts.length} ${s.general.payouts.length === 1 ? "prize" : "prizes"}` : undefined}>
             {dues > 0 ? (
               <p className="max-w-[70ch] text-body text-article">
                 Dues are <b>{money(dues)}</b> per team{s.general.duesDueDate ? `, due ${fmtDateTime(s.general.duesDueDate, tz, { withYear: true, dateOnly: true })}` : ""} ({paidCount} of {rc.teamCount} paid). The pot is{" "}
@@ -640,6 +613,7 @@ export default async function RulesPage() {
             ) : (
               <p className="text-body text-article">This is a free league.</p>
             )}
+            {!s.general.payouts.length && !s.niche.weeklyHighScorePrize && <p className="mt-2 text-callout text-muted">No payouts set.</p>}
             {s.general.payouts.length > 0 && (
               <table className="tbl tbl-compact mt-3 max-w-md">
                 <thead>
@@ -667,7 +641,7 @@ export default async function RulesPage() {
               </p>
             )}
             {ledger.active && (
-              <a href="#ledger" className="mt-2 flex min-h-11 items-center text-callout font-bold text-brand-600 dark:text-brand-400">
+              <a href="#ledger" className="mt-2 flex min-h-11 items-center text-callout font-bold text-accent">
                 Who Owes What
               </a>
             )}
@@ -762,6 +736,6 @@ export default async function RulesPage() {
         />
         {isCommish && <ButtonCard href="/commissioner/settings" title="Edit Rules" subtitle="League settings, for the commissioner" />}
       </ButtonStack>
-    </div>
+    </PageFrame>
   );
 }

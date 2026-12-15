@@ -169,14 +169,15 @@ interface ViewProps {
   labelId?: string;
 }
 
-/** The shell's top bar shows the player (short name + this week's line) once the band's name scrolls away (page host). */
+/** The shell's top bar shows the player (short name + this week's line) once the band's name scrolls away (page host).
+ *  The bar sets its title in voice caps; the week line under it stays a Figtree sentence-case footnote. */
 function PageTitle({ head, nameId }: { head: CardHead; nameId: string }) {
   const c = compactFor(head);
   const line = c.forms[1] ?? c.forms[0];
   const context = (
     <span className="flex min-w-0 flex-col items-center">
       <span className="text-headline text-ink">{head.player.shortName}</span>
-      <span className="flex items-center gap-1 text-footnote text-muted">
+      <span className="flex items-center gap-1 font-sans text-footnote normal-case tracking-normal text-muted">
         {c.live && <LiveDot />}
         {line}
       </span>

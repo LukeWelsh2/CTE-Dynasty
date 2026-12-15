@@ -1,5 +1,5 @@
 "use client";
-// Change password (uses the foundation changePasswordAction).
+// Change password (uses the foundation changePasswordAction). Type roles only (I-175); the button is Title Case.
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -49,16 +49,16 @@ export function PasswordForm() {
             {show ? <EyeOff size={17} /> : <Eye size={17} />}
           </button>
         </span>
-        <span className="mt-1 block text-xs text-muted">At least 8 characters.</span>
+        <span className="mt-1 block text-footnote text-muted">At least 8 characters.</span>
       </label>
       <label className="block">
         <span className="label">Confirm new password</span>
         <input className="input" type={show ? "text" : "password"} autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} />
-        {mismatch && <span className="mt-1 block text-xs text-loss">Passwords don&apos;t match yet.</span>}
+        {mismatch && <span className="mt-1 block text-footnote text-loss">Passwords don&apos;t match yet.</span>}
       </label>
       <div className="flex justify-end">
         <SubmitButton size="md" pendingText="Updating…" disabled={mismatch || pw.length < 8}>
-          Update password
+          Update Password
         </SubmitButton>
       </div>
     </form>

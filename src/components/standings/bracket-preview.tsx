@@ -103,10 +103,10 @@ function Tiles({ items, label }: { items: { key: string; label: React.ReactNode;
     <div role="list" aria-label={label} className="grid grid-cols-3 gap-1">
       {items.map((it) => (
         <div key={it.key} role="listitem" aria-label={it.aria} className="flex h-14 min-w-0 flex-col items-center justify-center rounded-chip bg-sunken px-1 text-center first:rounded-l-bcard last:rounded-r-bcard">
-          <span aria-hidden className={cn("flex min-w-0 items-center gap-1 truncate font-label text-label uppercase", it.mine ? "text-brand-600 dark:text-brand-400" : "text-muted")}>
+          <span aria-hidden className={cn("flex min-w-0 items-center gap-1 truncate t-label", it.mine ? "text-accent" : "text-muted")}>
             {it.label}
           </span>
-          <span aria-hidden className={cn("numeral truncate text-title-2", it.mine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+          <span aria-hidden className={cn("t-figure max-w-full truncate text-figure-lg", it.mine ? "text-accent" : "text-ink")}>
             {it.value}
           </span>
         </div>
@@ -120,8 +120,8 @@ export function BracketPreview({ data, show = ["card", "odds"] }: { data: Bracke
   // Title Odds → "All Odds" (the bracket page's Championship Odds, #odds); Playoff Results → "Bracket"
   const head = (title: string, link: { href: string; label: string }) => (
     <div className="mb-2 flex min-h-6 items-center justify-between gap-3">
-      <h2 className="truncate text-title-2 text-ink">{title}</h2>
-      <Link href={link.href} className="-my-2.5 inline-flex min-h-11 shrink-0 items-center text-callout text-brand-600 hover:underline dark:text-brand-400">
+      <h2 className="truncate t-head text-ink">{title}</h2>
+      <Link href={link.href} className="-my-2.5 inline-flex min-h-11 shrink-0 items-center text-callout text-accent hover:underline">
         {link.label}
       </Link>
     </div>

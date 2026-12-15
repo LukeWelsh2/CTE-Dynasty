@@ -1,17 +1,20 @@
-// Trade page (v4 trade-sheet anatomy) — "What is in this deal, how is it going, and what do I need to do?"
-// Title + date line → scoreboard (discs, records, salary in, player / pick / budget counts) → the commissioner's
-// reversal reason → Your Move (accept with drops, counter, decline, withdraw, votes, commissioner tools) → each side as
-// a section (what it received; tap a player for his card; value breakdown behind a tap) → How It's Going (points
-// since the trade) → message. Desktop adds a side column: Value (fairness verdict + bar, raw / adjusted / net), Cap &
-// Roster, League Vote and the Timeline (with counter-offer links).
+// Trade page (v4 trade-sheet anatomy, Press Box) — "What is in this deal, how is it going, and what do I need to do?"
+// Title (the status as a name: Trade Offer, Completed Trade, Reversed Trade…; a desktop-only "‹ Trades" kicker) + date
+// line → scoreboard (discs, records, Salary In — said once, not again on each side's bar, I-154 / R53 — and player /
+// pick / budget counts) → message → Your Move (accept with drops, counter, decline, withdraw, votes, commissioner
+// tools) → each side as a section (what it received; tap a player for his card; value breakdown behind a tap) → How
+// It's Going (points since the trade). Desktop adds a side column: Value (fairness verdict + bar, raw / adjusted / net),
+// Cap & Roster, League Vote and the Timeline (with counter-offer links). A reversal is told in the Timeline, with the
+// commissioner's reason quoted there (I-154).
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { Alert, ButtonLink, GreyBox, ListRow, Meter, PageHeader, TeamName, YouTag } from "@/components/ui/core";
+import { fmtBudget } from "@/lib/ui/words";
 import { BarTotal, SectionBar } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
-import { StatusBadge, TeamPhrase, TradeAssetRow, TradeTimeline, salaryIn, shortDay, subLine, tradeCardDate, type TeamRef } from "@/components/trades/trade-card";
+import { StatusBadge, TeamPhrase, TradeAssetRow, TradeTimeline, shortDay, subLine, tradeCardDate, type TeamRef } from "@/components/trades/trade-card";
 import { tradeStatusWord } from "@/components/trades/trade-row";
 import { CancelOfferButton, CommishTradeButton, RespondButtons, TradeLiveRefresh, VoteButtons } from "@/components/trades/trade-actions";
 import { CapLine, ComponentList, FairnessMeter, TeamText } from "@/components/trades/value-display";
@@ -21,13 +24,22 @@ import { howItsGoing, tradeResults } from "@/lib/trades/results";
 import { canVoteOnTrade, tradeWindow } from "@/lib/trades/rules";
 import { draftHeldSeasons, rookieDraftsText } from "@/lib/trades/execute";
 import { lockedPickSeasons } from "@/lib/draft/trading";
-import { fmtWhen, money, pickTitle, timeLeft } from "@/lib/trades/format";
+import { fmtWhen, pickTitle, timeLeft } from "@/lib/trades/format";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
 import { cn, fmtPts } from "@/lib/utils";
 import { teamLabel } from "@/lib/manager-label";
 import { HowItsGoing, TradeScoreboard } from "./trade-sheet-bits";
 
 export const metadata = { title: "Trade" };
+
+/**
+ * A signed one-decimal delta with a real minus: "+32.9", "−0.5" (I-156: deltas stay one-decimal; totals use fmtValue).
+ * A delta that rounds to nothing reads "0.0", never "−0.0".
+ */
+const signed1 = (n: number) => {
+  const r = Math.round(n * 10) / 10;
+  return r === 0 ? "0.0" : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(1)}`;
+};
 
 const TITLE: Record<string, string> = {
   PROPOSED: "Trade Offer",
@@ -149,7 +161,9 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
   if (trade.completedAt) events.push({ label: "Trade processed", text: "Trade processed", at: trade.completedAt, tone: "good", note: trade.status === "COMPLETED" ? trade.resolutionNote : null });
   if (["REJECTED", "CANCELLED", "VETOED", "EXPIRED", "COUNTERED", "REVERSED"].includes(trade.status)) {
     const ended = tradeStatusWord(trade.status) + (resolver ? ` by ${resolver.name}` : "");
-    events.push({ label: ended, text: ended, at: trade.updatedAt, tone: "bad", note: trade.status === "REVERSED" ? null : trade.resolutionNote });
+    // a reversal quotes the commissioner's reason here (the page's one place for it, I-154)
+    const note = trade.status === "REVERSED" ? (trade.resolutionNote ? `“${trade.resolutionNote}”` : "Every player and pick went back.") : trade.resolutionNote;
+    events.push({ label: ended, text: ended, at: trade.updatedAt, tone: "bad", note });
   }
 
   const showVotes = settings.commissioner.publicTradeVotes || ctx.isCommish;
@@ -178,7 +192,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
           {trade.evaluationSource === "snapshot" ? "Values are from the time of the trade." : "Values are live, for the team receiving."}
         </p>
       }
-      value={<span className="font-label text-label uppercase text-muted">{trade.evaluationSource === "snapshot" ? "At the trade" : "Live"}</span>}
+      value={<span className="t-label text-muted">{trade.evaluationSource === "snapshot" ? "At the Trade" : "Live"}</span>}
     >
       <FairnessMeter
         className="py-3"
@@ -195,8 +209,8 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
             className="px-0"
             title={<TeamName team={{ id: t.teamId, name: t.name }} />}
             titleText={labelOf(t.teamId, t.name)}
-            subtitle={`${OUTLOOK_LABEL[t.outlook]} · raw ${fmtValue(t.receivedRaw)} · adj. ${t.consolidation >= 0 ? "+" : ""}${fmtValue(t.consolidation)} · gets ${fmtValue(t.received)}`}
-            value={`${t.net >= 0 ? "+" : "−"}${fmtValue(Math.abs(t.net))}`}
+            subtitle={`${OUTLOOK_LABEL[t.outlook]} · raw ${fmtValue(t.receivedRaw)} · adj. ${signed1(t.consolidation)} · gets ${fmtValue(t.received)}`}
+            value={signed1(t.net)}
             valueSub="net"
             valueTone={t.net >= 0 ? "good" : "bad"}
             mine={t.teamId === myId}
@@ -216,7 +230,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
   );
 
   const capBlock = ev && ev.teams.some((t) => (t.cap && settings.salaryCap.enabled) || t.roster) && (
-    <SectionBar title={settings.salaryCap.enabled ? "Cap & Roster" : "Roster"} sticky={false} value={<span className="font-label text-label uppercase text-muted">{settled ? "At the trade" : "If processed now"}</span>}>
+    <SectionBar title={settings.salaryCap.enabled ? "Cap & Roster" : "Roster"} sticky={false} value={<span className="t-label text-muted">{settled ? "At the Trade" : "If Processed Now"}</span>}>
       <ul className="[&>li+li]:border-t [&>li+li]:border-line">
         {ev.teams.map((t) => (
           <li key={t.teamId} className="py-2.5">
@@ -245,7 +259,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
   );
 
   const voteBlock = trade.reviewEndsAt && (
-    <SectionBar title="League Vote" sticky={false} value={<span className="font-label text-label uppercase text-muted">{trade.status === "ACCEPTED" ? `Review ${timeLeft(trade.reviewEndsAt)}` : "Review ended"}</span>}>
+    <SectionBar title="League Vote" sticky={false} value={<span className="t-label text-muted">{trade.status === "ACCEPTED" ? `Review ${timeLeft(trade.reviewEndsAt)}` : "Review Ended"}</span>}>
       <div className="py-3">
         <Meter value={trade.votes.veto} max={Math.max(1, trade.votes.required)} tone={trade.votes.veto >= trade.votes.required ? "bad" : "neutral"} caption="Vetoes to block" valueText={`${trade.votes.veto} / ${trade.votes.required}`} />
         {trade.status !== "ACCEPTED" && <p className="mt-1 text-footnote text-muted">Review ended {fmtWhen(trade.reviewEndsAt, tz)}</p>}
@@ -280,7 +294,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
             <div className="min-w-0">
               <div className="font-semibold text-ink">{e.label}</div>
               {e.at && <div className="text-footnote text-muted">{fmtWhen(e.at, tz, { withYear: true })}</div>}
-              {e.note && e.note !== e.text && <div className="text-footnote text-muted">{e.note}</div>}
+              {e.note && e.note !== e.text && <div className="text-footnote text-muted [text-wrap:pretty]">{e.note}</div>}
             </div>
           </li>
         ))}
@@ -340,12 +354,6 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
         <div className="min-w-0 space-y-6">
           <TradeScoreboard trade={trade} viewerTeamId={myId} />
 
-          {trade.status === "REVERSED" && (
-            <GreyBox title="Reversed by the Commissioner" icon={<Icon name="warn" size={20} className="text-warn" />}>
-              <p className="[text-wrap:pretty]">{trade.resolutionNote ? `“${trade.resolutionNote}”` : "The commissioner undid this trade: every player and pick went back."}</p>
-              {resolver && <p className="mt-1 text-footnote text-muted">{resolver.name} · {fmtWhen(trade.updatedAt, tz, { withYear: true })}</p>}
-            </GreyBox>
-          )}
           {trade.message && (
             <GreyBox title="Message" icon={<Icon name="chatBubble" size={20} />}>
               <p className="italic [text-wrap:pretty]">“{trade.message}”</p>
@@ -395,7 +403,6 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                     {t.teamId === myId && <YouTag />}
                   </span>
                 }
-                value={<BarTotal label="Salary In" value={money(salaryIn(trade, t.teamId))} />}
               >
                 {trade.status === "PROPOSED" && (
                   <p className="pt-2 text-footnote text-muted">
@@ -436,7 +443,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                 )}
                 {withValue.length > 0 && (
                   <details className="group border-t border-line">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-callout text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-callout text-accent [&::-webkit-details-marker]:hidden">
                       Value Breakdown
                       <Icon name="chevronDown" size={14} className="transition-transform group-open:rotate-180" />
                     </summary>
@@ -444,7 +451,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
                       {withValue.map((a) => (
                         <li key={a.id}>
                           <div className="flex items-baseline justify-between gap-3 text-callout">
-                            <span className="min-w-0 truncate font-semibold text-ink">{a.player?.fullName ?? (a.pick ? pickTitle(a.pick) : a.type === "FAAB" ? `${money(a.faabAmount ?? 0)} Waiver Budget` : a.label)}</span>
+                            <span className="min-w-0 truncate font-semibold text-ink">{a.player?.fullName ?? (a.pick ? pickTitle(a.pick) : a.type === "FAAB" ? fmtBudget(a.faabAmount ?? 0) : a.label)}</span>
                             <span className="numeral shrink-0 font-bold text-ink">{fmtValue(a.value)}</span>
                           </div>
                           <ComponentList components={a.components} className="mt-1 rounded-tile bg-sunken px-3 py-2" />
@@ -462,7 +469,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
               title="How It's Going"
               sticky={false}
               info={<p>Fantasy points the players each team received have scored since the trade (for any team), with the points scored in that team&apos;s lineup and the number of starts. The bar splits the points between the sides.</p>}
-              value={<span className="font-label text-label uppercase text-muted">Since Week {trade.week}</span>}
+              value={<span className="t-label text-muted">Since Week {trade.week}</span>}
             >
               <HowItsGoing trade={trade} sides={going} viewerTeamId={myId} />
             </SectionBar>

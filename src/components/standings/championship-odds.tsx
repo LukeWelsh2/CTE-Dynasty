@@ -4,7 +4,7 @@
  * or the gold trophy for the champion), a sub-line ("FAVORITE · 2 seed · ▲ from +1150", "6 seed · 6–5 · ▼ from +570"),
  * then ODDS · TITLE columns. Alive teams by chance; the knocked-out teams under a grey "Eliminated" bar. Once the title
  * is decided the main list is the final four in finish order. The ⓘ says what the numbers mean and that they're just
- * for fun (no sportsbook names, no bet wording).
+ * for fun (no sportsbook names, no bet wording). Each list sits under a SectionBar (the bracket page's rail, I-143).
  *
  * Also: LastPlaceOdds (the Toilet Bowl segment) — who finishes last, by the same rules.
  *
@@ -16,11 +16,11 @@
 import Link from "next/link";
 import { TeamLogo, TeamName } from "@/components/ui/core";
 import { SectionBar, YouTag } from "@/components/ui/fantasy";
-import { SectionHeader } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
 import { formatOdds, ODDS_STYLE, oddsLabel, oddsMove, oddsWords, pctText, type OddsStyle } from "@/lib/playoffs/odds-format";
 import type { BracketGameView, BracketSide, PlayoffsView } from "@/lib/playoffs/view";
 import { cn, ordinal } from "@/lib/utils";
+import { NumCol } from "./bits";
 
 export interface ChampTeam {
   id: string;
@@ -169,7 +169,7 @@ const FINISH_SHORT: Record<string, string> = {
 const TAG_TEXT: Record<NonNullable<ChampRow["tag"]>, string> = { favorite: "Favorite", clinched: "Clinched", bye: "Bye clinched", division: "Division" };
 
 function Tag({ tag }: { tag: NonNullable<ChampRow["tag"]> }) {
-  return <span className={cn("font-label text-label uppercase", tag === "favorite" ? "text-muted" : "text-win")}>{TAG_TEXT[tag]}</span>;
+  return <span className={cn("font-voice text-label uppercase", tag === "favorite" ? "text-muted" : "text-win")}>{TAG_TEXT[tag]}</span>;
 }
 
 function Move({ dir, from }: { dir: "up" | "down"; from: string }) {
@@ -184,14 +184,10 @@ function Move({ dir, from }: { dir: "up" | "down"; from: string }) {
   );
 }
 
-/** A label-over-value column: 48 wide and flush with the next one (bracket-spec §5.1), so every row keeps one column edge. */
+/** A label-over-value column (the kit's NumCol): 48 wide and flush with the next one (bracket-spec §5.1), so every row
+ *  keeps one column edge; 40 under 340; `wide` (the champion's odds) at least 56. */
 function Col({ label, value, none, wide }: { label: string; value: string; none?: boolean; wide?: boolean }) {
-  return (
-    <span className={cn("flex shrink-0 flex-col items-end justify-center text-right", wide ? "min-w-14" : "w-12 max-[339px]:w-10")}>
-      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
-      <span className={cn("numeral whitespace-nowrap text-headline", none ? "text-muted" : "text-ink")}>{value}</span>
-    </span>
-  );
+  return <NumCol label={label} value={value} none={none} wide={wide} className={wide ? "max-[374px]:min-w-14" : "w-12 max-[374px]:w-12 max-[339px]:w-10"} />;
 }
 
 function OddsRowView({ r, style, compareWhen }: { r: ChampRow; style: OddsStyle; compareWhen: string | null }) {
@@ -282,8 +278,7 @@ export function ChampionshipOdds({
 }) {
   if (!main.length && !out.length) return null;
   return (
-    <section aria-labelledby={id}>
-      <SectionHeader id={id} title="Championship Odds" action={asOf ?? undefined} info={info} infoTitle="About the odds" className="mb-0" />
+    <SectionBar id={id} title="Championship Odds" value={asOf ?? undefined} info={info} infoTitle="About the Odds">
       <ul className={LIST}>
         {main.map((r) => (
           <OddsRowView key={r.team.id} r={r} style={style} compareWhen={compareWhen} />
@@ -300,7 +295,7 @@ export function ChampionshipOdds({
           </SectionBar>
         </div>
       )}
-    </section>
+    </SectionBar>
   );
 }
 
@@ -343,8 +338,7 @@ export interface LastPlaceRow {
 export function LastPlaceOdds({ rows, trophyName, info, asOf }: { rows: LastPlaceRow[]; trophyName: string | null; info: React.ReactNode; asOf?: React.ReactNode }) {
   if (!rows.length) return null;
   return (
-    <section aria-labelledby="last-place">
-      <SectionHeader id="last-place" title="Last Place Odds" action={asOf ?? trophyName ?? undefined} info={info} infoTitle="About last place" className="mb-0" />
+    <SectionBar id="last-place" title="Last Place Odds" value={asOf ?? trophyName ?? undefined} info={info} infoTitle="About Last Place">
       <ul className={LIST}>
         {rows.map((r) => {
           const v = r.decided ? (r.last ? "Last" : "—") : pctText(r.p);
@@ -369,6 +363,6 @@ export function LastPlaceOdds({ rows, trophyName, info, asOf }: { rows: LastPlac
           );
         })}
       </ul>
-    </section>
+    </SectionBar>
   );
 }

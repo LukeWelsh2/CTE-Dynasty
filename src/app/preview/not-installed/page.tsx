@@ -9,7 +9,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { previewFileInfo } from "@/lib/preview/files";
 import { canViewPreview } from "@/lib/preview/access";
 
-export const metadata: Metadata = { title: "New design preview", robots: { index: false } };
+export const metadata: Metadata = { title: "New Design Preview", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function PreviewNotInstalled() {
@@ -22,24 +22,29 @@ export default async function PreviewNotInstalled() {
     <main className="flex min-h-screen min-h-dvh items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="w-full max-w-md text-center">
         <Link href="/" className="mx-auto mb-6 flex w-fit flex-col items-center gap-2.5" aria-label="CTE Dynasty home">
-          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-brand-600 text-title-2 font-extrabold tracking-[-0.04em] text-white">CTE</span>
-          <span className="text-[20px] font-bold tracking-[-0.02em] text-ink">CTE Dynasty</span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-tile bg-brand-600 text-title-2 tracking-[-0.04em] text-white">CTE</span>
+          {/* the Press Box wordmark: italic caps with the leaning slash */}
+          <span className="slash flex items-center gap-2 font-voice italic uppercase text-wordmark text-ink">
+            <span className="t-italic-pad">CTE Dynasty</span>
+          </span>
         </Link>
         <div className="card px-6 py-8">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-600/[0.08] text-brand-600 dark:bg-brand-400/15 dark:text-brand-400" aria-hidden>
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent" aria-hidden>
             <Monitor size={22} />
           </span>
-          <h1 className="mt-4 text-[24px] font-bold tracking-[-0.02em]">{allowed ? "Preview not installed yet" : "Preview not available"}</h1>
+          <h1 className="mt-4 text-balance t-display-sm text-ink">
+            <span className="t-italic-pad">{allowed ? "Preview Not Installed Yet" : "Preview Not Available"}</span>
+          </h1>
           <p className="mx-auto mt-1.5 max-w-sm text-callout text-muted">
             {allowed ? "The new-design prototype isn't on this site yet. Check back after the commissioner adds it." : "The new-design preview is for members of the league. Sign in with your own account to see it."}
           </p>
           <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-            <Link href="/" className={buttonClass("primary", "lg", "sm:h-10 sm:text-sm")}>
-              <House size={16} aria-hidden /> Back to the league
+            <Link href="/" className={buttonClass("primary", "md")}>
+              <House size={16} aria-hidden /> Back to the League
             </Link>
             {allowed && (
-              <a href="/preview" className={buttonClass("secondary", "lg", "sm:h-10 sm:text-sm")}>
-                <RefreshCw size={16} aria-hidden /> Try again
+              <a href="/preview" className={buttonClass("secondary", "md")}>
+                <RefreshCw size={16} aria-hidden /> Try Again
               </a>
             )}
           </div>

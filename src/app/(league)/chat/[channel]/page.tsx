@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { getLeagueContext } from "@/lib/league";
 import { chatMembers, DEFAULT_CHANNEL_ORDER, loadMessages, markRead, userChannels } from "@/lib/chat/server";
 import { ChatApp } from "@/components/community/chat-app";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "League Chat" };
+export const metadata: Metadata = { title: PAGE_TITLES["/chat"].title };
 
 export default async function ChatChannelPage({ params }: { params: Promise<{ channel: string }> }) {
   const { channel: slug } = await params;
@@ -28,6 +29,7 @@ export default async function ChatChannelPage({ params }: { params: Promise<{ ch
       activeId={active.id}
       initial={initial}
       members={members}
+      leagueLogo={ctx.league.logoUrl}
     />
   );
 }

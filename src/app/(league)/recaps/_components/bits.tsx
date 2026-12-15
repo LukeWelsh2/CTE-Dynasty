@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Armchair, CloudRain, Clover, Flame, Lightbulb, Minus, Swords, ThumbsDown, Trophy, Waves } from "lucide-react";
 import { InfoButton, TeamLogo, TeamName as KitTeamName } from "@/components/ui/core";
-import { cn } from "@/lib/utils";
+import { cn, dashRecords } from "@/lib/utils";
 import { fmtNum } from "@/lib/recap/compute";
 import { recapTeamManager, type AwardKey, type RecapTeam } from "@/lib/recap/types";
 import { teamLabel } from "@/lib/manager-label";
@@ -79,7 +79,7 @@ export function TeamName({ team, className, logo = 24, showRecord = false }: { t
           </span>
         )}
         {showRecord && (team.record || team.owner) && (
-          <span className="block truncate text-footnote text-muted">{[team.record, team.owner].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-footnote text-muted">{[dashRecords(team.record), team.owner].filter(Boolean).join(" · ")}</span>
         )}
       </span>
     </span>
@@ -176,7 +176,7 @@ export function WinProbChart({ series, homeColor, awayColor, homeName, awayName,
         <path d={area} fill={safeColor(homeColor)} opacity="0.12" />
         <path d={d} fill="none" stroke={safeColor(homeColor)} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
-      <figcaption className="flex justify-between font-label text-label uppercase text-muted">
+      <figcaption className="t-label flex justify-between text-muted">
         <span>Kickoff</span>
         <span>Final</span>
       </figcaption>
@@ -198,13 +198,13 @@ export function EffBar({ value, className, compact = false }: { value: number; c
   );
 }
 
-/** Section title between blocks (18/24 bold, Title Case) — one grey line, explanations in the ⓘ. */
+/** Section title between blocks (the voice head, Title Case written by hand) — explanations in the ⓘ. */
 export function SectionTitle({ id, title, subtitle, actions, info }: { id?: string; title: string; subtitle?: React.ReactNode; actions?: React.ReactNode; info?: React.ReactNode }) {
   return (
     <div id={id} className="mb-2 flex scroll-mt-16 items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1">
-          <h2 className="truncate text-title-2 text-ink">{title}</h2>
+          <h2 className="truncate t-head text-ink">{title}</h2>
           {info && <InfoButton title={title}>{info}</InfoButton>}
         </div>
         {subtitle && <p className="truncate text-footnote text-muted">{subtitle}</p>}

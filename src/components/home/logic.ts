@@ -1,10 +1,11 @@
-// Pure helpers for the League Home dashboard: lineup checks, standings snapshot selection, key league
+// Pure helpers for the League Home dashboard: standings snapshot selection, key league
 // dates, upcoming opponents, transaction feed grouping, recap teasers and date formatting.
 // No database or server imports — safe for unit tests and client components.
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { capLimit, capLimitLabel } from "@/lib/roster-rules";
 import { deadlineShownAt } from "@/lib/commissioner/deadlines";
 import { playoffSchedule, weekRangeLabel } from "@/lib/playoffs/structure";
+import { record } from "@/lib/utils";
 
 // ───────────────────────────── Phases & weeks ─────────────────────────────
 
@@ -61,25 +62,8 @@ export interface WeekStatus {
   nextKickoff: string | null;
 }
 
-/** Where the NFL week stands: not started, live, between game windows, or final. */
-export function weekStatus(games: { state: string; startTime: Date | string }[], now: Date = new Date()): WeekStatus {
-  const total = games.length;
-  const live = games.filter((g) => g.state === "in").length;
-  const final = games.filter((g) => g.state === "post").length;
-  const upcoming = games
-    .filter((g) => g.state === "pre")
-    .map((g) => new Date(g.startTime))
-    .filter((d) => !Number.isNaN(d.getTime()))
-    .sort((a, b) => a.getTime() - b.getTime());
-  const next = upcoming.find((d) => d.getTime() >= now.getTime()) ?? upcoming[0] ?? null;
-  let state: WeekState;
-  if (!total) state = "none";
-  else if (final === total) state = "final";
-  else if (live > 0) state = "live";
-  else if (final > 0) state = "between";
-  else state = "pre";
-  return { state, total, live, final, nextKickoff: next ? next.toISOString() : null };
-}
+// The week's state itself comes from weekState() in @/lib/live/format (I-042: one week-state helper); the hub
+// loader maps it into this WeekStatus shape. The old weekStatus() derivation here was removed so the two can't drift.
 
 // ───────────────────────────── Injuries & lineup checks ─────────────────────────────
 
@@ -104,8 +88,6 @@ export function injuryRank(status: string | null | undefined): number {
   return l === "OUT" ? 0 : l === "DOUBTFUL" ? 1 : l === "QUESTIONABLE" ? 2 : 3;
 }
 
-export type LineupIssueKind = "EMPTY" | "NO_TEAM" | "BYE" | "OUT" | "DOUBTFUL" | "QUESTIONABLE";
-
 export interface LineupPlayerLite {
   id: string;
   fullName: string;
@@ -121,59 +103,6 @@ export interface LineupSlotInput {
   onBye: boolean;
   /** the slot can no longer be changed this week (game started / lineup lock passed) */
   locked: boolean;
-}
-
-export interface LineupIssue {
-  kind: LineupIssueKind;
-  slotLabel: string;
-  player: LineupPlayerLite | null;
-}
-
-export interface LineupCheck {
-  issues: LineupIssue[];
-  /** empty, free-agent, bye, out and doubtful starters — things to fix now */
-  actionable: number;
-  /** questionable starters — keep an eye on them */
-  watch: number;
-  counts: Record<LineupIssueKind, number>;
-}
-
-const ISSUE_ORDER: LineupIssueKind[] = ["EMPTY", "NO_TEAM", "BYE", "OUT", "DOUBTFUL", "QUESTIONABLE"];
-
-/** Problems in a lineup that a manager can still fix (locked slots are ignored). */
-export function checkLineup(slots: LineupSlotInput[]): LineupCheck {
-  const issues: LineupIssue[] = [];
-  for (const s of slots) {
-    if (s.locked) continue;
-    if (!s.player) {
-      issues.push({ kind: "EMPTY", slotLabel: s.slotLabel, player: null });
-      continue;
-    }
-    let kind: LineupIssueKind | null = null;
-    if (!s.player.team) kind = "NO_TEAM";
-    else if (s.onBye) kind = "BYE";
-    else {
-      const lvl = injuryLevel(s.player.injuryStatus);
-      if (lvl) kind = lvl;
-    }
-    if (kind) issues.push({ kind, slotLabel: s.slotLabel, player: s.player });
-  }
-  issues.sort((a, b) => ISSUE_ORDER.indexOf(a.kind) - ISSUE_ORDER.indexOf(b.kind));
-  const counts = { EMPTY: 0, NO_TEAM: 0, BYE: 0, OUT: 0, DOUBTFUL: 0, QUESTIONABLE: 0 } as Record<LineupIssueKind, number>;
-  for (const i of issues) counts[i.kind]++;
-  return { issues, actionable: issues.length - counts.QUESTIONABLE, watch: counts.QUESTIONABLE, counts };
-}
-
-/** "2 empty slots · 1 on bye · 1 out" */
-export function lineupSummary(counts: Record<LineupIssueKind, number>): string {
-  const parts: string[] = [];
-  const add = (n: number, one: string, many = one) => n > 0 && parts.push(`${n} ${n === 1 ? one : many}`);
-  add(counts.EMPTY, "empty slot", "empty slots");
-  add(counts.NO_TEAM, "free agent", "free agents");
-  add(counts.BYE, "on bye");
-  add(counts.OUT, "out");
-  add(counts.DOUBTFUL, "doubtful");
-  return parts.join(" · ");
 }
 
 // ───────────────────────────── Standings snapshot ─────────────────────────────
@@ -245,10 +174,6 @@ export interface UpcomingOpponent {
   pfRank: number | null;
 }
 
-export function recordString(w: number, l: number, t = 0): string {
-  return t ? `${w}-${l}-${t}` : `${w}-${l}`;
-}
-
 /** The manager's next `take` matchups after `afterWeek`, with each opponent's record, rank and points-for rank. */
 export function nextOpponents(matchups: ScheduleMatchupInput[], myTeamId: string, afterWeek: number, stats: TeamStatInput[], take = 3): UpcomingOpponent[] {
   const pfRank = rankBy(stats, (s) => s.teamId, (s) => s.pointsFor);
@@ -266,7 +191,7 @@ export function nextOpponents(matchups: ScheduleMatchupInput[], myTeamId: string
         opponentId,
         label: m.label,
         isPlayoff: m.isPlayoff,
-        record: s ? recordString(s.wins, s.losses, s.ties) : null,
+        record: s ? record(s.wins, s.losses, s.ties) : null,
         rank: s?.rank ?? null,
         pfRank: opponentId ? pfRank.get(opponentId) ?? null : null,
       };

@@ -1,5 +1,8 @@
 // /rules/suggestions/[id] — one rule proposal: the case for it, the league vote, the settings change it
-// would make, the discussion thread and the commissioner workflow.
+// would make, the discussion thread and the commissioner workflow. The page name is 'Rule Suggestion' and the
+// proposal's own title is the first block (OQ6). The vote block states turnout once (the League Vote bar), labels the
+// pass line on the meter and keeps the counts on the vote buttons (I-171); tallies count current members only, and a
+// former manager's vote shows apart, outside the counts (I-041).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,10 +11,11 @@ import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { fmtDateTime } from "@/lib/commissioner/time";
 import { hasFullPowers } from "@/lib/commissioner/server";
-import { allowedTransitions, patchPaths, tallyVotes, voteOutcome, votingEnded, votingOpen, type ProposalStatus } from "@/lib/proposals/logic";
+import { allowedTransitions, patchPaths, splitMemberVotes, tallyVotes, voteOutcome, votingEnded, votingOpen, type ProposalStatus } from "@/lib/proposals/logic";
+import { firstNameOf } from "@/lib/manager-label";
 import { appliedPatches, previewPatch } from "@/lib/proposals/server";
 import { deleteCommentAction } from "@/lib/proposals/actions";
-import { Avatar, BarTotal, GreyBox, MoreLink, PageHeader, SectionBar, TeamLogo, TeamMentions } from "@/components/ui/core";
+import { Avatar, BarTotal, GreyBox, MoreLink, PageFrame, PageHeader, SectionBar, TeamLogo, TeamMentions } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { budgetWords } from "@/lib/waivers/tx-logic";
@@ -27,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const ctx = await getLeagueContext();
   const p = await db.ruleProposal.findUnique({ where: { id }, select: { title: true, leagueId: true } });
-  return { title: p && p.leagueId === ctx.league.id ? `${p.title} · Rule Suggestions` : "Rule Suggestion" };
+  return { title: p && p.leagueId === ctx.league.id ? `${p.title} · Rule Suggestion` : "Rule Suggestion" };
 }
 
 export default async function ProposalPage({ params }: { params: Promise<{ id: string }> }) {
@@ -58,7 +62,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   for (const u of former) person.set(u.id, { name: u.profile?.displayName?.trim() || u.name, avatarUrl: u.avatarUrl, team: null, member: false, commish: false });
   const who = (uid: string) => person.get(uid) ?? { name: "Former manager", avatarUrl: null, team: null, member: false, commish: false };
 
-  const tally = tallyVotes(p.votes.map((v) => v.value), members.length);
+  // only current members' votes count; a former manager's vote stays on record, shown apart (I-041)
+  const { counted, former: formerVotes } = splitMemberVotes(p.votes, known);
+  const tally = tallyVotes(counted.map((v) => v.value), members.length);
   const outcome = voteOutcome(tally, threshold);
   const myVote = p.votes.find((v) => v.userId === ctx.user.id)?.value ?? null;
   const open = votingOpen(p, now);
@@ -87,7 +93,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   const canDelete = !applied && (ctx.isCommish || (isAuthor && !othersEngaged));
   const canEdit = (isAuthor || ctx.isCommish) && (status === "OPEN" || (ctx.isCommish && status === "TABLED"));
 
-  const voters = (value: number) => p.votes.filter((v) => (value > 0 ? v.value > 0 : value < 0 ? v.value < 0 : v.value === 0)).map((v) => ({ ...who(v.userId), userId: v.userId, at: v.createdAt }));
+  const voters = (value: number) => counted.filter((v) => (value > 0 ? v.value > 0 : value < 0 ? v.value < 0 : v.value === 0)).map((v) => ({ ...who(v.userId), userId: v.userId, at: v.createdAt }));
+  const formerVoters = formerVotes.map((v) => ({ ...who(v.userId), userId: v.userId, at: v.createdAt, value: v.value }));
   const voted = new Set(p.votes.map((v) => v.userId));
   const notVoted = members.filter((m) => !voted.has(m.userId)).map((m) => ({ ...who(m.userId), userId: m.userId }));
   const appliedBy = applied?.actorId ? who(applied.actorId).name : null;
@@ -107,14 +114,16 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   const showWorkflow = allowed.length > 0 || canDelete || (ctx.isCommish && status === "ADOPTED" && !!patch && !applied);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <PageFrame>
       <ProposalLiveRefresh leagueId={ctx.league.id} id={p.id} />
       <MoreLink href="/rules/suggestions" className="mb-2 max-md:hidden">
         All Suggestions
       </MoreLink>
+      <PageHeader title="Rule Suggestion" shortTitle="Suggestion" />
+      {/* the proposal comes first (OQ6): its own title, state, author, then the case for it */}
       <header className="mb-6">
-        <PageHeader title={p.title} shortTitle="Rule Suggestion" className="mb-2 sm:mb-2" />
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h2 className="text-title-2 text-ink [text-wrap:pretty] md:text-large-title">{p.title}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusBadge status={p.status} ended={ended} />
           <CategoryBadge category={p.category} />
           {patch && <span className="whitespace-nowrap text-footnote text-muted">· Settings change</span>}
@@ -130,8 +139,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               </span>
             )}
           </Link>
-          <span title={fmtDateTime(p.createdAt, tz, { withYear: true })}>Proposed {timeAgo(p.createdAt)}</span>
-          {p.updatedAt.getTime() - p.createdAt.getTime() > 60_000 && status === "OPEN" && <span>· edited {timeAgo(p.updatedAt)}</span>}
+          <span title={fmtDateTime(p.createdAt, tz, { withYear: true })}>Proposed {timeAgo(p.createdAt, tz)}</span>
+          {p.updatedAt.getTime() - p.createdAt.getTime() > 60_000 && status === "OPEN" && <span>· edited {timeAgo(p.updatedAt, tz)}</span>}
         </div>
       </header>
 
@@ -233,24 +242,26 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <SectionBar title="League Vote" value={<BarTotal label="Voted" value={`${tally.cast}/${tally.managers}`} />} sticky={false}>
+          {/* turnout is stated here once; the counts live on the vote buttons (I-171) */}
+          <SectionBar title="League Vote" value={<BarTotal label="Voted" value={`${tally.cast} of ${tally.managers}`} />} sticky={false}>
             <p className="pb-2 pt-3 text-callout text-muted">{statusLine}</p>
             <VoteButtons id={p.id} myVote={myVote} support={tally.support} oppose={tally.oppose} abstain={tally.abstain} open={open} layout="row" allowAbstain={status === "VOTING"} />
             {!open && myVote !== null && <p className="mt-1 text-footnote text-muted">You voted {myVote > 0 ? "to support" : myVote < 0 ? "to oppose" : "to abstain"}.</p>}
-            <VoteBar tally={tally} thresholdPercent={threshold} className="mt-3" />
-            <div className="mt-3 flex items-start gap-2 rounded-bcard bg-sunken px-3 py-2 text-footnote text-ink">
-              <Icon name={outcome.passes ? "check" : "info"} size={14} className={cn("mt-0.5 shrink-0", outcome.passes ? "text-win" : "text-muted")} />
-              <span>
-                Needs <b>{outcome.needed}</b> of {tally.managers} managers ({threshold}%) to pass.{" "}
-                {outcome.passes ? (
-                  <b className="text-win">{status === "ADOPTED" ? "Passed." : "Currently has the votes to pass."}</b>
-                ) : status === "OPEN" || status === "VOTING" ? (
-                  <>
-                    {outcome.short} more support vote{outcome.short === 1 ? "" : "s"} needed.
-                  </>
-                ) : null}
-              </span>
-            </div>
+            <VoteBar tally={tally} thresholdPercent={threshold} passVotes={outcome.needed} className="mt-3" />
+            {(outcome.passes || status === "OPEN" || status === "VOTING") && (
+              <div className="mt-3 flex items-start gap-2 rounded-bcard bg-sunken px-3 py-2 text-footnote text-ink" title={`${outcome.needed} of ${tally.managers} managers (${threshold}%) must support it to pass`}>
+                <Icon name={outcome.passes ? "check" : "info"} size={14} className={cn("mt-0.5 shrink-0", outcome.passes ? "text-win" : "text-muted")} />
+                <span>
+                  {outcome.passes ? (
+                    <b className="text-win">{status === "ADOPTED" ? "Passed." : "Has the votes to pass."}</b>
+                  ) : (
+                    <>
+                      {outcome.short} more support vote{outcome.short === 1 ? "" : "s"} needed to pass.
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
             {status === "VOTING" && p.votingEndsAt && open && (
               <p className="mt-2 flex items-center gap-1.5 text-footnote font-bold text-brand-600 dark:text-brand-400">
                 <Icon name="clock" size={14} /> Closes {fmtDateTime(p.votingEndsAt, tz)}
@@ -266,17 +277,16 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                 .filter((g) => g.list.length || g.key !== "abstain")
                 .map((g) => (
                   <div key={g.key}>
-                    <div className={cn("mb-1.5 font-label text-label uppercase", g.tone)}>
-                      {g.label}: {g.list.length}
-                    </div>
+                    <div className={cn("mb-1.5 t-label", g.tone)}>{g.label}</div>
                     {g.list.length ? (
-                      <div className="flex flex-wrap gap-1">
+                      // 32px chips, 44px hit areas (rows 12px apart)
+                      <div className="flex flex-wrap gap-x-1 gap-y-3">
                         {g.list.map((v) => (
                           <Link
                             key={v.userId}
                             href={`/managers/${v.userId}`}
-                            className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-footnote text-ink active:bg-pressed-fill [@media(hover:hover)]:hover:bg-pressed-fill"
-                            title={`${v.name} · ${timeAgo(v.at)}`}
+                            className="relative inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-footnote text-ink after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-pressed-fill"
+                            title={`${v.name} · ${timeAgo(v.at, tz)}`}
                           >
                             <Avatar name={v.name} src={v.avatarUrl} size={22} />
                             <span className="max-w-[120px] truncate">{v.name}</span>
@@ -290,14 +300,41 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                 ))}
               {notVoted.length > 0 && (status === "OPEN" || status === "VOTING") && (
                 <div>
-                  <div className="mb-1.5 font-label text-label uppercase text-muted">Not Voted: {notVoted.length}</div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="mb-1.5 t-label text-muted">Not Voted</div>
+                  {/* a small avatar and the first name (I-171); the full name in the tooltip */}
+                  <div className="flex flex-wrap gap-x-1 gap-y-3">
                     {notVoted.map((v) => (
-                      <Link key={v.userId} href={`/managers/${v.userId}`} title={v.name} aria-label={v.name} className="rounded-full opacity-dim [@media(hover:hover)]:hover:opacity-100">
-                        <Avatar name={v.name} src={v.avatarUrl} size={32} />
+                      <Link
+                        key={v.userId}
+                        href={`/managers/${v.userId}`}
+                        title={v.name}
+                        className="relative inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-footnote text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] active:bg-pressed-fill [@media(hover:hover)]:hover:bg-pressed-fill [@media(hover:hover)]:hover:text-ink"
+                      >
+                        <Avatar name={v.name} src={v.avatarUrl} size={20} className="opacity-dim" />
+                        <span className="max-w-[120px] truncate">{firstNameOf(v.name) ?? v.name}</span>
                       </Link>
                     ))}
                   </div>
+                </div>
+              )}
+              {formerVoters.length > 0 && (
+                <div>
+                  <div className="mb-1.5 t-label text-muted">Former Managers</div>
+                  {/* votes cast before these managers left: on record, not counted */}
+                  <div className="flex flex-wrap gap-x-1 gap-y-3">
+                    {formerVoters.map((v) => (
+                      <span
+                        key={v.userId}
+                        title={`${v.name} · former manager · voted to ${v.value > 0 ? "support" : v.value < 0 ? "oppose" : "abstain"} ${timeAgo(v.at, tz)} · not counted`}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sunken py-1 pl-1 pr-2.5 text-footnote text-muted"
+                      >
+                        <Avatar name={v.name} src={v.avatarUrl} size={20} className="opacity-dim" />
+                        <span className="max-w-[120px] truncate">{v.name}</span>
+                        <span>· {v.value > 0 ? "Support" : v.value < 0 ? "Oppose" : "Abstain"}</span>
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-footnote text-muted">Former managers&apos; votes stay on record but don&apos;t count.</p>
                 </div>
               )}
             </div>
@@ -352,10 +389,10 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                           </Link>
                           {mine && <YouTag className="ml-0" />}
                           {u.team && <span className="text-muted">{u.team.name}</span>}
-                          {c.userId === p.authorId && <span className="font-label text-label uppercase text-brand-600 dark:text-brand-400">Author</span>}
-                          {u.commish && <span className="font-label text-label uppercase text-muted">Commish</span>}
+                          {c.userId === p.authorId && <span className="t-label text-brand-600 dark:text-brand-400">Author</span>}
+                          {u.commish && <span className="t-label text-muted">Commish</span>}
                           <span className="text-muted" title={fmtDateTime(c.createdAt, tz, { withYear: true })}>
-                            {timeAgo(c.createdAt)}
+                            {timeAgo(c.createdAt, tz)}
                           </span>
                           {(mine || ctx.isCommish) && (
                             <ActionButton action={deleteCommentAction.bind(null, c.id)} confirm="Delete this comment?" variant="ghost" size="xs" className="ml-auto text-muted" title="Delete comment">
@@ -379,6 +416,6 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
           </SectionBar>
         </div>
       </div>
-    </div>
+    </PageFrame>
   );
 }

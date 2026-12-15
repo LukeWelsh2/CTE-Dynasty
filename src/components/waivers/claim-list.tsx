@@ -1,5 +1,5 @@
 "use client";
-// Your pending waiver claims (Moves › Waivers and /waivers): re-rank (up / down), edit the bid, change the drop, cancel.
+// Your pending waiver claims (Moves › Waivers, Your Claims): re-rank (up / down), edit the bid, change the drop, cancel.
 // Own team only (server-enforced). v4: flat rows on full-bleed hairlines — the claim order with 32px up / down buttons,
 // the player (tap for his card), what he signs for and when the claim runs, then a bid field + Save and the drop
 // picker; cancel asks in a sheet first. Every change refreshes the page, so the lists and counts around it agree.
@@ -90,8 +90,12 @@ export function ClaimList({
     <div data-claim-list="">
       {fab && (
         <div className="border-b border-line py-2 text-footnote text-muted">
-          <span className="numeral">
-            Pending bids <b className="font-bold text-ink">${total}</b> · Waiver Budget left <b className="font-bold text-ink">${balance}</b>
+          <span className="whitespace-nowrap">
+            <span className="t-label">Pending Bids</span> <b className="t-figure text-figure-sm font-bold text-ink">${total}</b>
+          </span>
+          <span aria-hidden> · </span>
+          <span className="whitespace-nowrap">
+            <span className="t-label">Budget Left</span> <b className="t-figure text-figure-sm font-bold text-ink">${balance}</b>
           </span>
           {over && <span className="mt-0.5 block font-bold text-warn">Bids above your budget fail once earlier claims spend it: claims run in your order.</span>}
         </div>
@@ -138,7 +142,7 @@ function ClaimRow({
   const p = claim.player;
   const arrow =
     "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-press after:absolute after:-inset-1.5 after:content-[''] active:bg-pressed-fill disabled:opacity-30 [@media(hover:hover)]:hover:bg-sunken [@media(hover:hover)]:hover:text-ink";
-  const label = "w-9 shrink-0 font-label text-label uppercase text-muted sm:w-auto";
+  const label = "w-9 shrink-0 t-label text-muted sm:w-auto";
   return (
     <li data-row={`claim-${claim.id}`} className="flex gap-3 border-b border-line py-3 last:border-b-0">
       {/* claim order */}
@@ -146,7 +150,7 @@ function ClaimRow({
         <button type="button" aria-label={`Move ${p.fullName} up`} disabled={pending || index === 0} onClick={() => run(() => moveClaimAction({ claimId: claim.id, dir: "up" }))} className={arrow}>
           <ArrowUp size={16} />
         </button>
-        <span className="numeral py-0.5 text-title-2 text-ink" title="Your claim order">
+        <span className="t-figure py-0.5 text-figure text-ink" title="Your claim order">
           {index + 1}
         </span>
         <button type="button" aria-label={`Move ${p.fullName} down`} disabled={pending || index === count - 1} onClick={() => run(() => moveClaimAction({ claimId: claim.id, dir: "down" }))} className={arrow}>

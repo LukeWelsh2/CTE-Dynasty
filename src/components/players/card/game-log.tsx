@@ -1,6 +1,7 @@
 "use client";
-// Player card (S4-F) Game Log tab: this week on top, What's Left (the rest of the regular season, then the fantasy
-// playoff rounds), then every game played, newest first (rows expand to the full box score).
+// Player card (S4-F) Game Log tab: this week on top (with its PROJ and OPRK: this tab is reached without Overview),
+// What's Left (the rest of the regular season, then the fantasy playoff rounds), then every game played, newest
+// first (rows expand to the full box score).
 import { SectionHeader } from "@/components/ui/core";
 import { PlayedRow, UpcomingRow } from "../game-log-table";
 import { pts } from "./bits";
@@ -9,7 +10,7 @@ import type { CardHead, CardLog } from "./types";
 function Sum({ label, value }: { label: string; value: string }) {
   return (
     <span className="text-footnote text-muted">
-      <span className="font-label uppercase">{label}:</span> <b className="numeral text-headline text-ink">{value}</b>
+      <span className="t-label">{label}:</span> <b className="t-figure text-figure-md text-ink">{value}</b>
     </span>
   );
 }
@@ -55,7 +56,7 @@ export function GameLogTab({ head, data }: { head: CardHead; data: CardLog }) {
           title="Played"
           action={
             <span className="text-footnote text-muted">
-              <b className="numeral text-headline text-ink">{pts(data.totals.pts)}</b> pts · {data.totals.games} game{data.totals.games === 1 ? "" : "s"}
+              <b className="t-figure text-figure-md text-ink">{pts(data.totals.pts)}</b> pts · {data.totals.games} game{data.totals.games === 1 ? "" : "s"}
             </span>
           }
         />

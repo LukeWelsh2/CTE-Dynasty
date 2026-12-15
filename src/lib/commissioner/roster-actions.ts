@@ -260,7 +260,7 @@ export async function adjustTeamFaab(raw: { teamId: string; amount: number; note
     const input = z
       .object({
         teamId: idSchema,
-        amount: z.number().int("FAB changes are whole dollars").min(-100_000).max(100_000).refine((n) => n !== 0, "Enter a non-zero amount"),
+        amount: z.number().int("Waiver budget changes are whole dollars").min(-100_000).max(100_000).refine((n) => n !== 0, "Enter a non-zero amount"),
         note: z.string().trim().min(3, "Add a short reason").max(200),
       })
       .parse(raw);
@@ -268,8 +268,8 @@ export async function adjustTeamFaab(raw: { teamId: string; amount: number; note
     assertNotOwnTeam(ctx, team.id);
     const ledger = await db.faabLedger.aggregate({ where: { teamId: team.id, season: ctx.season }, _sum: { amount: true } });
     const balance = ledger._sum.amount ?? team.faabBalance;
-    if (balance + input.amount < 0) return { ok: false, error: `${await teamLabelOf(ctx.league.id, team)} only has $${balance} FAB.` };
-    const description = `Commissioner ${input.amount > 0 ? "added" : "removed"} $${Math.abs(input.amount)} FAB ${input.amount > 0 ? "to" : "from"} ${team.name}: ${input.note}`;
+    if (balance + input.amount < 0) return { ok: false, error: `${await teamLabelOf(ctx.league.id, team)} has only $${balance} of waiver budget left.` };
+    const description = `Commissioner ${input.amount > 0 ? "added" : "removed"} $${Math.abs(input.amount)} of waiver budget ${input.amount > 0 ? "to" : "from"} ${team.name}: ${input.note}`;
     const t = await db.$transaction(async (tx) => {
       const tr = await commishTx(tx, ctx, { teamId: team.id, faabAmount: input.amount, description, details: { note: input.note } });
       await adjustFaab(tx, { leagueId: ctx.league.id, teamId: team.id, season: ctx.season, amount: input.amount, reason: "COMMISSIONER", refType: "TRANSACTION", refId: tr.id });
@@ -277,10 +277,10 @@ export async function adjustTeamFaab(raw: { teamId: string; amount: number; note
       return tr;
     });
     broadcastTransaction(ctx.league.id, t);
-    await notifyTeam(ctx, team.id, "FAB adjusted by the commissioner", description, "/waivers");
+    await notifyTeam(ctx, team.id, "Waiver Budget Adjusted by the Commissioner", description, "/waivers");
     revalidateRosters([team.id]);
     revalidatePath("/waivers");
-    return { ok: true, message: `${await teamLabelOf(ctx.league.id, team)} FAB: $${balance} → $${balance + input.amount}.` };
+    return { ok: true, message: `${await teamLabelOf(ctx.league.id, team)} waiver budget: $${balance} → $${balance + input.amount}.` };
   } catch (e) {
     return fail(e);
   }

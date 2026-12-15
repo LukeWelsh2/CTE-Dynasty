@@ -7,9 +7,9 @@ export function Pagination({ page, pages, total, perPage, href, className }: { p
   const from = total ? (page - 1) * perPage + 1 : 0;
   const to = Math.min(total, page * perPage);
   const nums = pageNumbers(page, pages);
-  const cls = "inline-flex h-10 min-w-10 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold sm:h-8 sm:min-w-8";
+  const cls = "inline-flex h-10 min-w-10 items-center justify-center rounded-md border border-line px-2 text-footnote font-semibold sm:h-8 sm:min-w-8";
   return (
-    <nav aria-label="Pagination" className={cn("flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted", className)}>
+    <nav aria-label="Pagination" className={cn("flex flex-wrap items-center justify-between gap-2 py-2 text-footnote text-muted", className)}>
       <span>
         Showing <b className="text-ink">{from.toLocaleString()}</b>–<b className="text-ink">{to.toLocaleString()}</b> of <b className="text-ink">{total.toLocaleString()}</b>
       </span>

@@ -1,13 +1,15 @@
 // Research › Rankings: four boards scored with this league's settings: Dynasty (the trade calculator's value), Talent
 // Only (the same value without the contract), Rest of Season (projected points left) and This Week (projection with
 // the opponent's rank). Pills Ranking · Position · Players; ranks count the whole board (ties share) and a Players
-// filter keeps each player's board rank. Phones: player rows (rank lead, owner word, two numbers); md+: the table.
+// filter keeps each player's board rank. Phones: player rows (rank lead, owner word, two numbers); md+: the table, its
+// short columns grouped after the player (the spare width at the row's end: I-169), Add / Claim in the Owner column
+// (I-168) and the whole player cell a link (I-164).
 import type { Metadata } from "next";
-import { PlayerActionButton } from "@/components/players/player-actions";
 import { PlayerDataRow } from "@/components/players/player-row";
+import { OwnerActionCell } from "@/components/players/players-table";
 import { PlayerCell } from "@/components/players/research-bits";
-import { OwnerTag, shortKickoff } from "@/components/players/tags";
-import { MetaLine, NoMatchRow, ResearchBar, ResearchBody, BarCount, ShowMoreLink } from "@/components/research/bits";
+import { shortKickoff } from "@/components/players/tags";
+import { MetaLine, NoMatchRow, ResearchBar, ResearchBody, ListCount, ShowMoreLink } from "@/components/research/bits";
 import { FilterPills } from "@/components/research/filter-pills";
 import { LoadFailed } from "@/components/research/load-failed";
 import { choicePill, positionPill, whoPill } from "@/components/research/pill-defs";
@@ -73,15 +75,15 @@ export default async function ResearchRankingsPage({ searchParams }: { searchPar
   return (
     <>
       <FilterPills pills={pills} subTab="Rankings" />
-      <MetaLine info={info} infoTitle="About Rankings">
-        {updated ? `Updated ${timeAgo(updated)} · ${fmtWeekdayTime(updated, tz)}` : `${ctx.season} · Week ${ctx.week}`}
+      <MetaLine info={info} infoTitle="Rankings">
+        {updated ? `Updated ${timeAgo(updated, tz)} · ${fmtWeekdayTime(updated, tz)}` : `${ctx.season} · Week ${ctx.week}`}
       </MetaLine>
       <ResearchBody sub="rankings">
         {!res ? (
           <LoadFailed what="Rankings" />
         ) : (
           <section>
-            <ResearchBar title={boardName[f.view]} value={res.total > 0 ? <BarCount shown={res.rows.length} total={res.total} label="Players" /> : null} />
+            <ResearchBar title={boardName[f.view]} value={res.total > 0 ? <ListCount shown={res.rows.length} total={res.total} label="Players" /> : null} />
             {res.rows.length === 0 ? (
               f.view === "ros" && res.rosFrom > res.rosTo ? (
                 <NoMatchRow title="Season Over" sub="There are no fantasy weeks left to project." clearHref={rankingsHref(f, { view: "dynasty" })} />
@@ -93,7 +95,7 @@ export default async function ResearchRankingsPage({ searchParams }: { searchPar
                 <div className="md:hidden">
                   {res.rows.map((r) => {
                     const row = byId.get(r.player.id);
-                    return row ? <PlayerDataRow key={r.player.id} row={row} lead="rank" rank={r.rank} cols={boardCols(r, f)} bleed /> : null;
+                    return row ? <PlayerDataRow key={r.player.id} row={row} lead="rank" rank={r.rank} cols={boardCols(r, f)} bleed compactGame="narrow" /> : null;
                   })}
                 </div>
                 <div className="mt-2 hidden md:block">
@@ -197,14 +199,15 @@ function DesktopTable({ rows, f, tz, hasTeam, capOn }: { rows: RankRow[]; f: Ran
                 Contract
               </th>
             )}
-            {hasTeam && <th>Add</th>}
+            {/* the spare width (I-169): the columns stay together after the player */}
+            <th aria-hidden className="w-full" />
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.player.id} className={cn(r.owner?.isMine && "row-mine")}>
               <td className="num font-bold text-muted">{r.rank}</td>
-              <td>
+              <td className="relative">
                 <PlayerCell player={r.player} injury={r.injury} size={28} mine={r.owner?.isMine} />
               </td>
               <td className="num whitespace-nowrap text-muted">
@@ -212,7 +215,15 @@ function DesktopTable({ rows, f, tz, hasTeam, capOn }: { rows: RankRow[]; f: Ran
                 {r.posRank}
               </td>
               <td className="whitespace-nowrap">
-                <OwnerTag owner={r.owner} />
+                {/* the Owner cell holds the row's action (I-168): add / claim, the "…" menu on your own player, a trade shortcut on another team's */}
+                <OwnerActionCell
+                  owner={r.owner}
+                  action={hasTeam ? r.action : null}
+                  playerId={r.player.id}
+                  playerName={r.player.fullName}
+                  blockedReason={r.blockedReason}
+                  pendingClaim={r.pendingClaim}
+                />
               </td>
               {value && (
                 <>
@@ -243,9 +254,7 @@ function DesktopTable({ rows, f, tz, hasTeam, capOn }: { rows: RankRow[]; f: Ran
               )}
               <td className="num">{r.bye ?? "–"}</td>
               {capOn && <td className="num whitespace-nowrap">{r.contract ? `${fmtMoney(r.contract.salary)} · ${r.contract.years}y` : "–"}</td>}
-              {hasTeam && (
-                <td>{r.action && <PlayerActionButton playerId={r.player.id} playerName={r.player.fullName} action={r.action} blockedReason={r.blockedReason} pendingClaim={r.pendingClaim} />}</td>
-              )}
+              <td aria-hidden />
             </tr>
           ))}
         </tbody>

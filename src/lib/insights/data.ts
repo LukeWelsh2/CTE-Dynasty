@@ -11,7 +11,8 @@ import { calcPoints, type StatMap } from "@/lib/scoring/engine";
 import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { byeWeeksByTeam, POSITION_ORDER } from "@/lib/team/format";
-import { alignToCurrent, isUnavailableStatus, keepCurrentWhereEmpty, slotId, toAssignment, toList, type Assignment, type LineupAssignmentLite } from "@/lib/team/lineup-model";
+import { alignToCurrent, changedSlotCount, isUnavailableStatus, keepCurrentWhereEmpty, slotId, toAssignment, toList, type Assignment, type LineupAssignmentLite } from "@/lib/team/lineup-model";
+import { slotWord } from "@/lib/ui/words";
 import { canStartStatus, lineupWeekState, lockClock } from "@/lib/team/roster-rules";
 import {
   ageByPosition,
@@ -97,9 +98,13 @@ export interface InsightsData {
     winOptimal: number | null;
     opponent: { id: string; name: string; projected: number } | null;
     optimalLineup: LineupAssignmentLite[];
+    /** how many lineup spots the optimal lineup changes (the "Apply N Changes" button) */
+    changes: number;
     swaps: {
       in: PlayerBrief & { projected: number };
       out: (PlayerBrief & { projected: number }) | null;
+      /** the slot the new starter takes: its key (FLEX) and its word (slotWord: "Flex") */
+      slotKey: string;
       slotLabel: string;
       gain: number;
       winAfter: number | null;
@@ -108,12 +113,14 @@ export interface InsightsData {
   };
   alerts: {
     kind: "injury" | "doubtful" | "bye" | "empty";
+    slotKey: string;
     slotLabel: string;
     player: (PlayerBrief & { projected: number }) | null;
     bench: (PlayerBrief & { projected: number; lineup: LineupAssignmentLite[] }) | null;
     freeAgent: (PlayerBrief & { projected: number }) | null;
   }[];
   difficulty: {
+    slotKey: string;
     slotLabel: string;
     player: PlayerBrief;
     opponent: string | null;
@@ -154,7 +161,7 @@ function round2(n: number) {
 export async function loadInsights(ctx: LeagueContext, teamId: string, week: number): Promise<InsightsData> {
   const { league, settings, season } = ctx;
   const slots = expandSlots(settings);
-  const slotLabel = new Map(slots.map((s) => [slotId(s.key, s.index), s.label]));
+  const slotKeyOf = new Map(slots.map((s) => [slotId(s.key, s.index), s.key]));
   const games = await weekGamesByTeam(season, week);
   const lastWeek = lastFantasyWeek(settings);
   const [score, matchup, leagueSpots, teams, dvp, byes] = await Promise.all([
@@ -254,7 +261,8 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
     const fixLineup: Assignment | null = bench ? { ...current, [id]: bench.b.playerId } : null;
     return {
       kind,
-      slotLabel: s.label,
+      slotKey: s.key,
+      slotLabel: slotWord(s.key),
       player: p ? withProj(p.id) : null,
       bench: bench && fixLineup ? { ...withProj(bench.b.playerId), lineup: toList(fixLineup, slots) } : null,
       freeAgent: fa ? { ...brief(fa.player), projected: round2(fa.proj) } : null,
@@ -272,7 +280,8 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
       const e = dvp?.get(pos, oppAbbr);
       const of = dvp?.teamCount[pos] ?? 0;
       return {
-        slotLabel: s.label,
+        slotKey: s.slot,
+        slotLabel: slotWord(s.slot),
         player: brief(p),
         opponent: oppAbbr,
         home: !!game && game.homeTeam === p.team,
@@ -363,17 +372,7 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
   );
 
   // ── (g) Roster age & contracts ──
-  const positions = fantasyPositions(settings);
-  const ageRows = ageByPosition(
-    mySpots.map((s) => ({ pos: normalizePosition(s.player.position), age: s.player.age })),
-    leagueSpots.map((s) => ({ pos: normalizePosition(s.player.position), age: s.player.age })),
-    positions,
-  );
-  const avgAge = (list: typeof leagueSpots) => {
-    const ages = list.map((s) => s.player.age).filter((a): a is number => !!a);
-    return ages.length ? Math.round((ages.reduce((a, b) => a + b, 0) / ages.length) * 10) / 10 : null;
-  };
-  const expiring = mySpots.filter((s) => s.contractYears <= 1).sort((a, b) => b.salary - a.salary);
+  const roster = rosterAgeData(mySpots, leagueSpots, settings);
 
   return {
     week,
@@ -387,10 +386,12 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
       winOptimal: wp(ss.optimal),
       opponent: oppTeam && opp ? { id: oppTeam.id, name: oppTeam.name, projected: opp.liveProjected } : null,
       optimalLineup: toList(optimal, slots),
+      changes: changedSlotCount(optimal, current),
       swaps: ss.swaps.map((sw) => ({
         in: withProj(sw.inId),
         out: sw.outId ? withProj(sw.outId) : null,
-        slotLabel: slotLabel.get(sw.slot) ?? sw.slot,
+        slotKey: slotKeyOf.get(sw.slot) ?? sw.slot.split("#")[0]!,
+        slotLabel: slotWord(slotKeyOf.get(sw.slot) ?? sw.slot.split("#")[0]!),
         gain: sw.gain,
         winAfter: wp(sw.totals),
         lineup: toList(sw.lineup, slots),
@@ -402,16 +403,44 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
     waivers: { needs, targets, fromWeek, toWeek },
     efficiency,
     byes: plan.map((p) => ({ week: p.week, onBye: p.onBye.map((b) => ({ ...brief(players.get(b.id)!), starter: b.starter })), startersOnBye: p.startersOnBye, short: p.short })),
-    roster: {
-      ages: ageRows,
-      avgAge: avgAge(mySpots),
-      leagueAvgAge: avgAge(leagueSpots),
-      expiring: expiring.map((s) => ({ player: brief(s.player), salary: s.salary, isRookie: s.isRookieContract })),
-      expiringTotal: expiring.reduce((a, s) => a + s.salary, 0),
-      histogram: contractYearsHistogram(mySpots, settings.contracts.maxYears),
-      rookieCount: mySpots.filter((s) => s.isRookieContract).length,
-    },
+    roster,
   };
+}
+
+type AgeSpot = { player: Player; salary: number; contractYears: number; isRookieContract: boolean };
+
+/** Roster age by position against the league, the expiring contracts and the years-remaining histogram (shown on
+ *  Contracts & Cap; Insights links to Keepers with the expiring count). */
+function rosterAgeData(mySpots: AgeSpot[], leagueSpots: AgeSpot[], settings: LeagueSettings): InsightsData["roster"] {
+  const ageRows = ageByPosition(
+    mySpots.map((s) => ({ pos: normalizePosition(s.player.position), age: s.player.age })),
+    leagueSpots.map((s) => ({ pos: normalizePosition(s.player.position), age: s.player.age })),
+    fantasyPositions(settings),
+  );
+  const avgAge = (list: AgeSpot[]) => {
+    const ages = list.map((s) => s.player.age).filter((a): a is number => !!a);
+    return ages.length ? Math.round((ages.reduce((a, b) => a + b, 0) / ages.length) * 10) / 10 : null;
+  };
+  const expiring = mySpots.filter((s) => s.contractYears <= 1).sort((a, b) => b.salary - a.salary);
+  return {
+    ages: ageRows,
+    avgAge: avgAge(mySpots),
+    leagueAvgAge: avgAge(leagueSpots),
+    expiring: expiring.map((s) => ({ player: brief(s.player), salary: s.salary, isRookie: s.isRookieContract })),
+    expiringTotal: expiring.reduce((a, s) => a + s.salary, 0),
+    histogram: contractYearsHistogram(mySpots, settings.contracts.maxYears),
+    rookieCount: mySpots.filter((s) => s.isRookieContract).length,
+  };
+}
+
+/** Roster Age (and the years-remaining histogram) for one team: Contracts & Cap's Roster Age section (I-058). */
+export async function loadRosterAge(ctx: LeagueContext, teamId: string): Promise<InsightsData["roster"]> {
+  const leagueSpots = await db.rosterSpot.findMany({ where: { leagueId: ctx.league.id }, include: { player: true } });
+  return rosterAgeData(
+    leagueSpots.filter((s) => s.teamId === teamId),
+    leagueSpots,
+    ctx.settings,
+  );
 }
 
 /** Sleeper raw positions that normalize to the given fantasy positions (for DB filters) */

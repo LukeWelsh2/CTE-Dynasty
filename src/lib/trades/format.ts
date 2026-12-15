@@ -72,11 +72,6 @@ export const COMPONENT_COLORS: Record<string, string> = {
 
 // ───────────────────────────── v4 trade-card words ─────────────────────────────
 
-/** Stored asset labels say "FAB"/"FAAB"; the UI says Waiver Budget (display-time only, stored text is untouched). */
-export function budgetWords(label: string): string {
-  return label.replace(/\$(\d+)\s*FA{1,2}B\b/g, "$$$1 Waiver Budget").replace(/\bFA{1,2}B\b/g, "Waiver Budget");
-}
-
 /** "Blindside's" → names ending in s take a bare apostrophe ("Owls' pick"). */
 export function possessive(name: string): string {
   return /s$/i.test(name.trim()) ? `${name.trim()}\u2019` : `${name.trim()}\u2019s`;

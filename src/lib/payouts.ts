@@ -9,6 +9,7 @@
 //   MOST_POINTS                     the most regular-season points for
 // Rows without an award (or CUSTOM) are display only.
 import type { LeagueSettings, PayoutAward, PayoutRow } from "@/lib/settings/schema";
+import { record } from "@/lib/utils";
 
 export interface PayoutStandingRow {
   team: { id: string; name: string };
@@ -48,7 +49,7 @@ export function prizePot(general: Pick<LeagueSettings["general"], "leagueDues" |
   return Math.max(0, general.leagueDues - Math.max(0, general.platformFeePerTeam ?? 0)) * teamCount;
 }
 
-const rec = (r: PayoutStandingRow) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`;
+const rec = (r: PayoutStandingRow) => record(r.wins, r.losses, r.ties);
 
 /**
  * Status of every payout row. `standings` must be in standings order (best first). `placings` holds final places

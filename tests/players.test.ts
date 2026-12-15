@@ -43,7 +43,9 @@ import {
   isUndroppable,
   pendingClaimLimitError,
   readdCooldownUntil,
+  sortGameSections,
 } from "@/lib/players/logic";
+import { NEAR_DUPLICATE_MS, groupStories, nearDuplicateStories, storyWords, wordOverlap, type GroupableStory } from "@/lib/players/news-text";
 
 const S = DEFAULT_SETTINGS;
 const withSettings = (patch: unknown): LeagueSettings => deepMerge(DEFAULT_SETTINGS, patch);
@@ -103,8 +105,10 @@ test("opponent, result and spread labels", () => {
   const g = { homeTeam: "KC", awayTeam: "ARI", homeScore: 34, awayScore: 7, state: "post", spread: -6.5 };
   assert.equal(opponentLabel("ARI", g).label, "@ KC");
   assert.equal(opponentLabel("KC", g).label, "vs ARI");
-  assert.equal(gameResult("KC", g), "W 34-7");
-  assert.equal(gameResult("ARI", g), "L 7-34");
+  // scores read with an en dash (P8.11), like every score and record on the site
+  assert.equal(gameResult("KC", g), "W 34–7");
+  assert.equal(gameResult("ARI", g), "L 7–34");
+  assert.equal(gameResult("KC", { ...g, awayScore: 34 }), "T 34–34");
   assert.equal(gameResult("ARI", { ...g, state: "in" }), null);
   assert.equal(teamSpread("KC", g), "-6.5");
   assert.equal(teamSpread("ARI", g), "+6.5");
@@ -535,4 +539,99 @@ test("add dialog cap verdict: the server's capCheck from the quote's figures (bl
   const warn = quoteCap(withSettings({ salaryCap: { offseasonEnforcement: "WARN_ONLY" } }), 294, "OFFSEASON", now);
   assert.deepEqual(acquireCapVerdict(warn, 10), { spaceAfter: -4, blocked: false, warnOver: 4 });
   assert.equal(acquireCapVerdict(warn, -10).warnOver, 0);
+});
+
+// ───────── Research › Injuries by game (I-050) and Research › News groups (I-091) ─────────
+
+test("injuries by game: live games first, then upcoming by kickoff, then no game, then the finals (folded as played)", () => {
+  const sec = (title: string, state: string | null, startTime = "2026-12-13T18:00:00Z") => ({ title, game: state ? { state, startTime } : null });
+  const input = [
+    sec("BUF @ MIA", "post", "2026-12-13T18:00:00Z"),
+    sec("KC @ LV", "pre", "2026-12-15T01:15:00Z"),
+    sec("Bye Week", null),
+    sec("DAL @ PHI", "in", "2026-12-13T21:25:00Z"),
+    sec("NYJ @ NE", "pre", "2026-12-13T21:25:00Z"),
+    sec("GB @ CHI", "post", "2026-12-13T18:00:00Z"),
+    sec("SEA @ SF", "post", "2026-12-12T01:15:00Z"),
+  ];
+  const out = sortGameSections(input);
+  assert.deepEqual(
+    out.map((o) => o.section.title),
+    ["DAL @ PHI", "NYJ @ NE", "KC @ LV", "Bye Week", "SEA @ SF", "BUF @ MIA", "GB @ CHI"],
+  );
+  assert.deepEqual(
+    out.map((o) => o.played),
+    [false, false, false, false, true, true, true],
+  );
+  // the caller's list keeps its order
+  assert.equal(input[0]!.title, "BUF @ MIA");
+  assert.deepEqual(sortGameSections([]), []);
+});
+
+test("story words and overlap: content words only, measured against the shorter text", () => {
+  assert.deepEqual([...storyWords("The Bears' 3-4 defense was gashed")].sort(), ["bears", "defense", "gashed"]);
+  assert.equal(storyWords(null).size, 0);
+  assert.equal(wordOverlap(storyWords("Justin Jefferson limited"), storyWords("Jefferson limited at practice")), 2 / 3);
+  assert.equal(wordOverlap(storyWords("Jefferson limited"), storyWords("Jefferson limited at Wednesday practice")), 1);
+  assert.equal(wordOverlap(new Set(), storyWords("anything at all")), 0);
+});
+
+test("near-duplicate stories: same player, within 15 minutes, very similar headline or opening sentence", () => {
+  const base = Date.parse("2026-12-13T18:00:00Z");
+  const at = (min: number) => new Date(base - min * 60_000).toISOString();
+  const st = (id: string, playerId: string | null, min: number, headline: string, body: string | null = null): GroupableStory => ({ id, playerId, team: null, headline, body, publishedAt: at(min) });
+  const a = st("a", "jj", 0, "Justin Jefferson (hamstring) limited at practice Wednesday");
+  // another feed's copy of the headline
+  assert.equal(nearDuplicateStories(a, st("b", "jj", 9, "Vikings' Justin Jefferson limited in Wednesday practice")), true);
+  // the same words about another player, or too far apart, or a different story
+  assert.equal(nearDuplicateStories(a, st("c", "jl", 9, "Vikings' Justin Jefferson limited in Wednesday practice")), false);
+  assert.equal(nearDuplicateStories(a, st("d", "jj", 16, "Vikings' Justin Jefferson limited in Wednesday practice")), false);
+  assert.equal(NEAR_DUPLICATE_MS, 15 * 60_000);
+  assert.equal(nearDuplicateStories(a, st("e", "jj", 5, "Justin Jefferson expected to play Sunday against the Bears")), false);
+  assert.equal(nearDuplicateStories(a, a), false);
+  // short headlines fall back to the opening sentence
+  const b1 = st("f", "jj", 0, "Jefferson banged up", "Jefferson was limited at Wednesday's practice with a hamstring injury. He expects to play.");
+  const b2 = st("g", "jj", 4, "Receiver on report", "Jefferson was limited during Wednesday's practice because of a hamstring injury. More Thursday.");
+  assert.equal(nearDuplicateStories(b1, b2), true);
+  assert.equal(nearDuplicateStories(b1, { ...b2, body: "The Vikings list him on the report again, which is routine for the receiver this season." }), false);
+});
+
+test("news groups: one head per run of a player's stories, copies fold in as more sources, nothing is dropped", () => {
+  const base = Date.parse("2026-12-13T18:00:00Z");
+  const at = (min: number) => new Date(base - min * 60_000).toISOString();
+  const st = (id: string, playerId: string | null, min: number, headline: string, team: string | null = null): GroupableStory => ({ id, playerId, team, headline, body: null, publishedAt: at(min) });
+  const list = [
+    st("a", "jj", 0, "Justin Jefferson (hamstring) limited at practice Wednesday"),
+    st("b", "jj", 5, "Justin Jefferson expected to play Sunday against the Bears"),
+    st("c", "sb", 7, "Saquon Barkley questionable with an ankle injury"),
+    // a copy of "a" with another player's story in between: folds into "a"
+    st("d", "jj", 9, "Vikings' Justin Jefferson limited in Wednesday practice"),
+    // the same words as "c" but 33 minutes older: its own story, under the run of Barkley stories
+    st("e", "sb", 40, "Saquon Barkley questionable with an ankle injury"),
+    st("f", null, 50, "Chiefs sign a kicker to the practice squad", "KC"),
+    st("g", null, 55, "Chiefs place a lineman on injured reserve", "KC"),
+    st("h", null, 60, "League announces the playoff schedule"),
+  ];
+  const groups = groupStories(list);
+  assert.deepEqual(
+    groups.map((g) => g.key),
+    ["p:jj", "p:sb", "t:KC", "nfl"],
+  );
+  assert.deepEqual(
+    groups.map((g) => g.items.map((it) => it.story.id)),
+    [["a", "b"], ["c", "e"], ["f", "g"], ["h"]],
+  );
+  assert.deepEqual(
+    groups[0]!.items[0]!.more.map((s) => s.id),
+    ["d"],
+  );
+  assert.equal(groups[1]!.items.every((it) => it.more.length === 0), true);
+  assert.deepEqual(
+    groups.map((g) => [g.playerId, g.team]),
+    [["jj", null], ["sb", null], [null, "KC"], [null, null]],
+  );
+  // every story is listed once: as a group item or as one of its more sources
+  const seen = groups.flatMap((g) => g.items.flatMap((it) => [it.story.id, ...it.more.map((s) => s.id)])).sort();
+  assert.deepEqual(seen, list.map((s) => s.id).sort());
+  assert.deepEqual(groupStories([]), []);
 });

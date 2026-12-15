@@ -138,7 +138,7 @@ function explain(a: StandingRow, b: StandingRow, h2h: H2H, chain: readonly strin
       const e = h2h[`${a.team.id}|${b.team.id}`];
       if (e && e.w !== e.l) {
         const favorsA = e.w > e.l;
-        return { favorsA, text: `won the head-to-head (${e.w}-${e.l})`, textForB: `won the head-to-head ${e.l}-${e.w}` };
+        return { favorsA, text: `won the head-to-head (${record(e.w, e.l)})`, textForB: `won the head-to-head ${record(e.l, e.w)}` };
       }
     } else if (tb === "POINTS_FOR") {
       if (a.pointsFor !== b.pointsFor)

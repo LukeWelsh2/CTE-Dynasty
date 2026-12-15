@@ -8,6 +8,7 @@
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { WEEKDAYS } from "@/lib/settings/schema";
 import { ALL_FANTASY_POSITIONS, STAT_BY_KEY } from "@/lib/settings/stat-catalog";
+import { slotWord } from "@/lib/ui/words";
 
 export type EditableSection = Exclude<keyof LeagueSettings, "scoring">;
 export type SettingsSection = keyof LeagueSettings;
@@ -116,14 +117,14 @@ export const SECTION_OPTIONS = o([
   ["matchups", "Matchups"],
   ["standings", "Standings"],
   ["playoffs", "Playoffs"],
-  ["salaryCap", "Salary cap"],
+  ["salaryCap", "Salary Cap"],
   ["contracts", "Contracts"],
   ["keepers", "Keepers"],
-  ["waivers", "Waivers & FAB"],
+  ["waivers", "Waivers"],
   ["trades", "Trades"],
   ["draft", "Drafts"],
   ["notifications", "Notifications"],
-  ["niche", "Fun & custom rules"],
+  ["niche", "Fun & Custom Rules"],
 ]);
 export const TIMEZONES = [
   "America/New_York",
@@ -190,15 +191,15 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "identity",
-        title: "League identity",
+        title: "League Identity",
         fields: [
           text("leagueName", "League name", "Shown in the header, emails and the rulebook.", 60, { minLength: 2 }),
-          text("shortName", "Short name", "2-8 characters for compact headers and the mobile app bar.", 8, { minLength: 2 }),
+          text("shortName", "Short name", "2–8 characters for compact headers and the mobile app bar.", 8, { minLength: 2 }),
           sel("leagueType", "League type", "Dynasty leagues keep every player year to year; keeper leagues keep a limited number.", o([["DYNASTY", "Dynasty"], ["KEEPER", "Keeper"], ["REDRAFT", "Redraft"]])),
           num("teamCount", "Number of teams", "Must match the teams in the league. Add expansion teams under Members.", 4, 32),
           { kind: "timezone", path: "timezone", label: "League timezone", help: "Every deadline, lock time and waiver run is shown and processed in this timezone." },
           text("championTrophyName", "Championship trophy name", "What the champion takes home.", 60),
-          text("commissionerMessage", "Commissioner message", "Pinned on the league home page and at the top of the rulebook.", 600, { multiline: true }),
+          text("commissionerMessage", "Commissioner message", "Pinned in League Notes on the League page; the rulebook links to it.", 600, { multiline: true }),
           text("constitution", "League constitution / bylaws", "Free-text bylaws shown above the generated rules. Separate paragraphs with a blank line.", 20_000, { multiline: true }),
         ],
       },
@@ -214,7 +215,7 @@ export const SECTIONS: SectionMeta[] = [
             label: "Stat correction cutoff day",
             help: "The daily stat-correction re-score of last week's matchups stops at the first cutoff at least 12 hours after the week's last kickoff, so later corrections no longer change results. Commissioner › Schedule shows each week's cutoff; recalculating after it is logged as an override.",
           },
-          num("statCorrectionHour", "Stat correction cutoff hour", "Hour (0-23, league time) on the cutoff day.", 0, 23, { suffix: ":00" }),
+          num("statCorrectionHour", "Stat correction cutoff hour", "Hour (0–23, league time) on the cutoff day.", 0, 23, { suffix: ":00" }),
         ],
       },
       {
@@ -227,7 +228,7 @@ export const SECTIONS: SectionMeta[] = [
             path: "divisions",
             label: "Divisions",
             help: "Division names. Teams reference divisions by their internal id, so renaming is safe.",
-            item: [{ key: "name", label: "Division name", kind: "text", maxLength: 40, minLength: 1, placeholder: "e.g. East" }],
+            item: [{ key: "name", label: "Division Name", kind: "text", maxLength: 40, minLength: 1, placeholder: "e.g. East" }],
             maxItems: 8,
             addLabel: "Add division",
             autoId: "id",
@@ -252,7 +253,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "dues",
-        title: "Dues & payouts",
+        title: "Dues & Payouts",
         fields: [
           money("leagueDues", "League dues", "Real-money buy-in per team (0 = free league). Tracked here; not collected by the site.", 100_000),
           money("platformFeePerTeam", "Platform fee per team", "Part of each team's dues that pays for the league's hosting site and is not in the prize pot (e.g. $10 of a $110 entry).", 100_000),
@@ -264,11 +265,11 @@ export const SECTIONS: SectionMeta[] = [
             label: "Payouts",
             help: "Prize for each finishing place or award. Set “Paid for” so the standings and league pages show who has won or leads each prize; the best record in the other conference needs conferences.",
             item: [
-              { key: "place", label: "Place / award", kind: "text", maxLength: 60, minLength: 1, placeholder: "Champion" },
+              { key: "place", label: "Place / Award", kind: "text", maxLength: 60, minLength: 1, placeholder: "Champion" },
               { key: "amount", label: "Amount", kind: "number", min: 0, max: 100_000, int: true, prefix: "$" },
               {
                 key: "award",
-                label: "Paid for",
+                label: "Paid For",
                 kind: "select",
                 optional: true,
                 options: o([
@@ -299,7 +300,7 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "slots",
-        title: "Starting lineup",
+        title: "Starting Lineup",
         description: "Lineups for the current and future weeks are rebuilt when slots change (each team's previous lineup carries forward).",
         fields: [
           bool("idpEnabled", "Individual defensive players (IDP)", "Allow DL / LB / DB players and IDP lineup slots."),
@@ -308,7 +309,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "size",
-        title: "Roster size",
+        title: "Roster Size",
         fields: [
           num("maxActiveRoster", "Max active roster", "Starters + bench. IR and taxi spots are extra.", 5, 80),
           num("minActiveRoster", "Min active roster", "A team can't drop an active player if that would leave fewer than this; teams below it are flagged on Commissioner Home.", 0, 80),
@@ -330,7 +331,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "limits",
-        title: "Position limits",
+        title: "Position Limits",
         fields: [
           {
             kind: "positionLimits",
@@ -342,7 +343,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "ir",
-        title: "Injured reserve",
+        title: "Injured Reserve",
         fields: [
           num("irSlots", "IR slots", "Injured players stashed here do not count against the active roster.", 0, 10),
           bool("irRequireInjuryStatus", "Require an injury designation", "Only players with an eligible designation may be moved to IR."),
@@ -359,7 +360,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "taxi",
-        title: "Taxi squad",
+        title: "Taxi Squad",
         fields: [
           num("taxiSlots", "Taxi slots", "Development spots for young players (0 disables the taxi squad).", 0, 10),
           num("taxiMaxYearsExp", "Max NFL experience", "Years of NFL experience a player can have to be taxi-eligible (0 = rookies only).", 0, 5, { suffix: "yrs" }),
@@ -385,7 +386,7 @@ export const SECTIONS: SectionMeta[] = [
             "Not yet enforced (see taxi poaching). What the poaching team would give up.",
             o([
               ["NONE", "Nothing"],
-              ["FAAB", "FAB to the owner"],
+              ["FAAB", "Waiver budget to the owner"],
               ["DRAFT_PICK", "A draft pick"],
               ["SALARY_RAISE", "Higher salary"],
             ]),
@@ -426,7 +427,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "subs",
-        title: "Auto-subs & best ball",
+        title: "Auto-Subs & Best Ball",
         fields: [
           bool(
             "autoSubOutPlayers",
@@ -446,7 +447,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "empty",
-        title: "Empty slots",
+        title: "Empty Slots",
         fields: [
           dec("emptySlotPenalty", "Empty slot penalty", "Points deducted for each empty starting slot.", 0, 50, 0.5, { suffix: "pts" }),
           bool("emptyStarterAlerts", "Empty / inactive starter alerts", "Warn managers about empty, bye-week or OUT starters."),
@@ -557,7 +558,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "display",
-        title: "Display & power rankings",
+        title: "Display & Power Rankings",
         fields: [
           bool("divisionWinnersTopSeeds", "Division winners get top seeds", "Division winners are seeded ahead of wildcards."),
           bool("showAllPlayRecord", "Show all-play record", "Display each team's record against the whole league every week."),
@@ -623,12 +624,12 @@ export const SECTIONS: SectionMeta[] = [
           sel(
             "consolationStakes",
             "Consolation stakes",
-            "What the consolation bracket is played for, as stated in the rulebook. The rookie-pick reward itself is Drafts › Consolation winner; a FAB bonus is paid by the commissioner (Rosters › FAB balance).",
+            "What the consolation bracket is played for, as stated in the rulebook. The rookie-pick reward itself is Drafts › Consolation winner; a waiver budget bonus is paid by the commissioner (Rosters › Waiver Budget).",
             o([
               ["NONE", "Nothing"],
               ["ROOKIE_PICK", "Rookie draft position"],
               ["PUNISHMENT", "Avoiding the last-place punishment"],
-              ["FAAB_BONUS", "FAB bonus"],
+              ["FAAB_BONUS", "Waiver budget bonus"],
             ]),
           ),
           bool(
@@ -642,7 +643,7 @@ export const SECTIONS: SectionMeta[] = [
   },
   {
     key: "salaryCap",
-    label: "Salary cap",
+    label: "Salary Cap",
     description: "Cap amount, floor, enforcement and dead money.",
     groups: [
       {
@@ -664,10 +665,10 @@ export const SECTIONS: SectionMeta[] = [
           sel(
             "luxuryTaxPaidAs",
             "Tax paid as",
-            "How the luxury tax is charged. Commissioner Home shows each team's tax; real-money tax is added to the dues ledger, FAB tax is applied with Rosters › FAB balance.",
+            "How the luxury tax is charged. Commissioner Home shows each team's tax; real-money tax is added to the dues ledger, waiver budget tax is applied with Rosters › Waiver Budget.",
             o([
               ["NEXT_YEAR_CAP", "Less cap next season (not yet enforced: teams share one league cap)"],
-              ["FAAB", "FAB"],
+              ["FAAB", "Waiver budget"],
               ["DUES", "Real money"],
             ]),
             { enabledWhen: "capType=SOFT" },
@@ -735,7 +736,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "dead",
-        title: "Dead money",
+        title: "Dead Money",
         fields: [
           bool("deadMoney.enabled", "Dead money on cuts", "Releasing a player leaves part of his salary on the cap."),
           pct("deadMoney.currentSeasonPercent", "Current season", "Share of the salary charged this season.", { enabledWhen: "deadMoney.enabled" }),
@@ -762,7 +763,7 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "length",
-        title: "Contract length",
+        title: "Contract Length",
         fields: [
           bool("enabled", "Multi-year contracts", "Players carry contracts with years remaining."),
           num("minYears", "Minimum years", "Shortest contract.", 1, 5, { enabledWhen: "enabled" }),
@@ -783,8 +784,8 @@ export const SECTIONS: SectionMeta[] = [
             label: "Long-contract limits",
             help: "Limit how many long contracts a team can hold, e.g. at most 3 contracts of 4+ years.",
             item: [
-              { key: "years", label: "Years or more", kind: "number", min: 2, max: 10, int: true, suffix: "+ yrs" },
-              { key: "maxCount", label: "Max contracts", kind: "number", min: 0, max: 40, int: true },
+              { key: "years", label: "Years or More", kind: "number", min: 2, max: 10, int: true, suffix: "+ yrs" },
+              { key: "maxCount", label: "Max Contracts", kind: "number", min: 0, max: 40, int: true },
             ],
             maxItems: 6,
             addLabel: "Add limit",
@@ -809,7 +810,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "raises",
-        title: "Raises & extensions",
+        title: "Raises & Extensions",
         fields: [
           pct("annualRaisePercent", "Annual raise", "Salary grows by this much each season of a contract.", { max: 100 }),
           sel("raiseRounding", "Raise rounding", "How raised salaries round to whole dollars.", o([["UP", "Round up"], ["NEAREST", "Nearest dollar"], ["DOWN", "Round down"]])),
@@ -827,7 +828,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "tag",
-        title: "Franchise tag",
+        title: "Franchise Tag",
         fields: [
           bool("franchiseTag.enabled", "Franchise tag", "Keep an expiring player one more year at a premium salary."),
           num("franchiseTag.perTeam", "Tags per team", "Tags each team may use per season.", 0, 3, { enabledWhen: "franchiseTag.enabled" }),
@@ -842,7 +843,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "rookie",
-        title: "Rookie contracts",
+        title: "Rookie Contracts",
         fields: [
           num("rookieContractYears", "Rookie contract years", "Length of contracts for drafted rookies.", 1, 6),
           bool("rookieFourthYearOption", "Rookie option year", "Owners may exercise an option year on rookie deals."),
@@ -861,7 +862,7 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "window",
-        title: "Keeper window",
+        title: "Keeper Window",
         fields: [
           bool("enabled", "Keeper designations", "Managers designate keepers each offseason."),
           sel("selectionBy", "Keepers chosen by", "Who designates keepers.", o([["OWNERS", "Managers"], ["COMMISSIONER", "Commissioner"]]), { enabledWhen: "enabled" }),
@@ -891,7 +892,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "escalation",
-        title: "Keeper salary escalation",
+        title: "Keeper Salary Escalation",
         fields: [
           sel("escalation.type", "Escalation", "How a kept player's salary rises.", o([["PERCENT", "Percentage raise"], ["FLAT", "Flat raise"], ["NONE", "No raise"]]), { enabledWhen: "enabled" }),
           dec("escalation.value", "Raise amount", "Percent or dollars, per the escalation type.", 0, 500, 0.5, { enabledWhen: "escalation.type=PERCENT|FLAT" }),
@@ -902,50 +903,50 @@ export const SECTIONS: SectionMeta[] = [
   },
   {
     key: "waivers",
-    label: "Waivers & FAB",
-    description: "Waiver type, FAB budget, run schedule and acquisition limits.",
+    label: "Waivers",
+    description: "Waiver type, waiver budget, run schedule and acquisition limits.",
     groups: [
       {
         id: "type",
-        title: "Waiver system",
+        title: "Waiver System",
         fields: [
-          sel("type", "Waiver type", "How claims are awarded.", o([["FAB", "Free agent budget (blind bids)"], ["PRIORITY", "Waiver priority"], ["FREE_FOR_ALL", "First come, first served"]])),
+          sel("type", "Waiver type", "How claims are awarded.", o([["FAB", "Waiver budget (blind bids)"], ["PRIORITY", "Waiver priority"], ["FREE_FOR_ALL", "First come, first served"]])),
           sel("priorityType", "Priority order", "How the waiver priority order changes.", o([["ROLLING", "Rolling (a successful claim goes to the back)"], ["RESET_WEEKLY_BY_RECORD", "Reset weekly by reverse standings (record, then points)"]])),
           sel("tiebreaker", "Claim tiebreaker", "Breaks ties between equal claims.", o([["PRIORITY", "Waiver priority"], ["WORST_RECORD", "Worst record"], ["EARLIEST_CLAIM", "Earliest claim"]])),
           num("waiverPeriodHours", "Waiver period", "Hours a dropped player stays on waivers.", 0, 168, { suffix: "hrs" }),
           bool("continuousFreeAgency", "Continuous free agency", "Players who clear waivers can be added instantly."),
           bool("lockPlayersAfterGameStart", "Lock players at kickoff", "Free agents go on waivers once their game starts."),
           bool("newPlayersStartOnWaivers", "New players start on waivers", "Not yet enforced: players new to the pool (e.g. after the NFL draft) can be added right away.", NOT_ENFORCED),
-          sel("playoffMode", "Waivers in the playoffs", "Waiver handling once the playoffs start.", o([["SAME_AS_REGULAR", "Same as regular season"], ["FAB_ONLY", "FAB only"], ["FROZEN", "Priority order frozen"]])),
+          sel("playoffMode", "Waivers in the playoffs", "Waiver handling once the playoffs start.", o([["SAME_AS_REGULAR", "Same as regular season"], ["FAB_ONLY", "Waiver claims only"], ["FROZEN", "Priority order frozen"]])),
           bool("offseasonWaivers", "Offseason waivers", "Run waivers in the offseason (otherwise free agency is open)."),
           bool("disableAdds", "Freeze all adds", "Commissioner freeze: no one can add players."),
         ],
       },
       {
         id: "schedule",
-        title: "Run schedule",
+        title: "Run Schedule",
         fields: [
           multi("processDays", "Waiver run days", "Days waiver claims are processed.", WEEKDAY_OPTIONS, { minItems: 1 }),
-          num("processHour", "Run hour", "Hour (0-23, league time) claims process.", 0, 23, { suffix: ":00" }),
+          num("processHour", "Run hour", "Hour (0–23, league time) claims process.", 0, 23, { suffix: ":00" }),
         ],
       },
       {
         id: "fab",
-        title: "Free agent budget",
+        title: "Waiver Budget",
         fields: [
-          money("faabBudget", "Season FAB budget", "Budget each team starts the season with.", 10_000, { enabledWhen: "type=FAB" }),
+          money("faabBudget", "Season waiver budget", "Budget each team starts the season with.", 10_000, { enabledWhen: "type=FAB" }),
           money("minBid", "Minimum bid", "Lowest bid allowed.", 1000, { enabledWhen: "type=FAB" }),
           money("bidIncrement", "Bid increment", "Bids must be a multiple of this.", 100, { min: 1, enabledWhen: "type=FAB" }),
           bool("allowZeroBids", "Allow $0 bids", "Claims can be made for nothing.", { enabledWhen: "type=FAB" }),
           sel("revealBids", "Reveal bids after a run", "What the transaction log shows after waivers process.", o([["ALL_BIDS", "Every bid"], ["WINNING_ONLY", "Winning bids only"], ["NONE", "No bid amounts"]]), { enabledWhen: "type=FAB" }),
-          bool("faabRollover", "Unused FAB rolls over", "Unspent budget carries into next season.", { enabledWhen: "type=FAB" }),
-          bool("faabTradable", "FAB can be traded", "FAB may be included in trades.", { enabledWhen: "type=FAB" }),
-          money("weeklyFaabAllowance", "Weekly FAB allowance", "FAB added to every team each week.", 1000, { enabledWhen: "type=FAB" }),
+          bool("faabRollover", "Unused budget rolls over", "Unspent budget carries into next season.", { enabledWhen: "type=FAB" }),
+          bool("faabTradable", "Waiver budget can be traded", "Waiver budget may be included in trades.", { enabledWhen: "type=FAB" }),
+          money("weeklyFaabAllowance", "Weekly waiver budget allowance", "Waiver budget added to every team each week.", 1000, { enabledWhen: "type=FAB" }),
         ],
       },
       {
         id: "contracts",
-        title: "Pickup contracts",
+        title: "Pickup Contracts",
         fields: [
           bool("salaryEqualsBid", "Salary equals winning bid", "A won claim's salary is the winning bid (at least the minimum salary)."),
           dec("salaryMultiplier", "Bid-to-salary multiplier", "Salary = winning bid × this.", 0, 5, 0.05, { suffix: "×", enabledWhen: "salaryEqualsBid" }),
@@ -979,7 +980,7 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "window",
-        title: "Trading window",
+        title: "Trading Window",
         fields: [
           bool("enabled", "Trading", "Managers can propose trades."),
           week("deadlineWeek", "Trade deadline", "Last week trades can be completed.", "No deadline", { enabledWhen: "enabled" }),
@@ -1004,12 +1005,12 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "assets",
-        title: "Assets & limits",
+        title: "Assets & Limits",
         fields: [
           bool("allowDraftPickTrading", "Draft picks", "Future rookie picks can be traded.", { enabledWhen: "enabled" }),
           num("futurePickYears", "Pick years tradable", "Seasons of future picks each team holds and may trade.", 1, 5, { enabledWhen: "allowDraftPickTrading" }),
           bool("pickTradingRequiresPaidDues", "Pick trades require paid dues", "A team can trade draft picks only once its dues are marked paid (General › Dues paid). No effect in a free league."),
-          bool("allowFaabTrading", "FAB", "FAB can be included in trades.", { enabledWhen: "enabled" }),
+          bool("allowFaabTrading", "Waiver budget", "Waiver budget can be included in trades.", { enabledWhen: "enabled" }),
           bool("irPlayersTradable", "IR players", "Players on IR can be traded.", { enabledWhen: "enabled" }),
           bool("taxiPlayersTradable", "Taxi players", "Players on taxi squads can be traded.", { enabledWhen: "enabled" }),
           pct("salaryRetentionMaxPercent", "Max salary retention", "Share of a traded player's salary the sender may keep paying (as dead money).", { max: 50, enabledWhen: "enabled" }),
@@ -1029,7 +1030,7 @@ export const SECTIONS: SectionMeta[] = [
     groups: [
       {
         id: "rookie",
-        title: "Rookie draft",
+        title: "Rookie Draft",
         fields: [
           num("rookie.rounds", "Rounds", "Rounds in the rookie draft (also the picks each team holds per season).", 1, 7),
           sel("rookie.style", "Draft style", "Linear repeats the order each round; snake reverses it.", o([["LINEAR", "Linear"], ["SNAKE", "Snake"]])),
@@ -1058,7 +1059,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "clock",
-        title: "Rookie draft clock",
+        title: "Rookie Draft Clock",
         fields: [
           num("rookie.pickTimerMinutes", "Pick timer", "Minutes per pick (slow drafts use hours).", 1, 2880, { suffix: "min" }),
           sel("rookie.onTimeout", "When the clock expires", "What happens when a team runs out of time. Skip: the team can still make the missed pick later while the draft is live.", o([["AUTOPICK", "Autopick"], ["SKIP", "Skip; pick later"]])),
@@ -1071,7 +1072,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "lottery",
-        title: "Draft lottery",
+        title: "Draft Lottery",
         fields: [
           num("rookie.lottery.teams", "Lottery teams", "Teams in the lottery: the first this many in reverse standings (non-playoff teams first when playoff teams pick by finish).", 2, 16, { enabledWhen: "rookie.orderMethod=LOTTERY" }),
           { kind: "numberList", path: "rookie.lottery.odds", label: "Lottery odds", help: "Chance of the first pick for each lottery team, worst record first. Must add up to 100%.", min: 0, max: 100, step: 0.5, maxItems: 16, suffix: "%", enabledWhen: "rookie.orderMethod=LOTTERY" },
@@ -1082,7 +1083,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "auction",
-        title: "Salary auction",
+        title: "Salary Auction",
         description: "Each auction keeps the rules it started with; changes apply to auctions that haven't started.",
         fields: [
           money("auction.budget", "Auction budget", "Budget each team brings to the auction (while the salary cap is enforced, a team can never bid more than its room under the cap, or the soft-cap limit).", 100_000, { min: 1 }),
@@ -1110,7 +1111,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "auctionClock",
-        title: "Auction clock",
+        title: "Auction Clock",
         fields: [
           sel("auction.nominationOrder", "Nomination order", "Default order teams nominate in (it can be changed when an auction is created).", o([["RANDOM", "Random"], ["REVERSE_STANDINGS", "Reverse standings"], ["CUSTOM", "Commissioner sets it"]])),
           num("auction.nominationSeconds", "Nomination clock", "Seconds to nominate.", 10, 600, { suffix: "sec" }),
@@ -1147,16 +1148,16 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "recap",
-        title: "Weekly recap",
+        title: "Weekly Recap",
         fields: [
           bool("weeklyRecapEnabled", "Weekly recap", "Generate and email a recap after each week."),
           { kind: "weekday", path: "weeklyRecapDay", label: "Recap day", help: "Day the recap goes out.", enabledWhen: "weeklyRecapEnabled" },
-          num("weeklyRecapHour", "Recap hour", "Hour (0-23, league time).", 0, 23, { suffix: ":00", enabledWhen: "weeklyRecapEnabled" }),
+          num("weeklyRecapHour", "Recap hour", "Hour (0–23, league time).", 0, 23, { suffix: ":00", enabledWhen: "weeklyRecapEnabled" }),
         ],
       },
       {
         id: "chat",
-        title: "League feed & chat",
+        title: "League Feed & Chat",
         fields: [
           bool("tradeAlertsToLeague", "Announce trades", "Notify the league when a trade completes."),
           bool("transactionsToChat", "Transactions in chat", "Post adds, drops and waiver results in league chat."),
@@ -1187,14 +1188,14 @@ export const SECTIONS: SectionMeta[] = [
         title: "Transparency",
         fields: [
           bool("auditLogVisibleToLeague", "Public action log", "Show recent commissioner actions on the rulebook page."),
-          bool("notifyAffectedOwners", "Notify affected managers", "Alert a manager when the commissioner changes their roster, contracts or FAB."),
+          bool("notifyAffectedOwners", "Notify affected managers", "Alert a manager when the commissioner changes their roster, contracts or waiver budget."),
           bool("managersSeeOtherQueues", "Managers see other draft queues", "Not yet enforced: draft queues and big boards are always private to their team.", NOT_ENFORCED),
           bool("publicTradeVotes", "Public trade votes", "Show who voted to veto a trade."),
         ],
       },
       {
         id: "locks",
-        title: "Setting locks",
+        title: "Setting Locks",
         fields: [
           multi("lockedSectionsInSeason", "Locked during the season", "These settings sections cannot be edited during the regular season and playoffs.", SECTION_OPTIONS),
           multi("sectionsRequiringVote", "Changes need a league vote", "In-season changes to these sections must record the league vote result.", SECTION_OPTIONS),
@@ -1205,12 +1206,12 @@ export const SECTIONS: SectionMeta[] = [
   },
   {
     key: "niche",
-    label: "Fun & custom",
+    label: "Fun & Custom",
     description: "Median games, punishments, side games and your league's own rules.",
     groups: [
       {
         id: "weekly",
-        title: "Weekly extras",
+        title: "Weekly Extras",
         fields: [
           bool("medianGameEachWeek", "Median game", "Every team also plays the league median score each week."),
           bool("weeklyHighScoreBonusWin", "High score bonus win", "The week's top scorer gets an extra win."),
@@ -1246,7 +1247,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "lastplace",
-        title: "Last place",
+        title: "Last Place",
         fields: [
           bool("tacoTrophy", "Last-place trophy", "Award a last-place trophy."),
           text("lastPlaceTrophyName", "Trophy name", "What last place 'wins'.", 60, { enabledWhen: "tacoTrophy" }),
@@ -1259,7 +1260,7 @@ export const SECTIONS: SectionMeta[] = [
             "Extra penalty for last place. Pick swap: once the season is final, the last-place team trades rookie draft slots with the team right after it (it picks one spot later).",
             o([
               ["NONE", "None"],
-              ["LOSE_FAAB", "Loses FAB (the commissioner applies it)"],
+              ["LOSE_FAAB", "Loses waiver budget (the commissioner applies it)"],
               ["PICK_SWAP", "Pick swap"],
             ]),
           ),
@@ -1267,7 +1268,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "sidegames",
-        title: "Side games & trophies",
+        title: "Side Games & Trophies",
         fields: [
           bool("guillotine", "Guillotine", "Not yet enforced: the site doesn't eliminate the week's lowest scorer or release their roster.", NOT_ENFORCED),
           num("guillotineEliminatedPerWeek", "Teams eliminated per week", "Not yet enforced (see guillotine).", 1, 2, { enabledWhen: "guillotine", ...NOT_ENFORCED }),
@@ -1294,7 +1295,7 @@ export const SECTIONS: SectionMeta[] = [
       },
       {
         id: "custom",
-        title: "Custom league rules",
+        title: "Custom League Rules",
         description: "Your league's own rules, shown in the rulebook. Enforced by the commissioner.",
         fields: [
           {
@@ -1305,8 +1306,8 @@ export const SECTIONS: SectionMeta[] = [
             item: [
               { key: "title", label: "Rule", kind: "text", maxLength: 80, minLength: 1, placeholder: "No tanking" },
               { key: "description", label: "Details", kind: "text", maxLength: 1000, minLength: 1, multiline: true },
-              { key: "since", label: "Since season", kind: "number", min: 1990, max: 2100, int: true, nullable: true },
-              { key: "enabled", label: "In effect", kind: "toggle" },
+              { key: "since", label: "Since Season", kind: "number", min: 1990, max: 2100, int: true, nullable: true },
+              { key: "enabled", label: "In Effect", kind: "toggle" },
             ],
             maxItems: 40,
             addLabel: "Add rule",
@@ -1384,7 +1385,7 @@ export interface FormatLookups {
 }
 
 function fmtNum(f: NumberField, v: number): string {
-  const n = Number.isInteger(v) ? v.toLocaleString() : String(Math.round(v * 1000) / 1000);
+  const n = Number.isInteger(v) ? v.toLocaleString("en-US") : String(Math.round(v * 1000) / 1000);
   if (f.prefix === "$") return `$${n}`;
   if (f.prefix === "Wk") return `Week ${n}`;
   if (f.suffix === "%") return `${n}%`;
@@ -1476,11 +1477,12 @@ export function formatFieldValue(field: FieldDef, value: unknown, lk: FormatLook
     }
     case "slots": {
       const arr = Array.isArray(value) ? (value as { label: string; count: number }[]) : [];
-      return arr.map((s) => `${s.count > 1 ? `${s.count} ` : ""}${s.label}`).join(", ");
+      // slots by their word ("Flex", "Superflex"), not the settings label ("W/R/T")
+      return arr.map((s) => `${s.count > 1 ? `${s.count} ` : ""}${slotWord(s.label) || s.label}`).join(", ");
     }
     case "positionLimits": {
       const m = (value ?? {}) as Record<string, { min: number; max: number | null }>;
-      const parts = Object.entries(m).map(([p, l]) => `${p === "DEF" ? "DST" : p} ${l.min}-${l.max ?? "∞"}`);
+      const parts = Object.entries(m).map(([p, l]) => `${p === "DEF" ? "DST" : p} ${l.min}–${l.max ?? "∞"}`);
       return parts.length ? parts.join(", ") : "No limits";
     }
     case "rookieScale": {

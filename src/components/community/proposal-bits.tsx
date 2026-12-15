@@ -25,10 +25,10 @@ const CATEGORY_TITLE: Record<string, string> = {
   WAIVERS: "Waivers",
   PLAYOFFS: "Playoffs",
   DRAFT: "Draft",
-  KEEPERS: "Keepers and Contracts",
+  KEEPERS: "Keepers & Contracts",
   CAP: "Salary Cap",
   GENERAL: "General",
-  FUN: "Fun and Side Bets",
+  FUN: "Fun & Side Bets",
 };
 
 export function categoryTitle(category: string): string {
@@ -40,8 +40,22 @@ export function CategoryBadge({ category, className }: { category: string; class
   return <span className={cn("whitespace-nowrap text-footnote text-muted", className)}>{categoryTitle(category)}</span>;
 }
 
-/** Support (green) and oppose (red) as shares of the whole league, with the pass threshold marked. */
-export function VoteBar({ tally, thresholdPercent, className, showLegend = true }: { tally: Tally; thresholdPercent: number; className?: string; showLegend?: boolean }) {
+/** Support (green) and oppose (red) as shares of the whole league, with the pass threshold marked. The legend's middle
+ *  word is the turnout ("6 of 11 Voted"), or, with `passVotes`, the pass line ("Pass: 8 Support") where the page states
+ *  the turnout once already (the proposal page's League Vote bar, I-171). */
+export function VoteBar({
+  tally,
+  thresholdPercent,
+  passVotes,
+  className,
+  showLegend = true,
+}: {
+  tally: Tally;
+  thresholdPercent: number;
+  passVotes?: number;
+  className?: string;
+  showLegend?: boolean;
+}) {
   const s = Math.round(tally.leagueSupport * 100);
   const o = Math.round(tally.leagueOppose * 100);
   return (
@@ -53,11 +67,9 @@ export function VoteBar({ tally, thresholdPercent, className, showLegend = true 
       </div>
       {showLegend && (
         <div className="numeral mt-1 flex items-center justify-between gap-2 text-footnote text-muted">
-          <span className={cn(tally.support > 0 && "font-bold text-win")}>{s}% support</span>
-          <span>
-            {tally.cast}/{tally.managers} voted
-          </span>
-          <span className={cn(tally.oppose > 0 && "font-bold text-loss")}>{o}% oppose</span>
+          <span className={cn(tally.support > 0 && "font-bold text-win")}>{s}% Support</span>
+          <span className="text-center">{passVotes != null ? `Pass: ${passVotes} Support` : `${tally.cast} of ${tally.managers} Voted`}</span>
+          <span className={cn("text-right", tally.oppose > 0 && "font-bold text-loss")}>{o}% Oppose</span>
         </div>
       )}
     </div>

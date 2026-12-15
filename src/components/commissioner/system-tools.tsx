@@ -8,17 +8,29 @@ import { buttonClass } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { createAnnouncement, getEmailHtml, runJobNow } from "@/lib/commissioner/system-actions";
 
-export function RunJobButton({ name, heavy, size = "xs" }: { name: string; heavy?: boolean; size?: "xs" | "sm" }) {
+export function RunJobButton({
+  name,
+  title,
+  heavy,
+  size = "xs",
+}: {
+  name: string;
+  /** the job's display name (jobTitle from @/lib/jobs/registry, read on the server: the registry is server-only) */
+  title?: string;
+  heavy?: boolean;
+  size?: "xs" | "sm";
+}) {
   const [pending, start] = useTransition();
   const router = useRouter();
+  const label = title ?? name;
   return (
     <button
       type="button"
       className={buttonClass("secondary", size)}
       disabled={pending}
-      aria-label={`Run ${name} now`}
+      aria-label={`Run ${label} now`}
       onClick={() => {
-        if (heavy && !window.confirm(`Run ${name} now? It calls external data providers and can take a minute.`)) return;
+        if (heavy && !window.confirm(`Run ${label} now? It calls external data providers and can take a minute.`)) return;
         start(async () => {
           const r = await runJobNow({ name });
           if (r.ok) toast.success(r.message ?? "Done");
@@ -27,7 +39,7 @@ export function RunJobButton({ name, heavy, size = "xs" }: { name: string; heavy
         });
       }}
     >
-      {pending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {pending ? "Running…" : "Run now"}
+      {pending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {pending ? "Running…" : "Run Now"}
     </button>
   );
 }
@@ -56,7 +68,7 @@ export function EmailPreviewButton({ id, size = "xs", iconOnly }: { id: string; 
         {pending ? <Loader2 size={iconOnly ? 18 : 13} className="animate-spin" /> : <Eye size={iconOnly ? 18 : 13} />}
         {!iconOnly && " Preview"}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Email preview" size="xl">
+      <Modal open={open} onClose={() => setOpen(false)} title="Email Preview" size="xl">
         {data && (
           <div className="space-y-2">
             <dl className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-callout">
@@ -101,22 +113,22 @@ export function AnnouncementForm({ notifyDefault, chatDefault }: { notifyDefault
         <textarea className="input min-h-[96px]" value={f.body} maxLength={4000} onChange={(e) => setF({ ...f, body: e.target.value })} />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-x-4 text-callout sm:text-sm">
+        <div className="flex flex-wrap gap-x-4 text-callout">
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.pinned} onChange={(e) => setF({ ...f, pinned: e.target.checked })} />
+            <input type="checkbox" className="h-4 w-4 accent-accent" checked={f.pinned} onChange={(e) => setF({ ...f, pinned: e.target.checked })} />
             Pin to home page
           </label>
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.notify} onChange={(e) => setF({ ...f, notify: e.target.checked })} />
+            <input type="checkbox" className="h-4 w-4 accent-accent" checked={f.notify} onChange={(e) => setF({ ...f, notify: e.target.checked })} />
             Notify managers
           </label>
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.postToChat} onChange={(e) => setF({ ...f, postToChat: e.target.checked })} />
+            <input type="checkbox" className="h-4 w-4 accent-accent" checked={f.postToChat} onChange={(e) => setF({ ...f, postToChat: e.target.checked })} />
             Post in chat
           </label>
         </div>
         <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={pending || f.title.trim().length < 3 || f.body.trim().length < 3}>
-          {pending ? <Loader2 size={14} className="animate-spin" /> : <Megaphone size={14} />} Post announcement
+          {pending ? <Loader2 size={14} className="animate-spin" /> : <Megaphone size={14} />} Post Announcement
         </button>
       </div>
     </form>

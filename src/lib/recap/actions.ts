@@ -42,7 +42,7 @@ export async function generateRecapAction(input: { season: number; week: number 
       data: { leagueId: ctx.league.id, actorId: ctx.user.id, action: "recap.generate", targetType: "recap", targetId: built.id, details: { season, week, headline: built.content.headline } },
     });
     revalidate(week);
-    return { ok: true, message: `Week ${week} recap refreshed` };
+    return { ok: true, message: `Week ${week} recap is ready` };
   } catch (e) {
     return fail(e);
   }

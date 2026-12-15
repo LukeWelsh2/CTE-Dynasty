@@ -407,9 +407,9 @@ test("gameLine formats pre, live and final games from the team's side", () => {
   const live = gameLine({ ...g, state: "in", period: 3, clock: "7:04", homeScore: 14, awayScore: 10 }, "KC", "America/New_York");
   assert.equal(live.opp, "vs BUF");
   assert.equal(live.status, "Q3 7:04");
-  assert.equal(live.score, "14-10");
+  assert.equal(live.score, "14–10"); // en dash (scoreline)
   const fin = gameLine({ ...g, state: "post", homeScore: 17, awayScore: 24 }, "KC", "America/New_York");
-  assert.equal(fin.score, "L 17-24");
+  assert.equal(fin.score, "L 17–24");
   assert.equal(gameLine(undefined, "KC", "America/New_York").opp, "BYE");
 });
 
@@ -791,6 +791,109 @@ test("lineupAlert / lineupMustFix: empty, out, doubtful, bye, IR suggestion (nev
   assert.equal(lineupAlert({ ...e, editable: false }), null);
 });
 
+test("lineupAlerts: one ordered list (must-fix, then watch, then suggest), the top item carries +N More", async () => {
+  const { lineupAlerts, lineupAlert, lineupMustFix } = await import("@/lib/team/lineup-alert");
+  const base = () => ({ assign: baseAssign(), slots, players: baseRoster(), canIr: new Set<string>(), weekOpen: true, editable: true });
+  assert.deepEqual(lineupAlerts(base()), []);
+
+  // an empty spot, an Out starter, a questionable starter and an IR-eligible bench player, in that order
+  const m = base();
+  m.assign = { ...m.assign, [slotId("K", 0)]: null };
+  m.players.set("wr1", { ...m.players.get("wr1")!, injuryStatus: "Out" });
+  m.players.set("te1", { ...m.players.get("te1")!, injuryStatus: "Questionable" });
+  m.players.set("rb9", player("rb9", "RB", { injuryStatus: "IR" }));
+  m.canIr = new Set(["rb9"]);
+  const list = lineupAlerts(m);
+  assert.deepEqual(
+    list.map((a) => [a.kind, a.level, a.more]),
+    [
+      ["empty", "must", 3],
+      ["out", "must", 0],
+      ["watch", "watch", 0],
+      ["ir", "suggest", 0],
+    ],
+  );
+  assert.deepEqual([list[0].title, list[0].replacementId, list[0].actionLabel], ["K spot is empty", "k1", "Fill"]); // k1 went to the bench
+  assert.deepEqual([list[2].title, list[2].action, list[2].slot], ["te1 is questionable", "move", slotId("TE", 0)]);
+  assert.deepEqual(lineupAlert(m), list[0]);
+  assert.deepEqual(lineupMustFix(m), { mustFix: true, reason: "K spot is empty" });
+
+  // a questionable starter alone is worth a look, never the red dot; a locked one is past fixing
+  const q = base();
+  q.players.set("te1", { ...q.players.get("te1")!, injuryStatus: "Q" });
+  assert.deepEqual([lineupAlert(q)?.kind, lineupAlert(q)?.more], ["watch", 0]);
+  assert.equal(lineupMustFix(q).mustFix, false);
+  q.players.set("te1", { ...q.players.get("te1")!, locked: true });
+  assert.equal(lineupAlert(q), null);
+});
+
+test("alertInputFromRows: the Roster rows as the alert input (gone rows skipped, taxi starts per league, client lock clock, IR offers)", async () => {
+  const { alertInputFromRows, lineupAlert } = await import("@/lib/team/lineup-alert");
+  const row = (playerId: string, pos: string, extra: Record<string, unknown> = {}) => ({
+    playerId,
+    name: playerId,
+    pos,
+    rosterStatus: "ACTIVE",
+    locked: false,
+    onBye: false,
+    injuryStatus: null as string | null,
+    liveProjected: 10,
+    actions: { ir: { ok: false } } as { ir: { ok: boolean } } | null,
+    ...extra,
+  });
+  const rows = [
+    row("wr1", "WR", { liveProjected: 12.5 }),
+    row("rb9", "RB", { injuryStatus: "IR", liveProjected: 0, actions: { ir: { ok: true } } }),
+    row("qb7", "QB", { rosterStatus: "TAXI", actions: null }),
+    row("te5", "TE", { rosterStatus: "GONE" }),
+  ];
+  const assign = toAssignment([{ slot: "WR", slotIndex: 0, playerId: "wr1" }], slots);
+  const inp = alertInputFromRows(rows, { assign, slots, taxiCanStart: false, weekOpen: true, editable: true, lockedNow: (id) => id === "wr1" });
+  assert.deepEqual([...inp.players.keys()], ["wr1", "rb9", "qb7"]);
+  assert.equal(inp.players.get("wr1")!.locked, true); // a kickoff that passed mid-session
+  assert.equal(inp.players.get("wr1")!.projected, 12.5);
+  assert.equal(inp.players.get("qb7")!.startable, false);
+  assert.equal(alertInputFromRows(rows, { assign, slots, taxiCanStart: true, weekOpen: true, editable: true }).players.get("qb7")!.startable, true);
+  assert.deepEqual([...inp.canIr], ["rb9"]);
+  assert.deepEqual([inp.weekOpen, inp.editable], [true, true]);
+  // the input feeds the same list: the first empty spot (QB) leads
+  assert.equal(lineupAlert(inp)?.title, "QB spot is empty");
+  assert.equal(lineupAlert({ ...inp, editable: false }), null);
+});
+
+test("Optimize words: swap lines, the Apply button and the win chance", async () => {
+  const { swapWords, applyChangesLabel, winChance } = await import("@/lib/team/format");
+  assert.deepEqual(swapWords({ name: "A. Fakename", pos: "WR", slotKey: "WR", shuffle: false, out: { name: "B. Sample", note: "Out" } }), {
+    title: "Start A. Fakename",
+    sub: "Over B. Sample (Out)",
+  });
+  assert.deepEqual(swapWords({ name: "A. Fakename", pos: "WR", slotKey: "FLEX", shuffle: false, out: { name: "B. Sample" } }), {
+    title: "Start A. Fakename",
+    sub: "Over B. Sample at Flex",
+  });
+  assert.deepEqual(swapWords({ name: "C. Example", pos: "RB", slotKey: "FLEX", shuffle: true, out: null }), {
+    title: "Move C. Example to Flex",
+    sub: "In the empty Flex spot",
+  });
+  assert.equal(swapWords({ name: "D. Demo", pos: "QB", slotKey: "SFLEX", shuffle: false, out: { name: "E. Test" } }).sub, "Over E. Test at Superflex");
+  assert.equal(applyChangesLabel(1, 2.54), "Apply 1 Change · +2.5");
+  assert.equal(applyChangesLabel(3, 13.4), "Apply 3 Changes · +13.4");
+  assert.equal(applyChangesLabel(2, 0), "Apply 2 Changes"); // no gain, no figure
+  assert.ok(Math.abs(winChance({ liveProjected: 100, variance: 50 }, { liveProjected: 100, variance: 50 }) - 0.5) < 1e-6);
+  assert.ok(winChance({ liveProjected: 110, variance: 50 }, { liveProjected: 100, variance: 50 }) > 0.5);
+  assert.ok(winChance({ liveProjected: 90, variance: 50 }, { liveProjected: 100, variance: 50 }) < 0.5);
+  assert.equal(winChance({ liveProjected: 90.5, variance: 0 }, { liveProjected: 90, variance: 0 }), 1); // every game final
+  assert.equal(winChance({ liveProjected: 80, variance: 0 }, { liveProjected: 90, variance: 0 }), 0);
+});
+
+test("newsHeadline: the Roster News sheet never prints a reporter or outlet credit (I-036)", async () => {
+  const { newsHeadline } = await import("@/lib/team/format");
+  assert.equal(newsHeadline("Player A (knee) did not practice Wednesday, Jane Doe of Example Daily reports.", "Player A"), "Player A (knee) did not practice Wednesday.");
+  assert.equal(newsHeadline("Player A was limited in practice.", "Player A"), "Player A was limited in practice."); // no credit: unchanged
+  assert.equal(newsHeadline("", "Player A"), "Update on Player A");
+  assert.equal(newsHeadline(null, null), "Player update");
+});
+
 // a made-up week: Thursday afternoon, three Sunday kickoffs (the last one Monday in UTC), Monday night; SEA on bye
 const WEEK_GAMES = [
   { home: "DET", away: "CHI", startTime: "2026-11-26T17:30:00Z", state: "pre" },
@@ -915,23 +1018,42 @@ test("lockFootnote: the three lock types, with and without an offset, and how ch
   assert.match(lockedReason({ short: "Bears", gameState: "pre", kickoffLabel: null, slotLabel: "DEF", they: true }, 12, lockSettings("SUNDAY_FIRST_GAME")), /^Lineups locked at Sunday's first kickoff, so Bears stay at DEF/);
 });
 
-test("view columns, totals and the week phase; names and game lines", async () => {
-  const { viewColumns, availableViews, viewTotalLabel, weekPhase, shortName, lastName, gameText } = await import("@/lib/team/format");
+test("view columns per width tier, totals and the week phase; names and game lines", async () => {
+  const { viewColumns, availableViews, viewTotalLabel, barTotals, weekPhase, shortName, lastName, gameText } = await import("@/lib/team/format");
   const money = { showSalary: true, showContracts: true };
-  assert.deepEqual(viewColumns("overview", "pre", money), ["proj", "oprk"]);
+  // phones: the row's own game picks the first column (OPRK before its kickoff, PTS after); PROJ is always second
+  assert.deepEqual(viewColumns("overview", "pre", money), ["oprk", "proj"]);
   assert.deepEqual(viewColumns("overview", "live", money), ["pts", "proj"]);
   assert.deepEqual(viewColumns("overview", "final", money), ["pts", "proj"]);
   assert.deepEqual(viewColumns("stats", "live", money), ["avg", "last3"]);
   assert.deepEqual(viewColumns("contracts", "pre", money), ["salary", "yrs"]);
   assert.deepEqual(viewColumns("contracts", "pre", { showSalary: true, showContracts: false }), ["salary"]);
-  assert.deepEqual(viewColumns("contracts", "pre", { showSalary: false, showContracts: false }), ["proj", "oprk"]); // falls back
-  assert.deepEqual(viewColumns("stats", "pre", { ...money, wide: true }), ["proj", "oprk", "avg", "last3", "total", "bye", "salary", "yrs"]);
+  assert.deepEqual(viewColumns("contracts", "pre", { showSalary: false, showContracts: false }), ["oprk", "proj"]); // falls back
+  // md (768–1023): the week's pair + AVG and SEASON; Stats and Contracts stay pickable
+  assert.deepEqual(viewColumns("overview", "pre", { ...money, tier: "md" }), ["oprk", "proj", "avg", "total"]);
+  assert.deepEqual(viewColumns("overview", "live", { ...money, tier: "md" }), ["pts", "proj", "avg", "total"]);
+  assert.deepEqual(viewColumns("stats", "pre", { ...money, tier: "md" }), ["avg", "last3", "total", "bye"]);
+  assert.deepEqual(viewColumns("contracts", "pre", { ...money, tier: "md" }), ["salary", "yrs"]);
+  // lg (1024–1279): six columns, PTS and PROJ first
+  assert.deepEqual(viewColumns("overview", "pre", { ...money, tier: "lg" }), ["pts", "proj", "oprk", "avg", "last3", "total"]);
+  assert.deepEqual(viewColumns("stats", "live", { ...money, tier: "lg" }), ["avg", "last3", "total", "bye"]);
+  // xl (or the old `wide`): every column whatever the view
+  assert.deepEqual(viewColumns("stats", "pre", { ...money, wide: true }), ["pts", "proj", "oprk", "avg", "last3", "total", "bye", "salary", "yrs"]);
+  assert.deepEqual(viewColumns("overview", "pre", { ...money, tier: "xl" }), ["pts", "proj", "oprk", "avg", "last3", "total", "bye", "salary", "yrs"]);
   assert.deepEqual(viewColumns("overview", "live", { showSalary: false, showContracts: false, wide: true }), ["pts", "proj", "oprk", "avg", "last3", "total", "bye"]);
   assert.deepEqual(availableViews({ showSalary: false, showContracts: false }), ["overview", "stats"]);
   assert.equal(viewTotalLabel("overview", "pre", money), "PROJ");
   assert.equal(viewTotalLabel("overview", "live", money), "PTS");
   assert.equal(viewTotalLabel("stats", "pre", money), "AVG");
   assert.equal(viewTotalLabel("contracts", "pre", money), "SALARY");
+  // the Starters bar: PROJ before kickoff, PTS · PROJ while live, PTS once final (I-013)
+  const tot = { pts: 15.3, proj: 134, avg: 101.2, salary: 212 };
+  assert.deepEqual(barTotals("overview", "pre", money, tot), [{ label: "Proj", value: "134.0" }]);
+  assert.deepEqual(barTotals("overview", "live", money, tot), [{ label: "Pts", value: "15.30" }, { label: "Proj", value: "134.0" }]);
+  assert.deepEqual(barTotals("overview", "final", money, tot), [{ label: "Pts", value: "15.30" }]);
+  assert.deepEqual(barTotals("stats", "live", money, tot), [{ label: "Avg", value: "101.2" }]);
+  assert.deepEqual(barTotals("contracts", "pre", money, tot), [{ label: "Salary", value: "$212" }]);
+  assert.deepEqual(barTotals("contracts", "pre", { showSalary: false }, tot), [{ label: "Proj", value: "134.0" }]);
   assert.equal(weekPhase(["pre", "bye", "pre"]), "pre");
   assert.equal(weekPhase(["post", "in", "pre"]), "live");
   assert.equal(weekPhase(["post", "bye", "post"]), "final");
@@ -940,8 +1062,8 @@ test("view columns, totals and the week phase; names and game lines", async () =
   assert.equal(lastName("Avery Fakename"), "Fakename");
   assert.equal(shortName("Chicago Bears", "DEF"), "Chicago Bears");
   assert.equal(gameText({ opp: "vs DAL", oppTeam: "DAL", status: "Sun 1:00 PM", score: null, result: null, state: "pre" }).text, "vs DAL Sun 1:00 PM");
-  assert.deepEqual(gameText({ opp: "vs NO", oppTeam: "NO", status: "Q3 8:17", score: "21-17", result: null, state: "in" }), { text: "● Q3 8:17 · 21–17 vs NO", live: true });
-  assert.equal(gameText({ opp: "@DEN", oppTeam: "DEN", status: "Final", score: "W 27-24", result: "W", state: "post" }).text, "W 27–24 @DEN · Final");
+  assert.deepEqual(gameText({ opp: "vs NO", oppTeam: "NO", status: "Q3 8:17", score: "21–17", result: null, state: "in" }), { text: "● Q3 8:17 · 21–17 vs NO", live: true });
+  assert.equal(gameText({ opp: "@DEN", oppTeam: "DEN", status: "Final", score: "W 27–24", result: "W", state: "post" }).text, "W 27–24 @DEN · Final");
 });
 
 test("gameLine: a kickoff whose time isn't set yet reads 'Sun TBD', never a made-up 12:00 AM", async () => {

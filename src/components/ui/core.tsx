@@ -1,5 +1,5 @@
-// Core UI primitives (server-safe), design system v4. Client-only widgets live in ./client.tsx.
-// Recipes and when to use what: docs/DESIGN.md (§0 rules, §1 tokens, §2 type roles, §7 kit index).
+// Core UI primitives (server-safe), design system v5 Press Box. Client-only widgets live in ./client.tsx.
+// Recipes and when to use what: docs/DESIGN.md (§0 rules, §1 tokens, §2 type roles and the `.t-*` bundles, §7 kit).
 import { Fragment, isValidElement, useId } from "react";
 import Link from "next/link";
 import { CircleAlert } from "lucide-react";
@@ -9,7 +9,7 @@ import { InfoButton } from "./info-button";
 import { FallbackImg } from "./league-mark";
 import { ScrollRow } from "./scroll-row";
 import { PublishShellContext } from "./shell-context";
-import { SectionBar, TeamName, YouTag } from "./viz";
+import { SectionBar, summaryValueIsWide, TeamName, YouTag } from "./viz";
 import { segmentedFits } from "@/lib/ui/segmented";
 import { teamMonogramFill } from "@/lib/ui/team-color";
 import { cnV4 } from "@/lib/ui/tw-merge";
@@ -32,7 +32,7 @@ type BtnSize = "xs" | "sm" | "md" | "lg";
 
 // v4 capsules: no shadow, no scale on press; the pressed state is a darker fill. Disabled = dimmed to .38.
 const btnBase =
-  "relative inline-flex select-none items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,opacity] duration-press ease-out active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:pointer-events-none disabled:opacity-dim aria-disabled:opacity-dim [&>svg]:shrink-0";
+  "relative inline-flex select-none items-center justify-center whitespace-nowrap rounded-full transition-[background-color,color,opacity] duration-press ease-out active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:pointer-events-none disabled:opacity-dim aria-disabled:opacity-dim [&>svg]:shrink-0";
 const PILL_RING = "shadow-[inset_0_0_0_1px_rgb(var(--c-line))]";
 const btnVariants: Record<BtnVariant, string> = {
   // the one interactive blue, white label
@@ -40,22 +40,23 @@ const btnVariants: Record<BtnVariant, string> = {
   // a light pill with a hairline ring, ink label
   secondary: `bg-pill text-ink ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
   // the secondary pill with a blue label ("Optimize")
-  tinted: `bg-pill text-brand-600 dark:text-brand-400 ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
+  tinted: `bg-pill text-accent ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
   ghost: "text-ink active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken",
   // a text button in the blue
-  plain: "text-brand-600 active:opacity-50 dark:text-brand-400 [@media(hover:hover)]:hover:bg-sunken",
+  plain: "text-accent active:opacity-50 [@media(hover:hover)]:hover:bg-sunken",
   // destructive: the secondary pill with a red label
   danger: `bg-pill text-loss ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
   // retired in v4 (one blue for anything you can tap): render as the primary button
   success: "bg-brand-600 text-white active:bg-brand-700 [@media(hover:hover)]:hover:bg-brand-700",
   gold: "bg-brand-600 text-white active:bg-brand-700 [@media(hover:hover)]:hover:bg-brand-700",
 };
-// lg 48 (16/22 700 on the filled button) · md 44, 40 from sm (16/22 500) · sm 32 (14/20 500, 44 hit area) · xs 28
+// Buttons stay Figtree (what you read and tap). lg 48 (16/22 700 on the filled button) · md 44, 40 from sm (16/22
+// 500) · sm 32 (14/20 500, 44 hit area) · xs 28 (12/16 500)
 const btnSizes: Record<BtnSize, string> = {
-  xs: "h-7 min-w-7 gap-1 px-2.5 text-xs leading-4 font-medium after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
-  sm: "h-8 gap-1.5 px-3 text-sm leading-5 font-medium after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
-  md: "h-11 gap-2 px-4 text-base leading-[22px] font-medium sm:h-10",
-  lg: "h-12 gap-2 px-5 text-base leading-[22px] font-medium",
+  xs: "h-7 min-w-7 gap-1 px-2.5 text-footnote font-medium after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
+  sm: "h-8 gap-1.5 px-3 text-callout after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+  md: "h-11 gap-2 px-4 text-button sm:h-10",
+  lg: "h-12 gap-2 px-5 text-button",
 };
 
 /** The single source of button styles (SubmitButton / ActionButton in ./client use it too). */
@@ -92,7 +93,7 @@ type IconBtnVariant = "ghost" | "secondary" | "tinted" | "onDark";
 const iconBtnVariants: Record<IconBtnVariant, string> = {
   ghost: "text-muted active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken [@media(hover:hover)]:hover:text-ink",
   secondary: `bg-pill text-ink ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
-  tinted: `bg-pill text-brand-600 dark:text-brand-400 ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
+  tinted: `bg-pill text-accent ${PILL_RING} active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken`,
   // legacy (v4 has no dark surfaces): same as ghost
   onDark: "text-muted active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken [@media(hover:hover)]:hover:text-ink",
 };
@@ -115,7 +116,7 @@ export function IconButton({
   className?: string;
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className">) {
   const cls = cn(
-    "relative inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,opacity] duration-press ease-out after:absolute after:content-[''] active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:pointer-events-none disabled:opacity-dim aria-disabled:opacity-dim",
+    "relative inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,opacity] duration-press ease-out after:absolute after:content-[''] active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-dim aria-disabled:opacity-dim",
     size === "md" ? "h-10 w-10 after:-inset-0.5" : "h-8 w-8 after:-inset-1.5",
     iconBtnVariants[variant],
     className,
@@ -144,7 +145,7 @@ export function MoreLink({ href, children, className }: { href: string; children
     <Link
       href={href}
       className={cn(
-        "relative inline-flex min-h-6 shrink-0 items-center whitespace-nowrap text-callout text-brand-600 transition-opacity duration-press after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-[''] active:opacity-50 active:duration-0 dark:text-brand-400 [@media(hover:hover)]:hover:underline [@media(hover:hover)]:hover:underline-offset-2",
+        "relative inline-flex min-h-6 shrink-0 items-center whitespace-nowrap text-callout text-accent transition-opacity duration-press after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-[''] active:opacity-50 active:duration-0 [@media(hover:hover)]:hover:underline [@media(hover:hover)]:hover:underline-offset-2",
         className,
       )}
     >
@@ -155,10 +156,10 @@ export function MoreLink({ href, children, className }: { href: string; children
 
 // ───────── Panels ─────────
 /**
- * A titled block. `variant="card"` (default): the title sits OUTSIDE, as an 18/24 bold section title (+ one grey
- * subline, an ⓘ `info` and header `actions`, usually `<MoreLink>`), over a bordered card (1px ring, radius 16, no
- * shadow) whose body pads 16 (`noPad` for lists / tables that run to its edges). `variant="bar"`: a grey `SectionBar`
- * (title, `actions` as its value, ⓘ) over a flat list on the page (no card). `id` is the anchor in both.
+ * A titled block. `variant="card"` (default): the title sits OUTSIDE, as a voice heading (20/24 caps, `.t-head`;
+ * + one grey subline, an ⓘ `info` and header `actions`, usually `<MoreLink>`), over a bordered card (1px ring, radius
+ * 16, no shadow) whose body pads 16 (`noPad` for lists / tables that run to its edges). `variant="bar"`: a ruled
+ * `SectionBar` (title, `actions` as its value, ⓘ) over a flat list on the page (no card). `id` is the anchor in both.
  */
 export function Panel({
   title,
@@ -211,8 +212,8 @@ export function Panel({
         <div className="min-w-0">
           {title && (
             <div className="flex min-h-6 min-w-0 items-center gap-1">
-              <h2 className="min-w-0 break-words text-title-2 text-ink">{title}</h2>
-              {info && <InfoButton title={infoTitle ?? (typeof title === "string" ? title : "About")}>{info}</InfoButton>}
+              <h2 className="min-w-0 break-words t-head text-ink">{title}</h2>
+              {info && <InfoButton title={infoTitle ?? (plainText(title) || "this section")}>{info}</InfoButton>}
             </div>
           )}
           {subtitle && <p className="text-callout text-muted">{subtitle}</p>}
@@ -242,10 +243,16 @@ function plainText(node: React.ReactNode): string | undefined {
   return undefined;
 }
 
+/** A kicker longer than this wraps at 360px (13px caps fill a 328px line at about 45 characters). */
+const KICKER_MAX = 45;
+
 /**
- * The page's large title (28/32 bold) with an optional caps `kicker` above, a grey `subtitle` under and `actions` at
- * the right (below on phones). It publishes the title (or `shortTitle`) and `context` to the phone top bar, which shows
- * them once the large title scrolls away.
+ * The page's head (Press Box): a 13/16 caps kicker (`.t-kicker`: the season line, a context line) over the page name
+ * — 38/40 italic caps, 48/50 from md (`.t-display`, at most two balanced lines) — with `actions` at the right (below on
+ * phones). `kicker` falls back to `subtitle`; a sentence-case sub-line under the name shows only when both are given.
+ * `info` puts an ⓘ beside a plain-text title (the explanation opens under the head). `nav` is the page's
+ * sub-navigation (a TabLinks / SegmentedLinks strip), always directly under the head. It publishes the title (or
+ * `shortTitle`) and `context` to the phone top bar, which shows them once the page name scrolls away.
  */
 export function PageHeader({
   title,
@@ -255,33 +262,98 @@ export function PageHeader({
   className,
   shortTitle,
   context,
+  info,
+  infoTitle,
+  nav,
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
   kicker?: React.ReactNode;
   className?: string;
-  /** a shorter title for the top bar ("Playoff Odds" → "Odds") */
+  /** a shorter title for the top bar ("Playoff Odds" → "Odds"); required when the title is not plain text */
   shortTitle?: React.ReactNode;
   /** what the top bar shows instead of the title once the page scrolls (Matchup: the live score) */
   context?: React.ReactNode;
+  /** "how this works" behind an ⓘ beside the title (the title stays plain text, so the top bar can show it) */
+  info?: React.ReactNode;
+  /** what the ⓘ explains (default: the title) */
+  infoTitle?: string;
+  /** the page's sub-navigation, rendered directly under the head (16px below the name). A `<TabLinks sticky>` is
+   *  rendered as the head's sibling (no wrapper box), so it can stick under the phone top bar. */
+  nav?: React.ReactNode;
 }) {
   const key = useId();
   const text = plainText(title);
-  return (
-    <div data-info-anchor="" className={cn("mb-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-3 sm:mb-6", className)}>
+  // a sticky strip needs the page column as its containing block, so it gets no wrapper around it
+  const navSticky = nav != null && isValidElement(nav) && Boolean((nav.props as { sticky?: boolean }).sticky);
+  const top = kicker ?? subtitle;
+  const sub = kicker != null && kicker !== false ? subtitle : null;
+  if (process.env.NODE_ENV !== "production") {
+    if (!text && shortTitle == null) console.warn("[PageHeader] the title has no plain text and no shortTitle: the phone top bar will show nothing once it scrolls.");
+    const k = plainText(top);
+    if (k && k.length > KICKER_MAX) console.warn(`[PageHeader] kicker over ${KICKER_MAX} characters wraps at 360px: "${k}"`);
+  }
+  const head = (
+    <div data-info-anchor="" className={cn("flex flex-wrap items-end justify-between gap-x-3 gap-y-3", nav && !navSticky ? null : cn("mb-4", className))}>
       <div className="min-w-0">
-        {kicker && <div className="eyebrow mb-1">{kicker}</div>}
-        <h1 data-large-title={key} className="break-words text-large-title tracking-[-0.015em] text-ink">
-          {title}
-        </h1>
-        {subtitle && <p className="mt-1 max-w-[70ch] text-callout text-muted">{subtitle}</p>}
+        {top != null && top !== false && top !== "" && <div className="t-kicker mb-1">{top}</div>}
+        {info ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 data-large-title={key} className="min-w-0 break-words t-display text-ink">
+              {title}
+            </h1>
+            <InfoButton title={infoTitle ?? (text || "this page")}>{info}</InfoButton>
+          </div>
+        ) : (
+          <h1 data-large-title={key} className="break-words t-display text-ink">
+            {title}
+          </h1>
+        )}
+        {sub != null && sub !== false && sub !== "" && <p className="mt-1 max-w-[70ch] text-callout text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
       {/* a rich title (a logo + TeamName) has no plain text: the bar then takes the short title */}
       <PublishShellContext title={text || shortTitle || undefined} shortTitle={shortTitle} context={context} largeTitleKey={key} />
     </div>
   );
+  if (!nav) return head;
+  if (navSticky)
+    return (
+      <>
+        {head}
+        {nav}
+      </>
+    );
+  return (
+    <div className={cn("mb-4", className)}>
+      {head}
+      <div className="mt-4 min-w-0">{nav}</div>
+    </div>
+  );
+}
+
+/**
+ * Where a reading-width page sits inside the shell's 1400px column. The owner's call (I-019): "mx-auto" centres it
+ * (the look most reading pages had), "" aligns it left with the shell's content edge.
+ */
+const READING_ALIGN = "mx-auto";
+
+/**
+ * The page's frame (I-019): one of two widths instead of one-off containers. `full` (default): the shell's 1400px
+ * column, for boards, tables and two-column pages. `reading`: 768px, for a list, a form or an article (settings,
+ * notifications, rules, recaps). Wrap the whole page in it, PageHeader included, so the frame never jumps.
+ */
+export function PageFrame({
+  width = "full",
+  children,
+  className,
+}: {
+  width?: "full" | "reading";
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("w-full min-w-0", width === "reading" ? cn("max-w-3xl", READING_ALIGN) : "mx-auto max-w-[1400px]", className)}>{children}</div>;
 }
 
 /** Small uppercase heading for a group inside a card or above a list (optional right-side slot). */
@@ -301,8 +373,8 @@ export type BadgeTone = Tone;
 const BADGE_TONE: Record<Tone, string> = {
   neutral: "bg-sunken text-muted",
   faint: "bg-sunken text-muted",
-  brand: "bg-sunken text-brand-600 dark:text-brand-400",
-  accent: "bg-sunken text-brand-600 dark:text-brand-400",
+  brand: "bg-sunken text-accent",
+  accent: "bg-sunken text-accent",
   gold: "bg-sunken text-ink",
   green: "bg-sunken text-win",
   win: "bg-sunken text-win",
@@ -313,13 +385,14 @@ const BADGE_TONE: Record<Tone, string> = {
   purple: "bg-sunken text-pos-te",
   live: "bg-live-fill text-white",
 };
-// status pill: the 6px dot's colour
+// status pill: the 6px dot's colour (gold stays on trophy glyphs: a "gold" pill draws the neutral dot; pass `icon`
+// for a trophy)
 const STATUS_DOT: Record<Tone, string> = {
   neutral: "bg-faint",
   faint: "bg-faint",
-  brand: "bg-brand-600 dark:bg-brand-400",
-  accent: "bg-brand-600 dark:bg-brand-400",
-  gold: "bg-gold",
+  brand: "bg-accent",
+  accent: "bg-accent",
+  gold: "bg-faint",
   green: "bg-win",
   win: "bg-win",
   red: "bg-loss",
@@ -343,8 +416,9 @@ export function statusTone(status: string | null | undefined): Tone {
 
 /**
  * Badge. Default: a small grey capsule (10/13) with the word in the tone's ink (`live` = the red fill).
- * `variant="status"`: the status pill — a 20px grey capsule, a 6px dot in the tone's colour and the word in the caps
- * label face (COMPLETED · PROPOSED · VETOED …; `statusTone()` maps a state to its tone). `live` pulses.
+ * `variant="status"`: the status pill — a 20px grey capsule, a 6px dot in the tone's colour and the word as a
+ * stand-alone caps label in the voice (COMPLETED · PROPOSED · VETOED …; `statusTone()` maps a state to its tone).
+ * `live` pulses. Upright and untransformed inside a leaning title.
  */
 export function Badge({
   tone = "neutral",
@@ -352,22 +426,25 @@ export function Badge({
   className,
   children,
   title,
+  icon,
 }: {
   tone?: Tone;
   variant?: "default" | "status";
   className?: string;
   children: React.ReactNode;
   title?: string;
+  /** status pill: a glyph drawn in place of the dot (a gold trophy for "Champion": gold stays on trophy glyphs) */
+  icon?: React.ReactNode;
 }) {
   if (variant === "status")
     return (
-      <span title={title} className={cn("inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sunken px-2 font-label text-label uppercase text-muted", className)}>
-        {tone === "live" ? <LiveDot /> : <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />}
+      <span title={title} className={cn("inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sunken px-2 font-voice text-label uppercase not-italic tracking-label text-muted", className)}>
+        {icon ?? (tone === "live" ? <LiveDot /> : <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />)}
         {children}
       </span>
     );
   return (
-    <span title={title} className={cn("inline-flex h-4 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-badge", BADGE_TONE[tone], className)}>
+    <span title={title} className={cn("inline-flex h-4 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-badge not-italic", BADGE_TONE[tone], className)}>
       {children}
     </span>
   );
@@ -454,13 +531,17 @@ export function GameStatus({ status, label, className }: { status: string; label
 
 // ───────── Chips & segmented controls ─────────
 /**
- * The v4 chip: a 32px grey block, radius 6, 14/20 label (sm: 28px, 12/16); the selected chip is the blue fill. A 44px
- * hit area. Use on client <button>s; `<Chip>` renders links / static chips.
+ * The chip: a 32px grey block, radius 6, a caps label in the voice (15/20 600; sm: 28px, 13/16); the selected chip is
+ * the blue fill. A 44px hit area. `name`: a chip that carries a person, a team or a search term keeps Figtree as
+ * written (14/20 500). Use on client <button>s; `<Chip>` renders links / static chips. Jump-link rows (section
+ * anchors) are chips too; tabs and switches are not (TabLinks / SegmentedLinks / SegmentedControl).
  */
-export function chipClass(active = false, size: "sm" | "md" = "md", className?: string) {
+export function chipClass(active = false, size: "sm" | "md" = "md", className?: string, opts?: { name?: boolean }) {
   return cn(
-    "relative inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-chip font-medium transition-[background-color,color] duration-press ease-out active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1",
-    size === "md" ? "min-h-8 px-2.5 text-sm leading-5" : "min-h-7 min-w-7 px-2 text-xs leading-4",
+    "relative inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-chip transition-[background-color,color] duration-press ease-out active:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
+    opts?.name
+      ? cn("font-sans font-medium normal-case tracking-normal", size === "md" ? "min-h-8 px-2.5 text-callout" : "min-h-7 min-w-7 px-2 text-footnote")
+      : cn("font-voice uppercase", size === "md" ? "min-h-8 px-2.5 text-chip" : "min-h-7 min-w-7 px-2 text-chip-sm"),
     size === "md" ? HIT_44 : "after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
     active ? "bg-brand-600 text-white active:bg-brand-700" : "bg-sunken text-ink active:bg-pressed-fill [@media(hover:hover)]:hover:bg-track",
     className,
@@ -474,6 +555,7 @@ export function Chip({
   icon,
   children,
   size = "md",
+  name,
   className,
   title,
   scroll,
@@ -484,6 +566,8 @@ export function Chip({
   icon?: React.ReactNode;
   children: React.ReactNode;
   size?: "sm" | "md";
+  /** the chip carries a person, a team or a search term: Figtree as written, not voice caps */
+  name?: boolean;
   className?: string;
   title?: string;
   /** passed to next/link (false keeps the scroll position when the chip only changes a filter) */
@@ -494,30 +578,37 @@ export function Chip({
       {icon}
       {children}
       {count != null && count !== "" && (
-        <span className={cn("numeral inline-grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-xs font-bold leading-[18px]", active ? "bg-white/20 text-white" : "bg-track text-muted")}>{count}</span>
+        <span className={cn("t-figure inline-grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-count", active ? "bg-white/20 text-white" : "bg-track text-muted")}>{count}</span>
       )}
     </>
   );
   if (href)
     return (
-      <Link href={href} scroll={scroll} title={title} aria-current={active ? "page" : undefined} data-active={active || undefined} className={chipClass(active, size, className)}>
+      <Link href={href} scroll={scroll} title={title} aria-current={active ? "page" : undefined} data-active={active || undefined} className={chipClass(active, size, className, { name })}>
         {inner}
       </Link>
     );
   return (
-    <span title={title} data-active={active || undefined} className={chipClass(active, size, cn("after:hidden", className))}>
+    <span title={title} data-active={active || undefined} className={chipClass(active, size, cn("after:hidden", className), { name })}>
       {inner}
     </span>
   );
 }
 
 type SegOption = { key: string; label: React.ReactNode; href: string; title?: string };
+/** Tabs (`tabs`): the 40px underline strip — sub-pages and views of one page. Switches (`switch`): the 32px capsule —
+ *  a value or filter inside a view (a second control under a strip is always a switch). */
+export type SegVariant = "tabs" | "switch";
 
-/** The link segmented control. `fill`: fit its labels, fill the row, or fill the row on phones only. */
+// a sticky strip sits under the phone top bar; globals.css then moves the sticky section bars down by its height
+const STRIP_STICKY = "max-md:sticky max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:z-sticky max-md:bg-panel";
+
+/** The link tab strip / switch. `fill`: fit its labels, fill the row, or fill the row on phones only. */
 function SegmentedNav({
   options,
   active,
   fill,
+  variant = "tabs",
   className,
   ariaLabel,
   scroll,
@@ -525,15 +616,17 @@ function SegmentedNav({
   options: SegOption[];
   active: string;
   fill: "fit" | "full" | "phone";
+  variant?: SegVariant;
   className?: string;
   ariaLabel?: string;
   scroll?: boolean;
 }) {
+  const sw = variant === "switch";
   return (
     <div className={cn("flex min-w-0", fill === "full" ? "w-full" : fill === "phone" ? "w-full sm:w-fit sm:max-w-full" : "w-fit max-w-full", className)}>
-      {/* the scroller pads 6px above and below so each 28px segment keeps its 44px hit area unclipped */}
+      {/* the scroller pads 6px above and below so each item keeps its 44px hit area unclipped */}
       <ScrollRow as="nav" snap={false} aria-label={ariaLabel} className="-my-1.5 min-w-0 flex-1 py-1.5">
-        <div className={cn("segmented", fill === "full" && "flex w-max min-w-full", fill === "phone" && "flex w-max min-w-full sm:inline-flex sm:min-w-0")}>
+        <div className={cn("segmented", sw && "segmented-switch", fill === "full" && "flex w-max min-w-full", fill === "phone" && "flex w-max min-w-full sm:inline-flex sm:min-w-0")}>
           {options.map((o) => (
             <Link
               key={o.key}
@@ -541,7 +634,13 @@ function SegmentedNav({
               scroll={scroll}
               title={o.title}
               aria-current={o.key === active ? "page" : undefined}
-              className={cn("segmented-item relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']", fill === "full" && "flex-1", fill === "phone" && "flex-1 sm:flex-none")}
+              className={cn(
+                "segmented-item relative after:absolute after:inset-x-0 after:content-['']",
+                // a 28px switch item grows 8px each way to 44; a 40px tab 2px each way
+                sw ? "after:-inset-y-2" : "after:-inset-y-0.5",
+                fill === "full" && "flex-1",
+                fill === "phone" && "flex-1 sm:flex-none",
+              )}
             >
               {o.label}
             </Link>
@@ -553,14 +652,16 @@ function SegmentedNav({
 }
 
 /**
- * Segmented control driven by links (URL state, server friendly): a 32px grey track, the selected option a white
- * thumb with an ink label, each option a 44px hit area. `full` stretches it to the container width. Scrolls sideways
- * if it ever runs out of room.
+ * Tabs or a switch driven by links (URL state, server friendly). `variant="tabs"` (default): the 40px underline strip
+ * (caps 14/16, the selected tab ink over a 3px accent underline); `variant="switch"`: the 32px capsule (a grey track,
+ * the selected option a white thumb, caps 13/16). Each option has a 44px hit area. `full` stretches it to the
+ * container width. Scrolls sideways (with a 24px edge fade) if it ever runs out of room.
  */
 export function SegmentedLinks({
   options,
   active,
   full,
+  variant = "tabs",
   className,
   ariaLabel,
   scroll,
@@ -568,34 +669,49 @@ export function SegmentedLinks({
   options: SegOption[];
   active: string;
   full?: boolean;
+  variant?: SegVariant;
   className?: string;
   ariaLabel?: string;
   scroll?: boolean;
 }) {
-  return <SegmentedNav options={options} active={active} fill={full ? "full" : "fit"} className={className} ariaLabel={ariaLabel} scroll={scroll} />;
+  return <SegmentedNav options={options} active={active} fill={full ? "full" : "fit"} variant={variant} className={className} ariaLabel={ariaLabel} scroll={scroll} />;
 }
 
 /**
- * Link-based section tabs (server friendly). Pass `active` as the current key. Up to 4 tabs whose labels fit a 360px
- * phone (`segmentedFits`, @/lib/ui/segmented): a segmented control (full width on phones); more, or longer labels: a
- * sideways-scrolling row of chips (the active one blue, scrolled into view). Every tab passed is shown. `variant` is
- * accepted for older call sites; the tabs decide the look.
+ * Link-based section tabs (server friendly). Pass `active` as the current key. `variant="tabs"` (default): the
+ * underline strip — up to 4 tabs whose labels fit a 360px phone (`segmentedFits`, @/lib/ui/segmented) share the
+ * phone's width; more, or longer labels, keep their own widths and scroll sideways (24px edge fade, the active tab
+ * scrolled into view). `variant="switch"`: the capsule while the labels fit a phone, else a row of chips. Every tab
+ * passed is shown. ("underline" / "segmented" are the older names of tabs / switch.) `sticky`: the strip sticks under
+ * the phone top bar (sticky section bars then stick below it). Put it in PageHeader's `nav`, or directly under it.
  */
 export function TabLinks({
   tabs,
   active,
   className,
-  variant: _variant = "underline",
+  variant = "tabs",
+  sticky,
+  ariaLabel,
 }: {
   tabs: { key: string; label: React.ReactNode; href: string }[];
   active: string;
   className?: string;
-  variant?: "underline" | "segmented";
+  variant?: SegVariant | "underline" | "segmented";
+  sticky?: boolean;
+  ariaLabel?: string;
 }) {
-  if (segmentedFits(tabs.map((t) => t.label))) return <SegmentedNav options={tabs} active={active} fill="phone" className={cn("mb-3", className)} />;
+  const v: SegVariant = variant === "switch" || variant === "segmented" ? "switch" : "tabs";
+  const fits = segmentedFits(tabs.map((t) => t.label), v);
+  const wrap = cn("mb-4", sticky && STRIP_STICKY, className);
+  if (v === "tabs" || fits)
+    return (
+      <div data-sticky-subnav={sticky ? "" : undefined} className={cn("min-w-0", wrap)}>
+        <SegmentedNav options={tabs} active={active} fill={fits ? "phone" : "fit"} variant={v} ariaLabel={ariaLabel} />
+      </div>
+    );
   return (
-    <div className={cn("mb-3 min-w-0", className)}>
-      <ScrollRow as="nav" className="-my-1.5 gap-2 py-1.5">
+    <div data-sticky-subnav={sticky ? "" : undefined} className={cn("min-w-0", wrap)}>
+      <ScrollRow as="nav" aria-label={ariaLabel} className="-my-1.5 gap-2 py-1.5">
         {tabs.map((t) => (
           <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined} className={chipClass(t.key === active)}>
             {t.label}
@@ -607,12 +723,12 @@ export function TabLinks({
 }
 
 // ───────── Numbers & live data ─────────
-// Scores are Saira Extra Condensed 800 (narrow, so a 20px score sits where a 15px one did)
+// Scores are Saira Extra Condensed 800 (narrow, so a 22px score sits where a 15px one did): sm = row points 22/24,
+// md = 29/32, lg = the matchup header's 40/42 (48/50 from md)
 const SCORE_SIZES = {
   sm: "font-score text-score-row",
   md: "font-score text-score",
-  lg: "font-score text-[40px] leading-[44px] font-extrabold sm:text-[48px] sm:leading-[52px]",
-  xl: "font-score text-[52px] leading-[56px] font-extrabold sm:text-[60px] sm:leading-[64px]",
+  lg: "font-score text-score-lg md:text-score-xl",
 } as const;
 
 /** Big tabular score / stat figure (the signature numeral). `dim` for the trailing side. */
@@ -722,12 +838,13 @@ export function Skeleton({ className, circle }: { className?: string; circle?: b
   return <span aria-hidden className={cn("skeleton block", circle && "rounded-full", className)} />;
 }
 
+// gold stays on trophy glyphs: a "gold" meter draws the brand bar
 const METER_TONES = {
-  brand: "bg-brand-600 dark:bg-brand-400",
+  brand: "bg-accent",
   good: "bg-win-bar",
   warn: "bg-warn",
   bad: "bg-loss",
-  gold: "bg-gold",
+  gold: "bg-accent",
   neutral: "bg-win-trail",
 } as const;
 
@@ -789,14 +906,15 @@ export function SheetGrabber({ className }: { className?: string }) {
 
 /** Row classes for <Dropdown> menus (links and buttons): 44px rows, 14/20, a grey press. */
 export const menuItemClass =
-  "flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left text-sm leading-5 font-medium text-ink transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken [&>svg]:shrink-0 [&>svg]:text-muted";
+  "flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left text-callout text-ink transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken [&>svg]:shrink-0 [&>svg]:text-muted";
 /** A non-interactive caption row at the top of a <Dropdown> menu. */
-export const menuLabelClass = "mx-1.5 mb-1 border-b border-line px-3 pb-2 pt-1.5 text-xs leading-4 text-muted";
+export const menuLabelClass = "mx-1.5 mb-1 border-b border-line px-3 pb-2 pt-1.5 text-footnote text-muted";
 
 // ───────── Lists ─────────
 /**
- * A list of `<ListRow>`s with an optional section title (18/24, `right` slot) and a footnote. Phones: flat rows on the
- * page, hairlines from margin to margin, no card. From sm: a bordered card with the hairlines inset 16.
+ * A list of `<ListRow>`s with an optional section title (a voice heading, 20/24 caps `.t-head`; `right` slot) and a
+ * footnote. Phones: flat rows on the page, hairlines from margin to margin, no card. From sm: a bordered card with the
+ * hairlines inset 16.
  */
 export function ListGroup({
   title,
@@ -817,7 +935,7 @@ export function ListGroup({
     <section className={className}>
       {title && (
         <div data-info-anchor="" className="mb-2.5 flex min-h-6 items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate text-title-2 text-ink">{title}</h2>
+          <h2 className="min-w-0 truncate t-head text-ink">{title}</h2>
           {right && <div className="flex shrink-0 items-center gap-2 text-callout text-muted">{right}</div>}
         </div>
       )}
@@ -967,12 +1085,12 @@ export function ButtonCard({
         <span className={cn(titleCls, "flex-1 text-button")}>{title}</span>
       )}
       {detail != null && detail !== false && <span className="numeral min-w-0 max-w-[50%] shrink truncate text-callout text-muted">{detail}</span>}
-      {checked === true && <Icon name="check" size={17} className="text-brand-600 dark:text-brand-400" />}
+      {checked === true && <Icon name="check" size={17} className="text-accent" />}
       {checked === undefined && href && <Icon name="chevronRight" size={13} className="text-faint" />}
     </>
   );
   const cls = cn(
-    "relative flex w-full items-center gap-2 rounded-bcard bg-raised px-4 py-2 text-left shadow-bcard transition-colors duration-press focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
+    "relative flex w-full items-center gap-2 rounded-bcard bg-raised px-4 py-2 text-left shadow-bcard transition-colors duration-press focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
     two ? "min-h-16 gap-3" : "min-h-12",
     (href || onClick || type === "submit") && "active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken",
     disabled && "pointer-events-none opacity-dim",
@@ -1003,13 +1121,14 @@ export function ButtonStack({ children, className, label }: { children: React.Re
 }
 
 // ───────── Quiet blocks ─────────
-/** A grey message box (radius 28, the fill grey, 16 padding): a news blurb, a reversed trade's reason. */
+/** A grey message box (radius 28, the fill grey, 16 padding): a news blurb, a reversed trade's reason. The title is a
+ *  compact caps head in the voice (14/16, `.t-sbar-sm`). */
 export function GreyBox({ children, title, icon, className }: { children: React.ReactNode; title?: React.ReactNode; icon?: React.ReactNode; className?: string }) {
   const head = title != null || icon != null;
   return (
     <div className={cn("rounded-box bg-sunken p-4 text-body text-article", className)}>
       {head && (
-        <div className="flex min-h-6 items-center gap-2 text-sbar text-article">
+        <div className="flex min-h-6 items-center gap-2 t-sbar-sm text-article">
           {icon && <span className="flex shrink-0 items-center text-muted [&>svg]:h-5 [&>svg]:w-5">{icon}</span>}
           {title}
         </div>
@@ -1091,21 +1210,134 @@ export function EmptyState({
   );
 }
 
-/** One number in a grey tile: a caps label over an 18/24 bold value (+ one grey line). */
-export function StatTile({ label, value, sub, className, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; className?: string; tone?: "good" | "bad" | "neutral" }) {
+/**
+ * One number in a grey tile: a caps label (`.t-label`) over a readout figure (`.t-figure`, 28/30) (+ one grey line).
+ * `size="md"`: a 16/20 figure, for a word, a date or a long value ("On Demand", "3 of 25"); without `size` a value that
+ * is not a short figure takes it, so a word never breaks inside a narrow tile.
+ */
+export function StatTile({
+  label,
+  value,
+  sub,
+  className,
+  tone,
+  size,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  className?: string;
+  tone?: "good" | "bad" | "neutral";
+  size?: "lg" | "md";
+}) {
+  const md = (size ?? (summaryValueIsWide(value, 3) ? "md" : "lg")) === "md";
   return (
     <div className={cn("min-w-0 rounded-tile bg-sunken px-3 py-2.5", className)}>
-      <div className="truncate font-label text-label uppercase text-muted">{label}</div>
-      <div className={cn("numeral mt-0.5 whitespace-normal break-words text-title-2 text-ink", tone === "good" && "text-win", tone === "bad" && "text-loss")}>{value}</div>
+      <div className="truncate t-label text-muted">{label}</div>
+      <div className={cn("t-figure mt-0.5 whitespace-normal break-words text-ink", md ? "text-figure-md" : "text-figure-lg", tone === "good" && "text-win", tone === "bad" && "text-loss")}>{value}</div>
       {sub && <div className="mt-0.5 text-footnote text-muted">{sub}</div>}
     </div>
   );
 }
 
+// ───────── Crests (Press Box P7) ─────────
+/** Saira Extra Condensed 800 advance widths in em (A–Z then 0–9, measured); any other character counts 0.42. */
+const CREST_GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const CREST_EM = [
+  0.425, 0.409, 0.323, 0.416, 0.342, 0.317, 0.41, 0.435, 0.216, 0.258, 0.414, 0.312, 0.623, 0.439, 0.42, 0.404, 0.42, 0.42, 0.369, 0.351, 0.425, 0.412, 0.662,
+  0.427, 0.396, 0.367, 0.398, 0.277, 0.383, 0.367, 0.393, 0.383, 0.391, 0.358, 0.404, 0.391,
+];
+/** Figtree 700 advance widths in em for initials: M and W run wide, I narrow, the rest at most about 0.79. */
+const INITIAL_EM: Record<string, number> = { M: 0.86, W: 0.99, I: 0.29, J: 0.56, L: 0.54, F: 0.56 };
+/** Disc → letter size (Saira 800, about 0.4 × the disc): ≤ 30 → 12, then interpolated; × 0.39 above 64. */
+const CREST_STEPS: readonly (readonly [number, number])[] = [
+  [30, 12],
+  [32, 13],
+  [36, 14],
+  [40, 16],
+  [44, 17],
+  [48, 19],
+  [56, 22],
+  [64, 25],
+];
+/** Crest and initial letters never render under this size. */
+export const CREST_MIN_FONT = 12;
+/** A team crest under this disc size shows no letters (the team's code or name sits beside it, or the disc grows). */
+export const CREST_MIN_DISC = 24;
+/** Letters may fill this share of the disc's width. */
+const CREST_ROOM = 0.82;
+
+const half = (n: number) => Math.floor(n * 2) / 2;
+
+/** The letter size the ladder gives a disc (before any wide-glyph fit). */
+export function crestStep(size: number): number {
+  if (size <= CREST_STEPS[0]![0]) return CREST_MIN_FONT;
+  const last = CREST_STEPS[CREST_STEPS.length - 1]!;
+  if (size >= last[0]) return size === last[0] ? last[1] : half(size * 0.39);
+  let i = 0;
+  while (CREST_STEPS[i + 1]![0] < size) i++;
+  const [s0, f0] = CREST_STEPS[i]!;
+  const [s1, f1] = CREST_STEPS[i + 1]!;
+  return half(f0 + ((size - s0) * (f1 - f0)) / (s1 - s0));
+}
+
+function crestEm(letters: string, tracking: number): number {
+  let em = 0;
+  for (const ch of letters) {
+    const i = CREST_GLYPHS.indexOf(ch);
+    em += (i >= 0 ? CREST_EM[i]! : 0.42) + tracking;
+  }
+  return em;
+}
+
+function initialsEm(letters: string): number {
+  let em = 0;
+  for (const ch of letters) em += INITIAL_EM[ch] ?? 0.79;
+  return em;
+}
+
+/** Fit `text` in `room` px from `step` px: shrink, but never under 12px; drop letters from the end (down to `min`). */
+function fitLetters(text: string, step: number, room: number, emOf: (s: string) => number, min: number): { letters: string; fontSize: number } {
+  let letters = text;
+  for (;;) {
+    const em = emOf(letters);
+    if (em * step <= room) return { letters, fontSize: step };
+    const fit = half(room / em);
+    if (fit >= CREST_MIN_FONT) return { letters, fontSize: fit };
+    if (letters.length <= min) return { letters, fontSize: CREST_MIN_FONT };
+    letters = letters.slice(0, -1);
+  }
+}
+
+/**
+ * A team crest's letters (Press Box P7): Saira Extra Condensed 800 at the `crestStep` size (about 0.4 × the disc;
+ * 24 → 12, 40 → 16, 64 → 25), tracked 0.02em above 30px. Letters wider than 0.82 × the disc ('MMWW', 'WWW') shrink
+ * to fit but never under 12px: before that a letter is dropped from the end (to two at least). Under 24px the disc
+ * shows no letters. `tracking` is in em.
+ */
+export function monogramFont(size: number, label: string): { letters: string; fontSize: number; tracking: number } {
+  const text = label.trim().toUpperCase().slice(0, 4);
+  if (size < CREST_MIN_DISC || !text) return { letters: "", fontSize: 0, tracking: 0 };
+  const tracking = size <= 30 ? 0 : 0.02;
+  return { ...fitLetters(text, crestStep(size), size * CREST_ROOM, (l) => crestEm(l, tracking), 2), tracking };
+}
+
+/** A person's initials on the same ladder (Figtree 700, never under 12px; one initial when two do not fit). */
+export function avatarFont(size: number, initials: string): { letters: string; fontSize: number } {
+  const text = initials.slice(0, 2);
+  if (!text) return { letters: "", fontSize: 0 };
+  const out = fitLetters(text, crestStep(size), size * CREST_ROOM, initialsEm, 1);
+  // a disc too small for even one 12px initial stays plain
+  return initialsEm(out.letters) * out.fontSize <= size * CREST_ROOM ? out : { letters: "", fontSize: 0 };
+}
+
 // ───────── Identity ─────────
 const DISC_RING = "outline outline-[0.5px] -outline-offset-[0.5px] outline-black/[0.08] dark:outline-white/10";
 
-/** A person's photo, else (also when the image fails to load: a deleted or lost upload) their initials in a grey disc. */
+/**
+ * A person's photo, else (also when the image fails to load: a deleted or lost upload) their initials in a grey disc,
+ * on the crest ladder (`avatarFont`: never under 12px; one initial on a small disc).
+ */
 export function Avatar({ name, src, size = 32, className }: { name: string; src?: string | null; size?: number; className?: string }) {
   const initials = name
     .split(/\s+/)
@@ -1113,9 +1345,17 @@ export function Avatar({ name, src, size = 32, className }: { name: string; src?
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join("");
+  const face = avatarFont(size, initials);
   const disc = (
-    <span className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full bg-track font-bold text-ink", className)} style={{ width: size, height: size, fontSize: Math.max(10, size * 0.38) }}>
-      {initials}
+    <span
+      role={face.letters ? undefined : "img"}
+      aria-label={face.letters ? undefined : name}
+      // the full name on hover when the disc shows fewer letters than the initials
+      title={face.letters.length < initials.length ? name : undefined}
+      className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full bg-track font-bold text-ink", className)}
+      style={{ width: size, height: size, fontSize: face.letters ? face.fontSize : undefined }}
+    >
+      {face.letters}
     </span>
   );
   if (src) return <FallbackImg src={src} alt={name} className={cn("shrink-0 rounded-full object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={disc} />;
@@ -1124,42 +1364,33 @@ export function Avatar({ name, src, size = 32, className }: { name: string; src?
 
 export type TeamLike = { name: string; abbrev?: string | null; logoUrl?: string | null; primaryColor?: string | null; secondaryColor?: string | null };
 
-/** Monogram letter size by disc: 64 → 18, 48 → 14, 40 → 12, 32 → 10, 24 → 9 (in between: interpolated). */
-function monogramFont(size: number, letters: number): number {
-  const steps: [number, number][] = [
-    [24, 9],
-    [32, 10],
-    [40, 12],
-    [48, 14],
-    [64, 18],
-  ];
-  let f: number;
-  if (size <= 24) f = Math.max(7, (size * 9) / 24);
-  else if (size >= 64) f = (size * 18) / 64;
-  else {
-    let i = 0;
-    while (steps[i + 1]![0] < size) i++;
-    const [s0, f0] = steps[i]!;
-    const [s1, f1] = steps[i + 1]!;
-    f = f0 + ((size - s0) * (f1 - f0)) / (s1 - s0);
-  }
-  if (letters >= 4) f *= 0.85;
-  return Math.max(7, Math.round(f * 2) / 2);
-}
-
 /**
  * Fantasy team logo: the uploaded logo, else (also when the image fails to load: a deleted or lost upload) a round
- * monogram disc — the team colour muted until its white letters pass 4.5:1 (`teamMonogramFill`). Always round in v4
- * (`round` is kept for older call sites).
+ * crest — the team colour muted until its white letters pass 4.5:1 (`teamMonogramFill`), the code in Saira 800 sized
+ * by `monogramFont` (never under 12px). Under 24px the crest has no letters (the code or name sits beside it; where
+ * the disc is the only identity, use 24px or more); it still names the team to screen readers and on hover. Use the
+ * sizes 24 / 32 / 40 / 48 / 64. Always round (`round` is kept for older call sites).
  */
-export function TeamLogo({ team, size = 32, className, round: _round }: { team: TeamLike; size?: number; className?: string; /** kept: every logo is round in v4 */ round?: boolean }) {
-  const label = (team.abbrev || team.name.slice(0, 3)).toUpperCase().slice(0, 4);
+export function TeamLogo({ team, size = 32, className, round: _round }: { team: TeamLike; size?: number; className?: string; /** kept: every logo is round */ round?: boolean }) {
+  const label = (team.abbrev || team.name.slice(0, 3)).trim().toUpperCase().slice(0, 4);
+  const crest = monogramFont(size, label);
+  const lettered = crest.letters !== "";
   const monogram = (
     <span
-      className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-sans font-bold leading-none tracking-[-0.01em] text-white", DISC_RING, className)}
-      style={{ width: size, height: size, fontSize: monogramFont(size, label.length), background: teamMonogramFill(team.primaryColor) }}
+      role={lettered ? undefined : "img"}
+      aria-label={lettered ? undefined : team.name}
+      // the team on hover when the disc shows no letters or fewer than its code
+      title={crest.letters.length < label.length ? team.name : undefined}
+      className={cn("inline-flex shrink-0 select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-full font-score font-extrabold leading-none text-white", DISC_RING, className)}
+      style={{
+        width: size,
+        height: size,
+        fontSize: lettered ? crest.fontSize : undefined,
+        letterSpacing: lettered && crest.tracking ? `${crest.tracking}em` : undefined,
+        background: teamMonogramFill(team.primaryColor),
+      }}
     >
-      {label}
+      {crest.letters}
     </span>
   );
   if (team.logoUrl)
@@ -1292,7 +1523,7 @@ export function PlayerLink({
       {showHeadshot && <PlayerHeadshot player={player} size={size} />}
       <span className="min-w-0">
         <span className="flex items-center gap-1">
-          <Link href={`/players/${player.id}`} title={player.fullName} className="truncate font-bold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400">
+          <Link href={`/players/${player.id}`} title={player.fullName} className="truncate font-bold text-ink hover:text-accent hover:underline">
             {player.fullName}
           </Link>
           <InjuryTag status={player.injuryStatus} />
@@ -1323,7 +1554,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 }
 
 const ALERT_INK = {
-  info: "text-brand-600 dark:text-brand-400",
+  info: "text-accent",
   warn: "text-warn",
   error: "text-loss",
   success: "text-win",

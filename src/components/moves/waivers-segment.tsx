@@ -1,15 +1,18 @@
 // Moves › Waivers (spec-moves §2.4, §2.7, §2.13; plan §6.4 S4-C). Server component.
 //   search field + position control (both narrow every player list here and their counts; URL ?q= / ?pos=)
+//   Your Claims      re-rank, edit bid, change drop, cancel (ClaimsSection): first while claims are pending, else after
+//                    Free Agents (I-088)
 //   Free Agents      players on no league roster (default: free agents + the waiver wire) by this week's projection, with
 //                    the old Players page's acquire filters as pills (Available · NFL Team · Health · Rookies · Sort);
-//                    the ⊕ adds, or claims with a bid when he's on waivers; then the Search Free Agents card (the sheet)
-//   Your Claims      re-rank, edit bid, change drop, cancel (ClaimsSection)
+//                    the ⊕ adds, or claims with a bid when he's on waivers. The in-page search, Show More and one See All
+//                    are the ways in (I-089); the Search Free Agents sheet opens only from the empty states.
 //   Watching         only while a watched player is in the filtered list
-//   On Waivers Now   the league's waiver wire, soonest to clear first ("Waivers · Clears Wed")
-//   Rostered Players every rostered player by this week's projection, with his owner (40 shown, See All → Research)
+//   On Waivers Now   the league's waiver wire, soonest to clear first, each row "Dropped by ABBR · clears <time>" (the
+//                    one home of the waiver wire: /waivers points here, I-079)
+//   Rostered Players every rostered player by this week's projection, with his owner (5 shown, Show More up to 40, See
+//                    All → Stats)
 import Link from "next/link";
 import type { PillDef } from "@/components/research/filter-pills";
-import { BarCount } from "@/components/research/bits";
 import { choicePill, teamPill } from "@/components/research/pill-defs";
 import { PlayerDataRow, type PlayerRowCol } from "@/components/players/player-row";
 import { WatchStar } from "@/components/players/player-actions";
@@ -22,12 +25,12 @@ import { STATS_PATH, filtersToQuery, parsePlayerFilters, type PlayerFilters } fr
 import { nameMatchTier, positionWord, rawPositionsFor, searchPositionOptions, type PlayerRowData } from "@/lib/players/logic";
 import { loadRowDeps, playerRowsFor, searchPlayers } from "@/lib/players/search";
 import { loadClaimsPanel, loadPlayersOnWaivers } from "@/lib/waivers/data";
-import { sortSoonestToClear } from "@/lib/waivers/logic";
+import { fmtDateTime } from "@/lib/waivers/format";
+import { sortSoonestToClear, waiverOrderRelevant } from "@/lib/waivers/logic";
 import { fmtPoints } from "@/components/ui/fantasy";
-import { cn } from "@/lib/utils";
 import { ClaimsSection } from "./claims-section";
 import { FaFilterPills } from "./fa-filter-pills";
-import { SearchFaCard, SearchFaPill } from "./search-fa";
+import { SearchFaPill } from "./search-fa";
 import { WaiversControls } from "./waivers-controls";
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -43,6 +46,7 @@ const FA_SORTS = [
 ];
 const ROSTERED_SHOWN = 40;
 const FA_SHOWN = 5;
+const ROSTERED_FIRST = 5;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
@@ -114,6 +118,7 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
     playerRowsFor(ctx, rostered.slice(0, ROSTERED_SHOWN).map((p) => p.id), deps),
   ]);
   const stat = new Map(fa.rows.map((r) => [r.player.id, r]));
+  const wireBy = new Map(wireShown.map((w) => [w.player.id, w]));
   const faCols = (row: PlayerRowData): PlayerRowCol[] | "auto" => {
     if (f.sort !== "pts" && f.sort !== "avg") return "auto";
     const s = stat.get(row.id);
@@ -164,14 +169,23 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
     </>
   );
 
+  const fab = settings.waivers.type === "FAB";
+  const claimsFirst = !!claims && claims.claims.length > 0;
+  const claimsBlock = claims ? <ClaimsSection data={claims} season={ctx.season} /> : null;
+  // the footnote: what lives on /waivers ("Past results, every team's budget and the waiver order are on …")
+  const elsewhere = ["Past results", fab ? "every team\u2019s budget" : null, waiverOrderRelevant(settings) ? "the waiver order" : null].filter((x): x is string => !!x);
+  const elsewhereText = elsewhere.length > 1 ? `${elsewhere.slice(0, -1).join(", ")} and ${elsewhere[elsewhere.length - 1]}` : elsewhere[0];
+
   return (
     <div data-moves-body="waivers">
       <div className="sm:max-w-[560px]">
         <WaiversControls positions={positions} pos={f.pos} q={f.q} />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-2 lg:items-start">
-        <div className="min-w-0 space-y-4">
+      <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
+        <div className="min-w-0 space-y-6">
+          {claimsFirst && claimsBlock}
+
           <SectionBar id="free-agents" title="Free Agents" value={<BarTotal label={statusWord} value={fa.total.toLocaleString("en-US")} />} info={faInfo} infoTitle="Free Agents">
             <FaFilterPills pills={pills} className="mt-1" />
             {faRows.length ? (
@@ -188,14 +202,16 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
                 )}
               </>
             ) : (
-              <EmptyRow icon={<Icon name="magnifier" size={20} />} title="No Players Found" sub={f.q ? `No free agent${f.pos === "ALL" ? "" : ` ${positionWord(f.pos)}`} matches “${f.q}”.` : "No free agent matches these filters."} />
+              <EmptyRow
+                icon={<Icon name="magnifier" size={20} />}
+                title="No Players Found"
+                sub={f.q ? `No free agent${f.pos === "ALL" ? "" : ` ${positionWord(f.pos)}`} matches “${f.q}”.` : "No free agent matches these filters."}
+                action={<SearchFaPill positions={positions} />}
+              />
             )}
-            <div className="mt-2">
-              <SearchFaCard positions={positions} />
-            </div>
           </SectionBar>
 
-          {claims && <ClaimsSection data={claims} season={ctx.season} />}
+          {!claimsFirst && claimsBlock}
 
           {watchRows.length > 0 && (
             <SectionBar id="watching" title="Watching" value={<BarTotal label="Players" value={watchRows.length} />}>
@@ -208,7 +224,7 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
           )}
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-6">
           <SectionBar
             id="on-waivers"
             title="On Waivers Now"
@@ -223,9 +239,23 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
           >
             {wireRows.length ? (
               <ShowMore initial={5} moreLabel={wireRows.length > 5 ? `Show ${wireRows.length - 5} More` : undefined}>
-                {wireRows.map((r) => (
-                  <PlayerDataRow key={r.id} row={r} lead="acquire" bleed rowKey={`ow-${r.id}`} />
-                ))}
+                {wireRows.map((r) => {
+                  const o = wireBy.get(r.id);
+                  return (
+                    <PlayerDataRow
+                      key={r.id}
+                      row={r}
+                      lead="acquire"
+                      bleed
+                      rowKey={`ow-${r.id}`}
+                      line3={
+                        <span className="truncate text-muted">
+                          {o?.droppedBy ? `Dropped by ${o.droppedBy.abbrev} · ` : ""}clears {o ? fmtDateTime(o.clearsAt, tz) : "soon"}
+                        </span>
+                      }
+                    />
+                  );
+                })}
               </ShowMore>
             ) : (
               <EmptyRow
@@ -239,18 +269,18 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
           <SectionBar
             id="rostered"
             title="Rostered Players"
-            value={rostered.length ? <BarCount shown={Math.min(ROSTERED_SHOWN, rostered.length)} total={rostered.length} label="Players" /> : null}
+            value={rostered.length ? <BarTotal label="Players" value={rostered.length.toLocaleString("en-US")} /> : null}
             info={<p>Every player on a league roster, by this week&apos;s projection, with the team that has him. Tap a player for his card and a trade.</p>}
             infoTitle="Rostered Players"
           >
             {rosteredRows.length ? (
               <>
-                <div>
+                <ShowMore initial={ROSTERED_FIRST} moreLabel={rosteredRows.length > ROSTERED_FIRST ? `Show ${rosteredRows.length - ROSTERED_FIRST} More` : undefined}>
                   {rosteredRows.map((r) => (
                     <PlayerDataRow key={r.id} row={r} lead="none" bleed rowKey={`pl-${r.id}`} />
                   ))}
-                </div>
-                {rostered.length > ROSTERED_SHOWN && (
+                </ShowMore>
+                {rostered.length > ROSTERED_FIRST && (
                   <SeeAll href={`${STATS_PATH}${filtersToQuery({ ...f, status: "rostered", nfl: null, health: "all", rookies: false, page: 1 })}`}>
                     See All {rostered.length.toLocaleString("en-US")} in Stats <Icon name="chevronRight" size={12} />
                   </SeeAll>
@@ -267,10 +297,10 @@ export async function WaiversSegment({ ctx, sp }: { ctx: LeagueContext; sp: RawP
           </SectionBar>
         </div>
       </div>
-      <p className={cn("mt-6 text-center text-footnote text-muted")}>
-        Every pending claim, past result and team budget is on{" "}
-        <Link href="/waivers" className="text-brand-600 hover:underline dark:text-brand-400">
-          Waivers &amp; Budget
+      <p className="mt-8 text-center text-footnote text-muted">
+        {elsewhereText} are on{" "}
+        <Link href="/waivers" className="text-accent hover:underline">
+          {fab ? "Waivers & Budget" : "Waivers"}
         </Link>
         .
       </p>

@@ -1,20 +1,22 @@
-// Small shared pieces for the League / community pages (server-safe), design system v4:
-//   NumCol (a caps label over a bold number at a row's right: "HIGH / 214.84", "RECORD / 9–2"),
-//   KeyTiles (grey key tiles in one row: "SALARY CAP / $300"), FlatList (rows with full-width hairlines),
-//   DiscRow (a 40px disc · bold title (+ YOU / a caps tag) · one grey line · number columns, optionally a link),
-//   SectionNav (the in-page jump chips), ExpandRow (a row that opens in place), LeagueTabs (kept for older pages).
+// Small shared pieces for the League / community pages (server-safe), design system v4 + Press Box:
+//   NumCol (a caps label over a readout figure at a row's right: "HIGH / 214.84", "RECORD / 9–2"; the kit's
+//   RosterStat roles), KeyTiles (grey key tiles in one row: "SALARY CAP / $300"), FlatList (rows with full-width
+//   hairlines), DiscRow (a 40px disc · bold title (+ YOU / a caps tag) · one grey line · number columns, optionally a
+//   link), SectionNav (the in-page jump chips), ExpandRow (a row that opens in place). Records are `record()`
+//   (@/lib/utils): en dashes, "9–2".
 import Link from "next/link";
-import { Avatar, ResultPill as KitResultPill, TabLinks, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
+import { Avatar, ResultPill as KitResultPill, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
-/** A caps label over a bold number, right-aligned at a row's end ("HIGH / 214.84"). `wide` keeps 4-digit points. */
+/** A caps label over a readout figure, right-aligned at a row's end ("HIGH / 214.84"); the kit's stat-column roles
+ *  (`.t-label` over `.t-figure text-figure`, as RosterStat). `wide` keeps 4-digit points. */
 export function NumCol({ label, value, wide, className, tone }: { label: string; value: React.ReactNode; wide?: boolean; className?: string; tone?: "win" | "loss" | "muted" }) {
   return (
-    <span className={cn("flex shrink-0 flex-col items-end text-right", wide ? "min-w-[56px]" : "min-w-[44px]", className)}>
-      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
-      <span className={cn("numeral whitespace-nowrap text-headline", tone === "win" ? "text-win" : tone === "loss" ? "text-loss" : tone === "muted" ? "text-muted" : "text-ink")}>{value}</span>
+    <span className={cn("flex shrink-0 flex-col items-end text-right", wide ? "min-w-14" : "min-w-11", className)}>
+      <span className="whitespace-nowrap t-label text-muted">{label}</span>
+      <span className={cn("whitespace-nowrap t-figure text-figure", tone === "win" ? "text-win" : tone === "loss" ? "text-loss" : tone === "muted" ? "text-muted" : "text-ink")}>{value}</span>
     </span>
   );
 }
@@ -27,8 +29,10 @@ export function KeyTiles({ items, className }: { items: KeyTile[]; className?: s
     <dl className={cn("grid auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-bcard", className)}>
       {items.map((it) => (
         <div key={it.label} title={it.title} className="flex min-h-12 min-w-0 flex-col items-center justify-center bg-sunken px-1 py-1.5 text-center">
-          <dt className="max-w-full truncate font-label text-label uppercase text-muted">{it.label}</dt>
-          <dd className="numeral max-w-full truncate text-title-2 text-ink">{it.value}</dd>
+          {/* the caps label wraps to a second line instead of clipping ("WAIVER / BUDGET" in a 4-up row at 360px); the
+              figure keeps to the tile's foot (mt-auto), so a row's figures stay on one line when one label wraps */}
+          <dt className="max-w-full t-label text-muted [text-wrap:balance]">{it.label}</dt>
+          <dd className="mt-auto max-w-full truncate t-figure text-figure text-ink">{it.value}</dd>
           {it.sub != null && <dd className="max-w-full truncate text-footnote text-muted">{it.sub}</dd>}
         </div>
       ))}
@@ -80,7 +84,7 @@ export function DiscRow({
             {title}
           </span>
           {mine && <YouTag />}
-          {tag && <span className="ml-1.5 shrink-0 whitespace-nowrap font-label text-label uppercase text-muted">{tag}</span>}
+          {tag && <span className="ml-1.5 shrink-0 whitespace-nowrap t-label text-muted">{tag}</span>}
         </span>
         {sub != null && sub !== false && sub !== "" && <span className={cn("mt-0.5 block text-footnote text-muted", wrap ? "line-clamp-2" : "truncate")}>{sub}</span>}
       </span>
@@ -101,22 +105,6 @@ export function DiscRow({
 /** A 40px grey disc with a glyph (the Champions trophy, an award). */
 export function GlyphDisc({ children, className }: { children: React.ReactNode; className?: string }) {
   return <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken text-muted [&>svg]:h-5 [&>svg]:w-5", className)}>{children}</span>;
-}
-
-export function LeagueTabs({ active }: { active: "hub" | "managers" | "suggestions" | "history" | "chat" | "rules" }) {
-  return (
-    <TabLinks
-      active={active}
-      tabs={[
-        { key: "hub", label: "League hub", href: "/league" },
-        { key: "chat", label: "Chat", href: "/chat" },
-        { key: "managers", label: "Managers", href: "/managers" },
-        { key: "rules", label: "Rulebook", href: "/rules" },
-        { key: "suggestions", label: "Rule votes", href: "/rules/suggestions" },
-        { key: "history", label: "History", href: "/history" },
-      ]}
-    />
-  );
 }
 
 /** W / L / T pill — the kit's ResultPill with an accessible name. */
@@ -151,15 +139,42 @@ export function ManagerName({ m, className }: { m: ManagerLike; className?: stri
   );
 }
 
-/** Avatar + name (+ team) that links to the manager profile when the manager is known. */
-export function ManagerChip({ m, size = 28, showTeam = true, className }: { m: ManagerLike; size?: number; showTeam?: boolean; className?: string }) {
-  const inner = (
+/** Avatar + name (+ team) that links to the manager profile when the manager is known. An open team (no manager)
+ *  is named once — its logo, the team name and an OPEN TEAM tag — with `openLine` (its former manager, or "No
+ *  manager") as the grey line (I-173), not its name twice. */
+export function ManagerChip({
+  m,
+  size = 28,
+  showTeam = true,
+  openLine,
+  className,
+}: {
+  m: ManagerLike;
+  size?: number;
+  showTeam?: boolean;
+  /** an open team's grey line: "Former manager: Sam" or "No manager" */
+  openLine?: string | null;
+  className?: string;
+}) {
+  const open = !m.userId && m.team ? m.team : null;
+  const inner = open ? (
+    <>
+      <TeamLogo team={open} size={size >= 32 ? 32 : 24} round className="shrink-0" />
+      <span className="min-w-0">
+        <span className="flex min-w-0 items-baseline">
+          <ManagerName m={m} className="truncate font-bold text-ink" />
+          <span className="ml-1.5 shrink-0 whitespace-nowrap t-label text-muted">Open Team</span>
+        </span>
+        {showTeam && openLine && <span className="block truncate text-footnote text-muted">{openLine}</span>}
+      </span>
+    </>
+  ) : (
     <>
       <Avatar name={m.name} src={m.avatarUrl} size={size} />
       <span className="min-w-0">
         <ManagerName m={m} className="block truncate font-bold text-ink" />
-        {showTeam && m.team && (
-          <span className="flex min-w-0 items-center gap-1.5 text-footnote leading-4 text-muted" title={m.team.name}>
+        {showTeam && m.team && m.userId && (
+          <span className="flex min-w-0 items-center gap-1.5 text-footnote text-muted" title={m.team.name}>
             <TeamLogo team={m.team} size={16} round className="shrink-0" /> <span className="truncate">{m.team.name}</span>
           </span>
         )}
@@ -173,10 +188,6 @@ export function ManagerChip({ m, size = 28, showTeam = true, className }: { m: M
   ) : (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>{inner}</span>
   );
-}
-
-export function fmtRecord(w: number, l: number, t = 0) {
-  return t ? `${w}-${l}-${t}` : `${w}-${l}`;
 }
 
 export function pct3(p: number) {

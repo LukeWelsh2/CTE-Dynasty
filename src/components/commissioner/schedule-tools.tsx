@@ -1,10 +1,11 @@
 "use client";
-// Client widgets for /commissioner/schedule: week pairing editor, score adjustments, regenerate, week pin.
+// Client widgets for /commissioner/schedule (week pairing editor, score adjustments, regenerate) and the one League
+// Week control, which lives on /commissioner/season (Schedule shows a pointer row to it).
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus, RotateCcw, Save, X } from "lucide-react";
-import { Badge, buttonClass, chipClass, TeamMentions } from "@/components/ui/core";
+import { Badge, buttonClass, chipClass, Collapsible, TeamMentions } from "@/components/ui/core";
 import { addScoreAdjustment, regenerateSchedule, saveWeekMatchups, setWeekOverride } from "@/lib/commissioner/schedule-actions";
 import { weekPairingErrors } from "@/lib/commissioner/schedule-gen";
 import { NumberInput } from "./fields";
@@ -37,6 +38,11 @@ function useRun() {
   return { pending, run };
 }
 
+/** "Week 14" or "Weeks 14–17" (an en dash for a range). */
+export function weekSpan(from: number, to: number): string {
+  return from >= to ? `Week ${from}` : `Weeks ${from}–${to}`;
+}
+
 export interface WeekRow {
   id?: string;
   homeTeamId: string | null;
@@ -50,7 +56,7 @@ export interface WeekRow {
 function TeamPick({ value, teams, onChange, label, disabled }: { value: string | null; teams: TeamOpt[]; onChange: (v: string | null) => void; label: string; disabled?: boolean }) {
   const teamLabel = useTeamLabel();
   return (
-    <select aria-label={label} className="input min-w-0 py-1.5 sm:text-sm" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+    <select aria-label={label} className="input min-w-0 py-1.5" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">— Bye —</option>
       {teams.map((t) => (
         <option key={t.id} value={t.id}>
@@ -61,6 +67,7 @@ function TeamPick({ value, teams, onChange, label, disabled }: { value: string |
   );
 }
 
+/** The selected week's regular-season games: one hairline row per game (away @ home), editable unless locked. */
 export function WeekEditor({ week, rows, teams, editable }: { week: number; rows: WeekRow[]; teams: TeamOpt[]; editable: boolean }) {
   const { pending, run } = useRun();
   const [v, setV] = useState<WeekRow[]>(rows);
@@ -73,13 +80,13 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
   const set = (i: number, patch: Partial<WeekRow>) => setV(v.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <div className="space-y-2">
-      <ol className="space-y-2">
+      <ol className="divide-y divide-line">
         {v.map((r, i) => (
-          <li key={r.id ?? `new-${i}`} className="rounded-lg bg-sunken p-2.5">
+          <li key={r.id ?? `new-${i}`} className="py-3">
             <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="eyebrow shrink-0">Game {i + 1}</span>
-                {r.label && <span className="truncate text-footnote font-semibold uppercase tracking-[0.04em] text-ink">{r.label}</span>}
+                {r.label && <span className="truncate t-label text-ink">{r.label}</span>}
               </span>
               <span className="flex shrink-0 items-center gap-2 text-footnote text-muted">
                 {r.status && r.status !== "UPCOMING" ? (
@@ -87,17 +94,21 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
                     <span className="numeral">
                       {(r.awayScore ?? 0).toFixed(2)}–{(r.homeScore ?? 0).toFixed(2)}
                     </span>
-                    <Badge tone={r.status === "LIVE" ? "live" : "neutral"}>{r.status === "LIVE" ? "Live" : "Final"}</Badge>
+                    <Badge variant="status" tone={r.status === "LIVE" ? "live" : "neutral"}>
+                      {r.status === "LIVE" ? "Live" : "Final"}
+                    </Badge>
                   </>
                 ) : r.id ? (
                   "Upcoming"
                 ) : (
-                  <Badge tone="brand">New</Badge>
+                  <Badge variant="status" tone="brand">
+                    New
+                  </Badge>
                 )}
                 {editable && (
                   <button
                     type="button"
-                    className="-mr-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/[0.06] hover:text-loss sm:h-7 sm:w-7"
+                    className="-mr-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-loss sm:h-7 sm:w-7"
                     onClick={() => setV(v.filter((_, j) => j !== i))}
                     aria-label={`Remove game ${i + 1}`}
                   >
@@ -126,7 +137,7 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
             </div>
           </li>
         ))}
-        {!v.length && <li className="text-callout text-muted sm:text-sm">No regular season games this week.</li>}
+        {!v.length && <li className="py-3 text-callout text-muted">No regular-season games this week.</li>}
       </ol>
       {idle.length > 0 && <p className="text-footnote text-muted">Not scheduled: {idle.map((t) => t.abbrev).join(", ")}</p>}
       {errors.length > 0 && dirty && (
@@ -135,14 +146,14 @@ export function WeekEditor({ week, rows, teams, editable }: { week: number; rows
         </p>
       )}
       {editable && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
             className={chipClass(false, "sm")}
             onClick={() => setV([...v, { homeTeamId: idle[0]?.id ?? null, awayTeamId: idle[1]?.id ?? null, label: null }])}
             disabled={v.length >= 16}
           >
-            <Plus size={13} /> Add game
+            <Plus size={13} /> Add Game
           </button>
           <div className="flex gap-2">
             {dirty && (
@@ -206,26 +217,34 @@ export function AdjustmentForm({ teams, defaultWeek, maxWeek, minWeek }: { teams
         <input className="input py-1.5" value={f.reason} maxLength={200} placeholder="e.g. Stat correction after cutoff" onChange={(e) => setF({ ...f, reason: e.target.value })} />
       </label>
       <button type="submit" className={buttonClass("primary", "md", "col-span-2 sm:col-span-1")} disabled={pending || !f.points || Number.isNaN(f.points) || f.reason.trim().length < 3}>
-        {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add adjustment
+        {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add Adjustment
       </button>
     </form>
   );
 }
 
-export function RegenerateForm({ firstWeek, lastWeek, defaultFrom, playedThrough }: { firstWeek: number; lastWeek: number; defaultFrom: number; playedThrough: number; /** shown in the page's ⓘ */ generatorLabel?: string }) {
+/**
+ * Rebuild the regular season from a start week. It opens on the first week that hasn't started, so the overwrite
+ * warning shows only once a played week is picked. When every regular-season week has started, a quiet line says so
+ * and the tool waits behind "Regenerate Played Weeks…" with the warning inside. The confirm() step stays either way.
+ */
+export function RegenerateForm({ firstWeek, lastWeek, playedThrough }: { firstWeek: number; lastWeek: number; playedThrough: number; /** shown in the page's ⓘ */ generatorLabel?: string }) {
   const { pending, run } = useRun();
-  const [from, setFrom] = useState(defaultFrom);
+  const allStarted = playedThrough >= lastWeek;
+  const [from, setFrom] = useState(allStarted ? lastWeek : Math.max(firstWeek, playedThrough + 1));
   const overwrite = from <= playedThrough;
-  return (
+  const span = weekSpan(from, lastWeek);
+  const tool = (
     <div className="space-y-2">
+      {allStarted && <p className="text-footnote font-semibold text-loss">Every week you can pick has been played: regenerating replaces those results and changes the standings.</p>}
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
-          <span className="label">Start at week</span>
-          <select className="input w-32 py-1.5" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+          <span className="label">Start At</span>
+          <select className="input w-auto py-1.5" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
             {Array.from({ length: lastWeek - firstWeek + 1 }, (_, i) => firstWeek + i).map((w) => (
               <option key={w} value={w}>
                 Week {w}
-                {w <= playedThrough ? " (played)" : ""}
+                {w <= playedThrough ? " · Played" : ""}
               </option>
             ))}
           </select>
@@ -237,47 +256,56 @@ export function RegenerateForm({ firstWeek, lastWeek, defaultFrom, playedThrough
           onClick={() =>
             window.confirm(
               overwrite
-                ? `Weeks ${from}-${playedThrough} have been played. Regenerating replaces those results and changes the standings. Continue?`
-                : `Replace the schedule for Weeks ${from}-${lastWeek}?`,
+                ? `${weekSpan(from, Math.min(playedThrough, lastWeek))} ${from >= Math.min(playedThrough, lastWeek) ? "has" : "have"} been played. Regenerating replaces those results and changes the standings. Continue?`
+                : `Replace the schedule for ${span}?`,
             ) && run(() => regenerateSchedule({ fromWeek: from, overwriteResults: overwrite }))
           }
         >
-          {pending && <Loader2 size={13} className="animate-spin" />} Regenerate Weeks {from}-{lastWeek}
+          {pending && <Loader2 size={13} className="animate-spin" />} Regenerate {span}
         </button>
       </div>
-      {overwrite && <p className="text-footnote font-semibold text-loss">This includes weeks that were already played.</p>}
+      {overwrite && !allStarted && <p className="text-footnote font-semibold text-loss">This includes weeks that were already played.</p>}
+    </div>
+  );
+  if (!allStarted) return tool;
+  return (
+    <div>
+      <p className="py-2 text-callout text-muted">Every regular-season week has started.</p>
+      <Collapsible summary="Regenerate Played Weeks…" className="border-t border-line">
+        {tool}
+      </Collapsible>
     </div>
   );
 }
 
+/**
+ * The League Week control (on /commissioner/season): pin the league to a week (lineups, scoreboard and waivers all
+ * follow it) or let it follow the NFL calendar. The week list stops at the league's last fantasy week.
+ */
 export function WeekOverrideForm({ override, nflWeek, maxWeek, current }: { override: number | null; nflWeek: number; maxWeek: number; current: number }) {
   const { pending, run } = useRun();
   const [w, setW] = useState(override ?? current);
   return (
-    <div className="space-y-2">
-      <p className="text-callout sm:text-sm">
-        The league is on <b>Week {current}</b> {override ? <Badge tone="brand">Pinned</Badge> : <span className="text-muted">(NFL week {nflWeek})</span>}
-      </p>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="block">
-          <span className="label">Pin to week</span>
-          <select className="input w-28 py-1.5" value={w} onChange={(e) => setW(Number(e.target.value))}>
-            {Array.from({ length: maxWeek }, (_, i) => i + 1).map((x) => (
-              <option key={x} value={x}>
-                Week {x}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className={buttonClass("secondary", "md")} disabled={pending || w === override} onClick={() => run(() => setWeekOverride({ week: w }))}>
-          {pending && <Loader2 size={13} className="animate-spin" />} Pin
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="block">
+        <span className="label">Pin to Week</span>
+        <select className="input w-auto py-1.5" value={w} onChange={(e) => setW(Number(e.target.value))}>
+          {Array.from({ length: maxWeek }, (_, i) => i + 1).map((x) => (
+            <option key={x} value={x}>
+              Week {x}
+              {x === nflWeek ? " · NFL Week" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className={buttonClass("secondary", "md")} disabled={pending || w === override} onClick={() => run(() => setWeekOverride({ week: w }))}>
+        {pending && <Loader2 size={13} className="animate-spin" />} Pin
+      </button>
+      {override !== null && (
+        <button type="button" className={buttonClass("ghost", "md")} disabled={pending} onClick={() => run(() => setWeekOverride({ week: null }))}>
+          Follow the NFL (Week {nflWeek})
         </button>
-        {override !== null && (
-          <button type="button" className={buttonClass("ghost", "md")} disabled={pending} onClick={() => run(() => setWeekOverride({ week: null }))}>
-            Follow NFL calendar
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

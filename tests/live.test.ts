@@ -28,8 +28,8 @@ import {
   possessionTeam,
   statLine,
   topPlayers,
-  weekBannerState,
   weekNeighborTarget,
+  weekState,
   wpPercent,
 } from "@/lib/live/format";
 import { buildSimPlan, gameStateAt, scaleYards, simulateAt, slotOffsets, totalSteps, GAME_SECONDS, SLOT_GAP_SECONDS, type SimPlayerInput } from "@/lib/live/sim-plan";
@@ -474,7 +474,7 @@ test("weekNeighborTarget: the same pairing, else my game, else either team's gam
   assert.equal(weekNeighborTarget([{ id: "p", homeTeamId: "t1", awayTeamId: "t9" }, { id: "c", homeTeamId: "t1", awayTeamId: "t8" }], { leftId: "t5", rightId: "t6" }, "t1"), "p");
 });
 
-test("kickoff times not yet set read as TBD; the week banner's state", () => {
+test("kickoff times not yet set read as TBD", () => {
   const tz = "America/New_York";
   // midnight Eastern is the feed's placeholder for "time not set"
   const tbd = { state: "pre", statusDetail: null, startTime: "2026-12-13T05:00:00Z" };
@@ -488,13 +488,54 @@ test("kickoff times not yet set read as TBD; the week banner's state", () => {
   // the league timezone
   assert.equal(kickoffOrTbd({ state: "pre", statusDetail: null, startTime: "2026-12-13T18:00:00Z" }, "America/Los_Angeles"), "Sun 10:00 AM");
 
-  const first = { state: "pre", statusDetail: null, startTime: "2026-12-11T01:15:00Z" };
-  assert.equal(weekBannerState("UPCOMING", first, tz), "Starts Thu 8:15 PM");
-  // the first game already under way still reads as its kickoff time before the matchup is live
-  assert.equal(weekBannerState("UPCOMING", { ...first, state: "in" }, tz), "Starts Thu 8:15 PM");
-  assert.equal(weekBannerState("UPCOMING", null, tz), "Upcoming");
-  assert.equal(weekBannerState("LIVE", first, tz), "Live");
-  assert.equal(weekBannerState("FINAL", first, tz), "Final");
+});
+
+test("weekState: one week state from the NFL games (Starts, Live, Next, Final) for every banner and the hub", () => {
+  const tz = "America/New_York";
+  const now = new Date("2026-12-10T12:00:00Z"); // Thu morning, Eastern
+  const thu = { state: "pre", statusDetail: null, startTime: "2026-12-11T01:15:00Z" }; // Thu 8:15 PM
+  const sun = { state: "pre", statusDetail: null, startTime: "2026-12-13T18:00:00Z" }; // Sun 1:00 PM
+  const mon = { state: "pre", statusDetail: null, startTime: "2026-12-15T01:15:00Z" }; // Mon 8:15 PM
+
+  // before the first kickoff: the week's first kickoff, whatever order the games come in
+  const pre = weekState([sun, mon, thu], now, tz);
+  assert.equal(pre.kind, "pre");
+  assert.equal(pre.text, "Starts Thu 8:15 PM");
+  assert.equal(pre.status, "Kickoff Thu 8:15 PM");
+  assert.equal(pre.nextKickoff, "2026-12-11T01:15:00.000Z");
+  assert.deepEqual([pre.total, pre.live, pre.final], [3, 0, 0]);
+  // the league time zone
+  assert.equal(weekState([sun], now, "America/Los_Angeles").text, "Starts Sun 10:00 AM");
+
+  // a game in progress: Live, and the status-only banner counts the games on
+  const sunday = new Date("2026-12-13T19:00:00Z");
+  const live = weekState([{ ...thu, state: "post" }, { ...sun, state: "in" }, mon], sunday, tz);
+  assert.equal(live.kind, "live");
+  assert.equal(live.text, "Live");
+  assert.equal(live.status, "Live · 1 NFL Game");
+  assert.equal(weekState([{ ...sun, state: "in" }, { ...sun, state: "in" }, mon], sunday, tz).status, "Live · 2 NFL Games");
+
+  // between game days: the next kickoff still to come
+  const between = weekState([{ ...thu, state: "post" }, { ...sun, state: "post" }, mon], new Date("2026-12-14T05:00:00Z"), tz);
+  assert.equal(between.kind, "between");
+  assert.equal(between.text, "Next Mon 8:15 PM");
+  assert.equal(between.status, "Next Mon 8:15 PM");
+  // a kickoff time the feed hasn't set yet reads TBD, never a made-up midnight
+  const tbd = { state: "pre", statusDetail: null, startTime: "2026-12-13T05:00:00Z" };
+  assert.equal(weekState([tbd], now, tz).text, "Starts Sun · time TBD");
+
+  // every game final
+  const final = weekState([{ ...thu, state: "post" }, { ...sun, state: "post" }], sunday, tz);
+  assert.equal(final.kind, "final");
+  assert.equal(final.text, "Final");
+  assert.equal(final.status, "Final");
+  assert.equal(final.nextKickoff, null);
+
+  // no NFL games: the matchups' stored status when given, else Upcoming
+  assert.equal(weekState([], now, tz).text, "Upcoming");
+  assert.equal(weekState([], now, tz).kind, "none");
+  assert.equal(weekState([], now, tz, "FINAL").text, "Final");
+  assert.equal(weekState([], now, tz, "LIVE").status, "Live");
 });
 
 test("topPlayers: the five best starters across both lineups, by points or by projection", () => {

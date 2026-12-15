@@ -68,7 +68,8 @@ export interface RankRow {
   owner: OwnerTagTeam | null;
   contract: { salary: number; years: number } | null;
   /** add / claim button for free agents (null for rostered players or without a team) */
-  action: "add" | "claim" | "blocked" | null;
+  /** rowAction(): add / claim / blocked for a free agent, drop for your own player, trade for another team's */
+  action: "add" | "claim" | "blocked" | "drop" | "trade" | null;
   blockedReason: string | null;
   pendingClaim: { id: string; bid: number } | null;
   bye: number | null;
@@ -225,7 +226,7 @@ export async function loadRankings(ctx: LeagueContext, f: RankFilters): Promise<
         ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine, manager: managerFirstName(spot.team) }
         : null,
       contract: spot ? { salary: spot.salary, years: spot.contractYears } : null,
-      action: act === "add" || act === "claim" || act === "blocked" ? act : null,
+      action: act,
       blockedReason: a.mode?.kind === "blocked" ? a.mode.reason : null,
       pendingClaim: claim ? { id: claim.id, bid: claim.bidAmount } : null,
       bye: p.team ? (byes.get(p.team)?.[0] ?? null) : null,

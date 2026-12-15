@@ -15,6 +15,7 @@ import { lockedPickSeasons } from "@/lib/draft/trading";
 import { evaluateTradeInput, valuationSnapshot } from "@/lib/trades/evaluate";
 import { onlyPickLocks, validateTrade, type Tx } from "@/lib/trades/validate";
 import { listJoin, retentionDeadMoney, retainedAmount, reviewRoute, tradeHasStaleAssets, tradeSummaryFor, type AssetRef, type ReviewRoute } from "@/lib/trades/rules";
+import { fmtBudget } from "@/lib/ui/words";
 
 export class TradeError extends Error {
   constructor(
@@ -97,7 +98,9 @@ export function rookieDraftsText(seasons: readonly number[]): string {
 function assetText(a: LoadedTrade["assets"][number], retention: Record<string, number> = {}): string {
   const pct = a.playerId ? retention[a.playerId] ?? 0 : 0;
   if (a.type === "PLAYER" && a.player) return `${a.player.fullName} (${a.player.position}${a.player.team ? " " + a.player.team : ""}${pct ? `, ${pct}% of salary retained` : ""})`;
-  return a.label ?? (a.type === "FAAB" ? `$${a.faabAmount} FAB` : "Draft pick");
+  // a budget asset is written from its amount (labels stored by older trades say "FAB")
+  if (a.type === "FAAB") return fmtBudget(a.faabAmount ?? 0);
+  return a.label ?? "Draft pick";
 }
 
 /** Plain-language summary: "Concussion Protocol gets A and B · Helmet to Helmet gets C" */
@@ -488,7 +491,7 @@ export async function reverseTrade(tradeId: string, opts: { actorId: string; not
             await tx.draftPick.update({ where: { id: a.pickId }, data: { ownerTeamId: a.fromTeamId } });
           } else if (a.type === "FAAB" && a.faabAmount) {
             const to = await tx.team.findUniqueOrThrow({ where: { id: a.toTeamId }, select: { faabBalance: true, name: true } });
-            if (to.faabBalance < a.faabAmount) throw new TradeError(`${await teamLabelOf(trade.leagueId, { id: a.toTeamId, name: to.name })} only has $${to.faabBalance} FAB left — adjust FAB manually before reversing.`);
+            if (to.faabBalance < a.faabAmount) throw new TradeError(`${await teamLabelOf(trade.leagueId, { id: a.toTeamId, name: to.name })} only has $${to.faabBalance} waiver budget left — adjust their waiver budget manually before reversing.`);
             await adjustFaab(tx, { leagueId: trade.leagueId, teamId: a.toTeamId, season: state.season, amount: -a.faabAmount, reason: "TRADE", refType: "trade_reversal", refId: trade.id });
             await adjustFaab(tx, { leagueId: trade.leagueId, teamId: a.fromTeamId, season: state.season, amount: a.faabAmount, reason: "TRADE", refType: "trade_reversal", refId: trade.id });
           }

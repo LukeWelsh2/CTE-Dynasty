@@ -1,64 +1,48 @@
-// Small server-safe building blocks shared by the standings, power rankings and playoff pages (v4).
+// Small server-safe building blocks shared by the standings, power rankings and playoff pages (Press Box).
 //
-// Exports used outside this package (props frozen): fmtProb, fmtWhen, MarkerLegend (the Playoff Bracket page), and for
-// the League hub: RankRow + NumCol + ClinchTag (the Standings / Playoff Race row grammar), rec (an en-dash record).
+// Exports used outside this file: StandingsTabs (every standings page), fmtProb, fmtWhen, MarkerLegend (the Playoff
+// Bracket page), and the ranked-row grammar RankRow + NumCol / NumHead + ClinchTag (Playoff Race, Power Rankings,
+// Championship Odds). Records come from record() in @/lib/utils (an en dash).
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import { Chip, SegmentedLinks, TeamLogo, TeamName } from "@/components/ui/core";
+import { TabLinks, TeamLogo, TeamName } from "@/components/ui/core";
 import { YouTag } from "@/components/ui/fantasy";
-import { ScrollRow } from "@/components/ui/scroll-row";
 import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
 import { cn } from "@/lib/utils";
 
 export type StandingsTab = "standings" | "breakdown" | "power" | "playoffs";
 
 /**
- * The Standings pages' sibling links as the kit chip row (Standings · Breakdown · Power · Bracket), the current page
- * blue. Power only when the league shows power rankings (`settings.standings.showPowerRankings`).
+ * The standings family's sibling pages as the page's tab strip (TabLinks, the underline strip): Standings · Breakdown
+ * · Power · Bracket, directly under the page name (PageHeader `nav`). Power only when the league shows power rankings
+ * (`settings.standings.showPowerRankings`). The playoff odds (/playoffs?view=odds) are a view of the Bracket tab.
+ * The four labels run one character over segmentedFits' budget, so the strip keeps the tabs' own widths (335px):
+ * below 375px the tabs take 10px side padding instead of 12 (319px), so all four fit a 360px phone without scrolling.
  */
 export function StandingsTabs({ active, showPower = true, className }: { active: StandingsTab; showPower?: boolean; className?: string }) {
-  // short words so the four chips fit a 375px phone without scrolling (the full name is the chip's title)
-  const tabs: { key: StandingsTab; label: string; title: string; href: string }[] = [
-    { key: "standings", label: "Standings", title: "Standings", href: "/standings" },
-    { key: "breakdown", label: "Breakdown", title: "Standings Breakdown", href: "/standings/breakdown" },
-    ...(showPower ? [{ key: "power" as const, label: "Power", title: "Power Rankings", href: "/standings/power" }] : []),
-    { key: "playoffs", label: "Bracket", title: "Playoff Bracket", href: "/playoffs" },
+  const tabs: { key: StandingsTab; label: string; href: string }[] = [
+    { key: "standings", label: "Standings", href: "/standings" },
+    { key: "breakdown", label: "Breakdown", href: "/standings/breakdown" },
+    ...(showPower ? [{ key: "power" as const, label: "Power", href: "/standings/power" }] : []),
+    { key: "playoffs", label: "Bracket", href: "/playoffs" },
   ];
-  return (
-    <ScrollRow as="nav" aria-label="Standings pages" className={cn("-mx-4 -my-1.5 scroll-px-4 gap-2 px-4 py-1.5 sm:mx-0 sm:scroll-px-0 sm:px-0", className)}>
-      {tabs.map((t) => (
-        <Chip key={t.key} href={t.href} active={t.key === active} title={t.title}>
-          {t.label}
-        </Chip>
-      ))}
-    </ScrollRow>
-  );
+  return <TabLinks tabs={tabs} active={active} ariaLabel="Standings pages" className={cn("mb-0 max-[374px]:[&_.segmented-item]:px-2.5", className)} />;
 }
-
-/** A record with an en dash: "9–2", "6–5–1". */
-export const rec = (w: number, l: number, t = 0) => (t ? `${w}–${l}–${t}` : `${w}–${l}`);
 
 const TAG_WORDS: Record<Marker, string> = { z: "Bye Clinched", y: "Clinched", x: "Clinched", e: "Eliminated" };
 
-/** The row sub-line's clinch tag (label face, caps): CLINCHED / BYE CLINCHED in green, ELIMINATED in grey. */
+/** The row sub-line's clinch tag (inline caps in the line, untracked): CLINCHED / BYE CLINCHED in green, ELIMINATED in grey. */
 export function ClinchTag({ marker, className }: { marker: Marker | null | undefined; className?: string }) {
   if (!marker) return null;
   return (
-    <span title={MARKER_INFO[marker].description} className={cn("font-label text-label uppercase", marker === "e" ? "text-muted" : "text-win", className)}>
+    <span title={MARKER_INFO[marker].description} className={cn("font-voice text-label uppercase", marker === "e" ? "text-muted" : "text-win", className)}>
       {TAG_WORDS[marker]}
     </span>
   );
 }
 
-/** One label-over-value column of a list row (48 wide; 44 under 375, 40 under 340), so every row keeps one column edge. */
-export function NumCol({ label, value, none, wide, title }: { label: string; value: React.ReactNode; none?: boolean; wide?: boolean; title?: string }) {
-  return (
-    <span title={title} className={cn("flex shrink-0 flex-col items-end justify-center text-right", wide ? "min-w-14 max-[374px]:min-w-12" : "w-12 max-[374px]:w-11 max-[339px]:w-10")}>
-      <span className="whitespace-nowrap font-label text-label uppercase text-muted">{label}</span>
-      <span className={cn("numeral whitespace-nowrap text-headline", none ? "text-muted" : "text-ink")}>{value}</span>
-    </span>
-  );
-}
+// NumCol / NumHead / numColWidth live in the kit (@/components/ui/viz, via ./core) so every ranked list shares one
+// readout column (P5.13); re-exported here for the standings callers.
+export { NumCol, NumHead, numColWidth } from "@/components/ui/core";
 
 export interface RankRowTeam {
   id: string;
@@ -108,7 +92,7 @@ export function RankRow({
         title={title}
         className="flex min-h-16 items-center gap-3 py-2 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
       >
-        <span className="numeral min-w-5 shrink-0 text-right text-headline text-muted">{rank}</span>
+        <span className="t-figure min-w-6 shrink-0 text-right text-rank text-ink">{rank}</span>
         <TeamLogo team={team} size={40} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center">
@@ -125,11 +109,6 @@ export function RankRow({
 
 /** Flat rows with full-bleed hairlines between them (none above the first or below the last). */
 export const ROWS = "[&>li+li]:border-t [&>li+li]:border-line";
-
-/** Segmented control built from links (server friendly) — the kit's SegmentedLinks under the old name. */
-export function SegmentLinks({ items, active, label, full }: { items: { key: string; label: string; href: string }[]; active: string; label: string; full?: boolean }) {
-  return <SegmentedLinks options={items} active={active} ariaLabel={label} full={full} scroll={false} />;
-}
 
 // v3: clinch markers are quiet letter chips (green = in, grey = out); the meaning is in the title / legend
 const MARKER_TONE: Record<Marker, string> = {
@@ -155,7 +134,7 @@ export function ClinchBadge({ marker, className }: { marker: Marker | null | und
 export function MarkerLegend({ markers }: { markers?: Marker[] }) {
   const list = markers ?? (["x", "y", "z", "e"] as Marker[]);
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-footnote text-muted">
       {list.map((m) => (
         <li key={m} className="inline-flex items-center gap-1.5">
           <ClinchBadge marker={m} />
@@ -188,25 +167,6 @@ export function Streak({ value }: { value: string }) {
   return <span className={cn("font-semibold tabular-nums", w && "text-win", l && "text-loss")}>{value}</span>;
 }
 
-export function Movement({ delta, className }: { delta: number | null; className?: string }) {
-  if (delta === null) return <span className={cn("text-badge text-muted", className)}>new</span>;
-  if (delta === 0)
-    return (
-      <span className={cn("inline-flex items-center text-muted", className)} title="No change">
-        <Minus size={12} aria-hidden />
-        <span className="sr-only">No change</span>
-      </span>
-    );
-  const up = delta > 0;
-  return (
-    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold tabular-nums", up ? "text-win" : "text-loss", className)} title={`${up ? "Up" : "Down"} ${Math.abs(delta)}`}>
-      {up ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />}
-      {Math.abs(delta)}
-      <span className="sr-only">{up ? "up" : "down"}</span>
-    </span>
-  );
-}
-
 /** Probability text: whole percents, "<1%" / ">99%" unless mathematically decided. */
 export function fmtProb(p: number | null | undefined, decided?: "clinched" | "eliminated" | null): string {
   if (decided === "clinched") return "100%";
@@ -234,7 +194,7 @@ export function OddsCell({ p, decided, delta, showBar = true }: { p: number | nu
       </span>
       {showBar && p !== null && p !== undefined && (
         <span className="h-1 w-14 overflow-hidden rounded-full bg-sunken" aria-hidden>
-          <span className={cn("block h-full rounded-full", decided === "clinched" ? "bg-win" : "bg-brand-600 dark:bg-brand-400")} style={{ width: `${width}%` }} />
+          <span className={cn("block h-full rounded-full", decided === "clinched" ? "bg-win" : "bg-accent")} style={{ width: `${width}%` }} />
         </span>
       )}
     </span>
@@ -284,7 +244,7 @@ export function TeamCell({
         <span className="flex min-w-0 items-center gap-1">
           <Link
             href={mine ? "/team" : `/teams/${team.id}`}
-            className={cn("truncate font-semibold hover:underline", mine ? "text-brand-600 dark:text-brand-400" : "text-ink", compact ? "max-w-[120px] sm:max-w-[220px]" : "max-w-[150px] sm:max-w-[240px]")}
+            className={cn("truncate font-semibold hover:underline", mine ? "text-accent" : "text-ink", compact ? "max-w-[120px] sm:max-w-[220px]" : "max-w-[150px] sm:max-w-[240px]")}
           >
             <TeamName team={team} manager={manager !== undefined ? manager : owner !== undefined ? null : undefined} />
           </Link>
@@ -298,14 +258,11 @@ export function TeamCell({
             </span>
           ) : null}
         </span>
-        {owner !== undefined && <span className="block truncate text-xs leading-tight text-muted">{owner ?? "No manager"}</span>}
+        {owner !== undefined && <span className="block truncate text-footnote text-muted">{owner ?? "No manager"}</span>}
       </span>
     </span>
   );
 }
-
-
-
 /** "Nov 24, 6:00 AM" in the league timezone. */
 export function fmtWhen(d: Date | string, tz: string): string {
   try {

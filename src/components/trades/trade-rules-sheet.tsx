@@ -1,9 +1,11 @@
 "use client";
-// Trade Rules sheet (v4 bottom sheet): the commissioner's message in a grey box, then grey section bars over label /
-// value rows (Calendar · Review · Checks · Contracts), all built on the server from settings by
-// tradeRulesSheetData (@/components/trades/trade-nav) and handed in as plain data. An OK pill closes it.
+// Trade Rules sheet (bottom sheet): a one-line "From the Commissioner ›" pointer when the commissioner has left a message
+// (the message itself lives in League Notes on the League hub, I-097), then ruled section heads over label / value rows
+// (Calendar · Checks · Contracts), all built on the server from settings by tradeRulesSheetData
+// (@/components/trades/trade-nav) and handed in as plain data. An OK pill closes it.
+import Link from "next/link";
 import { Modal } from "@/components/ui/client";
-import { buttonClass, GreyBox } from "@/components/ui/core";
+import { buttonClass } from "@/components/ui/core";
 import { BarTotal, SectionBar } from "@/components/ui/viz";
 import { Icon } from "@/components/ui/icons";
 import type { RuleLineData, TradeRulesSheetData } from "@/components/trades/trade-nav";
@@ -29,9 +31,14 @@ export function TradeRulesBody({ data }: { data: TradeRulesSheetData }) {
   return (
     <div className="space-y-4">
       {data.message && (
-        <GreyBox title="From the Commissioner" icon={<Icon name="chatBubble" size={20} />}>
-          <p className="[text-wrap:pretty]">{data.message}</p>
-        </GreyBox>
+        <Link
+          href="/league#notes"
+          className="-mx-4 flex min-h-12 items-center gap-3 border-b border-line px-4 text-callout sm:-mx-5 sm:px-5 font-bold text-ink transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
+        >
+          <Icon name="chatBubble" size={20} className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1 truncate">From the Commissioner</span>
+          <Icon name="chevronRight" size={13} className="shrink-0 text-faint" />
+        </Link>
       )}
       {data.sections.map((s) => (
         <SectionBar key={s.title} title={s.title} sticky={false} value={s.value ? <BarTotal label={s.value.label} value={s.value.value} /> : undefined}>

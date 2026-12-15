@@ -41,7 +41,7 @@ export function OwnerTag({
       <Link
         href={owner.isMine ? "/team" : `/teams/${owner.teamId}`}
         title={teamLabel(owner.name, owner.manager)}
-        className={cn("inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink hover:underline", owner.isMine && "text-brand-600 dark:text-brand-400", className)}
+        className={cn("inline-flex min-w-0 items-center gap-1.5 font-semibold text-ink hover:underline", owner.isMine && "text-accent", className)}
       >
         <TeamLogo team={{ name: owner.name, abbrev: owner.abbrev, logoUrl: owner.logoUrl, primaryColor: owner.primaryColor, secondaryColor: owner.secondaryColor }} size={18} />
         {full ? (
@@ -57,22 +57,24 @@ export function OwnerTag({
         W{waiver.weekday ? (compact ? ` ${waiver.weekday}` : ` (${waiver.weekday})`) : ""}
       </Badge>
     );
+  // a free agent: "FA" in the owner words' label face (I-007)
   return (
-    <Badge tone="green" className={className} title="Free agent">
+    <span title="Free agent" className={cn("font-voice text-label uppercase tracking-label text-muted", className)}>
       FA
-    </Badge>
+    </span>
   );
 }
 
-/** Recent news indicator (the Roster pattern's news icon) linking to the player's news tab; 28px hit area */
-export function NewsDot({ playerId, news, className }: { playerId: string; news: { headline: string; publishedAt: string } | null; className?: string }) {
+/** Recent news indicator (the Roster pattern's news icon) linking to the player's news tab; 28px hit area. `tz`: the
+ *  league time zone (an older story's date in the tooltip). */
+export function NewsDot({ playerId, news, tz, className }: { playerId: string; news: { headline: string; publishedAt: string } | null; tz?: string; className?: string }) {
   if (!news) return null;
   return (
     <Link
       href={`/players/${playerId}?tab=news`}
-      title={`${news.headline} (${timeAgo(news.publishedAt)})`}
+      title={`${news.headline} (${timeAgo(news.publishedAt, tz)})`}
       aria-label={`Recent news: ${news.headline}`}
-      className={cn("-m-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-amber-600 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:text-amber-400", className)}
+      className={cn("-m-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-news hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent", className)}
     >
       <Newspaper size={14} aria-hidden />
     </Link>
@@ -106,8 +108,12 @@ export function GameCell({ game, bye, kickoffLabel }: { game: { label: string; s
 
 const CATEGORY_TONES: Record<string, "red" | "brand" | "purple" | "neutral"> = { INJURY: "red", NEWS: "brand", ANALYSIS: "purple", TRANSACTION: "neutral" };
 
+const CATEGORY_WORDS: Record<string, string> = { INJURY: "Injury", NEWS: "News", ANALYSIS: "Analysis", TRANSACTION: "Transaction" };
+
 export function CategoryBadge({ category }: { category: string }) {
-  return <Badge tone={CATEGORY_TONES[category] ?? "neutral"}>{category === "NEWS" ? "News" : category === "INJURY" ? "Injury" : category.toLowerCase()}</Badge>;
+  // Title Case written out (a stored category we don't know keeps its first letter up)
+  const word = CATEGORY_WORDS[category] ?? `${category.charAt(0)}${category.slice(1).toLowerCase()}`;
+  return <Badge tone={CATEGORY_TONES[category] ?? "neutral"}>{word}</Badge>;
 }
 
 /** Practice participation chip (DNP / LP / FP) */

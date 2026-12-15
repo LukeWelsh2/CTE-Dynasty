@@ -13,8 +13,13 @@ import {
   tradeGetsText,
   tradeKpis,
   tradeLeadAsset,
+  rosterStatusWord,
+  statusWords,
+  txRowNote,
+  txStatusMove,
   txTypeLabel,
   txTypesFor,
+  txYears,
   type TradeRowAsset,
 } from "@/lib/waivers/tx-logic";
 import { draftResultsTeaser, type AuctionResultRow, type RookieResultRow } from "@/lib/draft/results";
@@ -32,11 +37,49 @@ test("budgetWords maps stored FAB text to waiver-budget words at display time", 
   assert.equal(budgetWords(""), "");
 });
 
-test("txTypeLabel shows waiver-budget words while describeTransactionType (the CSV) keeps the stored words", () => {
+test("txTypeLabel shows Title Case waiver-budget words while describeTransactionType (the CSV) keeps the stored words", () => {
   assert.equal(describeTransactionType("FAAB"), "FAB adjustment");
-  assert.equal(txTypeLabel("FAAB"), "Waiver budget adjustment");
-  assert.equal(txTypeLabel("WAIVER"), "Waiver claim");
-  assert.equal(txTypeLabel("SOMETHING_NEW"), "Something_new");
+  assert.equal(txTypeLabel("FAAB"), "Waiver Budget Adjustment");
+  assert.equal(txTypeLabel("WAIVER"), "Waiver Claim");
+  assert.equal(txTypeLabel("SOMETHING_NEW"), "Something New");
+  assert.equal(txTypeLabel("FAB_REFUND"), "Waiver Budget Refund");
+  assert.equal(txTypeLabel("IR"), "Moved to IR");
+});
+
+test("a log row prints only what its structured line can't say (I-080)", () => {
+  const note = (type: string, description: string, hasPlayer = true) => txRowNote({ type, description, hasPlayer });
+  // the line says it all: verb, player (POS TEAM), the money and years the chips show
+  assert.equal(note("ADD", "Added A. Back (RB AAA) — $1, 1 yr"), null);
+  assert.equal(note("WAIVER", "Claimed A. Player (WR AAA) off waivers for $17 FAB — $1, 1 yr"), null);
+  assert.equal(note("WAIVER", "Claimed A. Player (WR AAA) off waivers (priority #2) — $1, 2 yrs"), null);
+  assert.equal(note("AUCTION", "Won A. Passer (QB AAA) at auction for $23 — 3 yrs"), null);
+  assert.equal(note("DROP", "Dropped B. Sample (WR BBB) — $2 dead money"), null);
+  assert.equal(note("DROP", "Dropped B. Sample Jr."), null);
+  assert.equal(note("IR", "Moved C. Star (QB CCC) to IR"), null);
+  // only the extra clause is new
+  assert.equal(note("DROP", "Dropped B. Sample (WR BBB) for waiver claim on A. Player — $1 dead money"), "For waiver claim on A. Player");
+  assert.equal(note("DROP", "Dropped B. Sample to make room for a trade"), "To make room for a trade");
+  assert.equal(note("ROOKIE_DRAFT", "Drafted D. Rookie (WR DDD) with pick 1.03 (autopick) — $15, 4 yrs · taxi squad"), "Pick 1.03 · autopick · taxi squad");
+  assert.equal(note("KEEPER", "Kept E. Vet (RB EEE) for 2027 — $5, 2 yrs (was $4)"), "For 2027 (was $4)");
+  // the whole sentence: a commissioner action, no player, or wording not known here
+  assert.equal(note("COMMISSIONER", "Commissioner added F. Guy (QB FFF) to Team F: $1, 1 yr"), "Commissioner added F. Guy (QB FFF) to Team F: $1, 1 yr");
+  assert.equal(note("COMMISSIONER", "Commissioner moved the 2029 2nd pick from A to B", false), "Commissioner moved the 2029 2nd pick from A to B");
+  assert.equal(note("ACTIVATE", "Promoted G. Kid from the taxi squad (no longer taxi-eligible)"), "Promoted G. Kid from the taxi squad (no longer taxi-eligible)");
+  assert.equal(note("DROP", "Dropped H. Guy for cap room before the deadline"), "Dropped H. Guy for cap room before the deadline");
+  assert.equal(note("ADD", ""), null);
+  // the years chip, the roster move
+  assert.equal(txYears("Added A. Back (RB AAA) — $1, 1 yr"), 1);
+  assert.equal(txYears("Kept E. Vet for 2027 — $5, 3 yrs (was $4)"), 3);
+  assert.equal(txYears("Contract extended before the move (imported): $5, 2 years left"), 2);
+  assert.equal(txYears("Won A. Passer (QB AAA) at auction for $23"), null);
+  assert.equal(txStatusMove({ from: "ACTIVE", to: "IR" }), "Active → IR");
+  assert.equal(txStatusMove({ from: "TAXI", to: "ACTIVE" }), "Taxi → Active");
+  assert.equal(txStatusMove({}), null);
+  assert.equal(rosterStatusWord("PRACTICE_SQUAD"), "Practice Squad");
+  // stored roster-status enums read as words in a printed sentence
+  assert.equal(statusWords("Commissioner edited A. Back (RB AAA) on Team A: ACTIVE → IR, 3 → 2 yrs"), "Commissioner edited A. Back (RB AAA) on Team A: Active → IR, 3 → 2 yrs");
+  assert.equal(note("COMMISSIONER", "Commissioner edited A. Back (RB AAA) on Team A: TAXI → ACTIVE"), "Commissioner edited A. Back (RB AAA) on Team A: Taxi → Active");
+  assert.equal(statusWords("IR stint over; ACTIVE again"), "IR stint over; ACTIVE again");
 });
 
 test("transaction filter chips are Title Case and keep their keys and stored types", () => {

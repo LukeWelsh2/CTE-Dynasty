@@ -14,6 +14,7 @@ import {
   reviewRoute,
   salaryNextSeason,
   dropDeadMoney,
+  faabLabel,
   faabTradingAllowed,
   listJoin,
   maxTeams,
@@ -30,7 +31,9 @@ import {
   type SpotLite,
   type TradeSnapshot,
 } from "@/lib/trades/rules";
-import { budgetWords, contractEndLine, contractText, deadlineLabel, pickOrigin, pickTitle, possessive, signed, timeLeft, tradingReopens } from "@/lib/trades/format";
+import { contractEndLine, contractText, deadlineLabel, pickOrigin, pickTitle, possessive, signed, timeLeft, tradingReopens } from "@/lib/trades/format";
+import { fmtBudget } from "@/lib/ui/words";
+import { budgetWords } from "@/lib/waivers/tx-logic";
 
 const S = DEFAULT_SETTINGS;
 
@@ -149,7 +152,7 @@ test("ownership, pick and FAB rules", () => {
   assert.ok(bad.errors.some((e) => e.includes("no longer on Alpha")));
   assert.ok(bad.errors.some((e) => e.includes("already been used")));
   assert.ok(bad.errors.some((e) => e.includes("2027–2029")));
-  assert.ok(bad.errors.some((e) => e.includes("only has $50 FAB")));
+  assert.ok(bad.errors.some((e) => e === "Alpha only has $50 waiver budget (trade sends $60)."));
   const noPicks = checkTrade({ teamIds: ["A", "B"], assets: [{ type: "PICK", pickId: "pkA", fromTeamId: "A", toTeamId: "B" }], drops: {} }, snap, opts({}, deepMerge(S, { trades: { allowDraftPickTrading: false } })));
   assert.ok(noPicks.errors.some((e) => e.includes("not allowed")));
 });
@@ -251,7 +254,7 @@ test("stale open trades are detected", () => {
   assert.equal(tradeHasStaleAssets([{ type: "PLAYER", playerId: "p1", fromTeamId: "A", toTeamId: "B" }], state), null);
   assert.match(tradeHasStaleAssets([{ type: "PLAYER", playerId: "p2", fromTeamId: "A", toTeamId: "B" }], state) ?? "", /changed teams/);
   assert.match(tradeHasStaleAssets([{ type: "PICK", pickId: "k2", fromTeamId: "A", toTeamId: "B" }], state) ?? "", /changed hands/);
-  assert.match(tradeHasStaleAssets([{ type: "FAAB", faabAmount: 10, fromTeamId: "A", toTeamId: "B" }], state) ?? "", /FAB/);
+  assert.match(tradeHasStaleAssets([{ type: "FAAB", faabAmount: 10, fromTeamId: "A", toTeamId: "B" }], state) ?? "", /waiver budget/);
 });
 
 test("vote tally", () => {
@@ -666,9 +669,12 @@ test("trading closed: the reopen label follows the league's trade settings", () 
 });
 
 test("trade card words: Waiver Budget, pick titles and origins, contract end", () => {
-  assert.equal(budgetWords("$10 FAB"), "$10 Waiver Budget");
-  assert.equal(budgetWords("$7 FAAB"), "$7 Waiver Budget");
-  assert.equal(budgetWords("FAB: Tradable"), "Waiver Budget: Tradable");
+  // an amount shown as an asset or value label: fmtBudget; stored sentences: the one budgetWords (waivers/tx-logic)
+  assert.equal(fmtBudget(10), "$10 Waiver Budget");
+  assert.equal(faabLabel(7), "$7 Waiver Budget");
+  assert.equal(budgetWords("$10 FAB"), "$10 waiver budget");
+  assert.equal(budgetWords("$7 FAAB"), "$7 waiver budget");
+  assert.equal(budgetWords("FAB: Tradable"), "Waiver budget: Tradable");
   assert.equal(budgetWords("Fabulous Five"), "Fabulous Five");
   assert.equal(pickTitle({ season: 2027, round: 2 }), "2027 2nd Round Pick");
   assert.equal(pickTitle({ season: 2028, round: 1, pickInRound: 4 }), "2028 1st Round Pick");

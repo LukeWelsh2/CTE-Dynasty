@@ -1,7 +1,7 @@
 "use client";
 // The Roster tab's red dot (phone tab bar, app-shell's `badges.roster`): shown while my lineup for the current week
-// must be fixed — an empty spot, a starter who can't play or one on bye (lineupMustFix, the same rule as the Roster
-// page's alert card). It asks GET /api/team/lineup-status:
+// must be fixed — an empty spot, a starter who can't play or one on bye (lineupMustFix: the must-fix part of the
+// Roster's one ordered problem list, lineupAlerts, I-039). It asks GET /api/team/lineup-status:
 //   - on mount and on every soft navigation (pathname change);
 //   - when the window regains focus or the tab becomes visible;
 //   - when the server re-renders the shell (router.refresh, a server action's revalidatePath): `stamp` changes;

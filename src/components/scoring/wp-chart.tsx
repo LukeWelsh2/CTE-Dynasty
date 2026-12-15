@@ -210,7 +210,7 @@ export function WinProbChart({
       </div>
       {swings.length > 0 && (
         <div className="mt-3">
-          <h3 className="font-label text-label uppercase text-muted">Biggest Swings</h3>
+          <h3 className="t-label text-muted">Biggest Swings</h3>
           <ul className="mt-1 divide-y divide-line">
             {swings.map((s) => (
               <li key={s.t} className="flex min-h-11 items-center gap-2.5 py-1.5 text-footnote">

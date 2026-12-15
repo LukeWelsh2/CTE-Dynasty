@@ -52,7 +52,8 @@ export interface TrendRow {
   player: { id: string; fullName: string; position: string; team: string | null; yearsExp: number | null };
   injury: string | null;
   owner: OwnerTagTeam | null;
-  action: "add" | "claim" | "blocked" | null;
+  /** rowAction(): add / claim / blocked for a free agent, drop for your own player, trade for another team's */
+  action: "add" | "claim" | "blocked" | "drop" | "trade" | null;
   blockedReason: string | null;
   pendingClaim: { id: string; bid: number } | null;
   count: number | null;
@@ -84,7 +85,7 @@ function toRow(ctx: LeagueContext, fc: FantasyContext, p: P, rank: number, lates
     owner: spot
       ? { teamId: spot.teamId, name: spot.team.name, abbrev: spot.team.abbrev, logoUrl: spot.team.logoUrl, primaryColor: spot.team.primaryColor, secondaryColor: spot.team.secondaryColor, isMine: a.isMine, manager: managerFirstName(spot.team) }
       : null,
-    action: act === "add" || act === "claim" || act === "blocked" ? act : null,
+    action: act,
     blockedReason: a.mode?.kind === "blocked" ? a.mode.reason : null,
     pendingClaim: claim ? { id: claim.id, bid: claim.bidAmount } : null,
     count: extra.count ?? null,

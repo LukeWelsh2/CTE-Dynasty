@@ -241,7 +241,7 @@ async function runLeague(leagueId: string, opts: ProcessOptions): Promise<Waiver
     );
   }
   for (const [teamId, lines] of perTeam) for (const l of lines) summaryLines.push(`${teamName.get(teamId) ?? teamId}: ${l}`);
-  if (allowance) summaryLines.push(`Weekly FAB allowance: +$${allowance} to every team.`);
+  if (allowance) summaryLines.push(`Weekly waiver budget allowance: +$${allowance} to every team.`);
 
   const info: LastRunInfo = {
     at: runAt.toISOString(),
@@ -381,7 +381,7 @@ async function writeAward(
       // committed state may have moved since the run loaded it (a trade sending FAB, a free-agent add)
       if (fab && d.bid > 0) {
         const t = await tx.team.findUniqueOrThrow({ where: { id: c.teamId }, select: { faabBalance: true } });
-        if (t.faabBalance < d.bid) throw new Error(`not enough FAB ($${t.faabBalance} left for a $${d.bid} bid)`);
+        if (t.faabBalance < d.bid) throw new Error(`not enough waiver budget ($${t.faabBalance} left for a $${d.bid} bid)`);
       }
       const activeNow = await tx.rosterSpot.count({ where: { teamId: c.teamId, status: "ACTIVE" } });
       const dropActive = d.dropPlayerId ? await tx.rosterSpot.count({ where: { teamId: c.teamId, playerId: d.dropPlayerId, status: "ACTIVE" } }) : 0;
@@ -417,7 +417,7 @@ async function writeAward(
         txType: "WAIVER",
         faabAmount: fab ? d.bid : null,
         description: fab
-          ? `Claimed ${p.fullName} (${meta}) off waivers${(settings.waivers.revealBids ?? "ALL_BIDS") === "NONE" ? "" : ` for $${d.bid} FAB`} — $${d.salary}, ${years} yr${years === 1 ? "" : "s"}`
+          ? `Claimed ${p.fullName} (${meta}) off waivers${(settings.waivers.revealBids ?? "ALL_BIDS") === "NONE" ? "" : ` for $${d.bid} waiver budget`} — $${d.salary}, ${years} yr${years === 1 ? "" : "s"}`
           : `Claimed ${p.fullName} (${meta}) off waivers${ctx.waiverPriority ? ` (priority #${ctx.waiverPriority})` : ""} — $${d.salary}, ${years} yr${years === 1 ? "" : "s"}`,
         details: {
           claimId: c.id,

@@ -1,12 +1,16 @@
 "use client";
-// One chat message row: author header, reply quote, markdown-lite body or system card, reactions, actions.
+// One chat message row: author header, reply quote, markdown-lite body or system card, reactions, actions. The
+// League Office (automated posts) signs with the league's mark; an author's team is its code beside a team-colour
+// rail (I-102: no tiny crest disc).
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Copy, CornerUpLeft, Loader2, Pencil, RotateCcw, SmilePlus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar, TeamLogo } from "@/components/ui/core";
+import { Avatar, Badge } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
+import { LeagueMark } from "@/components/ui/league-mark";
 import { CHAT_EMOJIS, MAX_MESSAGE_LENGTH, plainText, timeLabel, type ChatMember, type ChatMessageDTO, type MentionTarget } from "@/lib/chat/format";
+import { teamMonogramFill } from "@/lib/ui/team-color";
 import { cn } from "@/lib/utils";
 import { RichText } from "./rich-text";
 import { SystemMessageBody } from "./chat-cards";
@@ -65,7 +69,7 @@ export function EmojiPicker({ onPick, onClose, className }: { onPick: (e: string
           role="menuitem"
           aria-label={`React ${e}`}
           onClick={() => onPick(e)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-sunken"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-title-2 hover:bg-sunken"
         >
           {e}
         </button>
@@ -144,6 +148,8 @@ interface Props {
   showHeader: boolean;
   meId: string;
   canModerate: boolean;
+  /** the league's uploaded logo (the League Office's mark); null = the CTE mark */
+  leagueLogo: string | null;
   mentions: MentionTarget[];
   memberName: (id: string) => string;
   tz: string;
@@ -161,6 +167,7 @@ function MessageRowInner({
   showHeader,
   meId,
   canModerate,
+  leagueLogo,
   mentions,
   memberName,
   tz,
@@ -217,18 +224,15 @@ function MessageRowInner({
               <Avatar name={name} size={36} />
             )
           ) : (
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-badge font-bold tracking-[-0.01em] text-white"
-              aria-hidden
-            >
-              CTE
+            <span aria-hidden className="block">
+              <LeagueMark logoUrl={leagueLogo} size={36} />
             </span>
           )
         ) : (
           <time
             dateTime={msg.createdAt}
             title={fullTime}
-            className="hidden pt-0.5 text-right text-badge leading-5 text-muted opacity-0 group-hover:opacity-100 md:block"
+            className="numeral hidden pt-0.5 text-right text-footnote leading-5 text-muted opacity-0 group-hover:opacity-100 md:block"
           >
             {time.replace(/\s?[AP]M$/, "")}
           </time>
@@ -241,31 +245,28 @@ function MessageRowInner({
             {isUser && author ? (
               <Link
                 href={`/managers/${author.userId}`}
-                className="min-w-0 truncate text-headline leading-5 text-ink hover:underline sm:text-sm"
+                className="min-w-0 truncate text-headline text-ink hover:underline"
                 title={name}
               >
                 {name}
               </Link>
             ) : (
-              <span className="truncate text-headline leading-5 text-ink sm:text-sm">{name}</span>
+              <span className="truncate text-headline text-ink">{name}</span>
             )}
             {isUser && author?.team && (
               <Link
                 href={`/teams/${author.team.id}`}
-                className="inline-flex shrink-0 items-center gap-1 self-center text-footnote leading-5 font-semibold text-muted hover:text-ink"
+                className="t-label relative inline-flex shrink-0 items-center gap-1 self-center text-muted after:absolute after:-inset-x-1.5 after:-top-2.5 after:bottom-0 after:content-[''] hover:text-ink"
                 title={author.team.name}
               >
-                <TeamLogo team={author.team} size={14} className="rounded-[3px]" />
+                <i aria-hidden className="h-3.5 w-[3px] flex-none rounded-2xs" style={{ background: teamMonogramFill(author.team.primaryColor) }} />
                 {author.team.abbrev}
               </Link>
             )}
             {isCommish && (
-              <span
-                className="shrink-0 self-center rounded-[4px] bg-brand-600/[0.08] px-1 text-badge font-semibold leading-4 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"
-                title={author?.role === "COMMISSIONER" ? "Commissioner" : "Co-commissioner"}
-              >
+              <Badge tone="brand" className="self-center" title={author?.role === "COMMISSIONER" ? "Commissioner" : "Co-commissioner"}>
                 Commish
-              </span>
+              </Badge>
             )}
             <time dateTime={msg.createdAt} title={fullTime} className="numeral shrink-0 whitespace-nowrap text-footnote text-muted">
               {time}
@@ -286,11 +287,11 @@ function MessageRowInner({
         )}
 
         {deleted ? (
-          <p className="text-callout italic text-muted sm:text-sm">This message was deleted.</p>
+          <p className="text-post italic text-muted">This message was deleted.</p>
         ) : editing ? (
           <EditBox initial={msg.body} onSave={(b) => actions.onEditSave(msg, b)} onCancel={() => setEditing(null)} />
         ) : isUser ? (
-          <div className="text-post leading-[22px] text-ink sm:text-post sm:leading-relaxed">
+          <div className="text-post text-ink">
             <RichText text={msg.body} mentions={mentions} meId={meId} />
             {msg.editedAt && (
               <span
@@ -420,7 +421,7 @@ function MessageRowInner({
                       actions.onReact(msg, e);
                     }}
                     className={cn(
-                      "flex h-12 items-center justify-center rounded-xl text-[24px] transition-colors active:scale-95",
+                      "flex h-12 items-center justify-center rounded-xl text-display-xs transition-colors active:scale-95",
                       mine ? "bg-brand-600/[0.1] dark:bg-brand-400/20" : "hover:bg-sunken active:bg-sunken",
                     )}
                   >
@@ -434,7 +435,7 @@ function MessageRowInner({
               {(isUser || !!msg.body) && (
                 <SheetAction
                   icon={<Copy size={17} />}
-                  label="Copy text"
+                  label="Copy Text"
                   onClick={() => {
                     closeSheet();
                     void navigator.clipboard?.writeText(msg.body).then(
@@ -455,7 +456,7 @@ function MessageRowInner({
                 />
               )}
               {canDelete && (
-                <SheetAction icon={<Trash2 size={17} />} label={own ? "Delete" : "Delete as commissioner"} danger onClick={() => actions.onDelete(msg)} />
+                <SheetAction icon={<Trash2 size={17} />} label={own ? "Delete" : "Delete as Commissioner"} danger onClick={() => actions.onDelete(msg)} />
               )}
             </ul>
           </Modal>

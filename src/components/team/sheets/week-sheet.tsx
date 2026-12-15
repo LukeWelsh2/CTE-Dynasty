@@ -2,7 +2,8 @@
 // The Week sheet ("Week 12 ▾"): the week chooser (?week=N in the URL — past weeks are read-only, future weeks start
 // from settings.lineup.defaultCarryOver), Next Locks (your starters grouped by the instant their spots lock, from
 // lockGroups — times in the league timezone, a countdown, locked groups dimmed) and Byes Ahead (weeks N+1 and N+2,
-// starters in ink, bench players grey).
+// starters in ink, bench players grey). When nobody has a bye in those weeks the section is one line, 'No Byes in
+// Weeks 15–16', instead of a zero count and a sentence that says it again (I-131).
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Button, Note } from "@/components/ui/core";
@@ -15,6 +16,12 @@ import type { LineupEditorData, RosterRow } from "@/lib/team/types";
 import { byesAhead, lockGroups, weekSpan } from "@/lib/team/week-sheet";
 import { cn } from "@/lib/utils";
 import { weekHref, type WeekNav } from "../week-picker";
+
+/** 'No Byes in Weeks 15–16' (or 'No Byes in Week 18' when only one week is left). */
+function noByesTitle(weeks: number[]): string {
+  if (weeks.length <= 1) return `No Byes in Week ${weeks[0] ?? ""}`.trim();
+  return `No Byes in Weeks ${weeks[0]}–${weeks[weeks.length - 1]}`;
+}
 
 export function WeekSheet({
   open,
@@ -109,11 +116,11 @@ export function WeekSheet({
                   aria-current={w === data.week ? "page" : undefined}
                   className={cn(
                     "inline-flex h-9 min-w-11 flex-col items-center justify-center rounded-chip px-2 text-callout font-medium transition-colors",
-                    w === data.week ? "bg-brand-600 text-white dark:bg-brand-400 dark:text-surface" : "bg-sunken text-ink active:bg-pressed-fill",
+                    w === data.week ? "bg-accent text-surface" : "bg-sunken text-ink active:bg-pressed-fill",
                   )}
                 >
                   <span className="numeral leading-none">{w}</span>
-                  {w === data.currentWeek && <span className={cn("mt-0.5 font-label text-label uppercase leading-none", w === data.week ? "text-white/80" : "text-muted")}>Now</span>}
+                  {w === data.currentWeek && <span className={cn("mt-0.5 t-label leading-none", w === data.week ? "text-surface/80" : "text-muted")}>Now</span>}
                 </Link>
               </li>
             ))}
@@ -150,7 +157,10 @@ export function WeekSheet({
         </section>
       )}
 
-      {ahead.length > 0 && (
+      {ahead.length > 0 && !ahead.some((w) => w.players.length) && (
+        <SectionBar title={noByesTitle(ahead.map((w) => w.week))} sticky={false} />
+      )}
+      {ahead.some((w) => w.players.length) && (
         <section>
           <SectionBar
             title="Byes Ahead"
@@ -166,24 +176,20 @@ export function WeekSheet({
               </span>
             }
           />
-          {ahead.some((w) => w.players.length) ? (
-            <ul className="divide-y divide-line">
-              {ahead.flatMap((w) =>
-                w.players.map((p) => (
-                  <li key={`${w.week}-${p.playerId}`}>
-                    <Link href={`/players/${p.playerId}`} className="flex min-h-12 items-center gap-3 py-2 active:bg-pressed-fill">
-                      <span className="flex-1 text-callout text-ink">Week {w.week}</span>
-                      <span className={cn("truncate text-callout", p.starter ? "font-bold text-ink" : "text-muted")}>{p.short}</span>
-                      <span className="w-8 shrink-0 font-label text-label uppercase text-muted">{p.starter ? slotSlug(p.playerId) : "BN"}</span>
-                      <Icon name="chevronRight" size={12} className="text-faint" />
-                    </Link>
-                  </li>
-                )),
-              )}
-            </ul>
-          ) : (
-            <Note>Nobody on your roster has a bye in the next two weeks.</Note>
-          )}
+          <ul className="divide-y divide-line">
+            {ahead.flatMap((w) =>
+              w.players.map((p) => (
+                <li key={`${w.week}-${p.playerId}`}>
+                  <Link href={`/players/${p.playerId}`} className="flex min-h-12 items-center gap-3 py-2 active:bg-pressed-fill">
+                    <span className="flex-1 text-callout text-ink">Week {w.week}</span>
+                    <span className={cn("truncate text-callout", p.starter ? "font-bold text-ink" : "text-muted")}>{p.short}</span>
+                    <span className="w-8 shrink-0 t-label text-muted">{p.starter ? slotSlug(p.playerId) : "BN"}</span>
+                    <Icon name="chevronRight" size={12} className="text-faint" />
+                  </Link>
+                </li>
+              )),
+            )}
+          </ul>
         </section>
       )}
     </Modal>

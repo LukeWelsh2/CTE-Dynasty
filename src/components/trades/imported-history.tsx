@@ -20,7 +20,7 @@ export async function ImportedTradeHistory({ leagueId, teamId, tz, season }: { l
     select: { id: true, description: true, createdAt: true, details: true, season: true },
   });
   if (!rows.length) return null;
-  const sectionOf = (d: unknown) => ((d && typeof d === "object" && "section" in d ? String((d as { section?: unknown }).section ?? "") : "") || "Earlier trades");
+  const sectionOf = (d: unknown) => ((d && typeof d === "object" && "section" in d ? String((d as { section?: unknown }).section ?? "") : "") || "Earlier Trades");
   const sections: { name: string; rows: typeof rows }[] = [];
   for (const r of rows) {
     const name = sectionOf(r.details);
@@ -31,7 +31,7 @@ export async function ImportedTradeHistory({ leagueId, teamId, tz, season }: { l
   const dated = (d: unknown) => !(d && typeof d === "object" && "dated" in d && (d as { dated?: unknown }).dated === false);
   return (
     <Panel
-      title="Earlier trades"
+      title="Earlier Trades"
       subtitle={`${rows.length} imported · read-only`}
       info={<p>Trades made on the old site before the league moved here, as the commissioners recorded them. Rosters and picks were imported as they stand, so these are history only.</p>}
       noPad

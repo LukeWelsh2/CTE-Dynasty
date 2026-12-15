@@ -304,3 +304,151 @@ test("fitTitle: centred only within twice the smaller half-room, else slid insid
   assert.deepEqual(fitTitle(168, L, R, c), { mode: "shift", left: 69 });
   assert.deepEqual(fitTitle(169, L, R, c), { mode: "over" });
 });
+
+// ───────── Press Box roles and bundles (tailwind.config.ts, src/lib/ui/tw-merge.ts, src/app/globals.css) ─────────
+
+test("cn keeps the Press Box roles, voice faces, demi weight and tracking keys apart", async () => {
+  const { cn } = await import("@/lib/utils");
+  // the phone tab bar role and the tab strip role are two sizes of one group: the later one wins
+  assert.equal(cn("text-tab", "text-tabbar"), "text-tabbar");
+  assert.equal(cn("text-tabbar text-tab"), "text-tab");
+  // roles stay next to colours; bundles (t-*) are not tailwind classes and are always kept
+  assert.equal(cn("t-head", "text-ink"), "t-head text-ink");
+  assert.equal(cn("text-figure", "text-loss"), "text-figure text-loss");
+  assert.equal(cn("t-figure text-figure-lg text-ink", "text-win"), "t-figure text-figure-lg text-win");
+  // the voice family and the 600 weight are different groups (font-demi is not a family)
+  assert.equal(cn("font-voice", "font-demi"), "font-voice font-demi");
+  assert.equal(cn("font-voice font-bold", "font-demi"), "font-voice font-demi");
+  assert.equal(cn("font-sans", "font-voice"), "font-voice");
+  assert.equal(cn("font-voice", "font-score"), "font-score");
+  // tracking keys: the last one wins
+  assert.equal(cn("tracking-label", "tracking-normal"), "tracking-normal");
+  assert.equal(cn("tracking-normal tracking-head"), "tracking-head");
+  // figure-md is the one 16/20 figure (figure-proj merged into it): a later figure size replaces it
+  assert.equal(cn("text-figure-md", "text-figure"), "text-figure");
+  assert.equal(cn("text-figure-lg sm:text-figure", "sm:text-figure-lg"), "text-figure-lg sm:text-figure-lg");
+});
+
+test("type roles: the Press Box sizes match the token table", async () => {
+  const { TYPE_ROLES } = await import("@/lib/ui/tw-merge");
+  const mod = await import("../tailwind.config");
+  const config = (mod as { default: { theme: { extend: Record<string, Record<string, unknown>> } } }).default;
+  const fs = config.theme.extend.fontSize as Record<string, [string, { lineHeight: string; fontWeight?: string; letterSpacing?: string }]>;
+  const px = (rem: string) => Math.round(parseFloat(rem) * 16 * 100) / 100;
+  const role = (k: string) => {
+    const [size, o] = fs[k]!;
+    return [px(size), px(o.lineHeight), o.fontWeight, o.letterSpacing ?? "0"];
+  };
+  assert.deepEqual(role("display"), [38, 40, "700", "0"]);
+  assert.deepEqual(role("display-lg"), [48, 50, "700", "0"]);
+  assert.deepEqual(role("kicker"), [13, 16, "600", "0.07em"]);
+  assert.deepEqual(role("head"), [20, 24, "700", "0.03em"]);
+  assert.deepEqual(role("sbar"), [15, 18, "700", "0.07em"]);
+  assert.deepEqual(role("chip"), [15, 20, "600", "0.04em"]);
+  assert.deepEqual(role("tab"), [14, 16, "600", "0.02em"]);
+  assert.deepEqual(role("tabbar"), [12, 14, "600", "0.04em"]);
+  assert.deepEqual(role("switch"), [13, 16, "600", "0.02em"]);
+  assert.deepEqual(role("figure-lg"), [28, 30, "600", "0"]);
+  assert.deepEqual(role("figure"), [17, 20, "600", "0"]);
+  assert.deepEqual(role("figure-md"), [16, 20, "600", "0"]);
+  assert.deepEqual(role("score-lg"), [40, 42, "800", "0"]);
+  assert.deepEqual(role("score-xl"), [48, 50, "800", "0"]);
+  // every role is known to cn(); there is no figure-proj and no display font family
+  for (const k of Object.keys(fs)) assert.ok((TYPE_ROLES as readonly string[]).includes(k), `${k} is in TYPE_ROLES`);
+  assert.ok(!(TYPE_ROLES as readonly string[]).includes("figure-proj"));
+  const families = config.theme.extend.fontFamily as Record<string, unknown>;
+  assert.ok(families.voice && families.score && !families.display);
+  assert.equal((config.theme.extend.fontWeight as Record<string, string>).demi, "600");
+  assert.equal((config.theme.extend.colors as Record<string, string>).accent, "rgb(var(--c-accent) / <alpha-value>)");
+});
+
+test("globals.css: the lean dial, the accent blue in both themes and the bundles the kit uses", () => {
+  const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+  assert.match(css, /--lean:\s*-18deg/);
+  assert.match(css, /--c-accent:\s*8 102 214/, "#0866D6 light");
+  assert.match(css, /--c-accent:\s*91 155 247/, "#5B9BF7 dark");
+  for (const cls of [".t-display", ".t-display-sm", ".t-display-xs", ".t-kicker", ".t-head", ".t-sbar", ".t-sbar-sm", ".t-label", ".t-tab", ".t-tile", ".t-status", ".t-figure", ".slash", ".ruled", ".segmented-switch", ".input-sm", ".kbd"])
+    assert.ok(css.includes(cls), cls);
+  // the page names lean with the dial; the slash and the heads survive forced colours and print
+  assert.match(css, /skewX\(var\(--lean\)\)/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  assert.match(css, /@media print/);
+  // the 16px field floor covers touch tablets too
+  assert.match(css, /@media \(max-width: 767px\), \(pointer: coarse\)/);
+});
+
+// ───────── Tabs and switches (src/lib/ui/segmented.ts) ─────────
+
+test("segmentedFits: tabs and switches have their own budgets; long team-name tabs scroll", () => {
+  // the tab strip keeps the pins above (four tabs: 29 characters)
+  assert.equal(segmentedBudget(4), 29);
+  assert.equal(segmentedBudget(4, "tabs"), 29);
+  // the switch's 13px caps are narrower: more characters fit
+  assert.ok(segmentedBudget(2, "switch") > segmentedBudget(2, "tabs"));
+  assert.equal(segmentedFits(["My Games", "All Games"], "switch"), true);
+  assert.equal(segmentedFits(["Week", "Season", "Career"], "switch"), true);
+  // the matchup's team-name tabs do not share a 360px row: the strip scrolls (tabs) instead
+  assert.equal(segmentedFits(["Marcus - Helmet to Helmet", "Matchup", "Ryan - Sideline Tent"]), false);
+  assert.equal(segmentedFits(["Marcus", "Matchup", "Ryan"]), true);
+  // five or more never share the width, as tabs or as a switch
+  assert.equal(segmentedFits(["A", "B", "C", "D", "E"], "switch"), false);
+});
+
+// ───────── Crests and initials (src/components/ui/core.tsx) ─────────
+
+test("monogramFont: the Saira ladder, never under 12px, letterless under 24px", async () => {
+  const { monogramFont, crestStep, CREST_MIN_FONT } = await import("@/components/ui/core");
+  // the step table (0.4 × the disc), interpolated between steps, × 0.39 above 64
+  assert.deepEqual(monogramFont(24, "ABC"), { letters: "ABC", fontSize: 12, tracking: 0 });
+  assert.deepEqual(monogramFont(40, "ABC"), { letters: "ABC", fontSize: 16, tracking: 0.02 });
+  assert.deepEqual(monogramFont(64, "ABC"), { letters: "ABC", fontSize: 25, tracking: 0.02 });
+  assert.equal(crestStep(26), 12);
+  assert.equal(crestStep(30), 12);
+  assert.equal(crestStep(32), 13);
+  assert.equal(crestStep(34), 13.5);
+  assert.equal(crestStep(48), 19);
+  assert.equal(crestStep(52), 20.5);
+  assert.equal(crestStep(96), 37);
+  // four letters keep their size (no shrink for four letters): a 4-letter code fits a 24px disc at 12px
+  assert.deepEqual(monogramFont(24, "STNG"), { letters: "STNG", fontSize: 12, tracking: 0 });
+  // wide glyphs: shrink to fit while 12px or more, else drop letters from the end
+  const wide24 = monogramFont(24, "MMWW");
+  assert.equal(wide24.fontSize, 12);
+  assert.equal(wide24.letters, "MM");
+  assert.equal(monogramFont(24, "WWW").letters, "WW");
+  const wide64 = monogramFont(64, "MMWW");
+  assert.equal(wide64.letters, "MMWW");
+  assert.ok(wide64.fontSize < 25 && wide64.fontSize >= CREST_MIN_FONT, String(wide64.fontSize));
+  assert.equal(monogramFont(40, "MMWW").letters, "MMWW");
+  // under 24px: no letters (the code or the name sits beside the disc)
+  assert.deepEqual(monogramFont(22, "HTH"), { letters: "", fontSize: 0, tracking: 0 });
+  assert.deepEqual(monogramFont(14, "GG"), { letters: "", fontSize: 0, tracking: 0 });
+  // never under 12px, whatever the code
+  for (const size of [24, 26, 28, 30, 32, 34, 36, 40, 44, 48, 52, 56, 64, 80, 92])
+    for (const code of ["HTH", "MW", "MMWW", "WWW", "MMW", "STNG", "BLTZ", "GG", "I", "IIII", "1999"]) {
+      const c = monogramFont(size, code);
+      assert.ok(c.letters.length > 0 && c.fontSize >= CREST_MIN_FONT, `${code} @ ${size}: ${JSON.stringify(c)}`);
+    }
+});
+
+test("avatarFont: initials on the same ladder, one initial when two do not fit at 12px", async () => {
+  const { avatarFont } = await import("@/components/ui/core");
+  assert.deepEqual(avatarFont(24, "AB"), { letters: "AB", fontSize: 12 });
+  assert.deepEqual(avatarFont(40, "AB"), { letters: "AB", fontSize: 16 });
+  assert.deepEqual(avatarFont(24, "MW"), { letters: "M", fontSize: 12 });
+  assert.deepEqual(avatarFont(18, "AB"), { letters: "A", fontSize: 12 });
+  assert.deepEqual(avatarFont(32, ""), { letters: "", fontSize: 0 });
+});
+
+// ───────── ⓘ button names (src/components/ui/info-button.tsx) ─────────
+
+test("infoLabel: 'About <title>' as written, never 'About about', 'More info' without words", async () => {
+  const { infoLabel } = await import("@/components/ui/info-button");
+  assert.equal(infoLabel("NFL Games"), "About NFL Games");
+  assert.equal(infoLabel("Marcus - Helmet to Helmet"), "About Marcus - Helmet to Helmet");
+  assert.equal(infoLabel("About the draft order"), "About the draft order");
+  assert.equal(infoLabel("about Waiver Budget"), "About Waiver Budget");
+  assert.equal(infoLabel("About"), "More info");
+  assert.equal(infoLabel(""), "More info");
+  assert.equal(infoLabel(null), "More info");
+});

@@ -1,25 +1,21 @@
 import { db } from "@/lib/db";
 import { getLeagueContextOrNull } from "@/lib/league";
-import { visibleNav } from "@/components/layout/nav-config";
+import { RESEARCH_PAGES, visibleNav } from "@/components/layout/nav-config";
 import { searchName } from "@/lib/utils";
 import { managerFirstName, TEAM_MANAGER_INCLUDE, teamLabel } from "@/lib/manager-label";
 
 export const dynamic = "force-dynamic";
 
+type PageHit = { label: string; href: string; description?: string };
+
 /**
- * Page results besides the desktop sections: the Research tab and each of its sub-tabs, and the Moves tab with its
- * two segments (Stage 4). MAIN_NAV's own entries (All Players → /research/stats, Free Agents → /moves?seg=waivers,
- * Trade Center → /moves?seg=trades, …) come first.
+ * Page results besides the desktop sections: the Research tab and each of its sub-tabs (RESEARCH_PAGES, in the strip's
+ * order and names), and the Moves tab with its two segments (Stage 4). MAIN_NAV's own entries (All Players →
+ * /research/stats, Free Agents → /moves?seg=waivers, Trade Center → /moves?seg=trades, …) come first.
  */
-const TAB_PAGES: { label: string; href: string }[] = [
+const TAB_PAGES: PageHit[] = [
   { label: "Research", href: "/research" },
-  { label: "Research › News", href: "/research" },
-  { label: "Research › Stats", href: "/research/stats" },
-  { label: "Research › Rankings", href: "/research/rankings" },
-  { label: "Research › Depth Charts", href: "/research/depth-charts" },
-  { label: "Research › Trends", href: "/research/trends" },
-  { label: "Research › ADP", href: "/research/adp" },
-  { label: "Research › Injuries", href: "/research/injuries" },
+  ...RESEARCH_PAGES.map((p) => ({ label: `Research › ${p.title}`, href: p.href, description: p.description })),
   { label: "Moves", href: "/moves" },
   { label: "Moves › Waivers", href: "/moves?seg=waivers" },
   { label: "Moves › Trades", href: "/moves?seg=trades" },
@@ -41,10 +37,13 @@ export async function GET(req: Request) {
     db.team.findMany({ where: { leagueId: ctx.league.id, name: { contains: q, mode: "insensitive" } }, take: 5 }),
     db.leagueMember.findMany({ where: { leagueId: ctx.league.id, user: { name: { contains: q, mode: "insensitive" } } }, include: { user: true, team: true }, take: 5 }),
   ]);
-  // one result per address (a section and its first child often share it), commissioner pages only for the commissioner
+  // one result per address (a section and its first child often share it), commissioner pages only for the commissioner.
+  // A page matches on its name, its menu description or its address, so an old name still finds a renamed page
+  // ("chat" → Message Board, "jobs" → System).
   const seen = new Set<string>();
-  const pages = [...visibleNav(ctx.isCommish).flatMap((n) => [{ label: n.label, href: n.href }, ...(n.children ?? [])]), ...TAB_PAGES]
-    .filter((p) => p.label.toLowerCase().includes(q.toLowerCase()))
+  const ql = q.toLowerCase();
+  const pages = [...visibleNav(ctx.isCommish).flatMap((n): PageHit[] => [{ label: n.label, href: n.href }, ...(n.children ?? [])]), ...TAB_PAGES]
+    .filter((p) => [p.label, p.description, p.href].some((s) => s?.toLowerCase().includes(ql)))
     .filter((p) => (seen.has(p.href) ? false : (seen.add(p.href), true)))
     .slice(0, 5);
   const results = [

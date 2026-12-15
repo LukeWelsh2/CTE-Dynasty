@@ -2,7 +2,7 @@
 // Research › News shows "↑ n New Stories" and loads them on a tap (src/components/research/news-feed.tsx).
 //
 // The event bus is in-process (src/lib/realtime/bus.ts): only browsers connected to the server process that ran the job
-// receive it. The dev server's schedule and Commissioner › Emails & Jobs run the job in that process; a CLI run
+// receive it. The dev server's schedule and Commissioner › System run the job in that process; a CLI run
 // (`npm run job -- sync-news`) stores the stories but no open page hears about it.
 import type { NewsNewEvent } from "@/lib/realtime/events";
 

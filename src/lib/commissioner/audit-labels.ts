@@ -26,7 +26,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "league.import_rosters": "Replaced an import's rosters",
   "league.import_discard": "Discarded a league import",
   "league.import_left_demo": "Left after importing their own league",
-  "faab.set_remaining": "Set a team's remaining FAB",
+  "faab.set_remaining": "Set a team's remaining waiver budget",
   "pick.confirm": "Confirmed a pick's owner",
   "pick.note": "Edited a pick note",
   "team.update": "Edited a team",
@@ -37,7 +37,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "roster.move": "Moved a player between teams",
   "roster.dead_money_forgive": "Forgave dead money",
   "roster.amnesty": "Used an amnesty cut",
-  "faab.adjust": "Adjusted FAB",
+  "faab.adjust": "Adjusted waiver budget",
   "pick.owner": "Changed draft pick ownership",
   "schedule.regenerate": "Regenerated the schedule",
   "schedule.week_edit": "Edited a week's matchups",
@@ -119,18 +119,52 @@ export function auditLabel(action: string): string {
   return `${scope.charAt(0).toUpperCase()}${scope.slice(1)}${verb ? `: ${verb}` : ""}`;
 }
 
-/** Short description of an audit row's details */
-export function auditDetail(details: unknown): string {
+/** A job run's audit summary, written by runJobNow as "<job id> (<secs>s): <output>". */
+const JOB_RUN = /^([a-z0-9][a-z0-9-]*) \((\d+(?:\.\d+)?)s\): ([\s\S]*)$/;
+
+/** A job's output in words: "Failed: …" for an error, "news 2, injuries 5" for a JSON object of counts, otherwise the
+ *  first line as written (clipped). "ok" says nothing. */
+export function jobOutputWords(out: string): string {
+  const text = out.trim();
+  if (!text || text === "ok") return "";
+  if (text.startsWith("error:")) return `Failed: ${clip(text.slice(6).trim(), 80)}`;
+  if (text.startsWith("skipped")) return "Skipped (already running)";
+  if (text.startsWith("{")) {
+    // a JSON object of counts, possibly clipped by the audit row's length limit: read the simple "key": value pairs
+    const parts = [...text.matchAll(/"([A-Za-z][\w-]*)":\s*(-?\d+(?:\.\d+)?|true|false|"[^"\\]{0,40}")/g)]
+      .slice(0, 4)
+      .map(([, k, v]) => `${k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase()} ${v.replace(/^"|"$/g, "")}`);
+    if (parts.length) return parts.join(", ");
+  }
+  return clip(text.split("\n")[0], 80);
+}
+
+function clip(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+}
+
+/**
+ * Short description of an audit row's details. A background job run ("sync-news (1.4s): {…}") reads as the job's name,
+ * its time and its result in words ("Player News · 1.4s · news 2, injuries 5"); pass `jobTitle` (registry.ts) to name
+ * the job, which this client-safe module can't import.
+ */
+export function auditDetail(details: unknown, opts: { jobTitle?: (name: string) => string } = {}): string {
   if (!details || typeof details !== "object") return "";
   const d = details as Record<string, unknown>;
   const parts: string[] = [];
+  const run = typeof d.summary === "string" ? JOB_RUN.exec(d.summary.trim()) : null;
+  if (run) {
+    const [, name, secs, out] = run;
+    const words = jobOutputWords(out);
+    return [opts.jobTitle ? opts.jobTitle(name) : name, `${secs}s`, ...(words ? [words] : [])].join(" · ");
+  }
   for (const k of ["summary", "headline", "title", "note", "team", "player", "reason"]) {
     const v = typeof d[k] === "string" ? (d[k] as string).trim() : "";
-    // skip values the summary already spells out (e.g. the team or note inside "Commissioner added $1 FAB to …")
+    // skip values the summary already spells out (e.g. the team or note inside "Commissioner added $1 to …")
     if (v && !parts.some((p) => p.includes(v))) parts.push(v);
   }
   if (!parts.length && typeof d.week === "number") parts.push(`Week ${d.week}`);
-  if (typeof d.version === "number") parts.push(`v${d.version}`);
+  if (typeof d.version === "number") parts.push(`Version ${d.version}`);
   if (Array.isArray(d.sections)) parts.push((d.sections as string[]).map((s) => SECTION_LABELS[s as SettingsSection] ?? s).join(", "));
   return parts.join(" · ");
 }

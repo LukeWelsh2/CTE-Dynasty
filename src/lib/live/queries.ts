@@ -14,7 +14,7 @@ import { difficultyFor, type DvpTable } from "@/lib/insights/engine";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import type { PlayoffGameContext } from "@/lib/playoffs/bracket";
-import { matchupRoundLabel, opponentLabel, statLine, weekNeighborTarget } from "@/lib/live/format";
+import { matchupRoundLabel, opponentLabel, playoffWeekInfo, statLine, weekNeighborTarget } from "@/lib/live/format";
 import { anyPlayedStats, displayMatchupStatus, hubMatchupRefreshDue, matchupRefreshDue, playStateCounts, weekMatchupStatus } from "@/lib/live/game-freshness";
 import { healStaleWeekGames, weekGamesHealedAt } from "@/lib/live/game-heal";
 import { toGameLite } from "@/lib/live/pipeline";
@@ -36,7 +36,7 @@ export function teamRef(t: TeamWithOwner, standings: Map<string, StandingRow>): 
     logoUrl: t.logoUrl,
     primaryColor: t.primaryColor,
     secondaryColor: t.secondaryColor,
-    record: s ? record(s.wins, s.losses, s.ties) : "0-0",
+    record: s ? record(s.wins, s.losses, s.ties) : "0–0",
     rank: s?.rank ?? null,
     managers: [...managers.entries()].map(([id, name]) => ({ id, name })),
   };
@@ -346,37 +346,46 @@ export type MatchupDetail = NonNullable<Awaited<ReturnType<typeof loadMatchupDet
 export interface WeekNeighbor {
   week: number;
   href: string;
+  /** a playoff week's round ("Semifinals"): the week sheet's trophy chip */
+  round?: string | null;
+}
+
+export interface WeekNav {
+  prev: WeekNeighbor | null;
+  next: WeekNeighbor | null;
+  /** every fantasy week of the season, for the week sheet's chips (weeks with nowhere to go are left out) */
+  weeks: WeekNeighbor[];
+  /** the league's current week (this season), for the chips' dot; null for a past season */
+  currentWeek: number | null;
 }
 
 /**
- * The Matchup page's ‹ › week arrows: the same pairing in the week before / after, else my team's game that week,
- * else either team's game, else that week's scoreboard (weekNeighborTarget). null past the season's first or last
- * fantasy week (settings).
+ * The Matchup page's week navigation: the ‹ › arrows and the week sheet's chips. Each week goes to the same pairing
+ * that week, else my team's game, else either team's game, else that week's scoreboard (weekNeighborTarget). The
+ * arrows are null past the season's first or last fantasy week (settings). One query for the whole season.
  */
-export async function loadWeekNeighbors(
-  ctx: LeagueContext,
-  m: { season: number; week: number },
-  teams: { leftId: string | null; rightId: string | null },
-): Promise<{ prev: WeekNeighbor | null; next: WeekNeighbor | null }> {
+export async function loadWeekNeighbors(ctx: LeagueContext, m: { season: number; week: number }, teams: { leftId: string | null; rightId: string | null }): Promise<WeekNav> {
   const first = ctx.settings.general.firstWeek;
   const last = lastFantasyWeek(ctx.settings);
-  const weeks = [m.week - 1, m.week + 1].filter((w) => w >= first && w <= last);
-  const rows = weeks.length
-    ? await db.matchup.findMany({
-        where: { leagueId: ctx.league.id, season: m.season, week: { in: weeks } },
-        select: { id: true, week: true, homeTeamId: true, awayTeamId: true },
-        // the order /scoring/my prefers: a playoff game before a consolation one
-        orderBy: [{ isPlayoff: "desc" }, { isConsolation: "asc" }, { id: "asc" }],
-      })
-    : [];
+  const rows =
+    last >= first
+      ? await db.matchup.findMany({
+          where: { leagueId: ctx.league.id, season: m.season, week: { gte: first, lte: last } },
+          select: { id: true, week: true, homeTeamId: true, awayTeamId: true },
+          // the order /scoring/my prefers: a playoff game before a consolation one
+          orderBy: [{ isPlayoff: "desc" }, { isConsolation: "asc" }, { id: "asc" }],
+        })
+      : [];
   const myId = ctx.myTeam?.id ?? null;
   const at = (w: number): WeekNeighbor | null => {
     if (w < first || w > last) return null;
+    const round = playoffWeekInfo(w, ctx.settings)?.label ?? null;
     const id = weekNeighborTarget(rows.filter((r) => r.week === w), teams, myId);
     // no game for either team that week: that week's scoreboard (this season only; /scoring has no past seasons)
-    if (!id) return m.season === ctx.season ? { week: w, href: `/scoring?week=${w}` } : null;
-    return { week: w, href: `/scoring/${id}` };
+    if (!id) return m.season === ctx.season ? { week: w, href: `/scoring?week=${w}`, round } : null;
+    return { week: w, href: `/scoring/${id}`, round };
   };
-  return { prev: at(m.week - 1), next: at(m.week + 1) };
+  const weeks = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => at(first + i)).filter((w): w is WeekNeighbor => !!w);
+  return { prev: at(m.week - 1), next: at(m.week + 1), weeks, currentWeek: m.season === ctx.season ? ctx.week : null };
 }
 export type OtherMatchup = MatchupDetail["others"][number];

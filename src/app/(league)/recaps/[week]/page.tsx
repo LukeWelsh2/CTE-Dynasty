@@ -1,12 +1,12 @@
-// /recaps/[week] — one week's recap (design system v4, REF/62): "Week 11 Recap", the headline and
-// "Week 11 · Final · Tue, Nov 24", the numbers trio (HIGH with the scorer, AVERAGE, LOW), the story, "Matchup of the
-// Week" as a grey box, the "Awards" list, the jump chips and then every module as a grey section bar (scores,
-// efficiency, top performers, standings and odds movement, transactions, next week, injuries); the commissioner's
-// Recap Tools (refresh, preview the email, send) and the week navigation close the page.
-// Generated on demand when the week is complete but no recap exists yet.
+// /recaps/[week] — one week's recap (Press Box, reading width): "Week 11 Recap" (a "2025 Season" kicker only for a
+// past season), the headline and "Week 11 · Final · Tue, Nov 24", the numbers trio (HIGH, AVERAGE, LOW, each team code
+// or the median on its sub-line), the jump chips right under the trio, the story, "Matchup of the Week" as a grey box,
+// the "Awards" list and then every module as a ruled section bar (scores, efficiency, top performers, standings and
+// odds movement, transactions, next week, injuries); the commissioner's Recap Tools (refresh, preview the email, send)
+// and the week navigation close the page. Generated on demand when the week is complete but no recap exists yet.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ButtonLink, EmptyState, PageHeader, SummaryStrip } from "@/components/ui/core";
+import { ButtonLink, EmptyState, PageFrame, PageHeader, SummaryStrip } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
@@ -88,8 +88,8 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
     const latest = view.weeks.length ? view.weeks[view.weeks.length - 1] : null;
     const playoffWeek = week >= settings.playoffs.startWeek && week <= lastFantasyWeek(settings) && season === ctx.season;
     return (
-      <div className="mx-auto max-w-3xl">
-        <PageHeader title={`Week ${week} Recap`} subtitle={season !== ctx.season ? `${season} season` : undefined} />
+      <PageFrame width="reading">
+        <PageHeader title={`Week ${week} Recap`} kicker={season !== ctx.season ? `${season} Season` : undefined} />
         {view.state === "NOT_FINAL" ? (
           <EmptyState title={view.started ? `Week ${week} Is Still Being Played` : `Week ${week} Hasn't Kicked Off`} icon={<Icon name="clock" size={32} />}>
             The recap is written once every Week {week} matchup is final{n.weeklyRecapEnabled ? `, and emailed to the league ${schedule}` : ""}.
@@ -120,7 +120,7 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
             {view.message}
           </EmptyState>
         )}
-      </div>
+      </PageFrame>
     );
   }
 
@@ -144,30 +144,32 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
   const { high, low } = extremes(c);
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title={`Week ${week} Recap`} subtitle={season !== ctx.season ? `${season} season` : undefined} />
+    <PageFrame width="reading">
+      <PageHeader title={`Week ${week} Recap`} kicker={season !== ctx.season ? `${season} Season` : undefined} />
       <RecapHeadline c={c} meta={meta} />
+      {/* the team codes and the median sit on the figures' sub-lines (the full names in each title) */}
       <SummaryStrip
         className="mb-4"
         items={[
           {
             label: "High",
-            value: (
-              <>
-                {pts(c.stats.highScore, c.decimals)}
-                {high && <span className="ml-1 font-label text-callout uppercase text-muted">{high.abbrev}</span>}
-              </>
-            ),
+            value: pts(c.stats.highScore, c.decimals),
+            sub: high?.abbrev,
             title: high ? `High score: ${teamLabel(high.name, recapManager(high))}, ${pts(c.stats.highScore, c.decimals)}` : undefined,
           },
-          { label: "Average", value: pts(c.stats.average, c.decimals), title: `Median ${pts(c.stats.median, c.decimals)}` },
-          { label: "Low", value: pts(c.stats.lowScore, c.decimals), title: low ? `Low score: ${teamLabel(low.name, recapManager(low))}, ${pts(c.stats.lowScore, c.decimals)}` : undefined },
+          { label: "Average", value: pts(c.stats.average, c.decimals), sub: `Median ${pts(c.stats.median, c.decimals)}`, title: `Median ${pts(c.stats.median, c.decimals)}` },
+          {
+            label: "Low",
+            value: pts(c.stats.lowScore, c.decimals),
+            sub: low?.abbrev,
+            title: low ? `Low score: ${teamLabel(low.name, recapManager(low))}, ${pts(c.stats.lowScore, c.decimals)}` : undefined,
+          },
         ]}
       />
+      <SectionNav c={c} />
       <RecapStory c={c} />
       <MatchupOfWeek c={c} myTeamId={myTeamId} />
       <AwardsGrid c={c} isCommish={ctx.isCommish} />
-      <SectionNav c={c} />
       <ScoresGrid c={c} myTeamId={myTeamId} />
       <EfficiencyTable c={c} myTeamId={myTeamId} />
       <TopPerformers c={c} />
@@ -189,6 +191,6 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
         />
       )}
       <RecapWeekNav c={c} sentAt={view.recap.sentAt} prev={prev} next={next} />
-    </div>
+    </PageFrame>
   );
 }

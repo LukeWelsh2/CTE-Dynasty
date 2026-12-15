@@ -1,12 +1,14 @@
-// Trade block — "Who is shopping what, and what does every team need?"
-// Summary strip (on the block · needs · teams), my block editor (collapsed once it has entries), position chips, then
-// one card per team: the players / picks it is shopping (Roster-style rows with value + Offer) and what it needs.
+// Trade Block (Press Box) — "Who is shopping what, and what does every team need?"
+// Large title + the trade pages' tabs (four at most, I-149) → summary strip (on the block · needs · teams) → my block
+// editor (the form stays first: the strip counts the league, the card counts mine; I-182 was refuted) → position chips
+// → one card per team: the players / picks it is shopping (Roster-style rows with value + Offer) and what it needs.
+// My team is bold with the YOU tag (never link blue); "listed …" times are in the league time zone (I-044).
 import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { PickIcon } from "@/components/trades/trade-card";
@@ -15,26 +17,22 @@ import { TeamText } from "@/components/trades/value-display";
 import { BlockEditor, RemoveBlockEntry } from "@/components/trades/block-editor";
 import { loadTradeAssets } from "@/lib/trades/assets";
 import { OUTLOOK_LABEL, fmtValue } from "@/lib/value/model";
-import { fmtMoney, timeAgo } from "@/lib/utils";
+import { cn, fmtMoney, timeAgo } from "@/lib/utils";
 import { teamLabel } from "@/lib/manager-label";
 
-export const metadata = { title: "Trade block" };
+export const metadata = { title: "Trade Block" };
 
 export default async function TradeBlockPage({ searchParams }: { searchParams: Promise<{ pos?: string }> }) {
   const ctx = await getLeagueContext();
   const sp = await searchParams;
   const { league, settings, myTeam } = ctx;
-  const header = (
-    <>
-      <PageHeader title="Trade block" />
-      <TradesNav active="block" showBlock={settings.trades.showTradeBlock} isCommish={ctx.isCommish} />
-    </>
-  );
+  const tz = settings.general.timezone;
+  const header = <PageHeader title="Trade Block" nav={<TradesNav active="block" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />;
   if (!settings.trades.showTradeBlock)
     return (
       <div>
         {header}
-        <EmptyState title="The trade block is turned off">The commissioner has disabled the trade block for this league.</EmptyState>
+        <EmptyState title="The Trade Block Is Turned Off">The commissioner has disabled the trade block for this league.</EmptyState>
       </div>
     );
 
@@ -92,7 +90,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
       {me && (
         <section className="card mb-4 px-4">
           <Collapsible
-            summary="Your trade block"
+            summary="Your Trade Block"
             meta={`${myEntries.filter((e) => e.kind === "OFFERING").length} listed · ${myEntries.filter((e) => e.kind === "SEEKING").length} need${myEntries.filter((e) => e.kind === "SEEKING").length === 1 ? "" : "s"}`}
             defaultOpen={!myEntries.some((e) => e.kind === "OFFERING") || !myEntries.some((e) => e.kind === "SEEKING")}
           >
@@ -112,7 +110,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
         </Chip>
         {positions.map((p) => (
           <Chip key={p} href={chipHref(p)} active={posFilter === p} scroll={false}>
-            {p}
+            {p === "DEF" ? "DST" : p}
           </Chip>
         ))}
         {settings.trades.allowDraftPickTrading && (
@@ -130,11 +128,14 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
             return (
               <section key={t.id} className="card overflow-hidden">
                 <header className="flex items-center gap-3 px-4 pb-2 pt-3">
-                  <TeamLogo team={t} size={36} />
+                  <TeamLogo team={t} size={40} />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/teams/${t.id}`} title={teamLabel(t.name, t.manager)} className={`flex min-w-0 text-headline leading-5 hover:underline ${isMe ? "text-brand-600 dark:text-brand-400" : "text-ink"}`}>
-                      <TeamName team={t} manager={t.manager} />
-                    </Link>
+                    <span className="flex min-w-0 items-baseline">
+                      <Link href={`/teams/${t.id}`} title={teamLabel(t.name, t.manager)} className={cn("flex min-w-0 text-headline leading-5 text-ink hover:underline", isMe && "font-bold")}>
+                        <TeamName team={t} manager={t.manager} />
+                      </Link>
+                      {isMe && <YouTag />}
+                    </span>
                     <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
                       <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
@@ -185,12 +186,12 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                             )}
                             <div className="mt-0.5 truncate text-footnote leading-4 text-muted" title={e.note ?? undefined}>
                               {e.note ? <span className="italic text-ink">“{e.note}” · </span> : null}
-                              listed {timeAgo(e.createdAt)}
+                              listed {timeAgo(e.createdAt, tz)}
                             </div>
                           </div>
                           <div className="shrink-0 text-right">
-                            <div className="numeral text-headline leading-5 text-ink">{fmtValue(pl?.value ?? pk?.value ?? 0)}</div>
-                            <div className="text-footnote leading-4 text-muted">value</div>
+                            <div className="t-figure text-figure text-ink">{fmtValue(pl?.value ?? pk?.value ?? 0)}</div>
+                            <div className="t-label text-muted">Value</div>
                           </div>
                           {isMe ? (
                             <RemoveBlockEntry id={e.id} label={label} />
@@ -208,7 +209,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                 )}
                 {seeking.length > 0 && (
                   <div className="border-t border-line/70 px-4 py-3">
-                    <div className="eyebrow mb-2">Looking for</div>
+                    <div className="eyebrow mb-2">Looking For</div>
                     <ul className="flex flex-wrap gap-2">
                       {seeking.map((e) => (
                         <li key={e.id} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-sunken py-1 pl-1.5 pr-2.5 text-footnote">
@@ -229,7 +230,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
           })}
         </div>
       ) : (
-        <EmptyState title={posFilter ? "Nobody is shopping or seeking that position" : "The trade block is empty"}>
+        <EmptyState title={posFilter ? "Nobody Is Shopping or Seeking That Position" : "The Trade Block Is Empty"}>
           {posFilter ? "Try another position." : me ? "List a player or pick you'd move, or the positions you need." : "Listed players and needs show up here."}
         </EmptyState>
       )}

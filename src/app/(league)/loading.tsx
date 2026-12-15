@@ -1,17 +1,18 @@
 // Fallback loading state for every league page without a loading.tsx of its own (the League hub has its own:
-// league/loading.tsx). It renders inside the app shell, so it only sketches a neutral v4 page: large title + subtitle,
-// a segmented control, a grey section bar and rows — never one particular page's layout. Pulse skeletons that stop
-// under reduced motion.
-import { Skeleton } from "@/components/ui/core";
+// league/loading.tsx). It renders inside the app shell, so it only sketches a neutral Press Box page: the caps kicker
+// and the page name, a tab strip (square ends over a hairline, never a capsule: history, settings, trades and the
+// commissioner pages all open on tab rows), a ruled section head with the slash, and rows — never one particular
+// page's layout. Pulse skeletons that stop under reduced motion.
+import { SectionBarSkeleton, Skeleton, TabStripSkeleton } from "@/components/ui/core";
 
 export default function LeagueLoading() {
   return (
     <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Loading…</span>
-      <Skeleton className="mb-2 h-9 w-56 rounded-lg" />
-      <Skeleton className="mb-5 h-4 w-40 rounded-md" />
-      <Skeleton className="mb-5 h-9 w-full rounded-full md:max-w-sm" />
-      <Skeleton className="h-8 rounded-md" />
+      <Skeleton className="mb-1 h-4 w-28" />
+      <Skeleton className="mb-4 h-10 w-56 rounded-md md:h-[50px] md:w-72" />
+      <TabStripSkeleton tabs={3} className="mb-5" />
+      <SectionBarSkeleton />
       {Array.from({ length: 8 }, (_, i) => (
         <div key={i} className="flex min-h-14 items-center gap-3 border-b border-line py-2">
           <Skeleton circle className="h-10 w-10 shrink-0" />

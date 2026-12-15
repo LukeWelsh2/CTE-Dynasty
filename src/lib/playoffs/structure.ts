@@ -2,6 +2,7 @@
 // side brackets (3rd place, consolation, toilet bowl) and final placement. Shared by the real bracket
 // (bracket.ts) and the Monte Carlo simulation (sim/core.ts). No database access.
 import type { LeagueSettings } from "@/lib/settings/schema";
+import { segmentedFits } from "@/lib/ui/segmented";
 
 export type BracketKind = "WINNERS" | "THIRD" | "PLACEMENT" | "CONSOLATION" | "TOILET";
 
@@ -551,13 +552,13 @@ export function pickSegment(segments: readonly BracketSegment[], param: string |
 }
 
 /**
- * Whether the segments fit one segmented control on a 360px phone with the bracket page's tighter 6px segment padding
- * (the prototype's `.po-segw`): "Championship · Consolation · Toilet Bowl" fits; four pick ranges become a chip row.
+ * Whether the bracket picker's short labels fit its switch (the capsule under the Standings tab strip) on a 360px
+ * phone: the kit's own rule (`segmentedFits`, @/lib/ui/segmented), so the page and the kit never disagree.
+ * "Championship · Consolation · Toilet Bowl" fits; four pick ranges fall back to the kit's scrolling chip row with
+ * the long labels.
  */
 export function segmentsFit(labels: readonly string[]): boolean {
-  if (!labels.length || labels.length > 4) return false;
-  const chars = labels.reduce((n, l) => n + l.length, 0);
-  return chars <= Math.floor((324 - 12 * labels.length) / 7.8);
+  return segmentedFits(labels, "switch");
 }
 
 // ── Fit-to-width tree geometry (bracket-spec §3.2). Vertical positions in px; columns are indices (CSS does x). ──

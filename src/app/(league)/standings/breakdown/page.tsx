@@ -1,28 +1,33 @@
-// Standings Breakdown (v4 sub-page) — "How does each division (and conference) stand, and how did every team do against
-// every other?" Large title + "Through Week N" → the Standings pages chip row → [Divisions · Conferences · Schedule Grid]
-// → KPI trio (your division place, games back, division record) → one SectionBar per division / conference over a
-// .tbl (W-L-T, PCT, games back in the group, streak, division record, PF, PA, points rank), or the head-to-head
-// schedule grid (team × team results with scores, plus the weeks of meetings still to come). Every wide table scrolls
-// sideways inside its own box with the Team column frozen; the page never scrolls sideways.
-// URL: ?view=divisions (default) | conferences | grid.
+// Standings Breakdown (Press Box sub-page) — "The head-to-head Schedule Grid": how every team did against every other.
+// The page name under "Through Week N" → the Standings tabs → [Schedule Grid · Conferences] (a switch; Conferences only
+// when the league has them) → a trio of my head-to-head facts (series won and lost, meetings left) → the team × team
+// grid (results with scores, plus the weeks of meetings still to come), or one SectionBar per conference / division
+// over a .tbl (W–L–T, Pct, games back in the group, streak, division record, PF, PA, points rank). Every wide table
+// scrolls sideways inside its own box with the Team column frozen; the page never scrolls sideways.
+// The division tables live on /standings (?view=division); the old ?view=divisions here redirects there (I-069).
+// URL: ?view=grid (default) | conferences.
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { EmptyState, PageHeader, SegmentedLinks, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
 import { SectionBar } from "@/components/ui/fantasy";
-import { rec, StandingsTabs } from "@/components/standings/bits";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
+import { StandingsTabs } from "@/components/standings/bits";
 import { getLeagueContext } from "@/lib/league";
 import { gridRowRecord, type BreakdownGroup, type GridCell } from "@/lib/playoffs/breakdown";
 import { loadBreakdown, type BreakdownTeamRow } from "@/lib/playoffs/breakdown-data";
-import { cn, fmtPts, ordinal } from "@/lib/utils";
+import { cn, fmtPts, ordinal, record } from "@/lib/utils";
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
 
 /** teamId → manager first name (the shell's map, same request): only for plain-string tooltips; names render with <TeamName> */
 type Names = Record<string, string>;
 
-export const metadata: Metadata = { title: "Standings Breakdown" };
+const PAGE = PAGE_TITLES["/standings/breakdown"];
 
-type View = "divisions" | "conferences" | "grid";
+export const metadata: Metadata = { title: PAGE.title };
+
+type View = "grid" | "conferences";
 
 const pct = (p: number) => (p >= 1 ? "1.000" : p.toFixed(3).replace(/^0/, ""));
 const gb = (n: number) => {
@@ -34,29 +39,44 @@ const gb = (n: number) => {
 export default async function BreakdownPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getLeagueContext();
   const sp = await searchParams;
+  // the division tables have one home: the Divisions view of /standings
+  if (sp.view === "divisions") redirect(ctx.settings.general.divisions.length > 0 ? "/standings?view=division" : "/standings");
   const [data, names] = await Promise.all([loadBreakdown(ctx), loadManagerFirstNames(ctx.league.id)]);
   const myId = ctx.myTeam?.id ?? null;
   const hasConf = data.conferences.length > 0;
-  const view: View = sp.view === "grid" ? "grid" : sp.view === "conferences" && hasConf ? "conferences" : "divisions";
+  const view: View = sp.view === "conferences" && hasConf ? "conferences" : "grid";
   const views = [
-    { key: "divisions", label: data.hasDivisions ? "Divisions" : "Table", href: "/standings/breakdown" },
+    { key: "grid", label: "Schedule Grid", href: "/standings/breakdown" },
     ...(hasConf ? [{ key: "conferences", label: "Conferences", href: "/standings/breakdown?view=conferences" }] : []),
-    { key: "grid", label: "Schedule Grid", href: "/standings/breakdown?view=grid" },
   ];
   const decimals = ctx.settings.scoring.decimals ?? 2;
 
-  // KPI trio: where my team sits in its division (or the league without divisions)
-  const myGroup = myId ? data.divisions.find((g) => g.rows.some((x) => x.row.teamId === myId)) : undefined;
-  const myRow = myGroup?.rows.find((x) => x.row.teamId === myId);
-  const summary: SummaryItem[] = myRow
-    ? [
-        { label: data.hasDivisions ? "Div Place" : "Place", value: ordinal(myRow.place), sub: data.hasDivisions ? myGroup!.name : `of ${myGroup!.rows.length}` },
-        { label: "Games Back", value: gb(myRow.gb), title: data.hasDivisions ? "Games behind the division leader" : "Games behind the leader" },
-        data.hasDivisions
-          ? { label: "Div Record", value: rec(myRow.row.divWins, myRow.row.divLosses, myRow.row.divTies), title: "Record against division rivals" }
-          : { label: "PF Rank", value: ordinal(myRow.pfRank), title: "League rank by points for" },
-      ]
-    : [];
+  // the trio: my head-to-head season series, which no standings row shows — opponents I lead and trail, and the
+  // meetings still to play (conferences: my place in the conference instead)
+  const summary: SummaryItem[] = [];
+  if (myId && view === "grid") {
+    const row = data.grid.get(myId);
+    const cells = [...(row?.values() ?? [])];
+    const played = cells.filter((c) => c.w + c.l + c.t > 0);
+    const left = cells.reduce((n, c) => n + c.games.filter((g) => g.status !== "FINAL").length, 0);
+    if (played.length) {
+      summary.push(
+        { label: "Series Won", value: String(played.filter((c) => c.w > c.l).length), sub: `Of ${played.length} teams`, title: `Opponents you have more head-to-head wins than losses against, of the ${played.length} you have played` },
+        { label: "Series Lost", value: String(played.filter((c) => c.l > c.w).length), sub: `Of ${played.length} teams`, title: `Opponents you have more head-to-head losses than wins against, of the ${played.length} you have played` },
+        { label: "Left to Play", value: String(left), sub: "Regular season", title: "Your regular-season games still to come" },
+      );
+    }
+  }
+  if (myId && view === "conferences") {
+    const conf = data.conferences.find((c) => c.rows.some((x) => x.row.teamId === myId));
+    const me = conf?.rows.find((x) => x.row.teamId === myId);
+    if (conf && me)
+      summary.push(
+        { label: "Conf Place", value: ordinal(me.place), sub: `${conf.name} Conference` },
+        { label: "Conf GB", value: gb(me.gb), title: "Games behind the conference leader" },
+        { label: "PF Rank", value: ordinal(me.pfRank), title: "League rank by points for" },
+      );
+  }
 
   const groupInfo = (
     <>
@@ -67,23 +87,25 @@ export default async function BreakdownPage({ searchParams }: { searchParams: Pr
       <p>
         <b>Div</b> is the record against division rivals, <b>Strk</b> the current streak, <b>PF Rk</b> the league rank by points for (equal totals share a rank).
       </p>
-      {!hasConf && <p>This league has no conferences set, so divisions are the top level.</p>}
     </>
   );
 
   return (
     <div>
-      <PageHeader title="Standings Breakdown" shortTitle="Breakdown" subtitle={data.lastFinalWeek ? `Through Week ${data.lastFinalWeek}` : "No games played yet"} />
-      <StandingsTabs active="breakdown" showPower={ctx.settings.standings.showPowerRankings} className="mb-4" />
+      <PageHeader
+        title={PAGE.title}
+        shortTitle={PAGE.short}
+        kicker={data.lastFinalWeek ? `Through Week ${data.lastFinalWeek}` : "No games played yet"}
+        nav={<StandingsTabs active="breakdown" showPower={ctx.settings.standings.showPowerRankings} />}
+      />
 
       {data.rows.length === 0 ? (
         <EmptyState title="No Teams Yet">The breakdown fills in once the commissioner adds teams and the schedule is set.</EmptyState>
       ) : (
         <>
-          <SegmentedLinks options={views} active={view} ariaLabel="Breakdown view" full className="mb-4 md:max-w-md" scroll={false} />
+          {views.length > 1 && <SegmentedLinks variant="switch" options={views} active={view} ariaLabel="Breakdown view" full className="mb-4 md:max-w-md" scroll={false} />}
           {summary.length > 0 && <SummaryStrip items={summary} className="mb-4" />}
           <div className="space-y-6">
-            {view === "divisions" && data.divisions.map((g, i) => <GroupTable key={g.id} group={g} myId={myId} names={names} decimals={decimals} gbLabel="GB" info={i === 0 ? groupInfo : undefined} />)}
             {view === "conferences" &&
               data.conferences.map((c, i) => (
                 <section key={c.id} className="space-y-4">
@@ -119,7 +141,7 @@ function TeamCell({ r, mine, place, names }: { r: BreakdownTeamRow; mine: boolea
         {/* phones: the abbreviation keeps the frozen column narrow */}
         <span className="sm:hidden">{r.team.abbrev}</span>
         <TeamName team={r.team} className="hidden sm:inline-flex" />
-        {mine && <span className="sr-only"> (your team)</span>}
+        {mine && <span className="sr-only">, your team</span>}
       </span>
     </Link>
   );
@@ -156,8 +178,8 @@ function GroupTable({
           <thead>
             <tr>
               <th className="tbl-sticky sm:min-w-[220px]">Team</th>
-              <th className="num" title="Wins-losses(-ties)">
-                W-L-T
+              <th className="num" title="Wins–losses(–ties)">
+                W–L–T
               </th>
               <th className="num">Pct</th>
               <th className="num" title="Games behind the leader">
@@ -184,11 +206,11 @@ function GroupTable({
                   <td className="tbl-sticky">
                     <TeamCell r={r} mine={mine} place={place} names={names} />
                   </td>
-                  <td className="num">{rec(r.wins, r.losses, r.ties)}</td>
+                  <td className="num">{record(r.wins, r.losses, r.ties)}</td>
                   <td className="num">{pct(r.pct)}</td>
                   <td className="num text-muted">{gb(back)}</td>
                   <td className={cn("num", r.streak.startsWith("W") && "text-win", r.streak.startsWith("L") && "text-loss")}>{r.streak || "–"}</td>
-                  <td className="num">{rec(r.divWins, r.divLosses, r.divTies)}</td>
+                  <td className="num">{record(r.divWins, r.divLosses, r.divTies)}</td>
                   <td className="num">{fmtPts(r.pointsFor, decimals)}</td>
                   <td className="num">{fmtPts(r.pointsAgainst, decimals)}</td>
                   <td className="num" title={`${ordinal(pfRank)} in points for`}>
@@ -214,7 +236,7 @@ function GridCellView({ cell, decimals }: { cell: GridCell | undefined; decimals
           className="whitespace-nowrap"
           title={`Week ${g.week}${g.status === "FINAL" ? ` · ${g.result === "W" ? "won" : g.result === "L" ? "lost" : "tied"} ${fmtPts(g.pf, decimals)}–${fmtPts(g.pa, decimals)}` : ""}`}
         >
-          <span className="mr-1 font-label text-label uppercase text-muted">Wk {g.week}</span>
+          <span className="mr-1 font-voice text-label uppercase text-muted">Wk {g.week}</span>
           {g.status === "FINAL" ? (
             <>
               <b className={cn("font-bold", g.result === "W" ? "text-win" : g.result === "L" ? "text-loss" : "text-muted")}>{g.result}</b>{" "}
@@ -288,7 +310,7 @@ function ScheduleGrid({ data, myId, names, decimals }: { data: Awaited<ReturnTyp
                       {o.id === t.id ? <span className="text-muted">–</span> : <GridCellView cell={row?.get(o.id)} decimals={decimals} />}
                     </td>
                   ))}
-                  <td className="num !align-top">{rec(tot.w, tot.l, tot.t)}</td>
+                  <td className="num !align-top">{record(tot.w, tot.l, tot.t)}</td>
                 </tr>
               );
             })}

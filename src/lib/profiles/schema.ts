@@ -265,13 +265,17 @@ export function deviceLabel(ua: string | null | undefined): { device: string; br
   return { device, browser, icon };
 }
 
-/** Sections for the per-type alert table. Every type appears exactly once (unknown types land in "Other"). */
+/**
+ * Sections for the per-type alert table. Every type appears exactly once (unknown types land in "Other"). The labels are
+ * the same Title Case words as NOTIFICATION_GROUP_TITLES (@/lib/notify is server-only, so it is not imported here); the
+ * screens read those titles and fall back to these.
+ */
 const TYPE_GROUPS: { key: string; label: string; types: string[] }[] = [
-  { key: "scoring", label: "Game day", types: ["TOUCHDOWN", "LINEUP_WARNING", "INJURY"] },
+  { key: "scoring", label: "Game Day", types: ["TOUCHDOWN", "LINEUP_WARNING", "INJURY"] },
   { key: "trades", label: "Trades", types: ["TRADE_PROPOSED", "TRADE_ACCEPTED", "TRADE_REJECTED", "TRADE_CANCELLED", "TRADE_COMPLETED", "TRADE_VETOED", "TRADE_REVIEW"] },
-  { key: "moves", label: "Waivers, drafts & keepers", types: ["WAIVER_RESULT", "DRAFT_ON_CLOCK", "DRAFT_PICK", "AUCTION_OUTBID", "KEEPER_DEADLINE"] },
-  { key: "community", label: "Chat & community", types: ["CHAT_MENTION", "CHAT_MESSAGE", "RULE_PROPOSAL", "RECAP"] },
-  { key: "league", label: "League office", types: ["PLAYOFFS", "COMMISSIONER", "FEEDBACK", "SYSTEM"] },
+  { key: "moves", label: "Waivers, Drafts & Keepers", types: ["WAIVER_RESULT", "DRAFT_ON_CLOCK", "DRAFT_PICK", "AUCTION_OUTBID", "KEEPER_DEADLINE"] },
+  { key: "community", label: "Chat & Community", types: ["CHAT_MENTION", "CHAT_MESSAGE", "RULE_PROPOSAL", "RECAP"] },
+  { key: "league", label: "League Office", types: ["PLAYOFFS", "COMMISSIONER", "FEEDBACK", "SYSTEM"] },
 ];
 
 export function groupNotificationTypes(types: string[]): { key: string; label: string; types: string[] }[] {
@@ -289,7 +293,7 @@ export function groupNotificationTypes(types: string[]): { key: string; label: s
 
 /** Short explanation shown under each alert type. */
 export const NOTIFICATION_HINTS: Record<string, string> = {
-  TOUCHDOWN: "Who counts is set by “Touchdown alerts” above",
+  TOUCHDOWN: "Who counts is set by “Touchdown Alerts” above",
   TRADE_PROPOSED: "Someone sends you an offer or a counter",
   TRADE_ACCEPTED: "Your offer was accepted",
   TRADE_REJECTED: "Your offer was turned down",

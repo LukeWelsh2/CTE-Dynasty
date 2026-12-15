@@ -1,15 +1,20 @@
-// Sign-in / sign-up / reset screens: the light-grey page with the league mark and wordmark above one white card
-// (v3: no dark heroes — white, blue, light grey, black).
+// Sign-in / sign-up / reset screens in the Press Box lockup: the CTE mark, the tagline as a caps kicker, then the
+// wordmark in italic caps after the blue slash, over the form. On phones the form sits on the white page; from sm it
+// is one bordered card. No band or other chrome.
+import { CteMark } from "@/components/ui/league-mark";
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-screen min-h-dvh items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="relative w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-[16px] bg-brand-600 text-[19px] font-extrabold tracking-[-0.04em] text-white">CTE</div>
-          <p className="text-[28px] font-bold leading-none tracking-[-0.02em] text-ink">CTE Dynasty</p>
-          <p className="mt-2 text-footnote text-muted">Dynasty · Salary cap · Est. forever</p>
+        <div className="mb-8 flex flex-col items-center text-center">
+          <CteMark size={56} className="mb-4" />
+          <p className="t-kicker">Dynasty · Salary Cap · Est. Forever</p>
+          <p className="slash mt-1 flex items-center gap-3 t-display-sm text-ink">
+            <span className="t-italic-pad">CTE Dynasty</span>
+          </p>
         </div>
-        <div className="card p-5 sm:p-7">{children}</div>
+        <div className="sm:rounded-card sm:bg-panel sm:p-7 sm:shadow-card">{children}</div>
       </div>
     </div>
   );

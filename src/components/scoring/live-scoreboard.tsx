@@ -1,17 +1,19 @@
 "use client";
-// League scoreboard (docs/DESIGN.md v4; the prototype's All Games game blocks): the week banner (‹ Week N · state ›),
-// then one game block per matchup, mine first. A block is two team lines (logo disc · name + YOU · one grey sub-line ·
+// League scoreboard (/scoring; docs/DESIGN.md, the prototype's All Games game blocks): the status-only week banner —
+// the week's state from its NFL games (weekState: "Kickoff Thu 8:15 PM" · "● Live · 6 NFL Games" · "Next Sun 1:00 PM" ·
+// "Final"; the week chips above say the week and are the one navigator, I-009) — then one game block per matchup,
+// mine first. A block is two team lines (logo disc · name + YOU · one grey sub-line with each team's players to play ·
 // the score in the scoreboard numerals with the projection under it), the split win bar and one state line
-// ("Projected · AAA 62% to win", "● AAA 62% to win · 8 to play", "Final · AAA won by 12.40"). The whole block opens the
-// matchup. score.update patches blocks in place with a flash; scores.refresh / structural changes trigger a
-// throttled router.refresh().
+// ("Projected · AAA 62% to win", "● AAA 62% to win", "Final · AAA won by 12.40"). The whole block opens the matchup.
+// score.update patches blocks in place with a flash, nfl.games the banner; scores.refresh / structural changes trigger
+// a throttled router.refresh().
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
-import type { CardSide, ScoreboardCard } from "@/lib/live/types";
-import { fmtScore, wpLabel } from "@/lib/live/format";
+import type { CardSide, GameLite, NflGamesEvent, ScoreboardCard } from "@/lib/live/types";
+import { fmtScore, matchupsStatus, weekState, wpLabel, type WeekStateGame } from "@/lib/live/format";
 import { LiveDot, TeamLogo, TeamName, WinProbBar, YouTag } from "@/components/ui/core";
 import { fmtPoints, WeekBanner } from "@/components/ui/fantasy";
 import { gameLeg } from "@/components/league/score-strip";
@@ -41,41 +43,55 @@ export function useThrottledRefresh(ms = 15_000) {
   };
 }
 
-/** What the week banner says after the week number: live, final, or when it starts. */
-export function bannerStateForWeek(statuses: readonly string[], kickoff: string | null): "live" | "final" | { starts: string | null } {
-  if (statuses.some((s) => s === "LIVE")) return "live";
-  if (statuses.length > 0 && statuses.every((s) => s === "FINAL")) return "final";
-  return { starts: kickoff };
+/**
+ * The status-only week banner (no arrows: the page's week chips are its navigator; no week number: they say it): the
+ * week's state from its NFL games. "Live" counts NFL games, so it never reads as a count of the matchups below.
+ */
+export function WeekStatusBanner({ games, asOf, tz, fallback, className }: { games: readonly WeekStateGame[]; asOf: number; tz: string; fallback?: string | null; className?: string }) {
+  const ws = weekState(games, asOf, tz, fallback);
+  return (
+    <WeekBanner className={className}>
+      <span className="flex min-w-0 items-center gap-1.5 truncate">
+        {ws.kind === "live" && <LiveDot className="shrink-0 bg-white" />}
+        <span className="truncate">{ws.status}</span>
+      </span>
+    </WeekBanner>
+  );
 }
 
 export function LiveScoreboard({
   leagueId,
+  season,
   week,
   cards: initial,
   decimals = 2,
-  kickoff = null,
-  prevHref,
-  nextHref,
+  games: initialGames,
+  tz,
+  asOf,
   myTeamId = null,
 }: {
   leagueId: string;
+  season: number;
   week: number;
   cards: LiveCard[];
   /** the league's settings.scoring.decimals for game scores */
   decimals?: number;
-  /** the week's first kickoff, already formatted in the league time zone ("Thu 8:15 PM") */
-  kickoff?: string | null;
-  /** the banner's week arrows (null = no week that way) */
-  prevHref?: string | null;
-  nextHref?: string | null;
+  /** the week's NFL games: the banner's state (weekState) */
+  games: GameLite[];
+  /** the league time zone */
+  tz: string;
+  /** when the server read the games (ms): the state reads the same in the server and browser render */
+  asOf: number;
   myTeamId?: string | null;
 }) {
   const [cards, setCards] = useState(initial);
+  const [games, setGames] = useState(initialGames);
   const [flash, setFlash] = useState<Record<string, number>>({});
-  const [seen, setSeen] = useState(initial);
-  if (seen !== initial) {
-    setSeen(initial);
+  const [seen, setSeen] = useState({ initial, initialGames });
+  if (seen.initial !== initial || seen.initialGames !== initialGames) {
+    setSeen({ initial, initialGames });
     setCards(initial);
+    setGames(initialGames);
   }
   const refresh = useThrottledRefresh(20_000);
 
@@ -100,39 +116,20 @@ export function LiveScoreboard({
       );
       setFlash((f) => ({ ...f, [u.matchupId]: Date.now() }));
       refresh(); // counts + top performers catch up shortly after
+    } else if (e.type === "nfl.games") {
+      const d = e.data as NflGamesEvent;
+      if (d.week !== week || d.season !== season) return;
+      const byId = new Map(d.games.map((g) => [g.id, g]));
+      setGames((cur) => cur.map((g) => byId.get(g.id) ?? g));
     } else if (e.type === "scores.refresh") {
       if ((e.data as ScoresRefreshEvent).week === week) refresh(true);
     }
   });
 
-  const state = bannerStateForWeek(
-    cards.map((c) => c.status),
-    kickoff,
-  );
+  const fallback = useMemo(() => matchupsStatus(cards.map((c) => c.status)), [cards]);
   return (
     <section aria-label={`Week ${week} matchups`}>
-      <WeekBanner prevHref={prevHref} nextHref={nextHref} prevLabel={`Previous Week (Week ${week - 1})`} nextLabel={`Next Week (Week ${week + 1})`}>
-        <span className="inline-flex min-w-0 items-center truncate">
-          <span className="truncate">
-            Week {week}
-            <span className="text-footnote font-medium">
-              {" · "}
-              {state === "live" ? (
-                <>
-                  <LiveDot className="mr-1 bg-white align-[1px]" />
-                  Live
-                </>
-              ) : state === "final" ? (
-                "Final"
-              ) : state.starts ? (
-                `Starts ${state.starts}`
-              ) : (
-                "Upcoming"
-              )}
-            </span>
-          </span>
-        </span>
-      </WeekBanner>
+      <WeekStatusBanner games={games} asOf={asOf} tz={tz} fallback={fallback} />
       {/* one column of blocks on phones; two from md (a hairline between rows, none above the first row) */}
       <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2 [&>li+li]:border-t [&>li+li]:border-line md:[&>li:nth-child(2)]:border-t-0">
         {cards.map((c, i) => (
@@ -176,7 +173,6 @@ function GameBlock({ card: c, flashKey, decimals, index, myTeamId }: { card: Liv
   const favPct = fav ? wpLabel(fav === home ? c.homeWinProb : 1 - c.homeWinProb) : null;
   const round = gameLeg(c.label)?.round ?? c.label;
   const note = c.game && both ? gameStateShort(c.game, { homeId: home!.team.id, home: home!.team.abbrev, away: away!.team.abbrev }, 1) : null;
-  const toPlay = both ? away!.yetToPlay + home!.yetToPlay : 0;
 
   const odds = fav && favPct !== null && (
     <>
@@ -200,7 +196,6 @@ function GameBlock({ card: c, flashKey, decimals, index, myTeamId }: { card: Liv
       <>
         <LiveDot className="mr-1.5 align-[1px]" />
         {odds ? odds : <span className="font-bold text-live">Live</span>}
-        {both && ` · ${toPlay} to play`}
       </>
     );
   } else {
@@ -217,7 +212,7 @@ function GameBlock({ card: c, flashKey, decimals, index, myTeamId }: { card: Liv
         ? stateLine
         : "Final"
       : live
-        ? [oddsText ?? "Live", both ? `${toPlay} to play` : null].filter(Boolean).join(" · ")
+        ? (oddsText ?? "Live")
         : oddsText
           ? `Projected · ${oddsText}`
           : "Upcoming";
@@ -322,7 +317,7 @@ function TeamLine({
             <span className={cn("numeral block font-score text-score-row", scoreGrey ? "text-muted" : "text-ink")}>{side.score.toFixed(decimals)}</span>
             {/* past weeks without stored projections come back as 0: say nothing rather than "0.0" */}
             {!(decided && !side.projected) && (
-              <span className="numeral block text-footnote text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
+              <span className="t-figure block text-figure-sm text-muted" title={decided ? "Projected before kickoff" : "Live projection"}>
                 <span className="sr-only">Projected </span>
                 {side.projected.toFixed(1)}
               </span>

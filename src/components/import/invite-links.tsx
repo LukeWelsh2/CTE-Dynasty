@@ -1,5 +1,7 @@
-// "Invite links" for an imported league: one link per team with its role (co-commissioner for the file's other
-// commissioners, manager otherwise) and a copy button. Uses the league's Invite rows and the public base URL.
+// "Invite Links" for an imported league: one link per team with its role (co-commissioner for the file's other
+// commissioners, manager otherwise) and a copy button. Uses the league's Invite rows and the public base URL. A ruled
+// section (Panel variant="bar", "N of M Joined" at the right) over flat rows, like the other sections of the import
+// pages; "Copy All Links" closes the list when more than one link is open.
 import { db } from "@/lib/db";
 import { appBaseUrl } from "@/lib/site";
 import { Badge, Panel, TeamLogo } from "@/components/ui/core";
@@ -26,36 +28,51 @@ export async function InviteLinksPanel({ leagueId, id }: { leagueId: string; id?
   const joined = rows.filter((r) => r.m).length;
   return (
     <Panel
+      variant="bar"
       id={id}
-      title="Invite links"
-      subtitle={`${joined} of ${teams.length} joined · one link per team`}
+      title="Invite Links"
+      actions={`${joined} of ${teams.length} Joined`}
+      subtitle="One link per team"
       info={
         <p>
           Send each manager their team&apos;s link. Signing up with it claims that team; someone who already has an account taps &quot;Sign in and join&quot;. Co-commissioner links give full commissioner
           powers. Links don&apos;t expire; revoke or replace one in Members.
         </p>
       }
-      actions={openRows.length > 1 ? <CopyButton text={all} label="Copy all" /> : undefined}
-      noPad
     >
-      <ul className="divide-y divide-line/70 border-t border-line/70">
-        {rows.map(({ t, m, open }) => (
-          <li key={t.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
-            <TeamLogo team={t} size={32} round />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-headline leading-5 text-ink sm:text-sm">{t.name}</span>
-              <span className="block truncate text-footnote text-muted" title={open && !m ? `Invite code ${open.code}` : undefined}>
-                {(() => {
-                  const role = m?.role ?? open?.role ?? "MANAGER";
-                  return role === "MANAGER" ? null : <span className="font-semibold text-brand-600 dark:text-brand-400">{role === "COMMISSIONER" ? "Commissioner" : "Co-commish"} · </span>;
-                })()}
-                {m ? m.user.name : (placeholderLabel(t) ?? "No manager")}
+      <ul className="divide-y divide-line">
+        {rows.map(({ t, m, open }) => {
+          const role = m?.role ?? open?.role ?? "MANAGER";
+          return (
+            <li key={t.id} className="flex min-h-[60px] items-center gap-3 py-2">
+              <TeamLogo team={t} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-headline text-ink">{t.name}</span>
+                <span className="block truncate text-footnote text-muted" title={open && !m ? `Invite code ${open.code}` : undefined}>
+                  {role !== "MANAGER" && <span className="font-semibold text-ink">{role === "COMMISSIONER" ? "Commissioner" : "Co-commish"} · </span>}
+                  {m ? m.user.name : (placeholderLabel(t) ?? "No manager")}
+                </span>
               </span>
-            </span>
-            {m ? <Badge tone="green">Joined</Badge> : open ? <CopyButton text={linkFor(open.code)} label="Copy link" /> : <Badge tone="amber">No link</Badge>}
-          </li>
-        ))}
+              {m ? (
+                <Badge variant="status" tone="win">
+                  Joined
+                </Badge>
+              ) : open ? (
+                <CopyButton text={linkFor(open.code)} label="Copy Link" />
+              ) : (
+                <Badge variant="status" tone="warn">
+                  No Link
+                </Badge>
+              )}
+            </li>
+          );
+        })}
       </ul>
+      {openRows.length > 1 && (
+        <div className="flex justify-end border-t border-line pt-3">
+          <CopyButton text={all} label="Copy All Links" />
+        </div>
+      )}
     </Panel>
   );
 }

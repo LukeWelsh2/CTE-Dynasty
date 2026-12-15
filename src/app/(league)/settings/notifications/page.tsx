@@ -1,14 +1,19 @@
-// /settings/notifications — phone alerts, devices, per-type channels, TD scope, quiet hours, recap email, SMS.
+// /settings/notifications (Alert Settings) — the page name first (kicker "Account Settings", the two settings tabs
+// under it), then phone alerts on this device, registered devices, test alert, per-type channel toggles, touchdown
+// alert scope, quiet hours, weekly recap email and the text-message fallback. The mobile number is edited on Profile;
+// this page shows it read-only. Device times render in the league time zone (I-044).
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { NOTIFICATION_DEFAULTS, pushEnabled, type NotificationType } from "@/lib/notify";
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_GROUP_TITLES, pushEnabled, type NotificationType } from "@/lib/notify";
 import { resolvePrefs, TD_SCOPES, type TdScope } from "@/lib/profiles/schema";
-import { PageHeader } from "@/components/ui/core";
+import { PageFrame, PageHeader } from "@/components/ui/core";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { SettingsTabs } from "@/components/community/settings-tabs";
 import { NotificationSettings } from "@/components/community/notification-settings";
 
-export const metadata: Metadata = { title: "Notifications & Phone Alerts" };
+const PAGE = PAGE_TITLES["/settings/notifications"];
+export const metadata: Metadata = { title: PAGE.title };
 export const dynamic = "force-dynamic";
 
 export default async function NotificationSettingsPage() {
@@ -28,12 +33,12 @@ export default async function NotificationSettingsPage() {
   const smsAvailable = !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <SettingsTabs active="notifications" userId={ctx.user.id} />
-      <PageHeader kicker="Account settings" title="Alert settings" subtitle="Phone, email and in-app alerts" />
+    <PageFrame width="reading">
+      <PageHeader kicker="Account Settings" title={PAGE.title} shortTitle={PAGE.short} subtitle="Phone, email and in-app alerts" nav={<SettingsTabs active="notifications" />} />
       <NotificationSettings
         key={pref?.updatedAt.getTime() ?? 0}
         types={types}
+        groupTitles={NOTIFICATION_GROUP_TITLES}
         prefs={prefs}
         tdScope={tdScope}
         quietStart={pref?.quietStart ?? null}
@@ -46,8 +51,9 @@ export default async function NotificationSettingsPage() {
         smsAvailable={smsAvailable}
         leagueRecapsOn={ctx.settings.notifications.weeklyRecapEnabled}
         timezone={user.timezone}
+        leagueTimezone={ctx.settings.general.timezone}
         isCommish={ctx.isCommish}
       />
-    </div>
+    </PageFrame>
   );
 }

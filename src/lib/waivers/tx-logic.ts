@@ -65,9 +65,117 @@ export function budgetWords(text: string): string {
   });
 }
 
-/** A transaction type as the log shows it ("Waiver claim", "Waiver budget adjustment"). */
+// The screens' words for each stored type: Title Case written by hand (a label face sets them in caps), never "FAB".
+// The CSV keeps the stored words (describeTransactionType).
+const TYPE_TITLES: Record<string, string> = {
+  ADD: "Free-Agent Add",
+  DROP: "Drop",
+  WAIVER: "Waiver Claim",
+  TRADE: "Trade",
+  TRADE_HISTORY: "Trade (Imported)",
+  AUCTION: "Auction",
+  ROOKIE_DRAFT: "Rookie Draft",
+  DRAFT: "Draft",
+  KEEPER: "Keeper",
+  IR: "Moved to IR",
+  TAXI: "Moved to Taxi",
+  ACTIVATE: "Activated",
+  CONTRACT: "Contract",
+  FAAB: "Waiver Budget Adjustment",
+  COMMISSIONER: "Commissioner",
+};
+
+/** A transaction type as the log and the budget ledger show it, in Title Case: "Waiver Claim", "Waiver Budget
+ *  Adjustment"; an unknown stored type reads as its words ("SOMETHING_NEW" → "Something New"). */
 export function txTypeLabel(type: string): string {
-  return budgetWords(describeTransactionType(type));
+  const known = TYPE_TITLES[type];
+  if (known) return known;
+  const words = type
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w) => (/^FA{1,2}B$/i.test(w) ? "Waiver Budget" : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(" ");
+  return words || type;
+}
+
+// ───────── A log row's stored sentence (I-080) ─────────
+// The Transaction Log row states the move once: the type, the player (position, NFL team), the bid / salary /
+// dead-money chips, the contract years and a roster move ("Active → IR"). The stored sentence is printed only for
+// what that line can't say: its extra clause, or the whole sentence for a commissioner action, a row with no player
+// or any wording these patterns don't know (so nothing stored is ever hidden by accident).
+
+const ROSTER_STATUS_WORDS: Record<string, string> = { ACTIVE: "Active", IR: "IR", TAXI: "Taxi" };
+
+/** A stored roster status as words: "ACTIVE" → "Active", "IR" → "IR", "TAXI" → "Taxi"; unknown → Title Case. */
+export function rosterStatusWord(status: string): string {
+  return (
+    ROSTER_STATUS_WORDS[status] ??
+    status
+      .split(/[_\s]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(" ")
+  );
+}
+
+/** The roster move a row's details record (`{ from: "ACTIVE", to: "IR" }` → "Active → IR"), or null. */
+export function txStatusMove(details: Record<string, unknown> | null | undefined): string | null {
+  const from = typeof details?.from === "string" ? details.from : null;
+  const to = typeof details?.to === "string" ? details.to : null;
+  return from && to ? `${rosterStatusWord(from)} → ${rosterStatusWord(to)}` : null;
+}
+
+/** Roster-status enums inside a stored sentence as words: "…on Bell Ringers: ACTIVE → IR" → "…: Active → IR". */
+export function statusWords(text: string): string {
+  return text.replace(/\b(ACTIVE|IR|TAXI)(\s*→\s*)(ACTIVE|IR|TAXI)\b/g, (_m, a: string, arrow: string, b: string) => `${rosterStatusWord(a)}${arrow}${rosterStatusWord(b)}`);
+}
+
+/** The contract years a stored sentence names ("— $1, 1 yr", "— 3 yrs", "2 years left"), or null. */
+export function txYears(description: string): number | null {
+  const m = /(?:^|[\s,(—])(\d{1,2})[\s-]*(?:yrs?|years?)\b/i.exec(description);
+  return m ? Number(m[1]) : null;
+}
+
+const capFirst = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+// sentences whose one extra clause is all the row lacks: the pattern → the note
+const TX_EXTRA: [RegExp, (m: RegExpExecArray) => string][] = [
+  // "Dropped X (WR MIA) for waiver claim on Y — $1 dead money" → "For waiver claim on Y"
+  [/^Dropped [^()]+?(?: \([^()]*\))? (for waiver claim on [^—]+?|to make room for a trade)(?: — \$\d+ dead money)?$/, (m) => capFirst(m[1])],
+  // "Drafted X (WR TEN) with pick 1.03 (autopick) — $15, 4 yrs · taxi squad" → "Pick 1.03 · autopick · taxi squad"
+  [/^Drafted [^()]+ \([^()]*\) with pick (\S+)( \(autopick\))? — \$\d+, \d+ yrs?( · taxi squad)?$/, (m) => [`Pick ${m[1]}`, m[2] ? "autopick" : null, m[3] ? "taxi squad" : null].filter(Boolean).join(" · ")],
+  // "Kept X (QB BAL) for 2027 — $5, 2 yrs (was $4)" → "For 2027 (was $4)"
+  [/^Kept [^()]+?(?: \([^()]*\))? for (\d{4}) — \$\d+, \d+ yrs?(?: \((.+)\))?$/, (m) => `For ${m[1]}${m[2] ? ` (${m[2]})` : ""}`],
+];
+
+// sentences the row says in full: the verb, "Player (POS TEAM)", and only the money and years its chips show
+const TX_PLAIN: RegExp[] = [
+  /^Added [^()]+ \([^()]*\)(?: for \$\d+ (?:FAB|waiver budget))?(?: — \$\d+, \d+ yrs?)?$/,
+  /^Dropped [^()]+ \([^()]*\)(?: — \$\d+ dead money)?$/,
+  /^Dropped [A-Z][\w.'’-]*(?: [\w.'’-]+){0,3}$/,
+  /^Claimed [^()]+ \([^()]*\)(?: off waivers)?(?: for \$\d+ (?:FAB|waiver budget))?(?: \(priority #\d+\))?(?: — \$\d+, \d+ yrs?)?$/,
+  /^Won [^()]+ \([^()]*\) at auction for \$\d+(?: — \d+ yrs?)?$/,
+  /^Drafted [^()]+ \([^()]*\) — rookie contract$/,
+  /^Moved [^()]+(?: \([^()]*\))? to (?:IR|the taxi squad)$/,
+  /^Activated [^()]+(?: \([^()]*\))? from IR$/,
+  /^Promoted [^()]+(?: \([^()]*\))? from the taxi squad$/,
+];
+
+/**
+ * What a stored transaction sentence adds to its structured log row (I-080): null when the row already says all of
+ * it, the extra clause when only that is new ("For waiver claim on Puka Nacua", "Pick 1.03 · autopick"), else the
+ * whole sentence (a commissioner action, a row with no player, any wording not known here), its roster-status enums
+ * as words ("ACTIVE → IR" → "Active → IR"). Pass the result through budgetWords for the "FAB" words.
+ */
+export function txRowNote(row: { type: string; description: string; hasPlayer: boolean }): string | null {
+  const d = row.description.trim();
+  if (!d) return null;
+  if (!row.hasPlayer || row.type === "COMMISSIONER") return statusWords(d);
+  for (const [re, note] of TX_EXTRA) {
+    const m = re.exec(d);
+    if (m) return note(m);
+  }
+  return TX_PLAIN.some((re) => re.test(d)) ? null : statusWords(d);
 }
 
 // ───────── League trades (TradeRow, the Transactions KPI) ─────────

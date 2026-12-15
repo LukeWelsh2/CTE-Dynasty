@@ -1,30 +1,41 @@
 // Draft Center — "When is the next draft, where do I pick and which picks do I own?"
-// Summary strip (my first pick · my picks this draft · picks owned in the window · next draft), a live banner when a
-// room is open, shortcut chips to the rooms / boards / results, then the rookie order (phone rows, tap for details;
-// the full table from md), the drafts list (commissioner controls inline) and the pick ownership ledger. Order rules,
-// tiebreaks and the ledger legend sit behind ⓘ; the commissioner's create forms are collapsed rows.
+// A live banner when a room is open, the summary strip (my first pick · my picks this draft · picks owned in the window
+// · next draft), then the rookie order (flat phone rows, tap for details; the full table from md), the drafts list
+// (commissioner controls inline), pick ownership (phones: the traded picks and each team's count as two disclosure
+// rows; the ledger grid from md) and the draft pages as button cards at the end. Order rules, tiebreaks and the
+// ledger legend sit behind ⓘ; the commissioner's create forms are collapsed rows.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, ChevronDown, ChevronRight, Dices, Gavel, LayoutList, ListOrdered, Trophy } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Chip, Collapsible, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, ButtonLink } from "@/components/ui/core";
-import { ScrollRow } from "@/components/ui/scroll-row";
+import { ButtonCard, ButtonLink, ButtonStack, Collapsible, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip } from "@/components/ui/core";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { firstOpenDraftSeason } from "@/lib/picks";
 import { computeRookieOrder } from "@/lib/draft/order";
 import { roundPickLabel } from "@/lib/draft/logic";
 import { auctionRules, rookieRules } from "@/lib/draft/data";
 import { fmtDateTime, utcToZonedLocal } from "@/lib/draft/time";
 import { cn, record } from "@/lib/utils";
-import { StatusBadge, typeLabel } from "@/components/draft/bits";
+import { typeLabel } from "@/components/draft/bits";
 import { DraftControls, OrderEditor, RescheduleButton } from "@/components/draft/draft-controls";
 import { CreateAuctionForm, CreateRookieDraftForm } from "@/components/draft/create-forms";
 import { PickLedger } from "@/components/draft/pick-ledger";
-import { DraftKindIcon, DraftOrderList, DraftOrderTable, LiveDraftBanner, type OrderListRow } from "@/components/draft/center";
+import {
+  DraftKindIcon,
+  DraftOrderList,
+  DraftOrderTable,
+  DraftStatusBadge,
+  LiveDraftBanner,
+  PicksOwnedList,
+  TradedPicksList,
+  type OrderListRow,
+  type TradedPickRow,
+} from "@/components/draft/center";
 import { advanceDraft, draftNeedsTick } from "@/lib/draft/tick";
 import { loadManagerFirstNames } from "@/lib/manager-names";
 
-export const metadata: Metadata = { title: "Draft Center" };
+export const metadata: Metadata = { title: PAGE_TITLES["/draft"].title };
 
 const METHOD_LABEL = {
   REVERSE_STANDINGS: "Reverse standings",
@@ -198,40 +209,54 @@ export default async function DraftCenterPage() {
           </Link>
         </p>
       )}
-      <p>Max PF = the sum of each week&apos;s best possible lineup. A struck-through pick with a team logo under it now belongs to that team. Tap a row for its record, points and every round.</p>
+      <p>Max PF = the sum of each week&apos;s best possible lineup. A struck-through pick with a team code under it now belongs to that team. Tap a row for its record, points and every round.</p>
     </div>
   );
 
-  const tools = [
-    { href: rookieDraft ? `/draft/rookie?id=${rookieDraft.id}` : "/draft/rookie", icon: <ListOrdered size={15} />, label: "Rookie room", title: "On the clock, board, queue" },
-    { href: "/draft/auction", icon: <Gavel size={15} />, label: "Auction room", title: "Nominate, bid, budgets" },
-    { href: `/draft/board?class=${nextSeason}`, icon: <LayoutList size={15} />, label: "My big board", title: "Rank your rookie class" },
-    { href: "/rookies", icon: <BookOpen size={15} />, label: "Rankings", title: "League rookie rankings, updated daily" },
-    { href: `/draft/lottery?season=${nextSeason}`, icon: <Dices size={15} />, label: "Lottery", title: settings.draft.rookie.orderMethod === "LOTTERY" ? "Odds and the official draw" : "Odds simulator" },
-    { href: "/draft/results", icon: <Trophy size={15} />, label: "Results", title: "Every completed draft" },
+  // pick ownership on phones: every traded pick in the window, then each team's count of unused picks (the grid's
+  // "Owns" column); the ledger grid from md
+  const tradedRows: TradedPickRow[] = picks
+    .filter((p) => p.ownerTeamId !== p.originalTeamId)
+    .flatMap((p) => {
+      const from = teamById.get(p.originalTeamId);
+      const to = teamById.get(p.ownerTeamId);
+      if (!from || !to) return [];
+      return [{ key: p.id, season: p.season, round: p.round, label: roundPickLabel(p.round, p.pickInRound), from: lite(from), to: lite(to), used: !!p.playerId, inRound: p.pickInRound ?? 99 }];
+    })
+    .sort((x, y) => x.season - y.season || x.round - y.round || x.inRound - y.inRound || x.from.name.localeCompare(y.from.name))
+    .map(({ inRound: _inRound, ...r }) => r);
+  const ownedCount = new Map<string, number>();
+  for (const p of picks) if (!p.playerId) ownedCount.set(p.ownerTeamId, (ownedCount.get(p.ownerTeamId) ?? 0) + 1);
+  const ownedRows = teams.map((t) => ({ team: lite(t), owned: ownedCount.get(t.id) ?? 0 })).sort((x, y) => y.owned - x.owned || x.team.name.localeCompare(y.team.name));
+  const windowLabel = ledgerSeasons.length > 1 ? `${ledgerSeasons[0]}–${ledgerSeasons[ledgerSeasons.length - 1]}` : String(ledgerSeasons[0]);
+
+  // the draft section's pages (MAIN_NAV's names), at the end of the page
+  const pages = [
+    { href: rookieDraft ? `/draft/rookie?id=${rookieDraft.id}` : "/draft/rookie", icon: <ListOrdered size={20} />, title: PAGE_TITLES["/draft/rookie"].title, sub: "On the clock, board, queue" },
+    { href: "/draft/auction", icon: <Gavel size={20} />, title: PAGE_TITLES["/draft/auction"].title, sub: "Nominate, bid, budgets" },
+    { href: `/draft/board?class=${nextSeason}`, icon: <LayoutList size={20} />, title: PAGE_TITLES["/draft/board"].title, sub: `Rank your ${nextSeason} rookie class` },
+    { href: "/rookies", icon: <BookOpen size={20} />, title: PAGE_TITLES["/rookies"].title, sub: "League rookie rankings, updated daily" },
+    { href: `/draft/lottery?season=${nextSeason}`, icon: <Dices size={20} />, title: PAGE_TITLES["/draft/lottery"].title, sub: settings.draft.rookie.orderMethod === "LOTTERY" ? "Odds and the official draw" : "Odds simulator" },
+    { href: "/draft/results", icon: <Trophy size={20} />, title: PAGE_TITLES["/draft/results"].title, sub: "Every completed draft" },
   ];
 
   return (
-    <div className="space-y-4">
-      <PageHeader kicker={`${league.season} season`} title="Draft center" className="!mb-0" />
+    <div className="space-y-6">
+      <PageHeader kicker={`${league.season} Season`} title={PAGE_TITLES["/draft"].title} className="!mb-0" />
 
-      <ScrollRow as="nav" aria-label="Draft tools" className="-mx-4 gap-2 px-4 sm:mx-0 sm:px-0">
-        {tools.map((t) => (
-          <Chip key={t.label} href={t.href} icon={t.icon} title={t.title}>
-            {t.label}
-          </Chip>
-        ))}
-      </ScrollRow>
-
-      {live.map((d) => (
-        <LiveDraftBanner
-          key={d.id}
-          href={d.type === "AUCTION" ? `/draft/auction?id=${d.id}` : `/draft/rookie?id=${d.id}`}
-          name={d.name}
-          status={d.status}
-          sub={d.type === "AUCTION" ? `${d._count.lots} sold` : `${d._count.selections}/${Array.isArray(d.order) ? (d.order as unknown[]).length : 0} picks made`}
-        />
-      ))}
+      {live.length > 0 && (
+        <div className="space-y-2">
+          {live.map((d) => (
+            <LiveDraftBanner
+              key={d.id}
+              href={d.type === "AUCTION" ? `/draft/auction?id=${d.id}` : `/draft/rookie?id=${d.id}`}
+              name={d.name}
+              status={d.status}
+              sub={d.type === "AUCTION" ? `${d._count.lots} sold` : `${d._count.selections}/${Array.isArray(d.order) ? (d.order as unknown[]).length : 0} picks made`}
+            />
+          ))}
+        </div>
+      )}
 
       {myTeamId && (
         <SummaryStrip
@@ -244,26 +269,24 @@ export default async function DraftCenterPage() {
         />
       )}
 
-      <div className={cn("grid gap-4", ctx.isCommish && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
-        <div className="min-w-0 space-y-4">
+      <div className={cn("grid gap-6", ctx.isCommish && "lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8")}>
+        <div className="min-w-0 space-y-6">
           <Panel
-            title={`${nextSeason} draft order`}
+            variant="bar"
+            title={`${nextSeason} Draft Order`}
             subtitle={`${METHOD_SHORT[settings.draft.rookie.orderMethod]} · ${statusLine}`}
             info={orderInfo}
-            infoTitle="How the order is set"
-            noPad
+            infoTitle="How the Order Is Set"
             actions={
               rookieDraft ? (
-                <MoreLink href={`/draft/rookie?id=${rookieDraft.id}`}>Room</MoreLink>
+                <MoreLink href={`/draft/rookie?id=${rookieDraft.id}`}>Draft Room</MoreLink>
               ) : settings.draft.rookie.orderMethod === "LOTTERY" ? (
                 <MoreLink href={`/draft/lottery?season=${nextSeason}`}>Lottery</MoreLink>
               ) : undefined
             }
           >
             {listRows.length === 0 ? (
-              <div className="px-4 pb-4">
-                <EmptyState title="No teams yet" />
-              </div>
+              <EmptyState title="No Teams Yet" />
             ) : (
               <>
                 <div className="md:hidden">
@@ -276,13 +299,21 @@ export default async function DraftCenterPage() {
             )}
           </Panel>
 
-          <Panel title="Drafts" subtitle={drafts.length ? `${drafts.length} in league history` : undefined} noPad actions={drafts.some((d) => d.status === "COMPLETE") ? <MoreLink href="/draft/results">Results</MoreLink> : undefined}>
+          <Panel
+            variant="bar"
+            title="Drafts"
+            actions={
+              drafts.length ? (
+                <span title="Drafts in league history">
+                  <b className="t-figure text-figure-md text-ink">{drafts.length}</b> <span className="font-voice text-label uppercase">in History</span>
+                </span>
+              ) : undefined
+            }
+          >
             {drafts.length === 0 ? (
-              <div className="px-4 pb-4">
-                <EmptyState title="No drafts yet">{ctx.isCommish ? "Create one under Commissioner." : "The commissioner hasn't created a draft yet."}</EmptyState>
-              </div>
+              <EmptyState title="No Drafts Yet">{ctx.isCommish ? "Create one under Commissioner." : "The commissioner hasn't created a draft yet."}</EmptyState>
             ) : (
-              <ul className="divide-y divide-line/70 border-t border-line/70">
+              <ul className="divide-y divide-line">
                 {drafts.map((d) => {
                   const isAuction = d.type === "AUCTION";
                   const total = isAuction ? null : Array.isArray(d.order) ? (d.order as unknown[]).length : 0;
@@ -302,16 +333,17 @@ export default async function DraftCenterPage() {
                   const progress = isAuction ? (done ? `${done} sold` : d.status === "COMPLETE" ? "Imported" : null) : `${done}/${total} picks`;
                   const commishTools = ctx.isCommish && d.status !== "COMPLETE";
                   return (
-                    <li key={d.id} className="px-4 py-3">
+                    <li key={d.id} className="py-3">
                       <div className="flex items-center gap-3">
                         <DraftKindIcon type={d.type} label={typeLabel(d.type, kind)} />
                         <div className="min-w-0 flex-1">
-                          <Link href={d.status === "COMPLETE" ? `/draft/results?id=${d.id}` : room} title={d.name} className="block truncate text-headline leading-5 text-ink hover:underline sm:text-sm">
+                          <Link href={d.status === "COMPLETE" ? `/draft/results?id=${d.id}` : room} title={d.name} className="block truncate text-headline text-ink hover:underline">
                             {d.name}
                           </Link>
-                          <div className="mt-1 flex min-w-0 items-center gap-2 text-footnote leading-[18px] text-muted">
-                            <StatusBadge status={d.status} />
-                            <span className="truncate" title={d.status === "COMPLETE" && d.completedAt ? fmtDateTime(d.completedAt, tz) : undefined}>
+                          {/* wraps under the badge on a narrow phone rather than cutting the date */}
+                          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-footnote text-muted">
+                            <DraftStatusBadge status={d.status} />
+                            <span className="min-w-0" title={d.status === "COMPLETE" && d.completedAt ? fmtDateTime(d.completedAt, tz) : undefined}>
                               {[when, progress].filter(Boolean).join(" · ")}
                             </span>
                           </div>
@@ -329,20 +361,20 @@ export default async function DraftCenterPage() {
                       {(commishTools || (d.status !== "COMPLETE" && done > 0)) && (
                         <div className="mt-1 flex flex-wrap items-start gap-x-4 pl-[52px]">
                           {d.status !== "COMPLETE" && done > 0 && (
-                            <Link href={`/draft/results?id=${d.id}`} className="inline-flex min-h-9 items-center gap-0.5 text-footnote font-semibold text-brand-600 dark:text-brand-400">
+                            <Link href={`/draft/results?id=${d.id}`} className="inline-flex min-h-9 items-center gap-0.5 text-footnote font-semibold text-accent">
                               Results <ChevronRight size={14} aria-hidden />
                             </Link>
                           )}
                           {commishTools && (
                             <details className="group [&[open]]:basis-full">
-                              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-brand-600 dark:text-brand-400 [&::-webkit-details-marker]:hidden">
+                              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-footnote font-semibold text-accent [&::-webkit-details-marker]:hidden">
                                 Manage <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
                               </summary>
                               <div className="mb-1 mt-1 flex flex-wrap items-center gap-2">
                                 {d.status === "SCHEDULED" && (
                                   <>
                                     <RescheduleButton draftId={d.id} current={d.startTime ? utcToZonedLocal(d.startTime, tz) : ""} timezone={tz} />
-                                    <OrderEditor draftId={d.id} label={isAuction ? "Nomination order" : "Draft order"} teams={roomTeams(isAuction ? ((d.order as string[]) ?? []) : rookieRules(d, settings).teamOrder)} />
+                                    <OrderEditor draftId={d.id} label={isAuction ? "Nomination Order" : "Draft Order"} teams={roomTeams(isAuction ? ((d.order as string[]) ?? []) : rookieRules(d, settings).teamOrder)} />
                                   </>
                                 )}
                                 <DraftControls draftId={d.id} status={d.status} type={d.type} hasActivity={done > 0} compact showDelete />
@@ -360,12 +392,12 @@ export default async function DraftCenterPage() {
         </div>
 
         {ctx.isCommish && (
-          <Panel title="Commissioner" subtitle="Create drafts" noPad className="self-start">
-            <div className="divide-y divide-line/70 border-t border-line/70 px-4">
-              <Collapsible summary={creatableRookie.length ? `Create ${creatableRookie[0]} rookie draft` : "Create rookie draft"} meta={creatableRookie.length ? undefined : "all created"}>
+          <Panel variant="bar" title="Create Drafts" actions={<span className="font-voice text-label uppercase">Commissioner</span>} className="self-start">
+            <div className="divide-y divide-line">
+              <Collapsible summary={creatableRookie.length ? `Create ${creatableRookie[0]} Rookie Draft` : "Create Rookie Draft"} meta={creatableRookie.length ? undefined : "all created"}>
                 <CreateRookieDraftForm seasons={creatableRookie} timezone={tz} defaultStart={defaultStart} />
               </Collapsible>
-              <Collapsible summary="Create salary auction" meta="startup / FA">
+              <Collapsible summary="Create Salary Auction" meta="startup / FA">
                 <CreateAuctionForm
                   seasons={[league.season, league.season + 1]}
                   defaultOrder={settings.draft.auction.nominationOrder}
@@ -381,25 +413,43 @@ export default async function DraftCenterPage() {
       </div>
 
       <Panel
-        title="Pick ownership"
-        subtitle={`${ledgerSeasons[0]}–${ledgerSeasons[ledgerSeasons.length - 1]} · every team's rookie picks`}
+        variant="bar"
+        title="Pick Ownership"
+        actions={<span className="t-figure text-figure-md text-ink">{windowLabel}</span>}
         info={
           <div className="space-y-2">
-            <p>Rows are the team each pick originally belonged to. A team logo means the pick now belongs to that team; a grey dot means the original team still owns it.</p>
+            <p>Rows are the team each pick originally belonged to. A team code means the pick now belongs to that team; a grey dot means the original team still owns it.</p>
             <p>Picks get their number (e.g. 1.04) once that season&apos;s draft order is set. &ldquo;Owns&rdquo; counts the unused picks each team holds in this window.</p>
+            <p>On a phone, Traded Picks lists every pick that changed hands and Picks Owned counts each team&apos;s unused picks; every other pick is still with its original team.</p>
           </div>
         }
-        infoTitle="Reading the ledger"
-        noPad
+        infoTitle="Reading the Ledger"
       >
         {picks.length === 0 ? (
-          <div className="px-4 pb-4">
-            <EmptyState title="No future picks yet">Picks are created at the season rollover for the next {years} seasons.</EmptyState>
-          </div>
+          <EmptyState title="No Future Picks Yet">Picks are created at the season rollover for the next {years} seasons.</EmptyState>
         ) : (
-          <PickLedger teams={teams} picks={picks} seasons={ledgerSeasons} rounds={rounds} myTeamId={myTeamId} managers={managers} />
+          <>
+            <div className="divide-y divide-line md:hidden">
+              <Collapsible summary="Traded Picks" meta={`${tradedRows.length} in ${windowLabel}`}>
+                <TradedPicksList rows={tradedRows} seasons={ledgerSeasons} myTeamId={myTeamId} />
+              </Collapsible>
+              <Collapsible summary="Picks Owned by Team" meta={`${teams.length} teams`}>
+                <PicksOwnedList rows={ownedRows} myTeamId={myTeamId} />
+              </Collapsible>
+            </div>
+            <div className="hidden md:block">
+              <p className="pb-2 text-footnote text-muted">Every team&apos;s rookie picks</p>
+              <PickLedger teams={teams} picks={picks} seasons={ledgerSeasons} rounds={rounds} myTeamId={myTeamId} managers={managers} />
+            </div>
+          </>
         )}
       </Panel>
+
+      <ButtonStack label="Draft pages" className="sm:grid-cols-2 xl:grid-cols-3">
+        {pages.map((p) => (
+          <ButtonCard key={p.href} href={p.href} icon={p.icon} title={p.title} subtitle={p.sub} />
+        ))}
+      </ButtonStack>
     </div>
   );
 }

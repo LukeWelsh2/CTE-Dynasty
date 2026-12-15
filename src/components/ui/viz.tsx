@@ -1,11 +1,12 @@
 // Presentation primitives (server-safe), re-exported from ./core. Each kind of data has ONE look across the app —
-// docs/DESIGN.md "Pattern catalogue" maps data → component (design system v4):
+// docs/DESIGN.md "Pattern catalogue" maps data → component (design system v5 Press Box):
 //   summary numbers → SummaryStrip (the KPI trio) · label-above-number → Stat / StatGrid · key/value → StatRow
 //   key numbers in a row → KeyChips · head-to-head → CompareBar (+ CompareHeader) · one percentage → Ring
 //   share of a whole → Meter (./core) · ranking → RankBar rows · change over time → Sparkline / TrendChart (./client)
 //   status → ResultPill / Delta / GameStatus · a matchup → MatchupRow · section titles → SectionHeader
-//   list heads → SectionBar (grey 32px bar, sticky on phones) · secondary detail → Collapsible (or ShowMore in
-//   ./client), explanations → InfoButton · your own team in a list → YouTag
+//   list heads → SectionBar (a 36px ruled head with the accent slash, sticky on phones; its value BarTotal /
+//   BarCount) · secondary detail → Collapsible (or ShowMore in ./client), explanations → InfoButton · your own team
+//   in a list → YouTag. Numbers are readout figures (`.t-figure` + a figure role), labels the voice (`.t-label`).
 // SectionBar / BarTotal / SectionBarToggle / YouTag live here (not in ./fantasy) so ./core can use them without an
 // import cycle; ./fantasy re-exports them.
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { ChevronDown } from "./icons";
 import { InfoButton } from "./info-button";
 import { TeamNameView } from "./manager-names";
 import { splitTeamMentions } from "@/lib/manager-label";
+import { labelText } from "@/lib/ui/segmented";
 
 // The v4-aware tailwind-merge (@/lib/ui/tw-merge): type roles resolve as font sizes, never as text colours.
 const cx = cnV4;
@@ -23,14 +25,15 @@ const TONE_TEXT: Record<Tone, string> = {
   good: "text-win",
   bad: "text-loss",
   live: "text-live",
-  brand: "text-brand-600 dark:text-brand-400",
+  brand: "text-accent",
   muted: "text-muted",
 };
 
 // ───────── YOU tag ─────────
-/** "YOU" after your own team's name in any list (caps label face, our blue). Never "(you)". */
+/** "YOU" after your own team's name in any list (the voice's caps label, our blue; upright inside a leaning title).
+ *  Never "(you)". */
 export function YouTag({ className }: { className?: string }) {
-  return <span className={cx("ml-1.5 inline-block shrink-0 align-[1px] font-label text-label uppercase text-brand-600 dark:text-brand-400", className)}>You</span>;
+  return <span className={cx("ml-1.5 inline-block shrink-0 align-[1px] font-voice text-label uppercase not-italic text-accent", className)}>You</span>;
 }
 
 // ───────── Team name (with the manager's first name) ─────────
@@ -94,13 +97,18 @@ export function TeamMentions({
 }
 
 // ───────── Section bar (heads every list) ─────────
+// The Press Box ruled head: no slab — the page colour, 36px tall, flush with the rows' edges, the accent slash before
+// a 15/18 caps title and a 2px rule under it (`.slash` / `.ruled` in globals.css). In a card or sheet body with no
+// side padding, give the head's container px-4 so the slash and the value keep off the edge.
 // Sticky under the top bar on phones. `--topbar-h` is the sticky top bar's height below the safe area (the shell sets
-// it; 0 when the bar does not stick), so a stuck section bar never hides under it.
-const SBAR_STICKY = "max-md:sticky max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px))] max-md:z-sticky max-md:bg-panel";
+// it; 0 when the bar does not stick), so a stuck section bar never hides under it. The stuck head stays opaque through
+// max-md:bg-panel (SBAR_BAR never sets a background, so cn() keeps it) and keeps its rule (an inset shadow).
+// `--subnav-h` is a sticky tab strip's height (TabLinks sticky; globals.css sets it while one is on the page).
+const SBAR_STICKY = "max-md:sticky max-md:top-[calc(env(safe-area-inset-top,0px)+var(--topbar-h,0px)+var(--subnav-h,0px))] max-md:z-sticky max-md:bg-panel";
 // (an #anchor jump clears the phone top bar through html scroll-padding-top in globals.css; this is the extra 12px)
 const SBAR_ANCHOR = "scroll-mt-3";
-const SBAR_BAR = "flex min-h-8 items-center gap-3 rounded-md bg-sunken px-4";
-const SBAR_TITLE = "min-w-0 truncate text-sbar text-ink";
+const SBAR_BAR = "slash ruled flex min-h-9 items-center gap-3";
+const SBAR_TITLE = "min-w-0 truncate font-voice uppercase text-sbar text-ink";
 const SBAR_VALUE = "ml-auto flex shrink-0 items-center whitespace-nowrap text-footnote text-muted";
 
 export type SectionBarToggleProps = {
@@ -117,7 +125,7 @@ export type SectionBarToggleProps = {
 };
 
 /**
- * A toggling section bar (Matchup's Bench / Win Chance, Reserves): the whole grey bar is a button with a chevron
+ * A toggling section bar (Matchup's Bench / Win Chance, Reserves): the whole ruled head is a button with a chevron
  * (44px hit area grown into the gap above). It stays in the flow (never sticky). No hooks: render it from a client
  * component, which owns `open`.
  */
@@ -130,7 +138,7 @@ export function SectionBarToggle({ title, value, open, onToggle, id, className, 
       onClick={onToggle}
       className={cx(
         SBAR_BAR,
-        "relative w-full text-left transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed-fill active:duration-0",
+        "relative w-full text-left transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed active:duration-0",
       )}
     >
       <span className={cx(SBAR_TITLE, "flex-1")}>{title}</span>
@@ -146,11 +154,12 @@ export function SectionBarToggle({ title, value, open, onToggle, id, className, 
 }
 
 /**
- * The grey section bar ("Starters | PROJ: 155.8", "Bench | 14 OF 16"): a 32px grey bar, 12px bold Title Case
- * label, an optional value at the right, an optional ⓘ. Sticky under the top bar on phones (`sticky={false}` keeps it
- * in the flow, e.g. inside a sheet). With `children` it renders the whole section (`<section id>` = the bar + the
- * list), so the bar sticks only while its own list is on screen. `toggle` makes it a disclosure bar
- * (SectionBarToggle). `right` is the older name of `value`.
+ * The section bar ("Starters | PTS: 15.30 · PROJ: 134.0", "Bench | 14 OF 16"): a 36px ruled head — the accent slash,
+ * a 15/18 caps title (Title Case written by hand), an optional value at the right (BarTotal / BarCount), an optional
+ * ⓘ — over a 2px rule. Sticky under the top bar on phones (`sticky={false}` keeps it in the flow, e.g. inside a
+ * sheet). With `children` it renders the whole section (`<section id>` = the bar + the list), so the bar sticks only
+ * while its own list is on screen. `toggle` makes it a disclosure bar (SectionBarToggle). `right` is the older name of
+ * `value`.
  */
 export function SectionBar({
   title,
@@ -200,7 +209,7 @@ export function SectionBar({
         <div className="flex min-w-0 items-center gap-1">
           <As className={SBAR_TITLE}>{title}</As>
           {info && (
-            <InfoButton title={infoTitle ?? (typeof title === "string" ? title : "About")}>
+            <InfoButton title={infoTitle ?? (labelText(title).trim() || "this section")}>
               {info}
             </InfoButton>
           )}
@@ -218,19 +227,106 @@ export function SectionBar({
   );
 }
 
-/** "PROJ: 155.8" for a section bar: the caps label, then the bold value. */
-export function BarTotal({ label, value }: { label: string; value: React.ReactNode }) {
+/** One "LABEL: value" pair of a section bar's value: the inline caps label (untracked), then the readout figure. */
+function BarPair({ label, value, className }: { label: string; value: React.ReactNode; className?: string }) {
+  return (
+    <span className={className}>
+      <span className="font-voice text-label uppercase">{label}:</span> <b className="numeral font-voice text-figure-md text-ink">{value}</b>
+    </span>
+  );
+}
+
+/**
+ * "PROJ: 155.8" for a section bar: the caps label, then the value as a 16px readout figure. `second` adds a pair
+ * after a dot ("PTS: 15.30 · PROJ: 134.0", the Roster Starters bar while games are live); its `className` can hide it
+ * on narrow screens (`max-sm:hidden`).
+ */
+export function BarTotal({
+  label,
+  value,
+  second,
+}: {
+  label: string;
+  value: React.ReactNode;
+  second?: { label: string; value: React.ReactNode; className?: string } | null;
+}) {
   return (
     <span className="whitespace-nowrap text-footnote text-muted">
-      <span className="font-label text-label uppercase">{label}:</span> <b className="numeral font-bold text-ink">{value}</b>
+      <BarPair label={label} value={value} />
+      {second && (
+        <span className={second.className}>
+          <span aria-hidden> · </span>
+          <BarPair label={second.label} value={second.value} />
+        </span>
+      )}
     </span>
+  );
+}
+
+/** "14 OF 16" for a section bar: how many rows show out of how many (the count a figure, "of N" the caps label). */
+export function BarCount({ shown, total, className }: { shown: React.ReactNode; total: React.ReactNode; className?: string }) {
+  return (
+    <span className={cx("whitespace-nowrap text-footnote text-muted", className)}>
+      <b className="t-figure text-figure-md text-ink">{shown}</b> <span className="font-voice text-label uppercase">of {total}</span>
+    </span>
+  );
+}
+
+// ───────── Number column (ranked lists) ─────────
+/** A NumCol / NumHead width: 48 (44 under 375, 40 under 340), or `wide` at least 56 (48 under 375). */
+export function numColWidth(wide?: boolean): string {
+  return wide ? "min-w-14 max-[374px]:min-w-12" : "w-12 max-[374px]:w-11 max-[339px]:w-10";
+}
+
+/**
+ * One column of a ranked list row (Playoff Race, Power Rankings, Championship Odds): a readout figure (17/20), under
+ * a caps label when the list has no column-header row (`label`), so every row keeps one column edge. A list with a
+ * NumHead header row leaves the label out.
+ */
+export function NumCol({ label, value, none, wide, title, className }: { label?: string; value: React.ReactNode; none?: boolean; wide?: boolean; title?: string; className?: string }) {
+  return (
+    <span title={title} className={cx("flex shrink-0 flex-col items-end justify-center text-right", numColWidth(wide), className)}>
+      {label && <span className="whitespace-nowrap t-label text-muted">{label}</span>}
+      <span className={cx("t-figure text-figure", none ? "text-muted" : "text-ink")}>{value}</span>
+    </span>
+  );
+}
+
+/** A NumCol's caps label in the list's one column-header row (the same width, so the heads sit over the figures). */
+export function NumHead({ children, wide, title, className }: { children: React.ReactNode; wide?: boolean; title?: string; className?: string }) {
+  return (
+    <span title={title} className={cx("shrink-0 whitespace-nowrap text-right", numColWidth(wide), className)}>
+      {children}
+    </span>
+  );
+}
+
+/** The ruled head while its section loads: the slash and rule with a 96px placeholder word, or a muted `title`. */
+export function SectionBarSkeleton({ title, className }: { title?: React.ReactNode; className?: string }) {
+  return (
+    <div aria-hidden className={cx(SBAR_BAR, className)}>
+      {title ? <span className={cx(SBAR_TITLE, "text-muted")}>{title}</span> : <span className="skeleton h-3.5 w-24" />}
+    </div>
+  );
+}
+
+/** A tab strip while it loads: 40px, full width, square ends, the hairline under it, a placeholder word per tab. */
+export function TabStripSkeleton({ tabs = 2, className }: { tabs?: number; className?: string }) {
+  return (
+    <div aria-hidden className={cx("flex h-10 w-full shadow-[inset_0_-1px_0_rgb(var(--c-line))]", className)}>
+      {Array.from({ length: Math.max(1, tabs) }, (_, i) => (
+        <span key={i} className="flex min-w-0 flex-1 items-center justify-center px-3 sm:max-w-40">
+          <span className="skeleton h-3.5 w-16" />
+        </span>
+      ))}
+    </div>
   );
 }
 
 // ───────── Section header (a section title on the page) ─────────
 /**
- * 18px bold Title Case section title with an optional grey subline, an ⓘ for explanations and a right slot
- * (usually `<MoreLink>` "See All", or a quiet value). Use between blocks ("Around the League").
+ * A voice heading (20/24 700 caps, Title Case written by hand) with an optional grey subline, an ⓘ for explanations
+ * and a right slot (usually `<MoreLink>` "See All", or a quiet value). Use between blocks ("Around the League").
  */
 export function SectionHeader({
   title,
@@ -255,10 +351,10 @@ export function SectionHeader({
     <div data-info-anchor="" className={cx("mb-2.5 flex items-start justify-between gap-3", className)}>
       <div className="min-w-0">
         <div className="flex min-h-6 min-w-0 items-center gap-1">
-          <Tag id={id} className={cx("truncate text-title-2 text-ink", id && SBAR_ANCHOR)}>
+          <Tag id={id} className={cx("truncate t-head text-ink", id && SBAR_ANCHOR)}>
             {title}
           </Tag>
-          {info && <InfoButton title={infoTitle ?? (typeof title === "string" ? title : "About")}>{info}</InfoButton>}
+          {info && <InfoButton title={infoTitle ?? (labelText(title).trim() || "this section")}>{info}</InfoButton>}
         </div>
         {sub && <p className="truncate text-callout text-muted">{sub}</p>}
       </div>
@@ -270,6 +366,9 @@ export function SectionHeader({
 // ───────── Numbers ─────────
 export type SummaryItem = {
   label: string;
+  /** a shorter label shown below sm, where a 4-up strip has a quarter of a phone row ("Budgets" for "Waiver Budget");
+   *  the full label shows from sm and is the label's tooltip */
+  shortLabel?: string;
   value: React.ReactNode;
   /** one short grey line under the number ("4th of 12", "of $300") */
   sub?: React.ReactNode;
@@ -277,30 +376,61 @@ export type SummaryItem = {
   href?: string;
   /** tooltip / accessible description of the number */
   title?: string;
+  /** the figure size: "lg" keeps 28px on phones too; "fit" steps the strip down to 17px below sm. Default: decided
+   *  from the item count and the values (a word or a wide value at 360px steps the strip down below sm). */
+  size?: "lg" | "fit";
 };
 
+/** Room for one value at 360px (a 328px row split n ways, less the 16px cell padding), in 28px figure characters. */
+const FIT_CHARS: Record<number, number> = { 1: 21, 2: 10, 3: 6, 4: 4 };
+/** A short number, money, percentage, place or record ("175.06", "$1,234", "85%", "1st", "9–2", "–"). */
+const FIGURE_RE = /^[-+–−]?\$?[\d,.]+(%|st|nd|rd|th|[kKmM])?$|^\d+[–-]\d+([–-]\d+)?$|^[–—-]$/;
+
+/** Whether a SummaryStrip value is too wide for 28px at 360px with `n` items (a word, or a long figure). */
+export function summaryValueIsWide(value: React.ReactNode, n: number): boolean {
+  const text = labelText(value).trim();
+  if (!text) return false;
+  const room = FIT_CHARS[Math.min(4, Math.max(1, n))]!;
+  return !FIGURE_RE.test(text) ? text.length * 1.1 > room : text.length > room;
+}
+
 /**
- * The KPI trio: the 2–4 numbers that answer a page's main question, on the white page (no card): a caps label over an
- * 18px bold value (+ one grey subline), centred columns split by short hairlines. One row on every width (keep values
- * short: "7-4", "$6", "85%").
+ * The KPI trio: the 2–4 numbers that answer a page's main question, on the white page (no card): a caps label over a
+ * 28/30 readout figure (+ one grey subline), centred columns split by short dividers that lean with the slash. One row
+ * on every width. On phones the strip steps down to 17px figures when it has four items or a value that would not fit
+ * at 360px (a word like "Superflex", a duration like "4d 10h 3m"); from sm every strip shows 28px figures. An item's
+ * `size` overrides the choice.
  */
 export function SummaryStrip({ items, header, className }: { items: SummaryItem[]; /** full-width first row (e.g. a team identity link) */ header?: React.ReactNode; className?: string }) {
   const shown = items.slice(0, 4);
   const n = Math.max(1, shown.length);
+  const step = n >= 4 || shown.some((it) => it.size === "fit" || (it.size !== "lg" && summaryValueIsWide(it.value, n)));
   return (
     <dl className={cx("grid gap-y-2", n === 1 ? "grid-cols-1" : n === 2 ? "grid-cols-2" : n === 3 ? "grid-cols-3" : "grid-cols-4", className)}>
       {header && <div className="col-span-full min-w-0">{header}</div>}
       {shown.map((it, i) => {
+        const fit = it.size === "fit" || (it.size !== "lg" && step);
         const body = (
           <>
-            <dt className="max-w-full truncate font-label text-label uppercase text-muted">{it.label}</dt>
-            <dd className={cx("numeral max-w-full truncate text-title-2", it.tone ? TONE_TEXT[it.tone] : "text-ink")}>{it.value}</dd>
+            <dt className="max-w-full truncate t-label text-muted" title={it.shortLabel ? it.label : undefined}>
+              {it.shortLabel ? (
+                <>
+                  <span className="sm:hidden">{it.shortLabel}</span>
+                  <span className="max-sm:hidden">{it.label}</span>
+                </>
+              ) : (
+                it.label
+              )}
+            </dt>
+            <dd className={cx("t-figure max-w-full truncate", fit ? "text-figure sm:text-figure-lg" : "text-figure-lg", it.tone ? TONE_TEXT[it.tone] : "text-ink")}>{it.value}</dd>
             {it.sub != null && <dd className="max-w-full truncate text-footnote text-muted">{it.sub}</dd>}
           </>
         );
         const cls = cx(
           "relative flex min-w-0 flex-col items-center px-2 text-center",
-          i > 0 && "before:absolute before:left-0 before:top-[9px] before:h-[23px] before:w-px before:bg-line",
+          // the divider leans with the slash and spans the label and the figure
+          i > 0 && "before:absolute before:left-0 before:top-1.5 before:w-px before:bg-line before:[transform:skewX(var(--lean))]",
+          i > 0 && (step ? "before:h-7 sm:before:h-9" : "before:h-9"),
         );
         return it.href ? (
           <Link key={it.label} href={it.href} title={it.title} className={cx(cls, "rounded-md transition-colors duration-press hover:bg-sunken active:bg-pressed")}>
@@ -316,13 +446,13 @@ export function SummaryStrip({ items, header, className }: { items: SummaryItem[
   );
 }
 
+// readout figures: sm 17/20, md 28/30 (600, tabular lining numerals)
 const STAT_SIZES = {
-  sm: "text-title-2",
-  md: "text-[22px] leading-7 font-bold sm:text-[24px]",
-  lg: "text-large-title sm:text-[32px] sm:leading-9",
+  sm: "t-figure text-figure",
+  md: "t-figure text-figure-lg",
 } as const;
 
-/** A caps label above a bold number (+ one grey subline). The unit of StatGrid. */
+/** A caps label above a readout figure (+ one grey subline). The unit of StatGrid. */
 export function Stat({
   label,
   value,
@@ -342,8 +472,8 @@ export function Stat({
 }) {
   return (
     <div className={cx("min-w-0", align === "center" && "text-center", align === "right" && "text-right", className)}>
-      <div className="truncate font-label text-label uppercase text-muted">{label}</div>
-      <div className={cx("numeral mt-0.5 truncate", STAT_SIZES[size], tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
+      <div className="truncate t-label text-muted">{label}</div>
+      <div className={cx("mt-0.5 truncate", STAT_SIZES[size], tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
       {sub != null && <div className="truncate text-footnote text-muted">{sub}</div>}
     </div>
   );
@@ -370,7 +500,7 @@ export function StatGrid({
   );
 }
 
-/** Key / value line (a 48px row): label left, bold value right (+ optional grey note under the label). */
+/** Key / value line (a 48px row): label left, the value right as a 17px readout figure (+ optional grey note). */
 export function StatRow({
   label,
   value,
@@ -393,7 +523,7 @@ export function StatRow({
         <div className={cx("truncate text-callout text-ink", strong && "font-bold")}>{label}</div>
         {sub && <div className="truncate text-footnote text-muted">{sub}</div>}
       </div>
-      <div className={cx("numeral shrink-0 text-headline", tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
+      <div className={cx("t-figure shrink-0 text-figure", tone ? TONE_TEXT[tone] : "text-ink")}>{value}</div>
     </div>
   );
 }
@@ -456,7 +586,7 @@ export function KeyChips({ items, className, fit = "equal" }: { items: KeyChipIt
             fit === "content" ? "max-w-full flex-[1_0_auto]" : "min-w-0",
           )}
         >
-          <dt className={cx("min-w-0 font-label text-label uppercase text-muted", it.shortLabel && "truncate")}>
+          <dt className={cx("min-w-0 t-label text-muted", it.shortLabel && "truncate")}>
             {it.shortLabel ? (
               <>
                 <span className="max-[374px]:hidden">{it.label}:</span>
@@ -468,7 +598,7 @@ export function KeyChips({ items, className, fit = "equal" }: { items: KeyChipIt
               `${it.label}:`
             )}
           </dt>
-          <dd className={cx("numeral shrink-0 text-headline-lg", it.tone ? CHIP_TONE[it.tone] : "text-ink")}>{it.value}</dd>
+          <dd className={cx("t-figure shrink-0 text-figure-md", it.tone ? CHIP_TONE[it.tone] : "text-ink")}>{it.value}</dd>
         </div>
       ))}
     </dl>
@@ -516,7 +646,7 @@ export function CompareBar({
     <div className={cx("py-2", className)}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-2">
         <span className={cx("numeral truncate text-callout", leftLeads ? "font-bold text-ink" : "text-muted")}>{leftText ?? fmt(left)}</span>
-        <span className="truncate text-center font-label text-label uppercase text-muted">{label}</span>
+        <span className="truncate text-center t-label text-muted">{label}</span>
         <span className={cx("numeral truncate text-right text-callout", rightLeads ? "font-bold text-ink" : "text-muted")}>{rightText ?? fmt(right)}</span>
       </div>
       <div className="mt-1.5 grid h-1 grid-cols-2 gap-2" aria-hidden>
@@ -635,7 +765,7 @@ export function RankBar({
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
   const inner = (
     <>
-      {rank != null && <span className="numeral w-5 shrink-0 text-right text-headline text-muted">{rank}</span>}
+      {rank != null && <span className="t-figure w-6 shrink-0 text-right text-rank text-ink">{rank}</span>}
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
@@ -648,7 +778,7 @@ export function RankBar({
           {sub && <span className="numeral min-w-[2.5rem] shrink-[2] truncate text-footnote text-muted">{sub}</span>}
         </span>
         <span className="mt-1.5 block h-1 overflow-hidden rounded-2xs bg-meter" aria-hidden>
-          <span className={cx("block h-full rounded-2xs", mine ? "bg-brand-600 dark:bg-brand-400" : "bg-win-trail")} style={{ width: `${pct}%` }} />
+          <span className={cx("block h-full rounded-2xs", mine ? "bg-accent" : "bg-win-trail")} style={{ width: `${pct}%` }} />
         </span>
       </span>
       <span className="shrink-0 text-right">
@@ -668,7 +798,7 @@ export function RankList({ children, className }: { children: React.ReactNode; c
 
 /**
  * Tiny line for a trend inside a row (weekly scores, odds history). Stroke is `currentColor` (default the muted
- * grey; pass `className="text-brand-600"` to highlight). `area` adds a faint fill; the last point gets a dot.
+ * grey; pass `className="text-accent"` to highlight). `area` adds a faint fill; the last point gets a dot.
  */
 export function Sparkline({
   data,
@@ -721,7 +851,7 @@ export function Sparkline({
 // ───────── Disclosure ─────────
 /**
  * Secondary detail behind a tap (server-safe `<details>`). `variant="row"` (default): a 48px row with an optional
- * right-side value and the 12px chevron; `variant="bar"`: a toggling grey section bar (the v4 "Bench", "Win Chance"
+ * right-side value and the 12px chevron; `variant="bar"`: a toggling ruled section head (the "Bench", "Win Chance"
  * bars). The content renders below when open. Use for "About" rows, tiebreakers, full breakdowns.
  */
 export function Collapsible({
@@ -747,7 +877,7 @@ export function Collapsible({
         <summary
           className={cx(
             SBAR_BAR,
-            "relative cursor-pointer list-none transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed-fill active:duration-0 [&::-webkit-details-marker]:hidden",
+            "relative cursor-pointer list-none transition-colors duration-press after:absolute after:inset-x-0 after:-top-3 after:bottom-0 active:bg-pressed active:duration-0 [&::-webkit-details-marker]:hidden",
           )}
         >
           <span className={cx(SBAR_TITLE, "flex-1")}>{summary}</span>
@@ -760,7 +890,7 @@ export function Collapsible({
   }
   return (
     <details className={cx("group", className)} open={defaultOpen}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-callout text-ink transition-colors duration-press hover:text-brand-600 dark:hover:text-brand-400 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-callout text-ink transition-colors duration-press hover:text-accent [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 truncate">{summary}</span>
         {meta && <span className="numeral shrink-0 text-callout text-muted">{meta}</span>}
         <ChevronDown size={12} className="text-muted transition-transform duration-quick group-open:rotate-180" />
@@ -848,13 +978,13 @@ export function MatchupRow({
   const statusCol = (
     <span className="flex w-[4.5rem] shrink-0 flex-col items-end justify-center gap-0.5 border-l border-line pl-3 text-right text-footnote">
       {live ? (
-        <span className="inline-flex items-center gap-1 font-label text-label uppercase text-live">
+        <span className="inline-flex items-center gap-1 t-label text-live">
           <span className="live-dot h-1.5 w-1.5 bg-live-dot" aria-hidden /> Live
         </span>
       ) : final ? (
-        <span className="font-label text-label uppercase text-ink">Final</span>
+        <span className="t-label text-ink">Final</span>
       ) : (
-        <span className="font-label text-label uppercase text-muted">Proj</span>
+        <span className="t-label text-muted">Proj</span>
       )}
       {label && (
         <span className="max-w-full truncate text-muted" title={label}>
@@ -882,7 +1012,7 @@ export function MatchupRow({
   );
   const cls = cx(
     "relative flex items-center gap-3 px-4 py-2",
-    mine && "bg-brand-600/[0.04] dark:bg-brand-400/[0.07]",
+    mine && "bg-accent/[0.04] dark:bg-accent/[0.07]",
     href && "transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0",
     className,
   );
@@ -901,7 +1031,7 @@ export function SeeAll({ href, children, className }: { href: string; children: 
     <Link
       href={href}
       className={cx(
-        "flex min-h-12 items-center justify-center gap-1 border-t border-line text-callout text-brand-600 transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0 dark:text-brand-400",
+        "flex min-h-12 items-center justify-center gap-1 border-t border-line text-callout text-accent transition-colors duration-press hover:bg-sunken active:bg-pressed active:duration-0",
         className,
       )}
     >

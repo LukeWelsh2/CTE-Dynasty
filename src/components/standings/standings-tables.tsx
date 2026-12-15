@@ -1,24 +1,24 @@
-// The Standings page's sections and tables (server components; v4, REF 52 / 53 / 53b):
-//   PlayoffSpots       "Playoff Spots" + "Outside the Playoffs" SectionBars over ranked rows (RankRow), standings or odds
-//                      columns, with the bye / playoff lines
-//   FullStandingsTable md+ "Full Standings" (.tbl: Team · W-L · PF · PA · Strk · Last 5 · Div · All-play · Pwr + the
-//                      rest of the old table's columns); phones use StandingsList (./standings-list) with phoneStandingsRows
+// The Standings page's tables and list rows (server components; Press Box):
+//   phoneStandingsRows  the phone list's rows (StandingsList in ./standings-list): every column of the md+ table, the
+//                       seed and the clinch tag (the one standings list, I-049)
+//   FullStandingsTable  md+ "Full Standings" (.tbl: Team (+ clinch letter) · Seed · W–L · PF · PA · Strk · Last 5 ·
+//                       Div · All-Play · Pwr · GB · Diff · Median · Playoff % + Pct, Div Rec, Hi Wk, Avg), the bye
+//                       and playoff lines between the rows. Below xl the four low-value columns sit behind the
+//                       column switcher (StandingsColumns), so the table fits a 992px window without scrolling.
 //   DivisionTables / AllPlayTable   the Divisions and All-Play views of Full Standings (md+)
-//   AllOddsTable       odds mode's "All Odds" (Team · Playoffs · Bye · Final · Title · Odds · Proj W · Avg Seed, + Div % and
-//                      the next week's swing), every width: scrolls sideways inside its own box with a frozen Team column
-// Settings decide the playoff team count, byes, divisions and conferences (through the StandingsView).
+// Settings decide the playoff team count, byes, divisions and conferences (through the StandingsView). The playoff
+// odds live on /playoffs?view=odds; this page shows only the optional Playoff % column (I-070).
 import { Fragment } from "react";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import type { StandingRow } from "@/lib/standings";
 import type { StandingsView } from "@/lib/playoffs/view";
-import type { ClinchStatus } from "@/lib/sim/clinch";
-import { MARKER_INFO } from "@/lib/sim/clinch";
-import { formatOdds, ODDS_STYLE, oddsLabel, pctText } from "@/lib/playoffs/odds-format";
-import { BarTotal, SectionBar } from "@/components/ui/fantasy";
+import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
+import { pctText } from "@/lib/playoffs/odds-format";
+import { SectionBar } from "@/components/ui/fantasy";
 import { TeamLogo, TeamName } from "@/components/ui/core";
-import { cn, fmtPts } from "@/lib/utils";
+import { cn, fmtPts, record } from "@/lib/utils";
 import { divisionsByConference } from "@/lib/conferences";
-import { ClinchTag, fmtProb, LastFive, NumCol, rec, RankRow, ROWS, Streak } from "./bits";
+import { ClinchBadge, fmtProb, LastFive, Streak } from "./bits";
 import { CutLine, cutLineIndex } from "./cut-line";
 import type { PhoneAllPlayRow, PhoneStandingsRow } from "./standings-list";
 
@@ -67,6 +67,15 @@ const decided = (s: "clinched" | "eliminated" | null | undefined) => (s === "cli
 
 const teamLite = (t: StandingRow["team"]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, logoUrl: t.logoUrl, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor });
 
+/** The clinch tag words in a standings row (the marker letter's meaning, short). */
+const TAG_WORDS: Record<Marker, string> = { z: "Bye Clinched", y: "Clinched", x: "Clinched", e: "Eliminated" };
+
+/** "Seed 2 · Bye" / "Seed 5" / "Seed N1" for a seeded team (null otherwise); a clinched bye ("z") already says Bye. */
+function seedText(seed: number | null, label: string | null, bye: boolean, marker: Marker | null): string | null {
+  if (!seed) return null;
+  return `Seed ${label ?? seed}${bye && marker !== "z" ? " · Bye" : ""}`;
+}
+
 /** Serializable rows for the phone Full Standings list (StandingsList): every column of the md+ table. */
 export function phoneStandingsRows(view: StandingsView, settings: LeagueSettings, myTeamId: string | null): PhoneStandingsRow[] {
   const hasDivs = view.standings.some((r) => r.team.division);
@@ -82,27 +91,31 @@ export function phoneStandingsRows(view: StandingsView, settings: LeagueSettings
     const ex = view.extras.get(r.team.id);
     const mk = view.markers.get(r.team.id) ?? null;
     const delta = o && prev ? Math.round((o.playoffPct - prev.playoffPct) * 100) : null;
+    const label = view.seedLabel.get(r.team.id) ?? null;
+    const byeSeed = !!seed && seed <= B;
     return {
       team: teamLite(r.team),
       rank: r.rank,
       owner: view.owners.get(r.team.id) ?? null,
       mine: r.team.id === myTeamId,
       marker: mk ? { code: mk, title: MARKER_INFO[mk].description } : null,
+      tag: mk ? { text: TAG_WORDS[mk], out: mk === "e", title: MARKER_INFO[mk].description } : null,
       seed,
-      seedLabel: view.seedLabel.get(r.team.id) ?? null,
-      byeSeed: !!seed && seed <= B,
-      record: rec(r.wins, r.losses, r.ties),
+      seedLabel: label,
+      seedText: seedText(seed, label, byeSeed, mk),
+      byeSeed,
+      record: record(r.wins, r.losses, r.ties),
       pct: pct3(r.pct),
       gb: gbText(r.gamesBack),
-      div: hasDivs ? rec(r.divWins, r.divLosses, r.divTies) : null,
+      div: hasDivs ? record(r.divWins, r.divLosses, r.divTies) : null,
       divPlace: hasDivs && r.team.division ? `${short.get(r.team.division) ?? ""}${r.divisionRank}` : null,
       pf: fmtPts(r.pointsFor),
       pa: fmtPts(r.pointsAgainst),
       diff: Math.round((r.pointsFor - r.pointsAgainst) * 100) / 100,
       streak: r.streak,
       last5: r.last5,
-      allPlay: showAllPlay ? rec(r.allPlayWins, r.allPlayLosses, r.allPlayTies) : null,
-      median: view.medianGame ? rec(r.medianWins, r.medianLosses) : null,
+      allPlay: showAllPlay ? record(r.allPlayWins, r.allPlayLosses, r.allPlayTies) : null,
+      median: view.medianGame ? record(r.medianWins, r.medianLosses) : null,
       power: showPower ? r.powerRank : null,
       hiWk: ex?.highWeeks ?? 0,
       avg: fmtPts(ex?.avgPF ?? 0, 1),
@@ -110,6 +123,7 @@ export function phoneStandingsRows(view: StandingsView, settings: LeagueSettings
       oddsDelta: delta,
       oddsClinched: st?.playoffs === "clinched",
       oddsOut: st?.playoffs === "eliminated",
+      title: o ? pctText(o.champPct, st?.playoffs === "eliminated" ? "out" : null) : null,
       tieNote: view.tieNotes.get(r.team.id) ?? null,
     };
   });
@@ -164,9 +178,9 @@ export function phoneAllPlayRows(view: StandingsView, myTeamId: string | null): 
       rank: i + 1,
       owner: view.owners.get(r.team.id) ?? null,
       mine: r.team.id === myTeamId,
-      allPlay: rec(r.allPlayWins, r.allPlayLosses, r.allPlayTies),
+      allPlay: record(r.allPlayWins, r.allPlayLosses, r.allPlayTies),
       apPct: pct3(apPct),
-      actual: rec(ex?.h2hWins ?? 0, ex?.h2hLosses ?? 0, ex?.h2hTies ?? 0),
+      actual: record(ex?.h2hWins ?? 0, ex?.h2hLosses ?? 0, ex?.h2hTies ?? 0),
       expW: expW.toFixed(1),
       luck: Math.round(luck * 10) / 10,
       pf: fmtPts(r.pointsFor),
@@ -195,134 +209,6 @@ export function standingsCuts(view: Pick<StandingsView, "standings" | "seedOf" |
   return cutLineIndex({ order: view.standings.map((r) => r.team.id), seedOf: view.seedOf, playoffTeams: view.schedule.plan.teams, byes: view.schedule.plan.byes });
 }
 
-// ───────── Playoff Spots / Outside the Playoffs (REF 52, 53) ─────────
-
-/**
- * The two ranked sections at the top of /standings. Playoff Spots = the seeded teams in seed order (with the standings
- * seeding they are simply the top N); Outside the Playoffs = everyone else in standings order. Standings columns:
- * RECORD · GB, sub-line "clinch tag · Bye seed · manager · streak" (the manager's full name there, so the team name
- * carries no first name: docs/DESIGN.md §4.4). Odds columns: PLAYOFFS · BYE (TITLE without byes), sub-line "Title n% ·
- * Final n%"; the manager is the first name in front of the team name ("Avery - Gridiron Gang") at every width.
- */
-export function PlayoffSpots({ view, myTeamId, odds, info, infoTitle }: { view: StandingsView; myTeamId: string | null; odds: boolean; info: React.ReactNode; infoTitle: string }) {
-  const N = view.schedule.plan.teams;
-  const B = view.schedule.plan.byes;
-  const byId = new Map(view.standings.map((r) => [r.team.id, r]));
-  const spots = view.seeds
-    .slice(0, N)
-    .map((id) => byId.get(id))
-    .filter((r): r is StandingRow => !!r);
-  const inSpots = new Set(spots.map((r) => r.team.id));
-  const outside = view.standings.filter((r) => !inSpots.has(r.team.id));
-  const row = (r: StandingRow, i: number, list: "in" | "out") => {
-    const id = r.team.id;
-    const mine = id === myTeamId;
-    const seed = view.seedOf.get(id) ?? null;
-    const marker = view.markers.get(id) ?? null;
-    const st: ClinchStatus | undefined = view.clinch.get(id);
-    const o = view.odds.odds.get(id);
-    const owner = view.owners.get(id) ?? "No manager";
-    const label = list === "in" ? (view.seedLabel.get(id) ?? String(seed ?? r.rank)) : String(r.rank);
-    const titleOut = st?.playoffs === "eliminated" ? ("out" as const) : null;
-    let sub: React.ReactNode;
-    let cols: React.ReactNode;
-    if (odds) {
-      const title = o ? pctText(o.champPct, titleOut) : "—";
-      const final = o ? pctText(o.finalsPct, titleOut) : "—";
-      // the manager rides in front of the team name here (TeamName), so the odds words keep the whole line
-      sub = `Title ${title} · Final ${final}`;
-      cols = (
-        <>
-          <NumCol label="Playoffs" value={o ? pctText(o.playoffPct, decided(st?.playoffs)) : "—"} none={!o} wide />
-          {B > 0 ? <NumCol label="Bye" value={o ? pctText(o.byePct, decided(st?.bye)) : "—"} none={!o} wide /> : <NumCol label="Title" value={title} none={!o} wide />}
-        </>
-      );
-    } else {
-      const bye = !!seed && seed <= B && marker !== "z";
-      sub = (
-        <SubLine
-          lead={
-            marker || bye ? (
-              <>
-                {marker && (
-                  <>
-                    <ClinchTag marker={marker} /> ·{" "}
-                  </>
-                )}
-                {bye && <span className={cn(marker && "max-[374px]:hidden")}>Bye seed · </span>}
-              </>
-            ) : null
-          }
-          owner={owner}
-          tail={r.streak ? ` · ${r.streak}` : null}
-        />
-      );
-      cols = (
-        <>
-          <NumCol label="Record" value={rec(r.wins, r.losses, r.ties)} />
-          <NumCol label="GB" value={gbText(r.gamesBack)} none={r.gamesBack <= 0} />
-        </>
-      );
-    }
-    const seedWords = list === "in" ? `Seed ${label}` : `${r.rank}`;
-    return (
-      <Fragment key={id}>
-        <RankRow
-          rank={label}
-          team={teamLite(r.team)}
-          // standings columns: the sub-line names the manager in full, so no first name before the team name
-          manager={odds ? undefined : null}
-          mine={mine}
-          sub={sub}
-          cols={cols}
-          title={view.tieNoteTitles.get(id)}
-          label={`${seedWords}. ${r.team.name}${mine ? " (your team)" : ""}, ${rec(r.wins, r.losses, r.ties)}${marker ? `, ${MARKER_INFO[marker].description}` : ""}`}
-          className={cn(i > 0 && "border-t border-line")}
-        />
-      </Fragment>
-    );
-  };
-  return (
-    <>
-      <SectionBar
-        id="spots"
-        title="Playoff Spots"
-        value={
-          <>
-            <BarTotal label="Top" value={N} />
-            {B > 0 && (
-              <>
-                <span className="mx-1">·</span>
-                <BarTotal label="Byes" value={B} />
-              </>
-            )}
-          </>
-        }
-        info={info}
-        infoTitle={infoTitle}
-      >
-        <ul aria-label="Playoff spots">{spots.map((r, i) => row(r, i, "in"))}</ul>
-      </SectionBar>
-      {outside.length > 0 && (
-        <SectionBar id="outside" title="Outside the Playoffs" className="mt-4">
-          <ul aria-label="Outside the playoffs">{outside.map((r, i) => row(r, i, "out"))}</ul>
-        </SectionBar>
-      )}
-    </>
-  );
-}
-
-/** A row sub-line whose manager name takes the ellipsis while the lead (tags) and the tail (streak) stay whole. */
-function SubLine({ lead, owner, tail }: { lead?: React.ReactNode; owner: string; tail?: React.ReactNode }) {
-  return (
-    <span className="flex min-w-0 items-baseline">
-      {lead && <span className="shrink-0 whitespace-pre">{lead}</span>}
-      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{owner}</span>
-      {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
-    </span>
-  );
-}
-
 // ───────── Tables ─────────
 
 interface TableProps {
@@ -336,8 +222,11 @@ function TableBox({ children, className }: { children: React.ReactNode; classNam
   return <div className={cn("scroll-thin relative -mx-4 overflow-x-auto md:mx-0", className)}>{children}</div>;
 }
 
-/** The Team cell: rank + abbreviation on phones ("1 ABC"), rank + logo + "Avery - Gridiron Gang" from md up. */
-function TeamTd({ rank, team, mine, note }: { rank: number | string; team: StandingRow["team"]; mine: boolean; note?: string }) {
+/**
+ * The Team cell: rank + abbreviation on phones ("1 ABC"), rank + logo + the team name from md up (the manager's first
+ * name in front, docs/DESIGN.md §4.4), then the clinch letter (x / y / z / e; its meaning in the title and the legend).
+ */
+function TeamTd({ rank, team, mine, note, marker }: { rank: number | string; team: StandingRow["team"]; mine: boolean; note?: string; marker?: Marker | null }) {
   return (
     <td className="tbl-sticky">
       <span className="flex min-w-0 items-center gap-2" title={note}>
@@ -347,74 +236,113 @@ function TeamTd({ rank, team, mine, note }: { rank: number | string; team: Stand
         </span>
         <span className="md:hidden">{team.abbrev}</span>
         <TeamName team={team} className="hidden max-w-[220px] md:inline-flex" />
-        {mine && <span className="sr-only"> (your team)</span>}
+        {marker && <ClinchBadge marker={marker} />}
+        {mine && <span className="sr-only">, your team</span>}
       </span>
     </td>
   );
 }
 
-/** md+ Full Standings: the REF columns first, then the rest of the league table, with the bye and playoff lines. */
+// The column groups of Full Standings below xl (StandingsColumns sets data-cols on the wrapper): "main" shows the
+// standings columns, "more" swaps them for the low-value ones (Pct, Div Rec, Hi Wk, Avg). From xl every column shows.
+const MAIN_COL = "max-xl:group-data-[cols=more]/cols:hidden";
+const MORE_COL = "max-xl:hidden max-xl:group-data-[cols=more]/cols:table-cell";
+
+type Col = { key: string; head: string; title?: string; group: "both" | "main" | "more"; num?: boolean; cell: (r: StandingRow, i: number) => React.ReactNode; tdClass?: (r: StandingRow) => string | undefined };
+
+/** md+ Full Standings: the standings columns first, then the rest of the league table, with the bye and playoff lines. */
 export function FullStandingsTable({ view, settings, myTeamId }: TableProps) {
   const rows = view.standings;
   const hasDivs = rows.some((r) => r.team.division);
   const showAllPlay = settings.standings.showAllPlayRecord !== false;
   const showPower = settings.standings.showPowerRankings;
+  const hasOdds = view.odds.odds.size > 0;
+  const B = view.schedule.plan.byes;
   const short = divisionShortNames(settings.general.divisions);
   const { playoffAfter, byeAfter } = standingsCuts(view);
-  const cols = 10 + (hasDivs ? 2 : 0) + (showAllPlay ? 1 : 0) + (showPower ? 1 : 0) + (view.medianGame ? 1 : 0);
+  const cols: Col[] = [
+    {
+      key: "seed",
+      head: "Seed",
+      title: "Seed if the season ended today",
+      group: "main",
+      num: true,
+      cell: (r) => {
+        const seed = view.seedOf.get(r.team.id);
+        if (!seed) return <span className="text-muted">–</span>;
+        const label = view.seedLabel.get(r.team.id) ?? String(seed);
+        return <span title={seed <= B ? `Seed ${label} (a first-round bye) if the season ended today` : `Seed ${label} if the season ended today`}>{seed <= B ? `${label} · Bye` : label}</span>;
+      },
+    },
+    { key: "wl", head: "W–L", group: "both", num: true, cell: (r) => record(r.wins, r.losses, r.ties) },
+    { key: "pf", head: "PF", title: "Points for", group: "main", num: true, cell: (r) => fmtPts(r.pointsFor) },
+    { key: "pa", head: "PA", title: "Points against", group: "main", num: true, cell: (r) => fmtPts(r.pointsAgainst) },
+    { key: "strk", head: "Strk", title: "Current streak", group: "main", cell: (r) => <Streak value={r.streak} /> },
+    { key: "l5", head: "Last 5", group: "main", cell: (r) => <LastFive results={r.last5} /> },
+    ...(hasDivs ? [{ key: "div", head: "Div", title: "Place in the division", group: "main" as const, cell: (r: StandingRow) => (r.team.division ? `${short.get(r.team.division) ?? ""}${r.divisionRank}` : "–") }] : []),
+    ...(showAllPlay
+      ? [{ key: "ap", head: "All-Play", title: "Record if every team played every other team each week", group: "main" as const, num: true, cell: (r: StandingRow) => record(r.allPlayWins, r.allPlayLosses, r.allPlayTies) }]
+      : []),
+    ...(showPower ? [{ key: "pwr", head: "Pwr", title: "Power ranking", group: "main" as const, num: true, cell: (r: StandingRow) => r.powerRank || "–" }] : []),
+    { key: "gb", head: "GB", title: "Games behind the leader", group: "main", num: true, cell: (r) => gbText(r.gamesBack), tdClass: () => "text-muted" },
+    {
+      key: "diff",
+      head: "Diff",
+      title: "Point differential",
+      group: "main",
+      num: true,
+      cell: (r) => signed(r.pointsFor - r.pointsAgainst),
+      tdClass: (r) => (r.pointsFor - r.pointsAgainst >= 0 ? "text-win" : "text-loss"),
+    },
+    ...(view.medianGame ? [{ key: "med", head: "Median", title: "Record against the weekly league median", group: "main" as const, num: true, cell: (r: StandingRow) => record(r.medianWins, r.medianLosses) }] : []),
+    ...(hasOdds
+      ? [
+          {
+            key: "odds",
+            head: "Playoff %",
+            title: "Chance to make the playoffs (all the odds: All Odds)",
+            group: "main" as const,
+            num: true,
+            cell: (r: StandingRow) => pctText(view.odds.odds.get(r.team.id)?.playoffPct, decided(view.clinch.get(r.team.id)?.playoffs)),
+          },
+        ]
+      : []),
+    { key: "pct", head: "Pct", title: "Win percentage", group: "more", num: true, cell: (r) => pct3(r.pct) },
+    ...(hasDivs ? [{ key: "divrec", head: "Div Rec", title: "Division record", group: "more" as const, num: true, cell: (r: StandingRow) => record(r.divWins, r.divLosses, r.divTies) }] : []),
+    { key: "hiwk", head: "Hi Wk", title: "Weeks with the league's highest score", group: "more", num: true, cell: (r) => view.extras.get(r.team.id)?.highWeeks ?? 0 },
+    { key: "avg", head: "Avg", title: "Average points per game", group: "more", num: true, cell: (r) => fmtPts(view.extras.get(r.team.id)?.avgPF ?? 0, 1) },
+  ];
+  // the Team column + every column above (the cut lines span them all; a hidden column's cells take no room)
+  const span = 1 + cols.length;
+  const groupClass = (g: Col["group"]) => (g === "main" ? MAIN_COL : g === "more" ? MORE_COL : undefined);
   return (
     <TableBox>
-      <table className="tbl min-w-[1040px] [&_td]:whitespace-nowrap">
+      <table className="tbl [&_td]:whitespace-nowrap">
         <caption className="sr-only">Full standings</caption>
         <thead>
           <tr>
-            <th className="tbl-sticky min-w-[220px]">Team</th>
-            <th className="num">W-L</th>
-            <th className="num" title="Points for">PF</th>
-            <th className="num" title="Points against">PA</th>
-            <th title="Current streak">Strk</th>
-            <th>Last 5</th>
-            {hasDivs && <th title="Place in the division">Div</th>}
-            {showAllPlay && <th className="num" title="Record if every team played every other team each week">All-Play</th>}
-            {showPower && <th className="num" title="Power ranking">Pwr</th>}
-            <th className="num" title="Win percentage">Pct</th>
-            <th className="num" title="Games behind the leader">GB</th>
-            {hasDivs && <th className="num" title="Division record">Div Rec</th>}
-            <th className="num" title="Point differential">Diff</th>
-            {view.medianGame && <th className="num" title="Record against the weekly league median">Median</th>}
-            <th className="num" title="Weeks with the league's highest score">Hi Wk</th>
-            <th className="num" title="Average points per game">Avg</th>
+            <th className="tbl-sticky min-w-[200px]">Team</th>
+            {cols.map((c) => (
+              <th key={c.key} title={c.title} className={cn(c.num && "num", groupClass(c.group))}>
+                {c.head}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => {
             const mine = r.team.id === myTeamId;
-            const ex = view.extras.get(r.team.id);
             return (
               <Fragment key={r.team.id}>
-                {byeAfter !== null && i === byeAfter && <CutLine as="tr" colSpan={cols} label="Bye Line" tone="bye" />}
-                {playoffAfter !== null && i === playoffAfter && <CutLine as="tr" colSpan={cols} />}
+                {byeAfter !== null && i === byeAfter && <CutLine as="tr" colSpan={span} label="Bye Line" tone="bye" />}
+                {playoffAfter !== null && i === playoffAfter && <CutLine as="tr" colSpan={span} />}
                 <tr className={cn(mine && "row-mine")}>
-                  <TeamTd rank={r.rank} team={r.team} mine={mine} note={view.tieNoteTitles.get(r.team.id)} />
-                  <td className="num">{rec(r.wins, r.losses, r.ties)}</td>
-                  <td className="num">{fmtPts(r.pointsFor)}</td>
-                  <td className="num">{fmtPts(r.pointsAgainst)}</td>
-                  <td>
-                    <Streak value={r.streak} />
-                  </td>
-                  <td>
-                    <LastFive results={r.last5} />
-                  </td>
-                  {hasDivs && <td>{r.team.division ? `${short.get(r.team.division) ?? ""}${r.divisionRank}` : "–"}</td>}
-                  {showAllPlay && <td className="num">{rec(r.allPlayWins, r.allPlayLosses, r.allPlayTies)}</td>}
-                  {showPower && <td className="num">{r.powerRank || "–"}</td>}
-                  <td className="num">{pct3(r.pct)}</td>
-                  <td className="num text-muted">{gbText(r.gamesBack)}</td>
-                  {hasDivs && <td className="num">{rec(r.divWins, r.divLosses, r.divTies)}</td>}
-                  <td className={cn("num", r.pointsFor - r.pointsAgainst >= 0 ? "text-win" : "text-loss")}>{signed(r.pointsFor - r.pointsAgainst)}</td>
-                  {view.medianGame && <td className="num">{rec(r.medianWins, r.medianLosses)}</td>}
-                  <td className="num">{ex?.highWeeks ?? 0}</td>
-                  <td className="num">{fmtPts(ex?.avgPF ?? 0, 1)}</td>
+                  <TeamTd rank={r.rank} team={r.team} mine={mine} note={view.tieNoteTitles.get(r.team.id)} marker={view.markers.get(r.team.id) ?? null} />
+                  {cols.map((c) => (
+                    <td key={c.key} className={cn(c.num && "num", groupClass(c.group), c.tdClass?.(r))}>
+                      {c.cell(r, i)}
+                    </td>
+                  ))}
                 </tr>
               </Fragment>
             );
@@ -440,14 +368,14 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
         const heading = headings.get(k);
         return (
           <Fragment key={k || "none"}>
-            {heading && <h3 className="pt-1 font-label text-label uppercase text-muted">{heading}</h3>}
+            {heading && <h3 className="pt-1 eyebrow">{heading}</h3>}
             <SectionBar title={title} value={`${rows.length} teams`} sticky={false} as="h3">
               <TableBox>
                 <table className="tbl min-w-[720px] [&_td]:whitespace-nowrap">
                   <thead>
                     <tr>
                       <th className="tbl-sticky min-w-[220px]">Team</th>
-                      <th className="num">W-L</th>
+                      <th className="num">W–L</th>
                       <th className="num">Pct</th>
                       <th className="num" title="Games behind the division leader">GB</th>
                       <th className="num" title="Division record">Div Rec</th>
@@ -467,11 +395,11 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
                       const back = (leader.wins - r.wins + (r.losses - leader.losses)) / 2;
                       return (
                         <tr key={r.team.id} className={cn(mine && "row-mine")}>
-                          <TeamTd rank={r.divisionRank} team={r.team} mine={mine} note={view.divisionTieNotes.get(r.team.id)} />
-                          <td className="num">{rec(r.wins, r.losses, r.ties)}</td>
+                          <TeamTd rank={r.divisionRank} team={r.team} mine={mine} note={view.divisionTieNotes.get(r.team.id)} marker={view.markers.get(r.team.id) ?? null} />
+                          <td className="num">{record(r.wins, r.losses, r.ties)}</td>
                           <td className="num">{pct3(r.pct)}</td>
                           <td className="num text-muted">{gbText(back)}</td>
-                          <td className="num">{rec(r.divWins, r.divLosses, r.divTies)}</td>
+                          <td className="num">{record(r.divWins, r.divLosses, r.divTies)}</td>
                           <td className="num">{fmtPts(r.pointsFor)}</td>
                           <td className="num">{fmtPts(r.pointsAgainst)}</td>
                           <td>
@@ -524,9 +452,9 @@ export function AllPlayTable({ view, myTeamId }: Omit<TableProps, "settings">) {
             return (
               <tr key={r.team.id} className={cn(mine && "row-mine")}>
                 <TeamTd rank={i + 1} team={r.team} mine={mine} />
-                <td className="num">{rec(r.allPlayWins, r.allPlayLosses, r.allPlayTies)}</td>
+                <td className="num">{record(r.allPlayWins, r.allPlayLosses, r.allPlayTies)}</td>
                 <td className="num">{pct3(apPct)}</td>
-                <td className="num">{rec(ex?.h2hWins ?? 0, ex?.h2hLosses ?? 0, ex?.h2hTies ?? 0)}</td>
+                <td className="num">{record(ex?.h2hWins ?? 0, ex?.h2hLosses ?? 0, ex?.h2hTies ?? 0)}</td>
                 <td className="num">{expW.toFixed(1)}</td>
                 <td className={cn("num", luck >= 0.5 ? "text-win" : luck <= -0.5 ? "text-loss" : "text-muted")}>
                   {luck > 0 ? "+" : ""}
@@ -544,99 +472,3 @@ export function AllPlayTable({ view, myTeamId }: Omit<TableProps, "settings">) {
     </TableBox>
   );
 }
-
-/**
- * Odds mode's "All Odds" table (REF 53b), in standings order. Odds = fair title odds in the league's odds style
- * (formatOdds). Proj W / Avg Seed come from the same run; Div % with divisions; the swing column while games remain.
- */
-export function AllOddsTable({ view, myTeamId, leverageWeek }: { view: StandingsView; myTeamId: string | null; leverageWeek: number | null }) {
-  const hasDivs = view.standings.some((r) => r.team.division);
-  const B = view.schedule.plan.byes;
-  const style = ODDS_STYLE;
-  return (
-    <TableBox>
-      <table className="tbl [&_td]:whitespace-nowrap md:min-w-[860px]">
-        <caption className="sr-only">Every team&apos;s playoff, bye, final and title chances</caption>
-        <thead>
-          <tr>
-            <th className="tbl-sticky md:min-w-[220px]">Team</th>
-            <th className="num">Playoffs</th>
-            {B > 0 && <th className="num" title="First-round bye">Bye</th>}
-            <th className="num" title="Reach the championship game">Final</th>
-            <th className="num" title="Win the championship">Title</th>
-            <th className="num" title="Fair title odds">{oddsLabel(style)}</th>
-            <th className="num" title="Average projected wins">Proj W</th>
-            <th className="num" title="Average seed when making the playoffs">Avg Seed</th>
-            {hasDivs && <th className="num" title="Win the division">Div %</th>}
-            {leverageWeek !== null && (
-              <th className="num" title={`Playoff odds if they win in Week ${leverageWeek} minus if they lose`}>
-                Wk {leverageWeek} Swing
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {view.standings.map((r) => {
-            const id = r.team.id;
-            const mine = id === myTeamId;
-            const o = view.odds.odds.get(id);
-            const st = view.clinch.get(id);
-            const out = st?.playoffs === "eliminated" ? ("out" as const) : null;
-            return (
-              <tr key={id} className={cn(mine && "row-mine")}>
-                <TeamTd rank={r.rank} team={r.team} mine={mine} />
-                <td className="num">{pctText(o?.playoffPct, decided(st?.playoffs))}</td>
-                {B > 0 && <td className="num">{pctText(o?.byePct, decided(st?.bye))}</td>}
-                <td className="num">{pctText(o?.finalsPct, out)}</td>
-                <td className="num">{pctText(o?.champPct, out)}</td>
-                <td className="num">{formatOdds(o?.champPct, style, { decided: out })}</td>
-                <td className="num">{o ? o.projWins.toFixed(1) : "–"}</td>
-                <td className="num">{o?.avgSeed != null ? o.avgSeed.toFixed(1) : "–"}</td>
-                {hasDivs && <td className="num">{pctText(o?.divisionPct, decided(st?.division))}</td>}
-                {leverageWeek !== null && <td className="num">{!o || o.leverage === null || st?.playoffs ? <span className="text-muted">–</span> : `±${Math.round(Math.abs(o.leverage) * 100)}`}</td>}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </TableBox>
-  );
-}
-
-/** The teams whose playoff odds swing most on next week's result (odds mode's "Week N Swing"). */
-export function swingRows(view: StandingsView, limit = 5) {
-  return view.standings
-    .flatMap((r) => {
-      const o = view.odds.odds.get(r.team.id);
-      const st = view.clinch.get(r.team.id);
-      if (!o || o.leverage === null || st?.playoffs) return [];
-      return [{ r, swing: Math.abs(o.leverage), playoffPct: o.playoffPct }];
-    })
-    .sort((a, b) => b.swing - a.swing)
-    .slice(0, limit);
-}
-
-/** "Week N Swing" rows: rank · disc · name · "Playoffs n% now" · ±pts. */
-export function SwingList({ view, myTeamId, week }: { view: StandingsView; myTeamId: string | null; week: number }) {
-  const rows = swingRows(view);
-  if (!rows.length) return <p className="py-3 text-footnote text-muted">No playoff race left to swing.</p>;
-  return (
-    <ul className={ROWS} aria-label={`Biggest Week ${week} swings`}>
-      {rows.map(({ r, swing, playoffPct }) => {
-        const mine = r.team.id === myTeamId;
-        return (
-          <RankRow
-            key={r.team.id}
-            rank={r.rank}
-            team={teamLite(r.team)}
-            mine={mine}
-            sub={`Playoffs ${pctText(playoffPct)} now · ${rec(r.wins, r.losses, r.ties)}`}
-            cols={<NumCol label="Swing" value={`±${Math.round(swing * 100)}`} wide title={`Playoff odds with a Week ${week} win minus with a loss`} />}
-            label={`${r.team.name}${mine ? " (your team)" : ""}: Week ${week} swing ${Math.round(swing * 100)} points`}
-          />
-        );
-      })}
-    </ul>
-  );
-}
-

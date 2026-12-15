@@ -199,22 +199,22 @@ export async function setRemainingFabAction(raw: { teamId: string; amount: numbe
     const input = z
       .object({
         teamId: idSchema,
-        amount: z.number().int("FAB is whole dollars.").min(0, "FAB can't be negative.").max(budget, `Remaining FAB can't be more than the $${budget} season budget.`),
+        amount: z.number().int("The waiver budget is whole dollars.").min(0, "The waiver budget can't be negative.").max(budget, `The remaining waiver budget can't be more than the $${budget} season budget.`),
       })
       .parse(raw);
     const team = await leagueTeam(ctx, input.teamId);
     // messages shown to the commissioner name the team with its manager's first name (stored texts keep the name)
     const label = await teamLabelOf(ctx.league.id, team);
-    if (!team.faabUnknown) return { ok: false, error: `${label}'s remaining FAB is already set. Change it in Commissioner › Rosters.` };
+    if (!team.faabUnknown) return { ok: false, error: `${label}'s remaining waiver budget is already set. Change it in Commissioner › Rosters.` };
     assertNotOwnTeam(ctx, team.id);
     const ledger = await db.faabLedger.aggregate({ where: { teamId: team.id, season: ctx.season }, _sum: { amount: true } });
     const current = ledger._sum.amount ?? 0;
     const delta = input.amount - current;
-    const description = `Commissioner set ${team.name}'s remaining FAB to $${input.amount} (carried over from the old site)`;
+    const description = `Commissioner set ${team.name}'s remaining waiver budget to $${input.amount} (carried over from the old site)`;
     const tr = await db.$transaction(async (tx) => {
       // claim the "unknown" flag first so two commissioners can't both set it
       const claimed = await tx.team.updateMany({ where: { id: team.id, faabUnknown: true }, data: { faabUnknown: false } });
-      if (claimed.count !== 1) throw new Error(`${label}'s remaining FAB was just set.`);
+      if (claimed.count !== 1) throw new Error(`${label}'s remaining waiver budget was just set.`);
       const t = await tx.transaction.create({
         data: {
           leagueId: ctx.league.id,
@@ -234,18 +234,18 @@ export async function setRemainingFabAction(raw: { teamId: string; amount: numbe
       await audit(tx, ctx, "faab.set_remaining", {
         targetType: "team",
         targetId: team.id,
-        details: { summary: `Set ${team.name}'s remaining FAB to $${input.amount} (was unknown)`, team: team.name, amount: input.amount, ledgerBefore: current },
+        details: { summary: `Set ${team.name}'s remaining waiver budget to $${input.amount} (was unknown)`, team: team.name, amount: input.amount, ledgerBefore: current },
       });
       return t;
     });
     broadcastTransaction(ctx.league.id, tr);
-    await notifyTeam(ctx, team.id, "Your FAB is set", `${description}. Bids above $0 work again.`, "/waivers");
+    await notifyTeam(ctx, team.id, "Your Waiver Budget Is Set", `${description}. Bids above $0 work again.`, "/waivers");
     revalidatePath("/commissioner/import");
     revalidatePath("/commissioner/import/accuracy");
     revalidatePath("/waivers");
     revalidatePath("/transactions");
     revalidatePath("/", "layout");
-    return { ok: true, message: `${label} has $${input.amount} of FAB left.` };
+    return { ok: true, message: `${label} has $${input.amount} of waiver budget left.` };
   } catch (e) {
     return fail(e);
   }

@@ -1,18 +1,19 @@
-// Research › Trends: who everyone is adding or dropping (Sleeper-wide, last 24 hours, captured hourly by sync-trending;
-// the capture time is stated) and who is hot or cold in this league's scoring (his last games against his season
-// average). Pills Trend · Position · Players; rows with the add / owner lead. Phones: rows; md+: a table.
+// Research › Trends: who everyone is adding or dropping (across all leagues of the feed, last 24 hours, captured hourly
+// by sync-trending; the capture time is stated, the provider is named in the ⓘ: I-163) and who is hot or cold in this
+// league's scoring (his last games against his season average). Pills Trend · Position · Players; rows with the add /
+// owner lead. Phones: rows; md+: a table whose short columns stay together after the player (I-169), Add / Claim in
+// the Owner column (I-168) and the whole player cell a link (I-164).
 import type { Metadata } from "next";
-import { PlayerActionButton } from "@/components/players/player-actions";
 import { PlayerDataRow } from "@/components/players/player-row";
+import { OwnerActionCell } from "@/components/players/players-table";
 import { PlayerCell } from "@/components/players/research-bits";
-import { OwnerTag } from "@/components/players/tags";
-import { BarCount, MetaLine, NoMatchRow, ResearchBar, ResearchBody } from "@/components/research/bits";
+import { ListCount, MetaLine, NoMatchRow, ResearchBar, ResearchBody } from "@/components/research/bits";
 import { FilterPills } from "@/components/research/filter-pills";
 import { LoadFailed } from "@/components/research/load-failed";
 import { choicePill, positionPill, whoPill } from "@/components/research/pill-defs";
 import { Delta } from "@/components/ui/core";
 import { getLeagueContext } from "@/lib/league";
-import { fmtDateTime } from "@/lib/players/format";
+import { fmtDateTime, fmtWeekdayTime } from "@/lib/players/format";
 import type { PlayerRowData } from "@/lib/players/logic";
 import { HOT_COLD_MIN_GAMES, HOT_COLD_MIN_RECENT, HOT_COLD_WINDOW, availabilityOptions, compactCount, noneSentence, type HotCold } from "@/lib/players/research";
 import { loadRowDeps, playerRowsFor } from "@/lib/players/search";
@@ -39,8 +40,8 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
 
   const pills = [
     choicePill("list", "Trend", f.view, [
-      { value: "added", label: "Added", sub: "Most added across Sleeper, last 24 hours", href: trendsHref(f, { view: "added" }) },
-      { value: "dropped", label: "Dropped", sub: "Most dropped across Sleeper, last 24 hours", href: trendsHref(f, { view: "dropped" }) },
+      { value: "added", label: "Added", sub: "Most added across all leagues, last 24 hours", href: trendsHref(f, { view: "added" }) },
+      { value: "dropped", label: "Dropped", sub: "Most dropped across all leagues, last 24 hours", href: trendsHref(f, { view: "dropped" }) },
       { value: "hot", label: "Hot", sub: "Last games well above his season average", href: trendsHref(f, { view: "hot" }) },
       { value: "cold", label: "Cold", sub: "Last games well below his season average", href: trendsHref(f, { view: "cold" }) },
     ]),
@@ -58,21 +59,22 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
   }
   const byId = new Map(rows.map((r) => [r.id, r]));
   const from = res ? Math.max(1, res.throughWeek - HOT_COLD_WINDOW + 1) : 1;
+  const countLabel = f.view === "added" ? "Adds" : "Drops";
+  // what and when; the provider is named in the ⓘ (I-163)
   const meta = !res
     ? ""
     : sleeper
       ? res.capturedAt
-        ? `Sleeper-wide · ${res.lookbackHours} h to ${fmtDateTime(res.capturedAt, tz)}`
-        : "Sleeper-wide · not captured yet"
+        ? `${countLabel} across all leagues · last ${res.lookbackHours} hours, to ${fmtWeekdayTime(res.capturedAt, tz)}`
+        : `${countLabel} across all leagues · not captured yet`
       : res.throughWeek >= 1
         ? `League scoring · Weeks ${from}–${res.throughWeek} vs season`
         : "League scoring · no games yet";
   const universe = !res ? "" : sleeper ? `the ${res.listSize} most ${f.view}` : `the ${HOT_COLD_LIMIT} ${f.view} players`;
-  const countLabel = f.view === "added" ? "Adds" : "Drops";
 
   const info = sleeper ? (
     <p>
-      Adds and drops across <b className="text-ink">all of Sleeper</b> — every league, not ours — in the {res?.lookbackHours ?? 24} hours before the capture
+      Adds and drops across <b className="text-ink">every Sleeper league</b>, not just ours, in the {res?.lookbackHours ?? 24} hours before the capture
       {res?.capturedAt ? ` (${fmtDateTime(res.capturedAt, tz)})` : ""}. The lists refresh every hour. Ownership and the ⊕ are for this league.
     </p>
   ) : (
@@ -86,7 +88,7 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
   return (
     <>
       <FilterPills pills={pills} subTab="Trends" />
-      <MetaLine info={info} infoTitle="About Trends">
+      <MetaLine info={info} infoTitle="Trends">
         {meta}
       </MetaLine>
       <ResearchBody sub="trends">
@@ -94,9 +96,9 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
           <LoadFailed what="Trends" />
         ) : (
           <section>
-            <ResearchBar title={BAR[f.view]} value={res.rows.length > 0 ? <BarCount shown={res.rows.length} total={res.rows.length} label="Players" /> : null} />
+            <ResearchBar title={BAR[f.view]} value={res.rows.length > 0 ? <ListCount shown={res.rows.length} total={res.rows.length} label="Players" /> : null} />
             {sleeper && !res.capturedAt ? (
-              <NoMatchRow title="Not Captured Yet" sub="Sleeper's lists are captured every hour; a first capture has just started." clearHref="/research/trends" />
+              <NoMatchRow title="Not Captured Yet" sub="The add and drop lists are captured every hour; the first capture has just started." clearHref="/research/trends" />
             ) : res.rows.length === 0 ? (
               <NoMatchRow
                 sub={!sleeper && res.throughWeek < HOT_COLD_MIN_GAMES ? `Hot and cold need at least ${HOT_COLD_MIN_GAMES} games played.` : noneSentence(universe, f.avail, f.pos)}
@@ -123,7 +125,7 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
                           { label: countLabel, value: compactCount(r.count ?? 0), title: `${(r.count ?? 0).toLocaleString("en-US")} ${countLabel.toLowerCase()}` },
                           { label: "Proj", value: row.proj == null ? "–" : row.proj.toFixed(1), tone: row.proj == null ? ("muted" as const) : undefined, title: "This week's projection" },
                         ];
-                    return <PlayerDataRow key={r.player.id} row={row} lead="acquire" cols={cols} bleed />;
+                    return <PlayerDataRow key={r.player.id} row={row} lead="acquire" cols={cols} bleed compactGame="narrow" />;
                   })}
                 </div>
                 <div className="mt-2 hidden overflow-x-auto md:block">
@@ -134,7 +136,7 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
                         <th className="min-w-[230px]">Player</th>
                         <th>Owner</th>
                         {sleeper ? (
-                          <th className="num" title={`Sleeper-wide, last ${res.lookbackHours} hours`}>
+                          <th className="num" title={`Across all leagues, last ${res.lookbackHours} hours`}>
                             {countLabel} ({res.lookbackHours}h)
                           </th>
                         ) : (
@@ -151,7 +153,8 @@ export default async function ResearchTrendsPage({ searchParams }: { searchParam
                             </th>
                           </>
                         )}
-                        {hasTeam && <th>Add</th>}
+                        {/* the spare width (I-169): the columns stay together after the player */}
+                        <th aria-hidden className="w-full" />
                       </tr>
                     </thead>
                     <tbody>
@@ -175,11 +178,19 @@ function DesktopRow({ r, sleeper, hasTeam }: { r: TrendRow; sleeper: boolean; ha
   return (
     <tr className={cn(r.owner?.isMine && "row-mine")}>
       <td className="num font-bold text-muted">{r.rank}</td>
-      <td>
+      <td className="relative">
         <PlayerCell player={r.player} injury={r.injury} size={28} mine={r.owner?.isMine} />
       </td>
       <td className="whitespace-nowrap">
-        <OwnerTag owner={r.owner} />
+        {/* the Owner cell holds the row's action (I-168): add / claim, the "…" menu on your own player, a trade shortcut on another team's */}
+        <OwnerActionCell
+          owner={r.owner}
+          action={hasTeam ? r.action : null}
+          playerId={r.player.id}
+          playerName={r.player.fullName}
+          blockedReason={r.blockedReason}
+          pendingClaim={r.pendingClaim}
+        />
       </td>
       {sleeper ? (
         <td className="num font-bold">{(r.count ?? 0).toLocaleString("en-US")}</td>
@@ -195,7 +206,7 @@ function DesktopRow({ r, sleeper, hasTeam }: { r: TrendRow; sleeper: boolean; ha
       ) : (
         <td colSpan={4} />
       )}
-      {hasTeam && <td>{r.action && <PlayerActionButton playerId={r.player.id} playerName={r.player.fullName} action={r.action} blockedReason={r.blockedReason} pendingClaim={r.pendingClaim} />}</td>}
+      <td aria-hidden />
     </tr>
   );
 }

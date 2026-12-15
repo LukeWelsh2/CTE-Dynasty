@@ -1,16 +1,22 @@
-// Propose a trade — "Can I build an offer that works for both teams and the league rules?"
-// Trading window + rules (ⓘ), lock notices, then the builder: pick a partner, one side at a time on phones
-// (You send · They send · Review) with a floating verdict / Send bar; side by side with a sticky review on desktop.
+// Propose a Trade / Counter Offer (Press Box) — "Can I build an offer that works for both teams and the league rules?"
+// Large title (no sibling tabs here: building the offer is the task, I-149) → the trading window line, the page's one
+// "trading is closed" notice with "Plan in the Calculator" (I-075) → lock notices → the builder: pick a partner, one
+// side at a time on phones (You Send · They Send · Review) with a floating verdict / Send bar; side by side with a
+// sticky review on desktop.
 import { Fragment } from "react";
+import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { Alert, ButtonLink, EmptyState, PageHeader, TeamName } from "@/components/ui/core";
-import { TradesNav, TradeRulesStrip } from "@/components/trades/trade-nav";
+import { TradeRulesStrip } from "@/components/trades/trade-nav";
 import { TradeBuilder, type BuilderInitial } from "@/components/trades/trade-builder";
 import { loadTradeAssets, rulesSummary, tradeLocksFor, withViewerLocks } from "@/lib/trades/assets";
 import { tradeTerms } from "@/lib/trades/execute";
 
-export const metadata = { title: "Propose a trade" };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const sp = await searchParams;
+  return { title: one(sp.counter) ? "Counter Offer" : "Propose a Trade" };
+}
 
 type Param = string | string[] | undefined;
 type SP = { team?: Param; player?: Param; pick?: Param; counter?: Param; faabSend?: Param; faabGet?: Param };
@@ -26,24 +32,19 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
   const { league, settings, myTeam } = ctx;
   const baseRules = rulesSummary(settings, league.phase, ctx.week, ctx.season);
 
-  const header = (
-    <>
-      <PageHeader title={sp.counter ? "Counter offer" : "Propose a trade"} />
-      <TradesNav active="new" showBlock={settings.trades.showTradeBlock} isCommish={ctx.isCommish} />
-    </>
-  );
+  const header = <PageHeader title={sp.counter ? "Counter Offer" : "Propose a Trade"} shortTitle={sp.counter ? "Counter" : "Propose"} />;
   if (!settings.trades.enabled)
     return (
       <div>
         {header}
-        <EmptyState title="Trading is disabled">The commissioner has turned off trades for this league.</EmptyState>
+        <EmptyState title="Trading Is Disabled">The commissioner has turned off trades for this league.</EmptyState>
       </div>
     );
   if (!myTeam)
     return (
       <div>
         {header}
-        <EmptyState title="You don't manage a team">Only managers with a team can propose trades.</EmptyState>
+        <EmptyState title="You Don't Manage a Team">Only managers with a team can propose trades.</EmptyState>
       </div>
     );
 
@@ -105,16 +106,8 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
   return (
     <div>
       {header}
-      <TradeRulesStrip rules={rules} />
-      {!rules.windowOpen && (
-        <Alert tone="warn" className="mb-3">
-          Offers can&apos;t be sent right now — plan a deal here or in the{" "}
-          <a className="link" href="/trades/calculator">
-            calculator
-          </a>
-          .
-        </Alert>
-      )}
+      {/* the one "trading is closed" notice (I-075): the window line links to the Calculator while it is shut */}
+      <TradeRulesStrip rules={rules} planHref="/trades/calculator" />
       {locks.lockedPicks.map((l) => (
         <Alert key={l.season} tone="info" className="mb-3">
           {l.reason} They&apos;re shown but can&apos;t be selected until the draft is over.
@@ -136,7 +129,7 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
         <Alert tone="error" className="mb-3">
           {counterError}{" "}
           <ButtonLink href="/moves?seg=trades" size="sm" variant="secondary">
-            Back to trades
+            Back to Trades
           </ButtonLink>
         </Alert>
       )}

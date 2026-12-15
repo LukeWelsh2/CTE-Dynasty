@@ -1,7 +1,8 @@
 "use client";
-// The notification inbox (/notifications), design system v4: a toolbar row (the page's All / Unread segments + a ⋯
-// button), the type chips, then one grey day bar per day ("Wed, Nov 25 · NEW: 4") over flat rows — a grey icon disc
-// with the blue unread dot, the bold title, the time, up to three lines of body and a chevron. A tap opens the
+// The notification inbox (/notifications), design system v4: a toolbar row (the page's All / Unread switch + a ⋯
+// button), the type chips, then one ruled day bar per day ("Wed, Nov 25 · NEW: 4", the NEW count only when it differs
+// from the day's row count: I-100) over flat rows — a grey icon disc with the blue unread dot, the bold title, the
+// time, up to three lines of body and a chevron. A tap opens the
 // notification's target (through notificationHref) and marks it read. The ⋯ sheet holds Mark All Read, Mark Read or
 // Unread (row by row), Delete Read and Alert Settings. Live: a new notification on user:<id> refreshes the page.
 //
@@ -106,7 +107,7 @@ export function NotificationList({
 }: {
   days: InboxDay[];
   userId: string;
-  /** the All / Unread segments (server-rendered links); the ⋯ button sits at their right */
+  /** the All / Unread switch (server-rendered links); the ⋯ button sits at its right */
   toolbar?: React.ReactNode;
   /** the type chips row */
   filters?: React.ReactNode;
@@ -204,8 +205,9 @@ export function NotificationList({
         <div className="space-y-4">
           {days.map((d) => {
             const fresh = d.items.filter((n) => !isRead(n)).length;
+            // "NEW: n" only when some of the day's rows are read (all new: every row has its dot)
             return (
-              <SectionBar key={d.key} title={d.label} value={fresh ? <BarTotal label="New" value={fresh} /> : undefined}>
+              <SectionBar key={d.key} title={d.label} value={fresh && fresh !== d.items.length ? <BarTotal label="New" value={fresh} /> : undefined}>
                 <ul>
                   {d.items.map((n, i) => {
                     const read = isRead(n);

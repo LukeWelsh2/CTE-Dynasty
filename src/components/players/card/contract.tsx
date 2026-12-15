@@ -1,13 +1,13 @@
 "use client";
-// Player card (S4-F) Contract tab: salary / years left / through chips, contract and acquisition rows, "If You Drop
-// Him" (dead money by season, the total, cap room before → after; mine: the Drop capsule opens the dead-money confirm
-// in place), a pending claim, and the player's League History (the old Transactions tab).
+// Player card (S4-F) Contract tab — the home of the contract: Salary · Years Left · Through (a KPI trio, never a
+// sideways row), the contract and acquisition rows (the owning team is on the band), "If You Drop Him" (dead money by
+// season, the total, cap room before → after; mine: the Drop capsule opens the dead-money confirm in place), a pending
+// claim, and the player's League History (the old Transactions tab).
 import Link from "next/link";
-import { SectionHeader, TeamName } from "@/components/ui/core";
+import { SectionHeader, SummaryStrip, TeamName } from "@/components/ui/core";
 import { DropConfirm } from "@/components/players/player-actions";
 import { cn } from "@/lib/utils";
 import { KV } from "./bits";
-import { ContractChips } from "./overview";
 import type { CardContract, CardHead } from "./types";
 
 const VIA: Record<string, string> = { AUCTION: "Auction", ROOKIE_DRAFT: "Rookie draft", FREE_AGENT: "Free agent", WAIVER: "Waiver claim", TRADE: "Trade", KEEPER: "Keeper", COMMISSIONER: "Commissioner" };
@@ -43,24 +43,21 @@ export function ContractTab({
         <SectionHeader title="Salaries & Contracts" />
         {o && data.salary !== null && data.years !== null && data.endsAfter !== null ? (
           <>
-            <ContractChips salary={data.salary} years={data.years} thru={data.endsAfter} />
-            <dl className="mt-1">
+            <SummaryStrip
+              items={[
+                { label: "Salary", value: `$${data.salary}` },
+                { label: "Years Left", value: String(data.years) },
+                { label: "Through", value: String(data.endsAfter), title: `The contract runs through the ${data.endsAfter} season` },
+              ]}
+            />
+            <dl className="mt-3">
               <KV label="Contract" value={o.isRookieContract ? "Rookie deal" : o.isFranchiseTagged ? "Franchise tag" : "Veteran deal"} />
               <KV label="Acquired" value={`${VIA[o.acquiredVia] ?? o.acquiredVia} · ${fmtDay(o.acquiredAt, tz)}`} />
-              <KV label="Ends After" value={`${data.endsAfter} season`} />
-              <KV
-                label="Team"
-                value={
-                  <Link href={`/teams/${o.teamId}`} className="text-brand-600 hover:underline dark:text-brand-400">
-                    <TeamName team={{ id: o.teamId, name: o.name }} manager={o.manager} wrap />
-                  </Link>
-                }
-              />
             </dl>
             {data.chips.length > 2 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {data.chips.slice(2).map((c) => (
-                  <span key={c} className="rounded-chip bg-sunken px-2 py-1 font-label text-label uppercase text-muted">
+                  <span key={c} className="rounded-chip bg-sunken px-2 py-1 t-label text-muted">
                     {c}
                   </span>
                 ))}
@@ -74,7 +71,7 @@ export function ContractTab({
           <p className="mt-3 rounded-box bg-sunken px-4 py-3 text-subhead text-ink">
             You have a pending claim on him (${data.pendingClaim.bid} of your Waiver Budget)
             {data.pendingClaim.processAt ? `, processing ${fmtDay(data.pendingClaim.processAt, tz, false)}` : ""}.{" "}
-            <Link href="/waivers" className="font-semibold text-brand-600 dark:text-brand-400">
+            <Link href="/waivers" className="font-semibold text-accent">
               Manage Claims
             </Link>
           </p>
@@ -82,8 +79,8 @@ export function ContractTab({
       </section>
 
       {o && data.dead && (
-        <section aria-label={o.isMine ? "If you drop him" : `If ${o.abbrev} drops him`}>
-          <SectionHeader title={o.isMine ? "If You Drop Him" : `If ${o.abbrev} Drops Him`} />
+        <section aria-label={o.isMine ? "If you drop him" : "If he's dropped"}>
+          <SectionHeader title={o.isMine ? "If You Drop Him" : "If He's Dropped"} />
           {data.dead.rows.length ? (
             <table className="tbl">
               <thead>
@@ -168,7 +165,7 @@ export function ContractTab({
                       t.description
                     )}
                     {t.tradeId && (
-                      <Link href={`/trades/${t.tradeId}`} className="ml-1.5 font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                      <Link href={`/trades/${t.tradeId}`} className="ml-1.5 font-semibold text-accent hover:underline">
                         View Trade
                       </Link>
                     )}
@@ -179,7 +176,7 @@ export function ContractTab({
                 </div>
                 {(t.salary !== null || t.budget !== null) && (
                   <div className="shrink-0 text-right">
-                    {t.salary !== null && <div className="numeral text-headline text-ink">${t.salary}</div>}
+                    {t.salary !== null && <div className="t-figure text-figure text-ink">${t.salary}</div>}
                     {t.budget !== null && <div className="numeral text-footnote text-muted">${t.budget} bid</div>}
                   </div>
                 )}

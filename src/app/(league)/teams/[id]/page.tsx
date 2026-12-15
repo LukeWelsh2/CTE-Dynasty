@@ -1,12 +1,13 @@
-// Any team's page — the prototype's other-team roster (REF/10; docs/DESIGN.md §6.2): S2-A's roster header in its
-// "other" variant (disc, name ▾ → Teams sheet, manager · record · place, cap room · division) with the My Team ·
-// Message · Trades tiles (+ Manage for a commissioner), then the week row (no Optimize) and the read-only roster rows
-// (Starters, Bench, Reserves with IR open when it holds a player, Dead Money). Below the roster, every section the
-// page had keeps a grey section bar: Season (record, PF/PA, cap room, waiver budget, roster), This Week's matchup,
-// Contracts, Draft Picks and Transactions, each cut to its top rows with a See All where a full page exists.
+// Another team's page — the other-team roster (docs/DESIGN.md §6.2): the roster header in its "other" variant (disc,
+// name ▾ → Teams sheet, manager · record · place, cap room · division) with the My Team · Message · Trades tiles
+// (+ Manage for a commissioner), then the week row (no Optimize) and the read-only roster rows (Starters, Bench,
+// Reserves with IR open when it holds a player, Dead Money). Beside / below the roster: Season (only what the header
+// lines don't carry: PF, PA, waiver budget, roster count), This Week's matchup (every width), Contracts, Draft Picks
+// and Transactions, each cut to its top rows with a See All where a full page exists. Your own team's id opens /team
+// (I-124), so every link to it lands on the page you can edit.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Badge, BarTotal, KeyChips, MatchupRow, Meter, Note, SeeAll, TeamLogo } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { PosPill, SectionBar } from "@/components/ui/fantasy";
@@ -16,7 +17,8 @@ import { capForSeason } from "@/lib/team/contracts";
 import { loadPicks, loadTeamPage, recentTransactions } from "@/lib/team/data";
 import { formatDate } from "@/lib/team/format";
 import { pickSlotLabel, seasonSpan, txLabel } from "@/lib/team/subpages";
-import { cn, fmtMoney, fmtPts, ordinal, timeAgo } from "@/lib/utils";
+import { fmtMoney, fmtPts, ordinal, timeAgo } from "@/lib/utils";
+import { budgetWords } from "@/lib/waivers/tx-logic";
 import { LineupEditor } from "@/components/team/lineup-editor";
 import { OtherTeamHeader } from "@/components/team/team-page-header";
 
@@ -28,15 +30,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: team?.name ?? "Team" };
 }
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
-
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getLeagueContext();
   const { id } = await params;
   const team = await db.team.findFirst({ where: { id, leagueId: ctx.league.id }, select: { id: true, ownerId: true } });
   if (!team) notFound();
+  // your own team's page is /team (the one you can edit)
+  if (ctx.myTeam?.id === team.id) redirect("/team");
   const { settings } = ctx;
-  const mine = ctx.myTeam?.id === team.id;
   const [data, picks, txs] = await Promise.all([
     loadTeamPage(ctx, team.id, ctx.week, { manage: false, commishEdit: false }),
     loadPicks(ctx, team.id),
@@ -49,17 +50,19 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
   const salary = rows.reduce((a, r) => a + (r.salary ?? 0), 0);
   const tz = settings.general.timezone;
   const commishManage = ctx.isCommish && settings.commissioner.canEditLineups;
-  const canTrade = settings.trades.enabled && !mine && !!ctx.myTeam;
-  const tradeReason = !settings.trades.enabled ? "Trading is turned off in this league." : mine ? "This is your team." : !ctx.myTeam ? "You need a team to propose a trade." : undefined;
-  // a full page exists only for a team you manage (or, as commissioner, any team)
-  const manageQuery = mine ? "" : commishManage ? `?team=${encodeURIComponent(team.id)}` : null;
+  const canTrade = settings.trades.enabled && !!ctx.myTeam;
+  const tradeReason = !settings.trades.enabled ? "Trading is turned off in this league." : !ctx.myTeam ? "You need a team to propose a trade." : undefined;
+  // a full page exists only for a team you manage: as commissioner, any team
+  const manageQuery = commishManage ? `?team=${encodeURIComponent(team.id)}` : null;
+  // "Own" marks a team's own picks only when some picks came from other teams
+  const allOwn = picks.owned.every((p) => p.originalTeam.id === team.id);
   const m = h.matchup;
   const lim = h.limits;
   const budgetOn = h.faab !== null;
 
   return (
     <div>
-      <OtherTeamHeader data={h} teams={data.teams} myTeamId={ctx.myTeam?.id ?? null} manageOthers={commishManage} canTrade={canTrade} tradeReason={tradeReason} mine={mine} />
+      <OtherTeamHeader data={h} teams={data.teams} myTeamId={ctx.myTeam?.id ?? null} manageOthers={commishManage} canTrade={canTrade} tradeReason={tradeReason} />
 
       <div className="grid grid-cols-1 gap-x-6 gap-y-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
@@ -67,35 +70,19 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
         </div>
 
         <aside className="min-w-0 space-y-6" aria-label="Team details">
-          {/* Season: the numbers the header lines don't carry */}
+          {/* Season: only the numbers the header lines don't carry (record, place and cap room are the header's; IR and
+              Taxi counts are the Reserves rows') */}
           <SectionBar title="Season" value={h.streak ? <BarTotal label="Streak" value={h.streak} /> : undefined}>
-            <div className="space-y-1 pt-2">
-              <KeyChips
-                fit="content"
-                items={[
-                  { label: "Record", value: dash(h.record) },
-                  { label: "PF", value: fmtPts(h.pointsFor, 0) },
-                  { label: "PA", value: fmtPts(h.pointsAgainst, 0) },
-                ]}
-              />
-              {(cap || budgetOn) && (
-                <KeyChips
-                  fit="content"
-                  items={[
-                    ...(cap ? [{ label: "Cap Room", shortLabel: "Room", value: fmtMoney(cap.space), tone: cap.space < 0 ? ("loss" as const) : undefined }] : []),
-                    ...(budgetOn ? [{ label: "Waiver Budget", shortLabel: "Budget", value: h.faabUnknown ? "—" : fmtMoney(h.faab ?? 0) }] : []),
-                  ]}
-                />
-              )}
-              <KeyChips
-                fit="content"
-                items={[
-                  { label: "Roster", value: `${lim.active}/${lim.maxActive ?? "—"}`, tone: lim.maxActive !== null && lim.active > lim.maxActive ? ("loss" as const) : undefined },
-                  ...(lim.irSlots > 0 ? [{ label: "IR", value: `${lim.ir}/${lim.irSlots}`, tone: lim.ir > lim.irSlots ? ("loss" as const) : undefined }] : []),
-                  ...(lim.taxiSlots > 0 ? [{ label: "Taxi", value: `${lim.taxi}/${lim.taxiSlots}`, tone: lim.taxi > lim.taxiSlots ? ("loss" as const) : undefined }] : []),
-                ]}
-              />
-            </div>
+            <KeyChips
+              fit="content"
+              className="pt-2"
+              items={[
+                { label: "PF", value: fmtPts(h.pointsFor, 0) },
+                { label: "PA", value: fmtPts(h.pointsAgainst, 0) },
+                ...(budgetOn ? [{ label: "Waiver Budget", shortLabel: "Budget", value: h.faabUnknown ? "—" : fmtMoney(h.faab ?? 0) }] : []),
+                { label: "Roster", value: `${lim.active}/${lim.maxActive ?? "—"}`, tone: lim.maxActive !== null && lim.active > lim.maxActive ? ("loss" as const) : undefined },
+              ]}
+            />
             {h.team.motto && <Note className="pb-0 italic">“{h.team.motto}”</Note>}
           </SectionBar>
 
@@ -124,7 +111,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                   return <Meter key={s.season} value={total} max={capY} tone={total > capY ? "bad" : "brand"} caption={String(s.season)} valueText={`${fmtMoney(total)} / ${fmtMoney(capY)}`} />;
                 })}
               </div>
-              <h3 className="mt-3 flex min-h-8 items-center justify-between border-b border-line font-label text-label uppercase text-muted">
+              <h3 className="mt-3 flex min-h-8 items-center justify-between border-b border-line t-label text-muted">
                 <span>Expiring</span>
                 <span className="numeral">
                   {expiring.length} of {rows.length}
@@ -169,7 +156,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                       <span className="inline-flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                         via <TeamLogo team={p.originalTeam} size={18} /> <span className="truncate">{p.originalTeam.abbrev}</span>
                       </span>
-                    ) : (
+                    ) : allOwn ? null : (
                       <span className="text-footnote text-muted">Own</span>
                     )}
                   </li>
@@ -180,7 +167,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
             {manageQuery !== null && <SeeAll href={`/team/picks${manageQuery}`}>See All Picks</SeeAll>}
           </SectionBar>
 
-          <SectionBar title="Transactions" value={<span className="text-footnote text-muted">{txs.length ? `Last ${txs.length}` : "None"}</span>}>
+          <SectionBar title="Transactions" value={txs.length ? <span className="text-footnote text-muted">Last {txs.length}</span> : undefined}>
             {txs.length === 0 ? (
               <Note>No transactions yet.</Note>
             ) : (
@@ -189,14 +176,15 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                   const tag = txLabel(t.type);
                   return (
                     <li key={t.id} className="border-b border-line py-2.5">
-                      <div className="line-clamp-2 text-callout text-ink">{t.description}</div>
+                      {/* stored descriptions predate the "waiver budget" wording */}
+                      <div className="line-clamp-2 text-callout text-ink">{budgetWords(t.description)}</div>
                       <div className="mt-1 flex items-center gap-2 text-footnote text-muted" title={formatDate(t.createdAt, tz)}>
                         <Badge variant="status" tone={tag.tone}>
                           {tag.label}
                         </Badge>
-                        <span className={cn("numeral")}>
+                        <span className="numeral">
                           {t.week > 0 ? `Week ${t.week} · ` : ""}
-                          {timeAgo(t.createdAt)}
+                          {timeAgo(t.createdAt, tz)}
                         </span>
                       </div>
                     </li>

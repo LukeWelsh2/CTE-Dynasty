@@ -133,7 +133,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   e.preventDefault();
                   insert(s);
                 }}
-                className={cn("flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5 text-left text-callout sm:min-h-9 sm:text-sm", i === hi && "bg-sunken")}
+                className={cn("flex min-h-11 w-full items-center gap-2.5 px-3 py-1.5 text-left text-callout sm:min-h-9", i === hi && "bg-sunken")}
               >
                 {s.kind === "everyone" ? (
                   <>
@@ -208,7 +208,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   void submit();
                 }
               }}
-              className="input max-h-[180px] min-h-11 resize-none rounded-[22px] px-4 py-[11px] text-post leading-[20px] sm:min-h-10 sm:py-2.5 sm:text-sm"
+              className="input max-h-[180px] min-h-11 resize-none rounded-[22px] px-4 py-[11px] text-post sm:min-h-10 sm:py-2.5"
             />
           </label>
           <button

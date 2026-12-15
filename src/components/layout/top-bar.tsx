@@ -4,14 +4,17 @@
 // Phones (below md): transparent over the white page at rest; frosted with a hairline once the page scrolls (sticky).
 //   - Left, a 45px glass circle: on a tab root the Message Board (chat bubble → /chat, red unread count, live); on a
 //     pushed page a back circle (Back when the previous page was ours, else the tab's root).
-//   - Centre: the league name, cross-fading to the page's own title / context once its large title scrolls away
-//     (ScrollTitle).
+//   - Centre (ScrollTitle): at rest the league wordmark on a tab root (italic caps with the slash; the league's own
+//     logo instead of the slash once a commissioner has set one) and nothing on a pushed page; the page's own title /
+//     context (upright caps) once its large title scrolls away; a page's title button (the Message Board's channel
+//     picker) at rest and scrolled.
 //   - Right, a glass pill: the bell (the notifications sheet, grouped by day) and ⋯ (the overflow sheet: search, my
 //     team, every section, league switch, theme, alerts, feedback, profile, the design preview, sign out).
 //   - On Research (its root and every sub-tab) the pill adds a player search between the bell and ⋯: it opens the shared
 //     Search Players sheet (PlayerSearchSheet, every player, rostered or not), loaded on first use.
-// Desktop (md+): today's layout restyled with v4 tokens: mark, league name and season, league switcher, search pill,
-// my-team chip, theme menu, bell dropdown and the account menu. ⌘K and "/" open search everywhere.
+// Desktop (md+): mark and wordmark (italic caps with the slash) over the season line, league switcher, search pill,
+// my-team chip (lg+, not on my own pages, whose header already shows the team), theme menu, bell dropdown and the
+// account menu. ⌘K and "/" open search everywhere.
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -27,7 +30,6 @@ import {
   Flame,
   Gavel,
   HeartPulse,
-  House,
   ListOrdered,
   LogOut,
   Megaphone,
@@ -57,7 +59,7 @@ import { budgetWords } from "@/lib/waivers/tx-logic";
 import { logoutAction, switchLeagueAction } from "@/lib/auth/actions";
 import { notificationHref } from "@/lib/notifications/href";
 import { NOTIFICATIONS_READ_EVENT } from "@/components/community/notification-list";
-import { activeChildHref, activeSectionKey, activeTabKey, isResearchRoot, isTabRoot, LEAGUE_HUB, visibleNav, type NavItem } from "./nav-config";
+import { activeChildHref, activeSectionKey, isOwnTeamPage, isResearchRoot, isTabRoot, LEAGUE_HUB, normalizePath, PAGE_TITLES, visibleNav, type NavItem } from "./nav-config";
 import { announceNotificationsRead, useChatUnread, useUnreadNotifications, type NotificationsReadDetail } from "./live-counts";
 import { ScrollTitle, ShellHistory, useShellBack } from "./scroll-title";
 import { openFeedback } from "@/components/feedback/feedback-dialog";
@@ -243,7 +245,7 @@ function GlobalSearch() {
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
-              className="-my-1 h-11 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-[16px] leading-6 text-ink outline-none placeholder:text-muted focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+              className="-my-1 h-11 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-body text-ink outline-none placeholder:text-muted focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             {q && (
               <button
@@ -261,7 +263,7 @@ function GlobalSearch() {
               </button>
             )}
           </label>
-          <button type="button" onClick={close} className="-mr-2 flex h-11 shrink-0 items-center rounded-full px-2 text-button text-brand-600 active:opacity-50 dark:text-brand-400 sm:hidden">
+          <button type="button" onClick={close} className="-mr-2 flex h-11 shrink-0 items-center rounded-full px-2 text-button text-accent active:opacity-50 sm:hidden">
             Cancel
           </button>
           <kbd className="kbd hidden sm:inline">Esc</kbd>
@@ -482,7 +484,7 @@ function NotificationGroups({ feed, tz, onPick, inset }: { feed: NotificationFee
                   >
                     <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
                       <TypeIcon size={16} aria-hidden />
-                      {!read && <span aria-hidden className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand-600 ring-2 ring-raised dark:bg-brand-400" />}
+                      {!read && <span aria-hidden className="absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-raised" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-start justify-between gap-3">
@@ -529,13 +531,13 @@ function NotificationsSheet({ open, onClose, feed, tz }: { open: boolean; onClos
     >
       <div className="-mt-1 mb-2 flex items-center justify-between gap-3">
         {feed.unread > 0 ? (
-          <button type="button" onClick={feed.markAll} className="-ml-2 flex h-11 items-center rounded-full px-2 text-callout text-brand-600 active:opacity-50 dark:text-brand-400">
+          <button type="button" onClick={feed.markAll} className="-ml-2 flex h-11 items-center rounded-full px-2 text-callout text-accent active:opacity-50">
             Mark All Read
           </button>
         ) : (
           <span />
         )}
-        <Link href="/settings/notifications" onClick={onClose} className="-mr-2 flex h-11 items-center gap-1.5 rounded-full px-2 text-callout text-brand-600 active:opacity-50 dark:text-brand-400">
+        <Link href="/settings/notifications" onClick={onClose} className="-mr-2 flex h-11 items-center gap-1.5 rounded-full px-2 text-callout text-accent active:opacity-50">
           <Settings size={15} aria-hidden /> Settings
         </Link>
       </div>
@@ -596,14 +598,14 @@ function DesktopBell({ feed, tz }: { feed: NotificationFeed; tz?: string }) {
       {open && (
         <div className="raised animate-menu absolute right-0 top-full z-50 mt-1.5 flex max-h-[min(34rem,80vh)] w-[400px] origin-top-right flex-col overflow-hidden rounded-card text-ink">
           <div className="flex shrink-0 items-center justify-between gap-2 py-2 pl-4 pr-2 shadow-bar-top">
-            <span className="text-title-2">Notifications</span>
+            <span className="t-head">Notifications</span>
             <div className="flex items-center text-callout">
               {feed.unread > 0 && (
-                <button type="button" className="h-9 rounded-full px-2.5 text-brand-600 hover:bg-sunken dark:text-brand-400" onClick={feed.markAll}>
+                <button type="button" className="h-9 rounded-full px-2.5 text-accent hover:bg-sunken" onClick={feed.markAll}>
                   Mark All Read
                 </button>
               )}
-              <Link className="flex h-9 items-center rounded-full px-2.5 text-brand-600 hover:bg-sunken dark:text-brand-400" href="/settings/notifications" onClick={() => setOpen(false)}>
+              <Link className="flex h-9 items-center rounded-full px-2.5 text-accent hover:bg-sunken" href="/settings/notifications" onClick={() => setOpen(false)}>
                 Settings
               </Link>
             </div>
@@ -624,7 +626,7 @@ function DesktopBell({ feed, tz }: { feed: NotificationFeed; tz?: string }) {
           <Link
             href="/notifications"
             onClick={() => setOpen(false)}
-            className="flex h-11 shrink-0 items-center justify-center text-callout text-brand-600 shadow-bar-bottom hover:bg-sunken dark:text-brand-400"
+            className="flex h-11 shrink-0 items-center justify-center text-callout text-accent shadow-bar-bottom hover:bg-sunken"
           >
             View All Notifications
           </Link>
@@ -636,14 +638,13 @@ function DesktopBell({ feed, tz }: { feed: NotificationFeed; tz?: string }) {
 
 // ───────── Message Board circle ─────────
 
-const CIRCLE = "glass-circle relative flex h-[45px] w-[45px] shrink-0 items-center justify-center text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
+const CIRCLE = "glass-circle relative flex h-[45px] w-[45px] shrink-0 items-center justify-center text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 // ───────── The ⋯ sheet ─────────
 
 /** Section glyphs, keyed by the section's stable key (hrefs move: Players opens Research, Trades opens Moves). */
 const sectionIcon = (item: NavItem) => SECTION_ICON[item.key] ?? FileText;
-const SECTION_ICON: Record<string, typeof House> = {
-  home: House,
+const SECTION_ICON: Record<string, typeof ClipboardList> = {
   roster: ClipboardList,
   players: UserSearch,
   scoring: Swords,
@@ -668,8 +669,8 @@ function SectionAccordion({ item, path, search, active, open, onToggle }: { item
   return (
     <div className={cn(CARD, "overflow-hidden")}>
       <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId} className={cn("flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left", PRESS)}>
-        <SectionIcon size={20} aria-hidden className={active ? "shrink-0 text-brand-600 dark:text-brand-400" : "shrink-0 text-muted"} />
-        <span className={cn("min-w-0 flex-1 truncate text-button", active ? "font-bold text-brand-600 dark:text-brand-400" : "text-ink")}>{item.label}</span>
+        <SectionIcon size={20} aria-hidden className={active ? "shrink-0 text-accent" : "shrink-0 text-muted"} />
+        <span className={cn("min-w-0 flex-1 truncate text-button", active ? "font-bold text-accent" : "text-ink")}>{item.label}</span>
         <ChevronDown size={12} className={cn("text-muted transition-transform duration-quick", open && "rotate-180")} />
       </button>
       {open && (
@@ -678,7 +679,7 @@ function SectionAccordion({ item, path, search, active, open, onToggle }: { item
             const cur = c.href === here;
             return (
               <li key={c.key} className={cn("relative", i > 0 && "before:absolute before:left-12 before:right-0 before:top-0 before:border-t before:border-line before:content-['']")}>
-                <Link href={c.href} aria-current={cur ? "page" : undefined} className={cn("flex min-h-11 items-center gap-3 py-2 pl-12 pr-4 text-callout", PRESS, cur ? "font-bold text-brand-600 dark:text-brand-400" : "text-ink")}>
+                <Link href={c.href} aria-current={cur ? "page" : undefined} className={cn("flex min-h-11 items-center gap-3 py-2 pl-12 pr-4 text-callout", PRESS, cur ? "font-bold text-accent" : "text-ink")}>
                   <span className="min-w-0 flex-1">{c.label}</span>
                   {cur ? <Icon name="check" size={17} /> : <ChevronRight size={13} className="text-faint" />}
                 </Link>
@@ -814,7 +815,7 @@ function MoreSheet({
         <section aria-label="Account">
           <SectionBar title="Account" value={<span className="truncate">{user.name}</span>} as="h3" sticky={false} />
           <ButtonStack className="mt-2">
-            <ButtonCard href="/settings/notifications" icon={<BellLine size={20} aria-hidden />} title="Notifications & Phone Alerts" />
+            <ButtonCard href="/settings/notifications" icon={<BellLine size={20} aria-hidden />} title={PAGE_TITLES["/settings/notifications"].title} subtitle="Phone, email and in-app alerts" />
             <ButtonCard
               onClick={() => {
                 onClose();
@@ -824,7 +825,7 @@ function MoreSheet({
               title="Send Feedback"
             />
             <ButtonCard href={`/managers/${user.id}`} icon={<User size={20} aria-hidden />} title="My Manager Profile" />
-            <ButtonCard href="/settings/profile" icon={<Settings size={20} aria-hidden />} title="Edit Profile" />
+            <ButtonCard href="/settings/profile" icon={<Settings size={20} aria-hidden />} title={PAGE_TITLES["/settings/profile"].title} subtitle="Photo, about you, team branding and password" />
             {/* a plain link: /preview is a static page outside the app (opens in a new tab) */}
             <a href="/preview" target="_blank" rel="noopener" className={cn(CARD, PRESS, "relative flex min-h-12 w-full items-center gap-2 px-4 py-2 text-left")}>
               <span className="flex shrink-0 items-center text-muted">
@@ -873,7 +874,7 @@ function ResearchSearchButton() {
           setOpen(true);
         }}
         data-tb-search=""
-        className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+        className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         aria-label="Search players"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -887,22 +888,26 @@ function ResearchSearchButton() {
 
 // ───────── The bar ─────────
 
+/**
+ * The league wordmark in the phone bar's centre (Press Box P3): the name in italic 17px caps after the leaning blue
+ * slash ('CTE DYNASTY' with its slash is about 110 of the 114px centred slot at 360; a longer name falls to
+ * ScrollTitle's shift / clip, truncating with an ellipsis). Once a commissioner has set a league logo, the logo stands
+ * where the slash was.
+ */
+function Wordmark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  return (
+    <span className={cn("inline-flex min-w-0 max-w-full items-center font-voice italic uppercase text-bar", logoUrl ? "gap-1.5" : "slash gap-2")}>
+      {logoUrl && <LeagueMark logoUrl={logoUrl} size={20} fallback={null} />}
+      <span className="t-italic-pad min-w-0 truncate">{name}</span>
+    </span>
+  );
+}
+
 export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hiddenHrefs, timezone, chatUnread = 0, chatChannelIds = [], myMatchupId }: TopBarProps) {
   const path = usePathname() ?? "/";
   const barRef = useRef<HTMLDivElement>(null);
-  // the bar's centre at rest: the league's own logo (once a commissioner has set one) before its name
-  const homeTitle = useMemo(
-    () =>
-      league.logoUrl ? (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle">
-          <LeagueMark logoUrl={league.logoUrl} size={20} fallback={null} />
-          <span className="min-w-0 truncate">{league.name}</span>
-        </span>
-      ) : (
-        league.name
-      ),
-    [league.logoUrl, league.name],
-  );
+  // the bar's centre at rest on a tab root: the league wordmark
+  const wordmark = useMemo(() => <Wordmark name={league.name} logoUrl={league.logoUrl} />, [league.logoUrl, league.name]);
   const scrolled = useScrolled();
   const feed = useNotificationFeed(user.id, unread);
   const chat = useChatUnread(user.id, chatUnread, chatChannelIds);
@@ -945,16 +950,16 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
             </button>
           )}
         </div>
-        {/* the hub's own large title is the league name: no second copy in the bar until it scrolls away; a pushed League
-            page (Standings, Bracket, …) rests with an empty centre, its title appearing once its large title scrolls
-            away (the prototype's pushed-page bar) */}
-        <ScrollTitle home={path === LEAGUE_HUB || (!root && activeTabKey(path) === "league") ? null : homeTitle} barRef={barRef} />
+        {/* one rule (docs/DESIGN.md §3.3): a tab root rests on the wordmark, every pushed page on an empty centre, and
+            each shows its own title once its large title scrolls away. The hub's large title is the league name, so it
+            rests empty too (no second copy until that scrolls away) */}
+        <ScrollTitle home={root && normalizePath(path) !== LEAGUE_HUB ? wordmark : null} barRef={barRef} />
         {/* bell · ⋯ (99 wide); on Research bell · search · ⋯ (the ⋯ keeps its place at the far right) */}
         <div data-tb-right className={cn("glass-circle flex h-[45px] shrink-0 items-center px-0.5 text-ink", research ? "w-[146.5px]" : "w-[99px]")}>
           <button
             type="button"
             onClick={() => setBellOpen(true)}
-            className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={feed.unread > 0 ? `Notifications, ${feed.unread} new` : "Notifications"}
             aria-haspopup="dialog"
             aria-expanded={bellOpen}
@@ -966,7 +971,7 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            className="relative flex h-[45px] w-[47.5px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label="More: search, every section, theme and account"
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
@@ -976,13 +981,15 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
         </div>
       </div>
 
-      {/* desktop: today's layout */}
+      {/* desktop: the mark and the wordmark (italic caps after the slash) over the season line, aligned with the name */}
       <div className="mx-auto hidden h-14 max-w-[1400px] items-center gap-3 px-4 md:flex">
-        <Link href={LEAGUE_HUB} className="flex shrink-0 items-center gap-2.5 rounded-field" aria-label={`${league.name} home`}>
+        <Link href={LEAGUE_HUB} className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-field" aria-label={`${league.name} home`}>
           <LeagueMark logoUrl={league.logoUrl} />
-          <span>
-            <span className="block text-headline-lg tracking-[-0.01em]">{league.name}</span>
-            <span className="block text-footnote text-muted">{league.season} Season · Dynasty</span>
+          <span className="min-w-0">
+            <span className="slash flex items-center gap-2 font-voice italic uppercase text-wordmark text-ink">
+              <span className="t-italic-pad max-w-[16rem] truncate">{league.name}</span>
+            </span>
+            <span className="block pl-3 t-label text-muted">{league.season} Season · Dynasty</span>
           </span>
         </Link>
         {leagues.length > 1 && (
@@ -1004,7 +1011,8 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
         <div className="flex min-w-0 flex-1 justify-center px-2">
           <SearchPill />
         </div>
-        {myTeam && (
+        {/* my team (lg+), except on my own pages, whose header already shows it */}
+        {myTeam && !isOwnTeamPage(path, { myTeamId: myTeam.id, myMatchupId }) && (
           <Link href="/team" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors duration-press hover:bg-sunken lg:flex">
             <TeamLogo team={myTeam} size={30} />
             <span>
@@ -1034,10 +1042,10 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
             <User size={15} aria-hidden /> My Manager Profile
           </Link>
           <Link href="/settings/profile" className={menuItemClass}>
-            <Settings size={15} aria-hidden /> Edit Profile
+            <Settings size={15} aria-hidden /> {PAGE_TITLES["/settings/profile"].title}
           </Link>
-          <Link href="/settings/notifications" className={menuItemClass}>
-            <BellLine size={15} aria-hidden /> Notifications &amp; Phone Alerts
+          <Link href="/settings/notifications" className={menuItemClass} title="Phone, email and in-app alerts">
+            <BellLine size={15} aria-hidden /> {PAGE_TITLES["/settings/notifications"].title}
           </Link>
           <button type="button" className={menuItemClass} onClick={openFeedback}>
             <MessageSquarePlus size={15} aria-hidden /> Send Feedback

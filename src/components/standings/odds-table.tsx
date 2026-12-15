@@ -1,5 +1,5 @@
-// Playoff odds table + seed-distribution heat map (server components; v4: `.tbl` under a SectionBar, label-face heads).
-// Props are frozen (the Standings page's odds view uses them too).
+// Playoff odds table + seed-distribution heat map (server components; `.tbl` under a SectionBar, label-face heads) for
+// the one odds page, /playoffs?view=odds (I-070). Records use en dashes (record(); the projected record the same way).
 import type { SnapshotTeamOdds } from "@/lib/sim/playoff-odds";
 import type { ClinchStatus } from "@/lib/sim/clinch";
 import type { TeamLite } from "@/lib/playoffs/view";
@@ -19,6 +19,10 @@ export interface OddsRow {
 }
 
 // v3: the sticky first column and "my row" tint come from the kit's .tbl-sticky / .row-mine (globals.css)
+
+/** The projected final record with en dashes ("9.4–4.6", "9.1–4.6–0.3"), like record(). */
+const projRecord = (o: Pick<SnapshotTeamOdds, "projWins" | "projLosses" | "projTies">) =>
+  `${o.projWins.toFixed(1)}–${o.projLosses.toFixed(1)}${o.projTies >= 0.05 ? `–${o.projTies.toFixed(1)}` : ""}`;
 const sortOdds = (rows: OddsRow[]) =>
   [...rows].sort((a, b) => b.odds.playoffPct - a.odds.playoffPct || b.odds.champPct - a.odds.champPct || (a.odds.avgSeed ?? 99) - (b.odds.avgSeed ?? 99));
 
@@ -33,7 +37,7 @@ export function phoneOddsRows(rows: OddsRow[], myTeamId: string | null, showDivi
       mine: team.id === myTeamId,
       marker: o.marker ? { code: o.marker, title: MARKER_INFO[o.marker].description } : null,
       record: record(o.wins, o.losses, o.ties),
-      projRecord: hasRemaining ? `${o.projWins.toFixed(1)}-${o.projLosses.toFixed(1)}${o.projTies >= 0.05 ? `-${o.projTies.toFixed(1)}` : ""}` : null,
+      projRecord: hasRemaining ? projRecord(o) : null,
       projPF: fmtPts(o.projPF, 1),
       playoff: fmtProb(o.playoffPct, clinch?.playoffs),
       playoffDelta: prev ? pts(o.playoffPct, prev.playoffPct) : null,
@@ -98,10 +102,7 @@ export function OddsTable({
                 </td>
                 <td className={td("font-semibold")}>{record(o.wins, o.losses, o.ties)}</td>
                 {hasRemaining && (
-                  <td className={td()}>
-                    {o.projWins.toFixed(1)}-{o.projLosses.toFixed(1)}
-                    {o.projTies >= 0.05 ? `-${o.projTies.toFixed(1)}` : ""}
-                  </td>
+                  <td className={td()}>{projRecord(o)}</td>
                 )}
                 <td className={td()}>{fmtPts(o.projPF, 1)}</td>
                 <td className={td()}>
@@ -177,14 +178,14 @@ export function SeedHeatmap({
           <caption className="sr-only">Chance of finishing as each playoff seed</caption>
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left font-label text-label uppercase text-muted sm:px-2">Team</th>
+              <th className="sticky left-0 z-10 bg-panel py-1 pl-0 pr-2 text-left t-label text-muted sm:px-2">Team</th>
               {seeds.map((s) => (
-                <th key={s} className={cn("px-1 py-1 text-center font-label text-label uppercase", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
+                <th key={s} className={cn("px-1 py-1 text-center t-label", s <= byes ? "text-ink" : "text-muted")} title={s <= byes ? "Bye seed" : undefined}>
                   #{s}
-                  {s <= byes && <span className="block text-badge normal-case text-muted">bye</span>}
+                  {s <= byes && <span className="block text-badge normal-case tracking-normal text-muted">bye</span>}
                 </th>
               ))}
-              <th className="px-1 py-1 text-center font-label text-label uppercase text-muted">Out</th>
+              <th className="px-1 py-1 text-center t-label text-muted">Out</th>
             </tr>
           </thead>
           <tbody>
@@ -193,7 +194,7 @@ export function SeedHeatmap({
               const cells = [...seeds.map((s) => ({ key: `#${s}`, p: o.seedDist[s - 1] ?? 0, label: `the #${s} seed` })), { key: "out", p: out, label: "missing the playoffs" }];
               return (
                 <tr key={team.id}>
-                  <th scope="row" title={teamLabel(team.name, managerNames?.[team.id])} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-bold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-brand-600 dark:text-brand-400" : "text-ink")}>
+                  <th scope="row" title={teamLabel(team.name, managerNames?.[team.id])} className={cn("sticky left-0 z-[1] truncate bg-panel py-1 pl-0 pr-2 text-left text-footnote font-bold sm:max-w-[170px] sm:px-2", team.id === myTeamId ? "text-accent" : "text-ink")}>
                     {/* phones: the abbreviation keeps every seed column on screen */}
                     <span className="sm:hidden">{team.abbrev}</span>
                     <TeamName team={team} className="hidden max-w-[154px] sm:inline-flex" />

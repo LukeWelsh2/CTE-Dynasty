@@ -1,18 +1,19 @@
-// Keepers — "Who do I keep, and what does next season's cap look like?" (v4 sub-page): the large title with the team
-// (the commissioner's team switcher at the right), the My Team chip row, the window card (status + deadline
-// countdown), the KPI strip (expiring · keeping · next-season payroll · cap space), then grey section bars: Expiring
-// Contracts as 44px keep rows (now → keeper salary, Clear All), Under Contract (what rolls over), the next season's
-// cap (payroll meter + the lines that make it up), the Keeper Rules collapsed, and every team's keepers (#league,
-// revealed after the deadline; the commissioner sees them early).
+// Keepers — "Who do I keep, and what does next season's cap look like?" (Press Box sub-page): the large title under
+// the team kicker (the commissioner's team switcher at the right), the My Team chips, the Keeper Window card (the
+// status said once by its pill + the deadline countdown), the KPI strip (expiring · keeping · next-season payroll ·
+// cap space — the one home for those numbers, I-061), then ruled sections: Expiring Contracts as 44px keep rows (now →
+// keeper salary, Clear All), Under Contract (what rolls over), the next season's cap (payroll meter + the lines that
+// make it up; collapsed below xl), the Keeper Rules collapsed, and every team's keepers (#league, revealed after the
+// deadline; the commissioner sees them early).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarClock, Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, Badge, BarTotal, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Alert, Badge, BarCount, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
-import { TeamSubtitle } from "@/components/team/bits";
+import { BarCountWord, CommishMode, ContractBadges, TeamSubtitle } from "@/components/team/bits";
 import { TeamTabs } from "@/components/team/team-tabs";
 import { TeamSwitcher } from "@/components/team/team-switcher";
 import { Countdown } from "@/components/waivers/countdown";
@@ -79,7 +80,10 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Keepers"
-        subtitle={team ? <TeamSubtitle team={team} lead={otherTeamId ? "Managing " : undefined} parts={[`${nextSeason} keepers`]} /> : `${nextSeason} keepers`}
+        kicker={team ? <TeamSubtitle team={team} parts={[`${nextSeason} Keepers`]} /> : `${nextSeason} Keepers`}
+        // commissioner mode on another team (OQ24): the status badge under the title, as on the other sub-pages; while
+        // the window isn't open the override note below already says changes are logged
+        subtitle={otherTeamId ? <CommishMode logged={!(commishOverride && managing)} /> : undefined}
         actions={isCommish && teams.length > 0 ? <TeamSwitcher teams={teams} current={team?.id ?? null} myTeamId={myTeam?.id ?? null} /> : undefined}
       />
       <TeamTabs active="keepers" teamId={otherTeamId} keepers={k.enabled} />
@@ -113,7 +117,9 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
           ? `Opens ${fmtDateTime(window.opensAt, tz)}${window.deadline ? ` · deadline ${fmtDateTime(window.deadline, tz)}` : ""}`
           : "Opens after the season"
         : window.status === "LOCKED"
-          ? `Final${window.deadline ? (window.deadline <= now ? ` · deadline was ${fmtDateTime(window.deadline, tz)}` : " · locked early by the commissioner") : ""}`
+          ? window.deadline && window.deadline <= now
+            ? `Final · deadline was ${fmtDateTime(window.deadline, tz)}`
+            : `Final · locked ${window.deadline ? "early " : ""}by the commissioner`
           : "";
 
   return (
@@ -121,11 +127,13 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
       <HashSectionOnLoad />
       {header}
 
-      {/* the window: one status line + the deadline countdown */}
+      {/* the window: its state said once (the pill), the when in the sub-line, the deadline countdown at the right */}
       <section aria-label="Keeper window" className="card mb-4 flex items-center gap-3 px-4 py-3">
-        {window.status === "LOCKED" ? <Lock className="shrink-0 text-loss" size={20} aria-hidden /> : <CalendarClock className="shrink-0 text-brand-600 dark:text-brand-400" size={20} aria-hidden />}
+        {window.status === "LOCKED" ? <Lock className="shrink-0 text-loss" size={20} aria-hidden /> : <CalendarClock className="shrink-0 text-accent" size={20} aria-hidden />}
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-headline text-ink">{window.label}</div>
+          <div className="truncate text-headline text-ink" title={window.label}>
+            Keeper Window
+          </div>
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <Badge variant="status" tone={STATUS_TONE[window.status]}>
               {STATUS_LABEL[window.status]}
@@ -137,8 +145,8 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
         </div>
         {window.deadline && window.status !== "LOCKED" && (
           <div className="shrink-0 text-right">
-            <div className="font-label text-label uppercase text-muted">Deadline</div>
-            <Countdown to={window.deadline.toISOString()} initialNow={now.getTime()} className="numeral text-title-2 text-ink" doneText="now" />
+            <div className="t-label text-muted">Deadline</div>
+            <Countdown to={window.deadline.toISOString()} initialNow={now.getTime()} className="t-figure text-figure-lg text-ink" doneText="now" />
           </div>
         )}
       </section>
@@ -198,7 +206,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
               <SectionBar
                 id="expiring"
                 title="Expiring Contracts"
-                value={<BarTotal label="Keeping" value={view.check.max !== null ? `${designated.length} of ${view.check.max}` : designated.length} />}
+                value={view.check.max !== null ? <BarCount shown={designated.length} total={view.check.max} /> : undefined}
                 info={
                   <p>
                     Tap the circle to keep a player at his keeper salary ({escalationText(k.escalation)}). Undesignated expiring players are released at the rollover
@@ -229,7 +237,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                 <SectionBar
                   id="under-contract"
                   title="Under Contract"
-                  value={<span className="text-footnote text-muted">{rolling.length} roll over</span>}
+                  value={<BarCountWord n={rolling.length} word="Roll Over" />}
                   info={<p>These contracts run past this season, so they carry over{settings.contracts.annualRaisePercent ? ` with a ${settings.contracts.annualRaisePercent}% raise` : ""}. They aren&apos;t keepers.</p>}
                 >
                   <ShowMore as="ul" initial={5} moreLabel={`Show All ${rolling.length}`} buttonClassName="border-t-0 border-b">
@@ -246,7 +254,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                             <PosPill pos={r.player.position} />
                             <span className="shrink-0">{r.player.position === "DEF" ? "" : (r.player.team ?? "FA")}</span>
-                            {r.isRookieContract && <Badge tone="brand">Rookie</Badge>}
+                            <ContractBadges isRookie={r.isRookieContract} isTagged={r.isFranchiseTagged} years={null} className="shrink-0" />
                             {r.status !== r.statusNext && (
                               <span className="truncate text-warn">
                                 {r.status} → {r.statusNext}
@@ -271,24 +279,18 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
 
             <aside className="min-w-0 space-y-6">
               {capOn && (
-                <SectionBar id="cap" title={`${nextSeason} Cap`} value={<BarTotal label="Space" value={<span className={p.overCap ? "text-loss" : undefined}>{fmtMoney(p.space)}</span>} />}>
-                  <div className="pt-3">
-                    <div className="mb-1.5 flex items-baseline justify-between text-footnote">
-                      <span className="text-muted">Payroll</span>
-                      <span className="numeral">
-                        <b className="font-bold text-ink">{fmtMoney(p.committed)}</b> <span className="text-muted">/ {fmtMoney(p.cap)}</span>
-                      </span>
-                    </div>
+                // payroll and space are the KPI strip's: the bar has no value and the meter no caption (I-061)
+                <SectionBar id="cap" title={`${nextSeason} Cap`}>
+                  <div className="pb-1 pt-3">
                     <PayrollMeter committed={p.committed} cap={p.cap} dead={p.deadMoney} />
                   </div>
-                  <div className="mt-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:border-b-0">
-                    <StatRow label="Under contract" value={fmtMoney(p.rows.filter((r) => r.outcome === "ROLLS").reduce((a, r) => a + r.capHitNext, 0))} />
-                    <StatRow label={`Keepers (${designated.length})`} value={fmtMoney(p.rows.filter((r) => r.outcome === "KEPT").reduce((a, r) => a + r.capHitNext, 0))} />
-                    <StatRow label="Dead money" value={fmtMoney(p.deadMoney)} tone={p.deadMoney ? "bad" : undefined} />
-                    <StatRow label="Cap" value={fmtMoney(p.cap)} sub={settings.salaryCap.annualCapIncrease ? `+${fmtMoney(settings.salaryCap.annualCapIncrease)} a year` : undefined} />
-                    {p.limit !== null && p.limit !== p.cap && <StatRow label="Soft-cap limit" value={fmtMoney(p.limit)} tone={p.overCap ? "bad" : undefined} />}
-                    <StatRow label="Space" value={fmtMoney(p.space)} tone={p.overCap ? "bad" : p.space < 0 ? undefined : "good"} strong />
+                  {/* the lines that make up the payroll: open beside the list (xl), one tap away when stacked */}
+                  <div className="mt-2 hidden xl:block">
+                    <CapLines p={p} kept={designated.length} settings={settings} />
                   </div>
+                  <Collapsible summary={`How ${nextSeason} Pay Adds Up`} className="mt-1 border-b border-line xl:hidden">
+                    <CapLines p={p} kept={designated.length} settings={settings} />
+                  </Collapsible>
                 </SectionBar>
               )}
               <Collapsible variant="bar" summary="Keeper Rules" meta={k.maxKeepers !== null ? `${k.maxKeepers} max` : "No limit"} bodyClassName="pt-0">
@@ -373,6 +375,20 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
   );
 }
 
+/** The lines that make up next season's payroll (under contract, keepers, dead money, cap, soft-cap limit, space). */
+function CapLines({ p, kept, settings }: { p: CapProjection; kept: number; settings: LeagueSettings }) {
+  return (
+    <div className="[&>div]:border-b [&>div]:border-line [&>div:last-child]:border-b-0">
+      <StatRow label="Under contract" value={fmtMoney(p.rows.filter((r) => r.outcome === "ROLLS").reduce((a, r) => a + r.capHitNext, 0))} />
+      <StatRow label={`Keepers (${kept})`} value={fmtMoney(p.rows.filter((r) => r.outcome === "KEPT").reduce((a, r) => a + r.capHitNext, 0))} />
+      <StatRow label="Dead money" value={fmtMoney(p.deadMoney)} tone={p.deadMoney ? "bad" : undefined} />
+      <StatRow label="Cap" value={fmtMoney(p.cap)} sub={settings.salaryCap.annualCapIncrease ? `+${fmtMoney(settings.salaryCap.annualCapIncrease)} a year` : undefined} />
+      {p.limit !== null && p.limit !== p.cap && <StatRow label="Soft-cap limit" value={fmtMoney(p.limit)} tone={p.overCap ? "bad" : undefined} />}
+      <StatRow label="Space" value={fmtMoney(p.space)} tone={p.overCap ? "bad" : p.space < 0 ? undefined : "good"} strong />
+    </div>
+  );
+}
+
 /** One expiring contract: 44px keep toggle · headshot · name / position + team + badges / note · now → keeper salary. */
 function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { r: KeeperRow; teamId: string; canEdit: boolean; commish: boolean; maxYearsKept: number | null; hasLimit: boolean }) {
   const inc = r.keeperSalary - r.salary;
@@ -410,8 +426,8 @@ function ExpiringRow({ r, teamId, canEdit, commish, maxYearsKept, hasLimit }: { 
               {r.status === "TAXI" ? "Taxi" : r.status}
             </Badge>
           )}
-          {r.isRookieContract && <Badge tone="brand">Rookie</Badge>}
-          {r.isFranchiseTagged && <Badge tone="purple">Tag</Badge>}
+          {/* the same contract tags as Contracts & Cap; EXP is the section's own title here */}
+          <ContractBadges isRookie={r.isRookieContract} isTagged={r.isFranchiseTagged} years={null} className="shrink-0" />
           {r.keeperCount > 0 && (
             <span className="numeral truncate">
               kept {r.keeperCount}

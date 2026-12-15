@@ -12,6 +12,8 @@ import { POSITION_SD, teamWeekScore, winProbability, type TeamWeekScore } from "
 import { computeStandings } from "@/lib/standings";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { playoffGameContexts, type PlayoffGameContext } from "@/lib/playoffs/bracket";
+import { fmtBudget } from "@/lib/ui/words";
+import { record } from "@/lib/utils";
 import {
   analyzeTeamWeek,
   commissionerRosterEvent,
@@ -128,7 +130,8 @@ type TradeWithAssets = Prisma.TradeGetPayload<{ include: { assets: { include: { 
 
 function assetLabel(a: TradeWithAssets["assets"][number]): string {
   if (a.type === "PLAYER" && a.player) return `${a.player.fullName} (${a.player.position}${a.player.team ? " " + a.player.team : ""})`;
-  if (a.type === "FAAB") return `$${a.faabAmount ?? 0} FAB`;
+  // an amount shown as an asset: "$10 Waiver Budget" (recaps already stored keep their words)
+  if (a.type === "FAAB") return fmtBudget(a.faabAmount ?? 0);
   if (a.label) return a.label;
   if (a.pick) {
     const r = a.pick.round;
@@ -356,7 +359,7 @@ export async function buildWeeklyRecap(leagueId: string, season: number, week: n
       secondaryColor: t.secondaryColor,
       owner: t.owner?.name ?? null,
       manager: managerFirstName(t),
-      record: s && played ? (s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`) : null,
+      record: s && played ? record(s.wins, s.losses, s.ties) : null,
       rank: s && played ? s.rank : null,
     };
   }
@@ -660,7 +663,7 @@ export async function buildWeeklyRecap(leagueId: string, season: number, week: n
     blowout: gameFact(blowout),
     comeback: comebackCand ? { winner: winnerFact(comebackCand.c.id)!, lowWinProb: comebackCand.f.winnerLow! } : null,
     upset: upsetCand && winnerFact(upsetCand.c.id) ? { winner: winnerFact(upsetCand.c.id)!, preGameWinProb: upsetCand.f.winnerPre! } : null,
-    leader: leaderRow ? { teamId: leaderRow.teamId, record: leaderRow.ties ? `${leaderRow.wins}-${leaderRow.losses}-${leaderRow.ties}` : `${leaderRow.wins}-${leaderRow.losses}`, streak: leaderRow.streak, isNew: !!prevLeader && prevLeader !== leaderRow.teamId } : null,
+    leader: leaderRow ? { teamId: leaderRow.teamId, record: record(leaderRow.wins, leaderRow.losses, leaderRow.ties), streak: leaderRow.streak, isNew: !!prevLeader && prevLeader !== leaderRow.teamId } : null,
     benchBlunder: blunder && blunder.pointsLeft > 0 ? { teamId: blunder.teamId, pointsLeft: blunder.pointsLeft, wouldHaveWon: !!blunderSide?.optimalWouldWin } : null,
     topPerformer: topPerformers[0] ? { name: topPerformers[0].name, points: topPerformers[0].points, ownerName: topPerformers[0].ownerTeamId ? name(topPerformers[0].ownerTeamId) : null, started: topPerformers[0].started } : null,
     // the title is won in the final's last week (a multi-week final: its combined score)

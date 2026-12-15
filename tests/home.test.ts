@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import { DEFAULT_SETTINGS, type LeagueSettings } from "@/lib/settings/schema";
 import {
   buildKeyDates,
-  checkLineup,
   countdownLabel,
   formatWhen,
   groupFeed,
   injuryLevel,
   injuryRank,
-  lineupSummary,
   liveStarterSummary,
   nextOpponents,
   openVotesFirst,
@@ -25,10 +23,8 @@ import {
   recapTeaser,
   shortPlayerName,
   tradeReceipts,
-  weekStatus,
   type FeedTxInput,
   type KeyDateInput,
-  type LineupSlotInput,
 } from "@/components/home/logic";
 
 function settingsWith(patch: (s: LeagueSettings) => void): LeagueSettings {
@@ -36,14 +32,6 @@ function settingsWith(patch: (s: LeagueSettings) => void): LeagueSettings {
   patch(s);
   return s;
 }
-
-const player = (id: string, over: Partial<{ team: string | null; injuryStatus: string | null; position: string }> = {}) => ({
-  id,
-  fullName: `Player ${id}`,
-  position: over.position ?? "WR",
-  team: over.team === undefined ? "KC" : over.team,
-  injuryStatus: over.injuryStatus ?? null,
-});
 
 test("injuryLevel normalizes designations", () => {
   assert.equal(injuryLevel(null), null);
@@ -63,52 +51,12 @@ test("injuryLevel normalizes designations", () => {
   assert.ok(injuryRank("Questionable") < injuryRank(null));
 });
 
-test("checkLineup flags empty, bye, free agent and injured starters but skips locked slots", () => {
-  const slots: LineupSlotInput[] = [
-    { slotLabel: "QB", player: player("1", { position: "QB" }), onBye: false, locked: false },
-    { slotLabel: "RB", player: null, onBye: false, locked: false },
-    { slotLabel: "RB", player: player("2", { injuryStatus: "Out" }), onBye: false, locked: false },
-    { slotLabel: "WR", player: player("3", { injuryStatus: "Questionable" }), onBye: false, locked: false },
-    { slotLabel: "WR", player: player("4", { injuryStatus: "Doubtful" }), onBye: true, locked: false },
-    { slotLabel: "TE", player: player("5", { team: null }), onBye: true, locked: false },
-    { slotLabel: "FLEX", player: player("6", { injuryStatus: "IR" }), onBye: false, locked: true },
-    { slotLabel: "K", player: null, onBye: false, locked: true },
-  ];
-  const r = checkLineup(slots);
-  assert.deepEqual(
-    r.issues.map((i) => i.kind),
-    ["EMPTY", "NO_TEAM", "BYE", "OUT", "QUESTIONABLE"],
-  );
-  assert.equal(r.actionable, 4);
-  assert.equal(r.watch, 1);
-  assert.equal(r.counts.BYE, 1, "bye takes precedence over the injury tag");
-  assert.equal(lineupSummary(r.counts), "1 empty slot · 1 free agent · 1 on bye · 1 out");
-  const clean = checkLineup([{ slotLabel: "QB", player: player("1"), onBye: false, locked: false }]);
-  assert.equal(clean.actionable, 0);
-  assert.equal(clean.issues.length, 0);
-  assert.equal(lineupSummary({ EMPTY: 2, NO_TEAM: 0, BYE: 0, OUT: 0, DOUBTFUL: 3, QUESTIONABLE: 1 }), "2 empty slots · 3 doubtful");
-});
-
 test("pickLineupWeek moves to next week once every game is final", () => {
   assert.equal(pickLineupWeek(11, ["post", "post"], 17), 12);
   assert.equal(pickLineupWeek(11, ["post", "in"], 17), 11);
   assert.equal(pickLineupWeek(11, ["pre"], 17), 11);
   assert.equal(pickLineupWeek(11, [], 17), 11);
   assert.equal(pickLineupWeek(17, ["post"], 17), 17, "never past the last fantasy week");
-});
-
-test("weekStatus describes the NFL week", () => {
-  const now = new Date("2026-11-26T12:00:00Z");
-  const g = (state: string, at: string) => ({ state, startTime: new Date(at) });
-  assert.equal(weekStatus([], now).state, "none");
-  const pre = weekStatus([g("pre", "2026-11-27T01:15:00Z"), g("pre", "2026-11-26T18:00:00Z")], now);
-  assert.equal(pre.state, "pre");
-  assert.equal(pre.nextKickoff, "2026-11-26T18:00:00.000Z");
-  assert.equal(weekStatus([g("post", "2026-11-20T01:15:00Z"), g("pre", "2026-11-29T18:00:00Z")], now).state, "between");
-  const live = weekStatus([g("in", "2026-11-26T11:00:00Z"), g("post", "2026-11-20T01:15:00Z"), g("pre", "2026-11-29T18:00:00Z")], now);
-  assert.equal(live.state, "live");
-  assert.equal(live.live, 1);
-  assert.equal(weekStatus([g("post", "2026-11-20T01:15:00Z")], now).state, "final");
 });
 
 test("playoffRoundLabel names rounds from settings", () => {
@@ -192,7 +140,7 @@ test("nextOpponents lists future matchups with opponent context", () => {
       [14, "c"],
     ],
   );
-  assert.equal(r[0].record, "5-5-1");
+  assert.equal(r[0].record, "5–5–1");
   assert.equal(r[0].pfRank, 1);
   assert.equal(r[0].rank, 3);
   assert.equal(r[1].record, null);

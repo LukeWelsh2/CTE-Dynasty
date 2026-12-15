@@ -11,7 +11,8 @@
 //     publishedAt={Date | string}      shown as "3h ago · Tue, Dec 8, 11:33 PM" in the league time zone
 //     tz={string}                      settings.general.timezone
 //     url?={string | null}             the original story: one neutral link-out, "Read the Full Story" (new tab)
-//     players?={{ id, name }[]}        "In This Story": a chip per player, linking to the player's page
+//     players?={{ id, name }[]}        "In This Story": a name chip (Figtree, sentence case) per player, linking to the
+//                                      player's page
 //     className?
 //   />
 //
@@ -83,7 +84,7 @@ export function NewsArticle({ headline, body, analysis, publishedAt, tz, url, pl
       <h2 className="text-title-2 text-ink [text-wrap:pretty]">{title}</h2>
       <p className="mt-1 text-footnote text-muted">
         <time dateTime={iso} suppressHydrationWarning>
-          {iso ? timeAgo(at) : ""}
+          {iso ? timeAgo(at, tz) : ""}
           {iso ? " · " : ""}
           {when(publishedAt, tz)}
         </time>
@@ -111,11 +112,11 @@ export function NewsArticle({ headline, body, analysis, publishedAt, tz, url, pl
       {take.length === 0 && storyShown.length === 0 && <p className="mt-3 text-callout text-muted">Only a headline was published for this story.</p>}
       {players && players.length > 0 && (
         <div className="mt-5">
-          <h3 className="font-label text-label uppercase text-muted">In This Story</h3>
+          <h3 className="t-label text-muted">In This Story</h3>
           <ul className="mt-2 flex flex-wrap gap-2">
             {players.map((p) => (
               <li key={p.id}>
-                <Link href={`/players/${encodeURIComponent(p.id)}`} className={chipClass(false, "md")}>
+                <Link href={`/players/${encodeURIComponent(p.id)}`} className={chipClass(false, "md", undefined, { name: true })}>
                   {p.name}
                 </Link>
               </li>

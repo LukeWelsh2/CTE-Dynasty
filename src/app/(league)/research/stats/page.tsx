@@ -1,9 +1,9 @@
 // Research › Stats: every NFL player scored with league rules. Pills Time Frame · Position · Players (+ a Week pill for
 // a chosen week) and a Filters pill whose sheet holds name, NFL team, fantasy team, health and rookies; the meta line
 // "N players · stats through Week N". Every filter, sort and page lives in the query string under its old name
-// (src/lib/players/filters.ts). Phones: the S4-A player rows with a sort picker and a row expander holding every
-// column; md+: the sortable table with a sticky header and player column. Acquiring (budget, cap room, claims) is on
-// Moves, so this sub-tab has no acquire strip.
+// (src/lib/players/filters.ts). The Players bar carries the sort (a picker sheet); phones: the S4-A player rows whose
+// stat block opens every other column; md+: the sortable table on the page with a following header and a sticky player
+// column. Acquiring (budget, cap room, claims) is on Moves, so this sub-tab has no acquire strip.
 import type { Metadata } from "next";
 import { Pagination } from "@/components/players/pagination";
 import { PlayersTable } from "@/components/players/players-table";
@@ -109,17 +109,21 @@ export default async function ResearchStatsPage({ searchParams }: { searchParams
       </FilterPills>
 
       <MetaLine
-        infoTitle="About Stats"
+        infoTitle="Stats"
         info={
           <>
             <p>
               <b className="text-ink">FPTS</b> is fantasy points in league scoring ({preset}) for the time frame: {fptsLabel}
-              {f.tf === "ros" ? ` (Weeks ${result.window.rosFrom}–${result.window.rosTo})` : ""}. Sort by any column; every filter stays in the address, so a view can be shared.
+              {f.tf === "ros" ? ` (Weeks ${result.window.rosFrom}–${result.window.rosTo})` : ""}. Sort from the Sort button on the Players bar or, on a wider
+              screen, by any column; every filter stays in the address, so a view can be shared.
             </p>
             <p className="mt-2">
               <b className="text-ink">Filters</b> narrows the list by name, NFL team, fantasy team, health and rookies. Your Waiver Budget, cap room and claims are on Moves.
             </p>
-            <p className="mt-2">The ⊕ adds a free agent now; with a date under it, it&apos;s a claim that runs that day.</p>
+            <p className="mt-2">
+              On a phone, tap a player&apos;s numbers for every other column. The ⊕ adds a free agent now; with a date under it, it&apos;s a claim that runs that day. In the
+              table the Add or Claim button sits in the Owner column, your own players carry Drop and other teams&apos; players a trade shortcut.
+            </p>
           </>
         }
       >

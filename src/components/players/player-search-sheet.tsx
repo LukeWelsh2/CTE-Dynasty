@@ -27,7 +27,7 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, SearchField, SegmentedControl } from "@/components/ui/client";
-import { Button, EmptyRow, Skeleton, chipClass } from "@/components/ui/core";
+import { BarCount, Button, EmptyRow, Skeleton, chipClass } from "@/components/ui/core";
 import { BarTotal, SectionBar } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { positionWord, type PlayerRowData, type PlayerSearchMode } from "@/lib/players/logic";
@@ -271,9 +271,7 @@ export function PlayerSearchSheet({ open, onClose, mode, title, initialQuery = "
         title={label}
         value={
           left > 0 ? (
-            <span>
-              <b className="numeral font-bold text-ink">{fmtN(shown)}</b> <span className="font-label text-label uppercase">of {fmtN(total)}</span>
-            </span>
+            <BarCount shown={fmtN(shown)} total={fmtN(total)} />
           ) : (
             <BarTotal label={label} value={fmtN(total)} />
           )
@@ -320,15 +318,15 @@ export function PlayerSearchSheet({ open, onClose, mode, title, initialQuery = "
       </div>
       {!q.trim() && recent.length > 0 && (
         <div className="mt-3 flex min-w-0 items-center gap-2">
-          <span className="shrink-0 font-label text-label uppercase text-muted">Recent</span>
+          <span className="t-label shrink-0 text-muted">Recent</span>
           <div className="scroll-thin -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto py-1">
             {recent.map((t) => (
-              <button key={t} type="button" onClick={() => pickRecent(t)} className={chipClass(false, "sm")}>
+              <button key={t} type="button" onClick={() => pickRecent(t)} className={chipClass(false, "sm", undefined, { name: true })}>
                 {t}
               </button>
             ))}
           </div>
-          <button type="button" onClick={clearRecent} className="relative shrink-0 text-footnote text-brand-600 after:absolute after:-inset-3 after:content-[''] dark:text-brand-400">
+          <button type="button" onClick={clearRecent} className="relative shrink-0 text-footnote font-semibold text-accent after:absolute after:-inset-3 after:content-['']">
             Clear
           </button>
         </div>

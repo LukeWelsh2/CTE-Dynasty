@@ -1,11 +1,13 @@
-// Roster Grid — "What does every roster look like, side by side?" (v4 sub-page): every team's players bucketed by
-// position (IR and taxi as their own rows), starters first, with NFL team, injury letter, contract and season points
-// in league scoring. Phones: team chips, then one team per swipe card (a bordered card per team, grey position bars
-// inside). md+: one wide table, positions down a frozen first column, teams across. Team names carry the manager's
-// first name in front (TeamName, docs/DESIGN.md §4.4), except a phone card whose sub-line already names the manager.
+// Roster Grid — "What does every roster look like, side by side?" (Press Box sub-page): every team's players bucketed
+// by position (IR and taxi as their own rows), starters first, with NFL team, injury letter, contract and season points
+// in league scoring. The kicker is season · week · team count; how to read the grid (yours first, bold = that week's
+// starters) is the title's ⓘ (I-132). Phones: one row of team chips (a letterless disc beside the code), then one team
+// per swipe card (a bordered card per team, ruled position heads inside). md+: one wide table, positions down a frozen
+// first column, teams across. Team names carry the manager's first name in front (TeamName, docs/DESIGN.md §4.4),
+// except a phone card whose sub-line already names the manager.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, InfoButton, PageHeader, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
+import { EmptyState, PageHeader, SectionBar, TeamLogo, TeamName, YouTag, chipClass } from "@/components/ui/core";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { TeamTabs } from "@/components/team/team-tabs";
@@ -18,8 +20,6 @@ import { cn, fmtMoney, fmtPts } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Roster Grid" };
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
-
 export default async function RosterGridPage() {
   const ctx = await getLeagueContext();
   // the manager first names (the shell's map, cached per request) for the plain-text titles
@@ -31,22 +31,20 @@ export default async function RosterGridPage() {
   return (
     <div>
       <PageHeader
-        title={
-          <span className="inline-flex items-center gap-1.5">
-            Roster Grid
-            <InfoButton title="Reading the Roster Grid">
-              <p>Every team&apos;s roster by position. IR and taxi players have their own rows.</p>
-              <p>
-                <b>Bold</b> names are in that team&apos;s starting lineup for Week {ctx.week}. Inside a position, starters come first, then players by season fantasy
-                points in this league&apos;s scoring (the number on the right).
-              </p>
-              {capOn && <p>Under each name: NFL team, salary and contract years left.</p>}
-              <p>A red letter is the injury designation (Q, D, O, IR).</p>
-            </InfoButton>
-          </span>
+        title="Roster Grid"
+        subtitle={`${ctx.season} · Week ${ctx.week} · ${data.teams.length} Teams`}
+        infoTitle="Reading the Roster Grid"
+        info={
+          <>
+            <p>Every team&apos;s roster by position{ctx.myTeam ? ", yours first" : ""}. IR and taxi players have their own rows.</p>
+            <p>
+              <b>Bold</b> = Week {ctx.week} starters: the names in that team&apos;s starting lineup this week. Inside a position, starters come first, then players by
+              season fantasy points in this league&apos;s scoring (the number on the right).
+            </p>
+            {capOn && <p>Under each name: NFL team, salary and contract years left.</p>}
+            <p>A red letter is the injury designation (Q, D, O, IR).</p>
+          </>
         }
-        shortTitle="Roster Grid"
-        subtitle={`${ctx.season} · Week ${ctx.week} · ${data.teams.length} teams${ctx.myTeam ? " · yours first" : ""}`}
       />
       {ctx.myTeam && <TeamTabs active="grid" keepers={ctx.settings.keepers.enabled} />}
 
@@ -73,13 +71,9 @@ export default async function RosterGridPage() {
                     const list = t.sections.get(s.key) ?? [];
                     if (!list.length && (s.key === "IR" || s.key === "TAXI")) return null;
                     return (
-                      <div key={s.key}>
-                        <h3 className="flex min-h-8 items-center justify-between gap-2 bg-sunken px-4 text-sbar text-ink">
-                          <span>{label(s.key, s.label)}</span>
-                          <span className="numeral text-footnote font-normal text-muted">{list.length}</span>
-                        </h3>
+                      <SectionBar key={s.key} as="h3" title={label(s.key, s.label)} value={<span className="t-figure text-figure-md text-muted">{list.length}</span>} sticky={false} className="px-4">
                         {list.length ? (
-                          <ul className="px-4">
+                          <ul>
                             {list.map((p) => (
                               <li key={p.id} className="border-b border-line py-1.5 last:border-b-0">
                                 <PlayerLine p={p} capOn={capOn} />
@@ -87,9 +81,9 @@ export default async function RosterGridPage() {
                             ))}
                           </ul>
                         ) : (
-                          <p className="px-4 py-1.5 text-footnote text-muted">None</p>
+                          <p className="py-1.5 text-footnote text-muted">None</p>
                         )}
-                      </div>
+                      </SectionBar>
                     );
                   })}
                 </section>
@@ -113,7 +107,7 @@ export default async function RosterGridPage() {
                             {t.mine && <YouTag />}
                           </span>
                           <span className="block font-sans text-footnote font-normal text-muted">
-                            {dash(t.record)} · {t.size} players{t.capRoom !== null ? ` · ${fmtMoney(t.capRoom)} room` : ""}
+                            {t.record} · {t.size} players{t.capRoom !== null ? ` · ${fmtMoney(t.capRoom)} room` : ""}
                           </span>
                         </span>
                       </Link>
@@ -125,7 +119,7 @@ export default async function RosterGridPage() {
                 {sections.map((s) => (
                   <tr key={s.key}>
                     <td className="tbl-sticky !align-top">
-                      {s.key === "IR" || s.key === "TAXI" || s.key === "OTHER" ? <span className="font-label text-label uppercase text-muted">{s.key === "TAXI" ? "Taxi" : s.label}</span> : <PosPill pos={s.key} />}
+                      {s.key === "IR" || s.key === "TAXI" || s.key === "OTHER" ? <span className="t-label text-muted">{s.key === "TAXI" ? "Taxi" : s.label}</span> : <PosPill pos={s.key} />}
                     </td>
                     {data.teams.map((t) => {
                       const list = t.sections.get(s.key) ?? [];
@@ -167,7 +161,7 @@ function TeamHead({ t, capOn }: { t: GridTeam; capOn: boolean }) {
           {t.mine && <YouTag />}
         </span>
         <span className="block truncate text-footnote text-muted">
-          {[t.owner, dash(t.record), `${t.size} players`, capOn && t.capRoom !== null ? `${fmtMoney(t.capRoom)} room` : null].filter(Boolean).join(" · ")}
+          {[t.owner, t.record, `${t.size} players`, capOn && t.capRoom !== null ? `${fmtMoney(t.capRoom)} room` : null].filter(Boolean).join(" · ")}
         </span>
       </span>
     </Link>

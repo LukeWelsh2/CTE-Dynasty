@@ -1,5 +1,5 @@
 "use client";
-// Client widgets for /commissioner/rosters: inline roster editor, force add, FAB adjust, pick ownership.
+// Client widgets for /commissioner/rosters: inline roster editor, force add, waiver budget adjust, pick ownership.
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -49,7 +49,10 @@ export interface RosterRow {
   isRookieContract: boolean;
   isFranchiseTagged: boolean;
   acquiredVia: string;
+  /** when he joined, short ("Aug 25"; a past year adds it), in the league time zone */
   acquired: string;
+  /** the full date for the tooltip */
+  acquiredTitle?: string;
   dead: DeadMoneyPreview;
   irEligible: boolean;
   taxiEligible: boolean;
@@ -63,6 +66,18 @@ interface TeamOpt {
 }
 
 const STATUS_LABEL: Record<RosterRow["status"], string> = { ACTIVE: "Active", IR: "IR", TAXI: "Taxi" };
+/** How he joined, as the event's name ("Rookie Draft Aug 25"): kept short so the line fits a 390 phone row. */
+const ACQUIRED_VIA: Record<string, string> = {
+  AUCTION: "Auction",
+  ROOKIE_DRAFT: "Rookie Draft",
+  DRAFT: "Draft",
+  WAIVER: "Waivers",
+  FREE_AGENT: "Free Agent",
+  TRADE: "Trade",
+  KEEPER: "Keeper",
+  COMMISSIONER: "Commissioner",
+};
+const acquiredLine = (r: RosterRow) => `${ACQUIRED_VIA[r.acquiredVia] ?? r.acquiredVia} ${r.acquired}`;
 /** "Joe Burrow" → "J. Burrow" (phone rows, like the Roster pattern) */
 const shortName = (n: string) => {
   const p = n.trim().split(/\s+/);
@@ -80,7 +95,6 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
   const dirty = v.salary !== r.salary || v.contractYears !== r.contractYears || v.status !== r.status || v.isRookieContract !== r.isRookieContract || v.isFranchiseTagged !== r.isFranchiseTagged;
   const valid = Number.isInteger(v.salary) && v.salary >= 0 && Number.isInteger(v.contractYears) && v.contractYears >= 1;
   const save = () => run(() => updateRosterSpot({ spotId: r.spotId, ...v }));
-  const sheetBtn = "sm:h-9 sm:px-4 sm:text-sm";
   const modals = (
     <>
       <Modal
@@ -90,17 +104,17 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
         size="sm"
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", sheetBtn)} onClick={() => setModal(null)}>
+            <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setModal(null)}>
               Cancel
             </button>
-            <button type="button" className={buttonClass("primary", "lg", cn("flex-1 sm:flex-none", sheetBtn))} disabled={pending || !moveTo} onClick={() => run(() => movePlayerToTeam({ playerId: r.playerId, toTeamId: moveTo }), () => setModal(null))}>
-              {pending && <Loader2 size={14} className="animate-spin" />} Move player
+            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:flex-none")} disabled={pending || !moveTo} onClick={() => run(() => movePlayerToTeam({ playerId: r.playerId, toTeamId: moveTo }), () => setModal(null))}>
+              {pending && <Loader2 size={14} className="animate-spin" />} Move Player
             </button>
           </>
         }
       >
         <label className="block">
-          <span className="label">New team</span>
+          <span className="label">New Team</span>
           <select className="input" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
             {teams
               .filter((t) => t.id !== teamId)
@@ -122,30 +136,30 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
         size="sm"
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", sheetBtn)} onClick={() => setModal(null)}>
+            <button type="button" className={buttonClass("secondary", "lg")} onClick={() => setModal(null)}>
               Cancel
             </button>
             <button
               type="button"
-              className={buttonClass("danger", "lg", cn("flex-1 sm:flex-none", sheetBtn))}
+              className={buttonClass("danger", "lg", "flex-1 sm:flex-none")}
               disabled={pending}
               onClick={() => run(() => forceDropPlayer({ teamId, playerId: r.playerId, deadMoney: drop.mode === "RULES", amnesty: drop.mode === "AMNESTY", toWaivers: drop.toWaivers }), () => setModal(null))}
             >
-              {pending && <Loader2 size={14} className="animate-spin" />} Drop player
+              {pending && <Loader2 size={14} className="animate-spin" />} Drop Player
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-callout sm:text-sm">
+        <div className="space-y-3 text-callout">
           {r.undroppable && (
             <Alert tone="warn" className="text-footnote">
               League rules list {r.name} as undroppable; the commissioner can override.
             </Alert>
           )}
           <fieldset className="space-y-1">
-            <legend className="label">Dead money</legend>
+            <legend className="label">Dead Money</legend>
             <label className="flex min-h-11 items-start gap-2.5 py-1">
-              <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.mode === "RULES"} onChange={() => setDrop({ ...drop, mode: "RULES" })} />
+              <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-accent" checked={drop.mode === "RULES"} onChange={() => setDrop({ ...drop, mode: "RULES" })} />
               <span>
                 Per league rules
                 <span className="block text-footnote text-muted">
@@ -154,7 +168,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               </span>
             </label>
             <label className="flex min-h-11 items-start gap-2.5 py-1">
-              <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.mode === "NONE"} onChange={() => setDrop({ ...drop, mode: "NONE" })} />
+              <input type="radio" name={`dead-${r.spotId}`} className="mt-0.5 h-5 w-5 shrink-0 accent-accent" checked={drop.mode === "NONE"} onChange={() => setDrop({ ...drop, mode: "NONE" })} />
               <span>
                 No dead money
                 <span className="block text-footnote text-muted">Commissioner override, logged in the action log.</span>
@@ -165,7 +179,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
                 <input
                   type="radio"
                   name={`dead-${r.spotId}`}
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
                   disabled={!amnesty.remaining}
                   checked={drop.mode === "AMNESTY"}
                   onChange={() => setDrop({ ...drop, mode: "AMNESTY" })}
@@ -178,7 +192,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
             )}
           </fieldset>
           <label className="flex min-h-11 items-start gap-2.5 py-1">
-            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" checked={drop.toWaivers} onChange={(e) => setDrop({ ...drop, toWaivers: e.target.checked })} />
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-accent" checked={drop.toWaivers} onChange={(e) => setDrop({ ...drop, toWaivers: e.target.checked })} />
             <span>
               Put him on waivers
               <span className="block text-footnote text-muted">Off = straight to free agency.</span>
@@ -199,14 +213,14 @@ function PhoneRow({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: 
   const tags = [r.isRookieContract && "Rookie deal", r.isFranchiseTagged && "Tagged"].filter(Boolean).join(" · ");
   return (
     <RosterRowView
-      className={cn("px-4", (open || e.dirty) && "bg-sunken/60")}
+      className={cn((open || e.dirty) && "bg-sunken/60")}
       slot={null}
       player={{ id: r.playerId, name: r.name, short: r.position === "DEF" ? r.name : shortName(r.name), position: r.position, nflTeam: r.nflTeam, injury: r.injuryStatus }}
       href={`/players/${r.playerId}`}
       nameExtra={r.undroppable ? <Lock size={13} className="shrink-0 text-muted" aria-label="Undroppable" /> : undefined}
       opp={
-        <span className="truncate text-footnote text-muted">
-          {r.acquiredVia.charAt(0) + r.acquiredVia.slice(1).replace(/_/g, " ").toLowerCase()} · {r.acquired}
+        <span className="truncate text-footnote text-muted" title={r.acquiredTitle}>
+          {acquiredLine(r)}
           {tags ? ` · ${tags}` : ""}
         </span>
       }
@@ -289,20 +303,20 @@ function Row({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: TeamO
           <PosBadge pos={r.position === "DEF" ? "DEF" : r.position} />
           <span className="min-w-0">
             <span className="flex items-center gap-1">
-              <a href={`/players/${r.playerId}`} className="truncate font-semibold text-ink hover:text-brand-600 hover:underline dark:hover:text-brand-400">
+              <a href={`/players/${r.playerId}`} className="truncate font-semibold text-ink hover:text-accent hover:underline">
                 {r.name}
               </a>
               <InjuryTag status={r.injuryStatus} />
-              {r.undroppable && <Badge tone="purple">Undroppable</Badge>}
+              {r.undroppable && <Badge tone="neutral">Undroppable</Badge>}
             </span>
-            <span className="block text-footnote text-muted">
-              {r.nflTeam ?? "FA"} · via {r.acquiredVia.replace(/_/g, " ").toLowerCase()} {r.acquired}
+            <span className="block truncate text-footnote text-muted" title={r.acquiredTitle}>
+              {r.nflTeam ?? "FA"} · {acquiredLine(r)}
             </span>
           </span>
         </span>
       </td>
       <td>
-        <select aria-label={`${r.name} status`} className="input w-[5.5rem] py-1 sm:text-xs" value={v.status} onChange={(ev) => setV({ ...v, status: ev.target.value as RosterRow["status"] })}>
+        <select aria-label={`${r.name} status`} className="input w-[5.5rem] py-1" value={v.status} onChange={(ev) => setV({ ...v, status: ev.target.value as RosterRow["status"] })}>
           <option value="ACTIVE">Active</option>
           <option value="IR">IR{!r.irEligible ? " (!)" : ""}</option>
           <option value="TAXI">Taxi{!r.taxiEligible ? " (!)" : ""}</option>
@@ -313,16 +327,16 @@ function Row({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: TeamO
       </td>
       <td>
         <NumberInput ariaLabel={`${r.name} contract years`} value={v.contractYears} min={1} max={15} int className="w-16" onChange={(n) => setV({ ...v, contractYears: n })} />
-        <span className="mt-0.5 block text-footnote text-muted">thru {season + (Number.isFinite(v.contractYears) ? v.contractYears : 1) - 1}</span>
+        <span className="mt-0.5 block text-footnote text-muted">Through {season + (Number.isFinite(v.contractYears) ? v.contractYears : 1) - 1}</span>
       </td>
       <td className="text-center">
         <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center">
-          <input type="checkbox" aria-label={`${r.name} rookie contract`} className="h-4 w-4 accent-brand-600" checked={v.isRookieContract} onChange={(ev) => setV({ ...v, isRookieContract: ev.target.checked })} />
+          <input type="checkbox" aria-label={`${r.name} rookie contract`} className="h-4 w-4 accent-accent" checked={v.isRookieContract} onChange={(ev) => setV({ ...v, isRookieContract: ev.target.checked })} />
         </label>
       </td>
       <td className="text-center">
         <label className="inline-flex h-8 w-8 cursor-pointer items-center justify-center">
-          <input type="checkbox" aria-label={`${r.name} franchise tag`} className="h-4 w-4 accent-brand-600" checked={v.isFranchiseTagged} onChange={(ev) => setV({ ...v, isFranchiseTagged: ev.target.checked })} />
+          <input type="checkbox" aria-label={`${r.name} franchise tag`} className="h-4 w-4 accent-accent" checked={v.isFranchiseTagged} onChange={(ev) => setV({ ...v, isFranchiseTagged: ev.target.checked })} />
         </label>
       </td>
       <td>
@@ -352,29 +366,29 @@ export function RosterEditor({ rows, teams, teamId, season, amnesty, limits }: {
   const empty = all.filter((g) => !g.rows.length);
   return (
     <>
-      {/* phones: Roster-pattern rows grouped by status; empty IR / Taxi as half bars at the end */}
-      <div className="space-y-2 px-3 pb-3 md:hidden">
+      {/* below xl: Roster-pattern rows grouped by status, flat on the page (the status bars stick under the phone top
+          bar, so no card around them: I-054); empty IR / Taxi as half bars at the end */}
+      <div className="space-y-4 xl:hidden">
         {groups.map((g) => (
-          <section key={g.st}>
-            <SectionBar title={STATUS_LABEL[g.st]} right={limits?.[g.st] ? <BarTotal label="Spots" value={limits[g.st]} /> : `${g.rows.length}`} />
-            <div className="-mx-3">
+          <SectionBar key={g.st} as="h3" title={STATUS_LABEL[g.st]} value={limits?.[g.st] ? <BarTotal label="Spots" value={limits[g.st]} /> : `${g.rows.length}`}>
+            <div className="divide-y divide-line">
               {g.rows.map((r) => (
                 <PhoneRow key={key(r)} r={r} teams={teams} teamId={teamId} season={season} amnesty={amnesty} />
               ))}
             </div>
-          </section>
+          </SectionBar>
         ))}
         {empty.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-x-4">
             {empty.map((g) => (
-              <SectionBar key={g.st} as="h3" title={STATUS_LABEL[g.st]} right={limits?.[g.st] ? <span className="numeral font-semibold text-ink">{limits[g.st]}</span> : "0"} />
+              <SectionBar key={g.st} as="h3" sticky={false} title={STATUS_LABEL[g.st]} value={limits?.[g.st] ? <span className="numeral font-semibold text-ink">{limits[g.st]}</span> : "0"} />
             ))}
           </div>
         )}
       </div>
-      {/* md+: the editable table */}
-      <div className="hidden max-h-[75vh] overflow-auto md:block">
-        <table className="tbl min-w-[860px]">
+      {/* xl+: the editable table, at full width of its column (no inner scroller, so the head sticks to the page) */}
+      <div className="hidden xl:block">
+        <table className="tbl w-full">
           <thead className="sticky top-0 z-10">
             <tr>
               <th className="tbl-sticky !z-20">Player</th>
@@ -405,7 +419,7 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
     <div className="space-y-3">
       <PlayerSearchBox placeholder="Search any NFL player…" onPick={(p) => setPlayer(p)} />
       {player && (
-        <div className="space-y-3 rounded-lg bg-sunken p-3">
+        <div className="space-y-3 rounded-tile bg-sunken p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0">
               <span className="font-semibold">{player.name}</span> <span className="text-footnote text-muted">{player.position} · {player.nflTeam ?? "FA"}</span> <InjuryTag status={player.injuryStatus} />
@@ -414,12 +428,12 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
           </div>
           {player.rosteredBy ? (
             player.rosteredBy.teamId === teamId ? (
-              <p className="text-callout text-muted sm:text-sm">
+              <p className="text-callout text-muted">
                 Already on <TeamName team={{ id: teamId, name: teamName }} wrap />.
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-callout text-muted sm:text-sm">He&apos;s on another roster. Move him with his contract instead:</p>
+                <p className="text-callout text-muted">He&apos;s on another roster. Move him with his contract instead:</p>
                 <button type="button" className={buttonClass("primary", "md")} disabled={pending} onClick={() => run(() => movePlayerToTeam({ playerId: player.id, toTeamId: teamId }), () => setPlayer(null))}>
                   <ArrowRightLeft size={13} />{" "}
                   <span>
@@ -447,9 +461,9 @@ export function ForceAdd({ teamId, teamName, defaults }: { teamId: string; teamN
                     <option value="TAXI">Taxi</option>
                   </select>
                 </label>
-                <label className="flex min-h-10 items-center gap-2 self-end text-callout sm:text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={f.isRookieContract} onChange={(e) => setF({ ...f, isRookieContract: e.target.checked })} />
-                  Rookie deal
+                <label className="flex min-h-11 items-center gap-2 self-end text-callout">
+                  <input type="checkbox" className="h-4 w-4 accent-accent" checked={f.isRookieContract} onChange={(e) => setF({ ...f, isRookieContract: e.target.checked })} />
+                  Rookie Deal
                 </label>
               </div>
               <div className="flex justify-end gap-2">
@@ -491,7 +505,7 @@ export function FaabAdjust({ teamId, balance }: { teamId: string; balance: numbe
       }}
     >
       <div className="flex flex-wrap items-end gap-2">
-        <div className="segmented" role="group" aria-label="Add or remove">
+        <div className="segmented segmented-switch" role="group" aria-label="Add or remove">
           <button type="button" aria-pressed={sign === 1} className="segmented-item gap-1" onClick={() => setSign(1)}>
             <Plus size={13} aria-hidden /> Add
           </button>
@@ -499,7 +513,7 @@ export function FaabAdjust({ teamId, balance }: { teamId: string; balance: numbe
             <Minus size={13} aria-hidden /> Remove
           </button>
         </div>
-        <NumberInput ariaLabel="FAB amount" value={amount} min={1} max={100000} int prefix="$" className="w-28" onChange={setAmount} />
+        <NumberInput ariaLabel="Waiver budget amount" value={amount} min={1} max={100000} int prefix="$" className="w-28" onChange={setAmount} />
         <input className="input min-w-[10rem] flex-1 py-1.5" placeholder="Reason (required)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} aria-label="Reason" />
         <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={pending || !delta || note.trim().length < 3}>
           {pending && <Loader2 size={14} className="animate-spin" />} Apply
@@ -516,10 +530,10 @@ export function PickOwnerSelect({ pickId, ownerId, teams, label }: { pickId: str
   const { pending, run } = useRun();
   const teamLabel = useTeamLabel();
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="flex w-full items-center gap-1 sm:inline-flex sm:w-auto">
       <select
         aria-label={`Owner of ${label}`}
-        className="input w-auto max-w-[11rem] py-1 sm:text-xs"
+        className="input w-full py-1 sm:w-auto sm:max-w-[13rem]"
         value={ownerId}
         disabled={pending}
         onChange={(e) => {
@@ -529,7 +543,7 @@ export function PickOwnerSelect({ pickId, ownerId, teams, label }: { pickId: str
       >
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.abbrev} — {teamLabel(t)}
+            {t.abbrev} · {teamLabel(t)}
           </option>
         ))}
       </select>

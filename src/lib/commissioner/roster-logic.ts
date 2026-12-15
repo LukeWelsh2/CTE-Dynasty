@@ -95,7 +95,7 @@ export function capProblem(committed: number, settings: LeagueSettings): string 
  */
 export const LUXURY_TAX_PAID_AS: Record<LeagueSettings["salaryCap"]["luxuryTaxPaidAs"], string> = {
   NEXT_YEAR_CAP: "settled by the commissioner",
-  FAAB: "paid in FAB (charged by the commissioner)",
+  FAAB: "paid in waiver budget (charged by the commissioner)",
   DUES: "added to the team's league dues",
 };
 

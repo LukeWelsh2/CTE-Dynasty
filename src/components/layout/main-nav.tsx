@@ -1,11 +1,13 @@
 "use client";
-// Desktop section navigation (md+): the white chrome band under the top bar, a 2px accent underline under the current
-// section and a raised menu card per section (every child with its description) on hover / keyboard focus. Phones
-// use the top bar's ⋯ sheet + the bottom tab bar instead. v4 tokens and type roles only; the layout is unchanged.
+// Desktop section navigation (md+): the chrome band under the top bar, section names in the voice (caps: 14px from md,
+// 15px from lg, so the commissioner's nine sections keep one row at 768), a 3px accent underline under the current
+// section and a raised menu card per section (every child with its description, named by nav-config's title map) on
+// hover / keyboard focus. Phones use the top bar's ⋯ sheet + the bottom tab bar instead. Tablets keep this bar (never
+// the phone bar at md–lg).
 // A menu that would run past the window's right edge (the sections at the right end, below ~1200px) slides left to
 // stay 8px inside it; Escape closes a menu and returns focus to its section link.
 // The current section reads the query too (activeSectionKey): Moves › Waivers (/moves, /moves?seg=waivers) lights
-// Players, where Free Agents lives; Moves › Trades (/moves?seg=trades) lights Trades.
+// Transactions, like /waivers (Free Agents lives there); Moves › Trades (/moves?seg=trades) lights Trades.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -100,9 +102,9 @@ function MainNavBar({ isCommish, hiddenHrefs = [], search }: MainNavProps & { se
                 aria-haspopup={item.children ? "menu" : undefined}
                 aria-expanded={item.children ? open === item.key : undefined}
                 className={cn(
-                  "relative flex h-11 items-center gap-1 rounded-t-md px-2 text-headline transition-colors duration-quick lg:px-3",
+                  "relative flex h-11 items-center gap-1 whitespace-nowrap rounded-t-md px-2 font-voice uppercase text-nav-sm transition-colors duration-quick lg:px-3 lg:text-nav",
                   active ? "text-ink" : "text-muted hover:text-ink",
-                  active && "after:absolute after:inset-x-2 after:bottom-0 lg:after:inset-x-3 after:h-[2px] after:rounded-full after:bg-brand-600 dark:after:bg-brand-400",
+                  active && "after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-[3px] after:bg-accent lg:after:inset-x-3",
                 )}
               >
                 {item.label}
@@ -122,7 +124,7 @@ function MainNavBar({ isCommish, hiddenHrefs = [], search }: MainNavProps & { se
                         c.href === here && "bg-sunken",
                       )}
                     >
-                      <div className={cn("text-headline", c.href === here ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{c.label}</div>
+                      <div className={cn("text-headline", c.href === here ? "text-accent" : "text-ink")}>{c.label}</div>
                       {c.description && <div className="text-footnote text-muted">{c.description}</div>}
                     </Link>
                   ))}

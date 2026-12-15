@@ -95,7 +95,7 @@ export function SeedEditor({ seeding, byes, compact = false }: { seeding: Seedin
             const differs = fromStandings && fromStandings !== id;
             return (
               <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-2">
-                <label htmlFor={`seed-${i}`} className={cn("numeral text-right text-title-2", i < byes ? "text-ink" : "text-muted")}>
+                <label htmlFor={`seed-${i}`} className={cn("t-figure text-right text-rank", i < byes ? "text-ink" : "text-muted")}>
                   #{i + 1}
                 </label>
                 <div className="min-w-0">

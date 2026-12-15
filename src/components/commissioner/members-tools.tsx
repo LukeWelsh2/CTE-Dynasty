@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, KeyRound, Loader2, Mail, Pencil, Plus, RefreshCw, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
-import { Alert, buttonClass, TeamLogo, TeamName } from "@/components/ui/core";
+import { Check, Copy, KeyRound, Loader2, Mail, Pencil, Plus, RefreshCw, Settings2, Trash2, UserCog, UserMinus, UserPlus } from "lucide-react";
+import { Alert, buttonClass, ButtonCard, ButtonStack, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { ImageUpload } from "@/components/community/image-upload";
 import { useTeamLabel } from "@/components/ui/manager-names";
@@ -74,39 +74,14 @@ export function CopyButton({ text, label = "Copy", className, size = "sm" }: { t
  * shows it in a sheet with a Copy button. The clipboard write starts inside the tap (a ClipboardItem whose text is
  * still loading) so Safari allows it; if the browser refuses, the sheet's Copy button does it.
  */
-export function ResetLinkButton({
-  memberId,
-  name,
-  size = "xs",
-  className,
-  blocked,
-}: {
-  memberId: string;
-  name: string;
-  size?: "xs" | "sm";
-  className?: string;
-  /** why the server would refuse (worked out per row on the server): the button looks disabled and tapping it explains */
-  blocked?: string | null;
-}) {
+type ResetResult = { link: string; expiresLabel: string; copied: boolean };
+
+/** Creates a member's one-time reset link (the clipboard write starts inside the tap; see ResetLinkButton). */
+function useResetLink(memberId: string, name: string) {
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<{ link: string; expiresLabel: string; copied: boolean } | null>(null);
-  if (blocked) {
-    // aria-disabled rather than disabled, so a tap on a phone (no hover title) still says why
-    return (
-      <button
-        type="button"
-        aria-disabled="true"
-        className={buttonClass("secondary", size, cn("cursor-not-allowed opacity-50", className))}
-        onClick={() => toast.info(blocked)}
-        aria-label={`Password reset link for ${name} unavailable: ${blocked}`}
-        title={blocked}
-      >
-        <KeyRound size={13} /> Reset link
-      </button>
-    );
-  }
-  const run = async () => {
-    if (pending) return;
+  const [result, setResult] = useState<ResetResult | null>(null);
+  const run = async (): Promise<boolean> => {
+    if (pending) return false;
     setPending(true);
     const req = createResetLink({ memberId });
     let early: Promise<boolean> | null = null;
@@ -128,7 +103,7 @@ export function ResetLinkButton({
       const r = await req;
       if (!r.ok || !r.data) {
         toast.error(r.ok ? "Couldn't create the link." : r.error);
-        return;
+        return false;
       }
       let copied = early ? await early : false;
       if (!copied) {
@@ -139,57 +114,97 @@ export function ResetLinkButton({
       }
       setResult({ link: r.data.link, expiresLabel: r.data.expiresLabel, copied });
       if (copied) toast.success(`Reset link for ${name} copied`);
+      return true;
     } catch (e) {
       toast.error((e as Error).message);
+      return false;
     } finally {
       setPending(false);
     }
   };
+  return { pending, result, run, clear: () => setResult(null) };
+}
+
+/** The reset link sheet's body: who to send it to, the link and a Copy button. */
+function ResetLinkBody({ name, result }: { name: string; result: ResetResult }) {
+  return (
+    <div className="space-y-3 text-callout">
+      <p>
+        Text this link to <b>{name}</b>. It works once and expires {result.expiresLabel}. Their password doesn&apos;t change until they pick a new one.
+      </p>
+      <code className="block break-all rounded-tile bg-sunken px-3 py-2 font-mono text-footnote text-ink" data-testid="reset-link">
+        {result.link}
+      </code>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyButton text={result.link} label="Copy Link" />
+        <span className={cn("inline-flex items-center gap-1 text-footnote", result.copied ? "text-win" : "text-muted")}>
+          {result.copied ? (
+            <>
+              <Check size={13} aria-hidden /> Copied to your clipboard
+            </>
+          ) : (
+            "Tap Copy Link, then paste it in a text"
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ResetLinkButton({
+  memberId,
+  name,
+  size = "xs",
+  className,
+  blocked,
+}: {
+  memberId: string;
+  name: string;
+  size?: "xs" | "sm";
+  className?: string;
+  /** why the server would refuse (worked out per row on the server): the button looks disabled and tapping it explains */
+  blocked?: string | null;
+}) {
+  const { pending, result, run, clear } = useResetLink(memberId, name);
+  if (blocked) {
+    // aria-disabled rather than disabled, so a tap on a phone (no hover title) still says why
+    return (
+      <button
+        type="button"
+        aria-disabled="true"
+        className={buttonClass("secondary", size, cn("cursor-not-allowed opacity-50", className))}
+        onClick={() => toast.info(blocked)}
+        aria-label={`Password reset link for ${name} unavailable: ${blocked}`}
+        title={blocked}
+      >
+        <KeyRound size={13} /> Reset Link
+      </button>
+    );
+  }
   return (
     <>
       <button
         type="button"
         className={buttonClass("secondary", size, className)}
         disabled={pending}
-        onClick={run}
+        onClick={() => void run()}
         aria-label={`Copy password reset link for ${name}`}
         title="Copy a one-time password reset link to send them"
       >
-        {pending ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} />} Reset link
+        {pending ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} />} Reset Link
       </button>
       <Modal
         open={!!result}
-        onClose={() => setResult(null)}
-        title="Password reset link"
+        onClose={clear}
+        title="Password Reset Link"
         size="sm"
         footer={
-          <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} onClick={() => setResult(null)}>
+          <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")} onClick={clear}>
             Done
           </button>
         }
       >
-        {result && (
-          <div className="space-y-3 text-callout sm:text-sm">
-            <p>
-              Text this link to <b>{name}</b>. It works once and expires {result.expiresLabel}. Their password doesn&apos;t change until they pick a new one.
-            </p>
-            <code className="block break-all rounded-lg bg-sunken px-3 py-2 font-mono text-footnote text-ink" data-testid="reset-link">
-              {result.link}
-            </code>
-            <div className="flex flex-wrap items-center gap-2">
-              <CopyButton text={result.link} label="Copy link" />
-              <span className={cn("inline-flex items-center gap-1 text-footnote", result.copied ? "text-win" : "text-muted")}>
-                {result.copied ? (
-                  <>
-                    <Check size={13} aria-hidden /> Copied to your clipboard
-                  </>
-                ) : (
-                  "Tap Copy link, then paste it in a text"
-                )}
-              </span>
-            </div>
-          </div>
-        )}
+        {result && <ResetLinkBody name={name} result={result} />}
       </Modal>
     </>
   );
@@ -254,21 +269,21 @@ export function InviteForm({ openTeams, canInviteCo }: { openTeams: { id: string
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-10 items-center gap-2 text-callout sm:text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={send} onChange={(e) => setSend(e.target.checked)} disabled={!email} />
+        <label className="flex min-h-11 items-center gap-2 text-callout">
+          <input type="checkbox" className="h-4 w-4 accent-accent" checked={send} onChange={(e) => setSend(e.target.checked)} disabled={!email} />
           Email the invite link
         </label>
         <button type="submit" className={buttonClass("primary", "md", "w-full sm:w-auto")} disabled={pending}>
-          {pending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} Create invite
+          {pending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} Create Invite
         </button>
       </div>
-      {!openTeams.length && <p className="text-footnote text-amber-800 dark:text-amber-300">Every team has a manager. Invites only work once a team is unclaimed (use Replace on a team).</p>}
+      {!openTeams.length && <p className="text-footnote text-warn">Every team has a manager. Invites only work once a team is unclaimed (use Replace Manager on a team).</p>}
       {created && (
         <Alert tone="success">
           <div className="font-semibold">Invite {created.code} is ready</div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <code className="break-all rounded bg-panel px-1.5 py-0.5 text-footnote">{created.link}</code>
-            <CopyButton text={created.link} label="Copy link" />
+            <code className="break-all rounded bg-panel px-1.5 py-0.5 font-mono text-footnote">{created.link}</code>
+            <CopyButton text={created.link} label="Copy Link" />
           </div>
         </Alert>
       )}
@@ -304,7 +319,7 @@ export function LeagueCodeReset() {
       disabled={pending}
       onClick={() => window.confirm("Generate a new league code? The old code stops working immediately (personal invites are unaffected).") && run(() => resetLeagueInviteCode())}
     >
-      <RefreshCw size={12} className={pending ? "animate-spin" : undefined} /> New code
+      <RefreshCw size={12} className={pending ? "animate-spin" : undefined} /> New Code
     </button>
   );
 }
@@ -315,13 +330,13 @@ export function RoleSelect({ memberId, role, disabled }: { memberId: string; rol
   return (
     <select
       aria-label="Role"
-      className="input w-auto py-1 sm:text-xs"
+      className="input w-auto py-1"
       value={role}
       disabled={disabled || pending}
       onChange={(e) => run(() => changeMemberRole({ memberId, role: e.target.value as "MANAGER" | "CO_COMMISSIONER" }))}
     >
       <option value="MANAGER">Manager</option>
-      <option value="CO_COMMISSIONER">Co-commish</option>
+      <option value="CO_COMMISSIONER">Co-Commissioner</option>
     </select>
   );
 }
@@ -336,8 +351,9 @@ export function DuesToggle({ teamId, paid, teamName }: { teamId: string; paid: b
       disabled={pending}
       onClick={() => run(() => setDuesPaid({ teamId, paid: !paid }))}
       className={cn(
-        "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 text-footnote font-semibold uppercase tracking-[0.04em] ring-1 ring-inset sm:min-h-6",
-        paid ? "bg-green-500/10 text-green-700 ring-green-600/20 dark:bg-green-400/15 dark:text-green-300 dark:ring-green-400/20" : "bg-sunken text-muted ring-line hover:text-ink",
+        // a 32px pill (24 from sm) whose tap area grows to 44 (HIT_44)
+        "relative inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 font-voice text-label font-demi uppercase tracking-label ring-1 ring-inset after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] sm:min-h-6",
+        paid ? "bg-win/10 text-win ring-win/25" : "bg-sunken text-muted ring-line hover:text-ink",
       )}
     >
       {pending ? <Loader2 size={11} className="animate-spin" /> : paid ? <Check size={11} /> : null}
@@ -367,6 +383,7 @@ export function TeamActions({
   isSelf,
   size = "xs",
   className,
+  variant = "buttons",
 }: {
   team: TeamInfo;
   member: { id: string; name: string; role: string; /** why a reset link can't be created for them (null = it can) */ resetBlocked?: string | null } | null;
@@ -377,9 +394,12 @@ export function TeamActions({
   /** "sm" in the phone list (finger-sized), "xs" in the desktop table */
   size?: "xs" | "sm";
   className?: string;
+  /** "buttons": every action as a button (the phone rows); "sheet": one Manage button that opens them in a sheet (the
+   * desktop table, where a row of five buttons was cut off at 768) */
+  variant?: "buttons" | "sheet";
 }) {
   const { pending, run } = useAction();
-  const [modal, setModal] = useState<null | "edit" | "assign" | "replace">(null);
+  const [modal, setModal] = useState<null | "manage" | "edit" | "assign" | "replace" | "reset">(null);
   const [form, setForm] = useState({ name: team.name, abbrev: team.abbrev, primaryColor: team.primaryColor, secondaryColor: team.secondaryColor, division: team.division ?? "", motto: team.motto ?? "" });
   const [assignTo, setAssignTo] = useState(teamless[0]?.id ?? "");
   const [replace, setReplace] = useState({ email: "", removeFromLeague: true, sendEmail: true });
@@ -388,37 +408,85 @@ export function TeamActions({
   const [managerName, setManagerName] = useState(member?.name ?? "");
   // only a commissioner with full powers renames the commissioner (the server checks too)
   const canRename = !!member && (canFull || isSelf || member.role !== "COMMISSIONER");
+  // Assign hands the team to a member without one (a claimed team too: its manager stays without a team), so it
+  // shows only while such members exist
+  const canAssign = canFull && teamless.length > 0;
+  const canReplace = canFull && !protectedMember;
+  const canRemove = canFull && !!member && !protectedMember;
+  const reset = useResetLink(member?.id ?? "", member?.name ?? "");
+  const confirmRemove = () => !!member && window.confirm(`Remove ${member.name} from the league? ${team.name} becomes unowned (its roster, picks and history stay).`);
+  // a sub-sheet opened from the Manage sheet goes back to it
+  const back = variant === "sheet" ? { backLabel: "Manage", onBack: () => setModal("manage") } : {};
 
   return (
     <div className={cn("flex flex-wrap justify-end gap-1.5", className)}>
-      <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("edit")} aria-label={`Edit ${team.name}`}>
-        <Pencil size={13} /> Edit
-      </button>
-      {canFull && (
-        <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("assign")} disabled={!teamless.length} title={teamless.length ? "Give this team to a member without a team" : "No members without a team"}>
-          <UserCog size={13} /> Assign
+      {variant === "sheet" ? (
+        <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("manage")} aria-label={`Manage ${team.name}`}>
+          <Settings2 size={13} /> Manage
         </button>
+      ) : (
+        <>
+          <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("edit")} aria-label={`Edit ${team.name}`}>
+            <Pencil size={13} /> Edit
+          </button>
+          {canAssign && (
+            <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("assign")} title="Give this team to a member without a team">
+              <UserCog size={13} /> Assign
+            </button>
+          )}
+          {canReplace && (
+            <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("replace")}>
+              <UserPlus size={13} /> Replace
+            </button>
+          )}
+          {canFull && member && <ResetLinkButton memberId={member.id} name={member.name} size={size} blocked={member.resetBlocked} />}
+          {canRemove && (
+            <button type="button" className={buttonClass("ghost", size, "text-loss")} disabled={pending} onClick={() => confirmRemove() && run(() => removeMember({ memberId: member!.id }))}>
+              <UserMinus size={13} /> Remove
+            </button>
+          )}
+        </>
       )}
-      {canFull && !protectedMember && (
-        <button type="button" className={buttonClass("secondary", size)} onClick={() => setModal("replace")}>
-          <UserPlus size={13} /> Replace
-        </button>
-      )}
-      {canFull && member && <ResetLinkButton memberId={member.id} name={member.name} size={size} blocked={member.resetBlocked} />}
-      {canFull && member && !protectedMember && (
-        <button
-          type="button"
-          className={buttonClass("ghost", size, "text-loss")}
-          disabled={pending}
-          onClick={() => window.confirm(`Remove ${member.name} from the league? ${team.name} becomes unowned (its roster, picks and history stay).`) && run(() => removeMember({ memberId: member.id }))}
-        >
-          <UserMinus size={13} /> Remove
-        </button>
+
+      {variant === "sheet" && (
+        <Modal open={modal === "manage" || modal === "reset"} onClose={() => (setModal(null), reset.clear())} title={modal === "reset" ? "Password Reset Link" : <>Manage <TeamName team={team} wrap /></>} size="sm" {...(modal === "reset" ? { backLabel: "Manage", onBack: () => (reset.clear(), setModal("manage")) } : {})}>
+          {modal === "reset" && reset.result && member ? (
+            <ResetLinkBody name={member.name} result={reset.result} />
+          ) : (
+            <ButtonStack>
+              <ButtonCard icon={<Pencil size={18} />} title="Edit Team" subtitle={member ? "Name, logo, colours, division, motto and the manager's name" : "Name, logo, colours, division and motto"} onClick={() => setModal("edit")} />
+              {canAssign && <ButtonCard icon={<UserCog size={18} />} title="Assign to a Member" subtitle="Give this team to a member without a team" onClick={() => setModal("assign")} />}
+              {canReplace && <ButtonCard icon={<UserPlus size={18} />} title="Replace Manager" subtitle="The team waits for a new manager with a fresh invite" onClick={() => setModal("replace")} />}
+              {canFull && member && (
+                <ButtonCard
+                  icon={reset.pending ? <Loader2 size={18} className="animate-spin" /> : <KeyRound size={18} />}
+                  title="Password Reset Link"
+                  subtitle={member.resetBlocked ?? `A one-time link to send ${member.name}`}
+                  onClick={() => {
+                    if (member.resetBlocked) return void toast.info(member.resetBlocked);
+                    // started inside the tap so the clipboard write is allowed
+                    void reset.run().then((ok) => ok && setModal("reset"));
+                  }}
+                />
+              )}
+              {canRemove && (
+                <ButtonCard
+                  danger
+                  icon={<UserMinus size={18} />}
+                  title="Remove Manager"
+                  subtitle={`${team.name} becomes unowned; its roster, picks and history stay`}
+                  onClick={() => confirmRemove() && run(() => removeMember({ memberId: member!.id }), () => setModal(null))}
+                />
+              )}
+            </ButtonStack>
+          )}
+        </Modal>
       )}
 
       <Modal
         open={modal === "edit"}
         onClose={() => setModal(null)}
+        {...back}
         title={
           <>
             Edit <TeamName team={team} wrap />
@@ -426,12 +494,12 @@ export function TeamActions({
         }
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setModal(null)}>
+            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4")} onClick={() => setModal(null)}>
               Cancel
             </button>
             <button
               type="button"
-              className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")}
+              className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")}
               disabled={pending}
               onClick={() =>
                 run(async () => {
@@ -512,6 +580,7 @@ export function TeamActions({
       <Modal
         open={modal === "assign"}
         onClose={() => setModal(null)}
+        {...back}
         title={
           <>
             Assign <TeamName team={team} wrap />
@@ -520,11 +589,11 @@ export function TeamActions({
         size="sm"
         footer={
           <>
-            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setModal(null)}>
+            <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4")} onClick={() => setModal(null)}>
               Cancel
             </button>
-            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} disabled={pending || !assignTo} onClick={() => run(() => assignTeamOwner({ teamId: team.id, memberId: assignTo }), () => setModal(null))}>
-              Assign team
+            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")} disabled={pending || !assignTo} onClick={() => run(() => assignTeamOwner({ teamId: team.id, memberId: assignTo }), () => setModal(null))}>
+              Assign Team
             </button>
           </>
         }
@@ -548,20 +617,21 @@ export function TeamActions({
           setModal(null);
           setInviteLink(null);
         }}
-        title={`Replace ${team.name}'s manager`}
+        {...back}
+        title={`Replace ${team.name}'s Manager`}
         footer={
           inviteLink ? (
-            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")} onClick={() => (setModal(null), setInviteLink(null))}>
+            <button type="button" className={buttonClass("primary", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")} onClick={() => (setModal(null), setInviteLink(null))}>
               Done
             </button>
           ) : (
             <>
-              <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4 sm:text-sm")} onClick={() => setModal(null)}>
+              <button type="button" className={buttonClass("secondary", "lg", "sm:h-9 sm:px-4")} onClick={() => setModal(null)}>
                 Cancel
               </button>
               <button
                 type="button"
-                className={buttonClass("danger", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4 sm:text-sm")}
+                className={buttonClass("danger", "lg", "flex-1 sm:h-9 sm:flex-none sm:px-4")}
                 disabled={pending}
                 onClick={() =>
                   run(
@@ -570,22 +640,22 @@ export function TeamActions({
                   )
                 }
               >
-                {pending && <Loader2 size={13} className="animate-spin" />} Orphan team &amp; create invite
+                {pending && <Loader2 size={13} className="animate-spin" />} Orphan Team &amp; Create Invite
               </button>
             </>
           )
         }
       >
         {inviteLink ? (
-          <div className="space-y-2 text-sm">
+          <div className="space-y-2 text-callout">
             <p>{team.name} is unowned and waiting for its new manager. Share this link:</p>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all rounded bg-sunken px-1.5 py-0.5 text-footnote">{inviteLink}</code>
-              <CopyButton text={inviteLink} label="Copy link" />
+              <code className="break-all rounded bg-sunken px-1.5 py-0.5 font-mono text-footnote">{inviteLink}</code>
+              <CopyButton text={inviteLink} label="Copy Link" />
             </div>
           </div>
         ) : (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-callout">
             <p className="text-muted">
               {member ? `${member.name} will no longer manage ${team.name}.` : `${team.name} has no manager.`} The roster, contracts, picks and history stay with the team. A new invite (valid 14 days) is pre-assigned to this team.
             </p>
@@ -595,12 +665,12 @@ export function TeamActions({
             </label>
             {member && (
               <label className="flex min-h-10 items-start gap-2 py-1">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" checked={replace.removeFromLeague} onChange={(e) => setReplace({ ...replace, removeFromLeague: e.target.checked })} />
+                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={replace.removeFromLeague} onChange={(e) => setReplace({ ...replace, removeFromLeague: e.target.checked })} />
                 Remove {member.name} from the league (otherwise they stay as a member without a team)
               </label>
             )}
             <label className="flex min-h-10 items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 shrink-0 accent-brand-600" checked={replace.sendEmail} disabled={!replace.email} onChange={(e) => setReplace({ ...replace, sendEmail: e.target.checked })} />
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={replace.sendEmail} disabled={!replace.email} onChange={(e) => setReplace({ ...replace, sendEmail: e.target.checked })} />
               Email the invite
             </label>
           </div>
@@ -627,11 +697,11 @@ export function AddTeamForm() {
         <input className="input py-1.5" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Expansion team" />
       </label>
       <label className="block w-24">
-        <span className="label">Abbrev</span>
+        <span className="label">Abbreviation</span>
         <input className="input py-1.5 uppercase" value={abbrev} maxLength={4} onChange={(e) => setAbbrev(e.target.value.toUpperCase())} />
       </label>
       <button type="submit" className={buttonClass("secondary", "md")} disabled={pending || name.trim().length < 2 || abbrev.length < 2}>
-        {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add team
+        {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add Team
       </button>
     </form>
   );

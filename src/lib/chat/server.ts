@@ -20,6 +20,7 @@ import {
   type ChatMessageDTO,
   type ReplyPreview,
 } from "@/lib/chat/format";
+import { fmtBudget } from "@/lib/ui/words";
 
 export const DEFAULT_CHANNEL_ORDER = DEFAULT_CHANNELS.map((c) => c.slug);
 
@@ -202,7 +203,7 @@ async function buildCards(rows: MessageRow[]): Promise<Map<string, ChatCard>> {
             .map((a) => ({
               kind: a.type,
               player: a.player ?? null,
-              label: a.type === "PLAYER" ? a.player?.fullName ?? a.label ?? "Player" : a.type === "FAAB" ? `$${a.faabAmount ?? 0} FAB` : a.label ?? "Draft pick",
+              label: a.type === "PLAYER" ? a.player?.fullName ?? a.label ?? "Player" : a.type === "FAAB" ? fmtBudget(a.faabAmount ?? 0) : a.label ?? "Draft pick",
               pickTeam: a.pick ? { id: a.pick.originalTeamId, name: a.pick.originalTeam.name } : null,
             })),
         })),

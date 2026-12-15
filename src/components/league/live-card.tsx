@@ -1,14 +1,15 @@
 "use client";
-// The League hub's two live button cards: Message Board (unread posts, with the last post as its second line — the
-// chat preview Home used to show) and Notifications (unread). Both counts move with the top bar's: they share
-// useChatUnread / useUnreadNotifications (src/components/layout/live-counts.ts), so a new post, a new notification or
-// a "Mark All Read" anywhere on the page updates the card without a reload. The last-post line follows the main board
-// live too (chat.message / chat.edit / chat.delete on chat:<general>), as Home's chat preview did.
-// HubLiveRefresh re-renders the hub when a commissioner announcement arrives, so League Notes shows it at once.
+// The League hub's live button card: Message Board (unread posts, with the last post as its second line — the chat
+// preview Home used to show; from md only, since phones have the top bar's chat circle, I-052). Its count moves with
+// the top bar's: it shares useChatUnread (src/components/layout/live-counts.ts), so a new post or a "Mark All Read"
+// anywhere on the page updates the card without a reload. The last-post line follows the main board live too
+// (chat.message / chat.edit / chat.delete on chat:<general>), as Home's chat preview did. Notifications have one home,
+// the bell (I-052). HubLiveRefresh re-renders the hub when a commissioner announcement arrives, so League Notes shows
+// it at once.
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ButtonCard } from "@/components/ui/core";
-import { useChatUnread, useUnreadNotifications } from "@/components/layout/live-counts";
+import { useChatUnread } from "@/components/layout/live-counts";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { previewText } from "@/components/home/logic";
 
@@ -38,6 +39,7 @@ export function MessageBoardCard({
   generalId,
   names,
   last,
+  className,
 }: {
   userId: string;
   initialUnread: number;
@@ -48,6 +50,7 @@ export function MessageBoardCard({
   names: Record<string, string>;
   /** the last post on the main board: "Name: words…" */
   last: string | null;
+  className?: string;
 }) {
   const unread = useChatUnread(userId, initialUnread, channelIds);
   // the newest post seen live; fresh server props (router.refresh) replace it
@@ -70,7 +73,7 @@ export function MessageBoardCard({
     }
   });
   const line = live?.text ?? last;
-  return <ButtonCard href="/chat" title="Message Board" subtitle={line ?? undefined} detail={<UnreadBadge count={unread} what={unread === 1 ? "post" : "posts"} />} />;
+  return <ButtonCard href="/chat" title="Message Board" subtitle={line ?? undefined} detail={<UnreadBadge count={unread} what={unread === 1 ? "post" : "posts"} />} className={className} />;
 }
 
 /**
@@ -100,9 +103,4 @@ export function HubLiveRefresh({ userId, generalId }: { userId: string; generalI
     }, 600);
   });
   return null;
-}
-
-export function NotificationsCard({ userId, initialUnread }: { userId: string; initialUnread: number }) {
-  const [unread] = useUnreadNotifications(userId, initialUnread);
-  return <ButtonCard href="/notifications" title="Notifications" detail={<UnreadBadge count={unread} what={unread === 1 ? "notification" : "notifications"} />} />;
 }

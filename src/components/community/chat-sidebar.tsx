@@ -1,19 +1,21 @@
 "use client";
-// Channel list (public channels + direct messages with unread counts) and the "new direct message" picker.
+// Channel list (public channels + direct messages with unread counts) and the "new direct message" picker. The list
+// has two forms: the desktop sidebar (from md) and, on phones, the channel sheet the top bar's "# General ▾" title
+// button opens (I-098): New Message first, then each channel with its unread count and its topic as the sub-line.
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Check, Hash, Loader2, Megaphone, Plus, Search } from "lucide-react";
+import { Bell, Check, Hash, Loader2, Megaphone, Plus, Search, SquarePen } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { Avatar, Button, TeamLogo } from "@/components/ui/core";
+import { Avatar, Button } from "@/components/ui/core";
 import type { ChannelSummary, ChatMember } from "@/lib/chat/format";
 import { cn } from "@/lib/utils";
 
 function UnreadBadge({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="numeral ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1.5 text-badge font-bold text-white">
+    <span className="numeral ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-live px-1.5 text-count text-white">
       {n > 99 ? "99+" : n}
     </span>
   );
@@ -26,6 +28,7 @@ export function ChannelList({
   members,
   onNewDm,
   onNavigate,
+  sheet,
 }: {
   channels: ChannelSummary[];
   activeId: string;
@@ -33,11 +36,18 @@ export function ChannelList({
   members: Map<string, ChatMember>;
   onNewDm: () => void;
   onNavigate?: () => void;
+  /** the phone channel sheet: New Message first, two-line rows (the topic under each name) */
+  sheet?: boolean;
 }) {
   const pub = channels.filter((c) => c.type !== "DM");
   const dms = channels.filter((c) => c.type === "DM");
+  const dmSub = (c: ChannelSummary) => {
+    const others = c.memberIds.filter((id) => id !== meId);
+    return others.length > 1 ? `Group · ${others.length} managers` : (members.get(others[0] ?? "")?.team?.name ?? "Private");
+  };
   const item = (c: ChannelSummary, icon: React.ReactNode) => {
     const active = c.id === activeId;
+    const sub = sheet ? (c.type === "DM" ? dmSub(c) : c.topic) : null;
     return (
       <Link
         key={c.id}
@@ -45,20 +55,34 @@ export function ChannelList({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-h-11 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-callout md:min-h-9 md:text-sm",
-          active ? "bg-brand-600/[0.08] font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "text-ink hover:bg-sunken",
-          !active && c.unread > 0 && "font-semibold",
+          "flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-callout",
+          sheet ? "min-h-14" : "min-h-11 md:min-h-9",
+          active ? "bg-brand-600/[0.08] font-bold text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "text-ink hover:bg-sunken",
+          !active && c.unread > 0 && "font-bold",
         )}
       >
         {icon}
-        <span className="min-w-0 flex-1 truncate">{c.name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{c.name}</span>
+          {sub && <span className="block truncate text-footnote font-normal text-muted">{sub}</span>}
+        </span>
         {!active && <UnreadBadge n={c.unread} />}
       </Link>
     );
   };
   return (
     <nav aria-label="Chat channels" className="flex h-full flex-col">
-      <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-2">
+      <div className={cn("flex-1 space-y-4 overflow-y-auto overscroll-contain", sheet ? "py-1" : "p-2")}>
+        {sheet && (
+          <button
+            type="button"
+            onClick={onNewDm}
+            className="flex min-h-12 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-button text-accent hover:bg-sunken"
+          >
+            <SquarePen size={17} className="shrink-0" aria-hidden />
+            New Message
+          </button>
+        )}
         <div>
           <div className="eyebrow px-2.5 pb-1 pt-1">Channels</div>
           <div className="space-y-0.5">
@@ -70,53 +94,57 @@ export function ChannelList({
             )}
           </div>
         </div>
-        <div>
-          <div className="flex items-center justify-between pb-0.5 pl-2.5">
-            <span className="eyebrow">Direct messages</span>
-            <button
-              type="button"
-              onClick={onNewDm}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-brand-600 hover:bg-sunken md:h-8 md:w-8 dark:text-brand-400"
-              aria-label="New direct message"
-              title="New direct message"
-            >
-              <Plus size={18} />
-            </button>
-          </div>
-          {dms.length === 0 ? (
-            <button
-              type="button"
-              onClick={onNewDm}
-              className="flex min-h-11 w-full items-center gap-2 rounded-control px-2.5 text-left text-headline text-brand-600 hover:bg-sunken md:text-sm dark:text-brand-400"
-            >
-              <Plus size={16} /> New message
-            </button>
-          ) : (
-            <div className="space-y-0.5">
-              {dms.map((c) => {
-                const others = c.memberIds.filter((id) => id !== meId);
-                const first = members.get(others[0] ?? "");
-                return item(
-                  c,
-                  others.length > 1 ? (
-                    <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-badge font-bold text-muted ring-1 ring-line">
-                      {others.length}
-                    </span>
-                  ) : (
-                    <Avatar name={first?.displayName ?? c.name} src={first?.avatarUrl} size={24} />
-                  ),
-                );
-              })}
+        {(!sheet || dms.length > 0) && (
+          <div>
+            <div className="flex min-h-10 items-center justify-between pl-2.5">
+              <span className="eyebrow">Direct Messages</span>
+              {!sheet && (
+                <button
+                  type="button"
+                  onClick={onNewDm}
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-accent hover:bg-sunken md:h-8 md:w-8"
+                  aria-label="New Direct Message"
+                  title="New Direct Message"
+                >
+                  <Plus size={18} />
+                </button>
+              )}
             </div>
-          )}
-        </div>
+            {dms.length === 0 ? (
+              <button
+                type="button"
+                onClick={onNewDm}
+                className="flex min-h-11 w-full items-center gap-2 rounded-control px-2.5 text-left text-callout font-bold text-accent hover:bg-sunken"
+              >
+                <Plus size={16} /> New Message
+              </button>
+            ) : (
+              <div className="space-y-0.5">
+                {dms.map((c) => {
+                  const others = c.memberIds.filter((id) => id !== meId);
+                  const first = members.get(others[0] ?? "");
+                  return item(
+                    c,
+                    others.length > 1 ? (
+                      <span className="numeral flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sunken text-footnote font-bold text-muted ring-1 ring-line">
+                        {others.length}
+                      </span>
+                    ) : (
+                      <Avatar name={first?.displayName ?? c.name} src={first?.avatarUrl} size={24} />
+                    ),
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <Link
         href="/settings/notifications"
         onClick={onNavigate}
         className="flex min-h-12 items-center gap-2 border-t border-line/70 px-4 text-footnote font-medium text-muted hover:text-ink"
       >
-        <Bell size={15} /> Mention &amp; DM alerts
+        <Bell size={15} /> Mention &amp; DM Alerts
       </Link>
     </nav>
   );
@@ -157,7 +185,7 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
     <Modal
       open={open}
       onClose={onClose}
-      title="New direct message"
+      title="New Direct Message"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -165,7 +193,7 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
           </Button>
           <Button disabled={!picked.length || busy} onClick={() => void start()}>
             {busy && <Loader2 size={14} className="animate-spin" />}
-            {picked.length > 1 ? `Start group chat (${picked.length})` : "Start chat"}
+            {picked.length > 1 ? `Start Group Chat (${picked.length})` : "Start Chat"}
           </Button>
         </>
       }
@@ -192,11 +220,9 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
               >
                 <Avatar name={m.displayName} src={m.avatarUrl} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-headline sm:text-sm">{m.displayName}</span>
+                  <span className="block truncate text-headline">{m.displayName}</span>
                   {m.team && (
-                    <span className="flex items-center gap-1 truncate text-footnote text-muted">
-                      <TeamLogo team={m.team} size={14} /> {m.team.name}
-                    </span>
+                    <span className="block truncate text-footnote text-muted">{m.team.name}</span>
                   )}
                 </span>
                 <span
@@ -211,7 +237,7 @@ export function NewDmModal({ open, onClose, members, meId }: { open: boolean; on
             </li>
           );
         })}
-        {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No managers match “{q}”.</li>}
+        {list.length === 0 && <li className="px-3 py-6 text-center text-callout text-muted">No managers match “{q}”.</li>}
       </ul>
     </Modal>
   );

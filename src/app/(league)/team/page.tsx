@@ -1,6 +1,7 @@
 // The Roster tab (/team) — the prototype's landing tab (docs/DESIGN.md §6.2): the team header (disc, name ▾ → Teams
-// sheet, manager · record · place, cap room · waiver budget), quick tiles (Add · Trades · Waivers · News · More), the
-// week row (Week ▾ · View ▾ · Optimize), the lineup alert, Starters / Bench / Reserves and the lock-rule footnote.
+// sheet, manager · record · place, cap room · waiver budget), quick tiles (Contracts · Trades · Waivers · News · More;
+// in the header row from lg), the week row (Week ▾ · View ▾ · Optimize), the lineup alert (the top problem, "+N More"),
+// Starters / Bench / Reserves with the width-tier columns and the lock-rule footnote.
 // ?week=N picks the week (old /team?week= links keep working); ?team=<id> is commissioner mode (staged Save).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -48,7 +49,7 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
   const requested = Number.parseInt(sp.week ?? "", 10);
   const week = clamp(Number.isFinite(requested) ? requested : ctx.week, 1, maxWeek);
   const [data, sheets] = await Promise.all([
-    loadTeamPage(ctx, resolved.teamId, week, { manage: true, commishEdit: resolved.commishEdit }),
+    loadTeamPage(ctx, resolved.teamId, week, { manage: true, commishEdit: resolved.commishEdit, win: true }),
     loadRosterSheets(ctx, resolved.teamId),
   ]);
   const teamQuery: Record<string, string> = resolved.commishEdit ? { team: resolved.teamId } : {};
@@ -67,7 +68,7 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
         commishNote={
           resolved.commishEdit ? (
             <>
-              Commissioner mode: you&apos;re editing <TeamName team={header.team} wrap />
+              You&apos;re editing <TeamName team={header.team} wrap />
               &apos;s lineup and roster. Lineup changes save when you tap Save, and every change is logged.
             </>
           ) : undefined
@@ -93,6 +94,7 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
         deadCap={data.deadCap}
         weekNav={{ basePath: "/team", week, currentWeek: ctx.week, maxWeek, extraQuery: teamQuery }}
         capChips={cap ? { roomNow: cap.space, nextSeason: next ? capForSeason(settings, 1) - next.committed : null } : null}
+        win={data.win}
       />
     </RosterViewProvider>
   );

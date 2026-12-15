@@ -6,11 +6,11 @@
 // player reads the same on Research, Moves, the search sheet and the card. Build the word with `ownerWord()` /
 // `ownerWordFor()` (@/lib/players/logic, @/lib/players/context) or take `PlayerRowData.owner`.
 //
-//   <OwnerWordText word={w} />          line 2 of a row: "· AAA YOU" (your team by its code), "· Team B",
+//   <OwnerWordText word={w} />          line 2 of a row: "· YOU" (your team: the tag alone), "· Team B",
 //                                       "· Waivers · Clears Sat", "· Locked", "· Free agent". It fills the rest of the
 //                                       line and takes the short form ("· BBB", "· Clears Sat", "· FA") whenever the
-//                                       full one would be cut; `short` forces it. The YOU tag never truncates: when
-//                                       "· AAA YOU" would be cut, the code gives way ("· YOU", then "YOU").
+//                                       full one would be cut; `short` forces it. The YOU tag never truncates.
+//   <OwnerWordList>…</OwnerWordList>    around a list: one form for every row (the full words only while all fit).
 //   <OwnerLead word={w} />              the 36px lead of an owner-lead list (Stats, Trends, ADP, the search sheet):
 //                                       "YOU" in our blue or the team code in grey caps; nothing for a free agent
 //                                       (the ⊕ from player-actions' AcquireLead goes there instead).
@@ -21,7 +21,7 @@ import { teamLabel } from "@/lib/manager-label";
 import type { OwnerWord } from "@/lib/players/logic";
 import { cn } from "@/lib/utils";
 
-export { OwnerWordText } from "./owner-word-text";
+export { OwnerWordList, OwnerWordText } from "./owner-word-text";
 
 /** The lead column of an owner-lead list: YOU (our blue) or the owning team's code (grey caps; the tooltip names the
  *  team with its manager's first name: "Avery - Gridiron Gang"). */
@@ -30,7 +30,7 @@ export function OwnerLead({ word, className }: { word: OwnerWord; className?: st
   return (
     <span
       title={teamLabel(word.text, word.manager)}
-      className={cn("flex h-[46px] w-9 items-center justify-center font-label text-label uppercase", word.you ? "text-brand-600 dark:text-brand-400" : "text-muted", className)}
+      className={cn("t-label flex h-[46px] w-9 items-center justify-center", word.you ? "text-accent" : "text-muted", className)}
     >
       {word.you ? "You" : word.short}
     </span>

@@ -47,7 +47,7 @@ export function SettingsHistory({
 }) {
   if (!rows.length)
     return (
-      <EmptyState title="No saved changes yet" icon={<History size={28} />}>
+      <EmptyState title="No Saved Changes Yet" icon={<History size={28} />}>
         The league is still on its original settings (version {currentVersion}). Every save from this page is recorded here with a full snapshot you can revert to.
       </EmptyState>
     );
@@ -69,8 +69,12 @@ export function SettingsHistory({
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-3.5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-title-2 font-bold leading-6 tracking-[-0.01em] text-ink">Version {r.version}</h2>
-                    {isCurrent && <Badge tone="green">Current</Badge>}
+                    <h2 className="t-head text-ink">Version {r.version}</h2>
+                    {isCurrent && (
+                      <Badge variant="status" tone="accent">
+                        Current
+                      </Badge>
+                    )}
                     {sections.map((s) => (
                       <Badge key={s} tone="neutral">
                         {SECTION_LABELS[s as SettingsSection] ?? s}
@@ -99,14 +103,14 @@ export function SettingsHistory({
                     variant="secondary"
                     size="sm"
                   >
-                    Revert to v{r.version}
+                    Revert to Version {r.version}
                   </ActionButton>
                 )}
               </div>
               <div className="px-4 pb-3.5 pt-2">
-                {r.note && <p className="mb-1.5 text-post italic text-ink sm:text-sm">“{r.note}”</p>}
+                {r.note && <p className="mb-1.5 text-post italic text-ink">“{r.note}”</p>}
                 {!raw.length && <p className="text-footnote text-muted">Snapshot of every setting at this version.</p>}
-                <ul className="space-y-1 text-callout leading-snug sm:text-footnote">
+                <ul className="space-y-1 text-callout leading-snug">
                   {grouped.slice(0, 12).map((c, i) => (
                     <li key={i} className="break-words text-muted">
                       <TeamMentions text={describeChange(c, lookups)} teams={teams} nameClassName="font-medium" />
@@ -114,8 +118,8 @@ export function SettingsHistory({
                   ))}
                 </ul>
                 {grouped.length > 12 && (
-                  <details className="mt-1 text-callout leading-snug sm:text-footnote">
-                    <summary className="inline-flex min-h-10 cursor-pointer items-center text-footnote font-semibold text-brand-600 dark:text-brand-400">Show {grouped.length - 12} more</summary>
+                  <details className="mt-1 text-callout leading-snug">
+                    <summary className="inline-flex min-h-11 cursor-pointer items-center text-footnote font-semibold text-accent">Show {grouped.length - 12} More</summary>
                     <ul className="space-y-1">
                       {grouped.slice(12).map((c, i) => (
                         <li key={i} className="break-words text-muted">
@@ -130,16 +134,16 @@ export function SettingsHistory({
           );
         })}
       </ol>
-      <div className="flex justify-between text-callout sm:text-sm">
+      <div className="flex justify-between text-callout">
         {page > 1 ? (
-          <Link className="link inline-flex min-h-10 items-center" href={`/commissioner/settings?tab=history&page=${page - 1}`}>
+          <Link className="link inline-flex min-h-11 items-center" href={`/commissioner/settings?tab=history&page=${page - 1}`}>
             ← Newer
           </Link>
         ) : (
           <span />
         )}
         {hasMore && (
-          <Link className="link inline-flex min-h-10 items-center" href={`/commissioner/settings?tab=history&page=${page + 1}`}>
+          <Link className="link inline-flex min-h-11 items-center" href={`/commissioner/settings?tab=history&page=${page + 1}`}>
             Older →
           </Link>
         )}

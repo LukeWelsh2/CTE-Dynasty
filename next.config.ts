@@ -32,7 +32,11 @@ const nextConfig: NextConfig = {
       { source: "/players/rankings", destination: "/research/rankings", permanent: false },
       { source: "/players/trends", destination: "/research/trends", permanent: false },
       { source: "/players/depth-charts", destination: "/research/depth-charts", permanent: false },
-      { source: "/players/inactives", destination: "/research/injuries?view=inactives", permanent: false },
+      // Injuries is one view (I-050): the old Inactives view is its Group By Game ("Out & Questionable" in the menus)
+      { source: "/players/inactives", destination: "/research/injuries?by=game", permanent: false },
+      // …and an old ?view=inactives address opens it too (`missing: by` keeps the appended query from matching again;
+      // the page drops the leftover `view`)
+      { source: "/research/injuries", has: [{ type: "query", key: "view", value: "inactives" }], missing: [{ type: "query", key: "by" }], destination: "/research/injuries?by=game", permanent: false },
       // the acquire views (status=available|fa|waivers, any case) are Moves › Waivers; every other /players query is
       // Research › Stats (e.g. status=team:<id>, even when the id contains "fa")
       { source: "/players", has: [{ type: "query", key: "status", value: ACQUIRE_STATUS_PATTERN }], destination: "/moves?seg=waivers", permanent: false },

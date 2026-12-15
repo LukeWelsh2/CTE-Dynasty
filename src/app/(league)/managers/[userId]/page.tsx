@@ -1,9 +1,11 @@
 // Manager profile + in-depth stats. Main question: "Who is this manager and how good are they?"
-// Summary: season record · points for · all-time record · titles. A chip row jumps to each section. Primary: this
-// season (weekly scoring vs the league average, high / low / all-play / luck). Secondary (cut down, details behind a
-// tap): lineup efficiency (week by week collapsed), head-to-head (5 + more; phones expand a row for PF / PA /
-// playoffs / streak / last meeting), season by season, best and worst weeks, moves and trades, salary by position.
-// Rail: about, team, all-time. Every section is a grey section bar over flat rows (design system v4).
+// Summary: season record · points for · all-time record (only once there is more than one season: I-096) · titles.
+// A chip row jumps to each section. Primary: this season (weekly scoring vs the league average, against / win % /
+// all-play / luck; the high and low weeks live in Best and Worst Weeks). Secondary (cut down, details behind a tap):
+// lineup efficiency (week by week collapsed), head-to-head (5 + more; phones expand a row for PF / PA / playoffs /
+// streak / last meeting), season by season, best and worst weeks, moves and trades (all-time totals), salary by
+// position. Rail: about, team, all-time. Every section is a ruled section head over flat rows. While the manager has
+// one season, the record shows once (the KPI). An open team reads as its name with an OPEN TEAM tag (I-173).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,6 +27,7 @@ import {
   Meter,
   MoreLink,
   NflLogo,
+  PageFrame,
   PageHeader,
   RankBar,
   RankList,
@@ -39,11 +42,12 @@ import {
 import { Icon } from "@/components/ui/icons";
 import { ShowMore } from "@/components/ui/client";
 import { PosPill, YouTag } from "@/components/ui/fantasy";
-import { DiscRow, ExpandRow, ManagerChip, ManagerName, NumCol, ResultPill, SectionNav, fmtRecord, pct3, signed } from "@/components/community/bits";
+import { DiscRow, ExpandRow, ManagerChip, ManagerName, NumCol, ResultPill, SectionNav, pct3, signed } from "@/components/community/bits";
+import { FallbackImg } from "@/components/ui/league-mark";
 import { RichText } from "@/components/community/rich-text";
 import { DmButton } from "@/components/community/dm-button";
 import { WeeklyScoresChart } from "@/components/community/manager-charts";
-import { cn, fmtMoney, fmtPct, fmtPts, ordinal } from "@/lib/utils";
+import { cn, fmtMoney, fmtPct, fmtPts, ordinal, record } from "@/lib/utils";
 
 export async function generateMetadata({ params }: { params: Promise<{ userId: string }> }): Promise<Metadata> {
   const { userId } = await params;
@@ -124,14 +128,17 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
 
   const FLAT = "[&>li+li]:border-t [&>li+li]:border-line";
   const fab = settings.waivers.type === "FAB";
+  // one season so far: the all-time numbers are this season's, so the record shows once (the KPI)
+  const oneSeason = stats.finishes.length <= 1;
+  const moveTotal = stats.moves.adds + stats.moves.waivers + stats.moves.drops + stats.moves.trades;
+  const inSeason = (n: number) => (oneSeason ? undefined : `${n} in ${season}`);
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <PageFrame>
       {/* ── Identity ── */}
       {p?.coverUrl && (
-        // the manager's own cover photo (user content), kept as a thin band
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={p.coverUrl} alt="" className="mb-4 h-24 w-full rounded-card object-cover sm:h-32" />
+        // the manager's own cover photo (user content), kept as a thin band; a lost upload shows nothing
+        <FallbackImg src={p.coverUrl} alt="" className="mb-4 h-24 w-full rounded-card object-cover sm:h-32" fallback={null} />
       )}
       <div className="flex items-center gap-4">
         <Avatar name={name} src={user.avatarUrl} size={64} />
@@ -178,8 +185,8 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
         className="mt-6"
         items={[
           {
-            label: `${season}`,
-            value: s ? fmtRecord(s.wins, s.losses, s.ties) : "—",
+            label: oneSeason ? "Record" : `${season}`,
+            value: s ? record(s.wins, s.losses, s.ties) : "—",
             sub: s && played ? `${ordinal(s.rank)} of ${history.teams.length}` : "No games yet",
             title: s && played ? `${season} record · ${ordinal(s.rank)} of ${history.teams.length}${s.streak ? ` · streak ${s.streak}` : ""}` : undefined,
           },
@@ -189,12 +196,16 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
             sub: played ? `${fmtPts(stats.current.avgPf, 1)}/wk` : undefined,
             title: played ? `Points for this season: ${fmtPts(stats.current.pf, 1)}` : undefined,
           },
-          {
-            label: "All-Time",
-            value: fmtRecord(stats.allTime.regular.wins, stats.allTime.regular.losses, stats.allTime.regular.ties),
-            sub: pct3(stats.allTime.regular.pct),
-            title: "All-time regular-season record",
-          },
+          ...(oneSeason
+            ? []
+            : [
+                {
+                  label: "All-Time",
+                  value: record(stats.allTime.regular.wins, stats.allTime.regular.losses, stats.allTime.regular.ties),
+                  sub: pct3(stats.allTime.regular.pct),
+                  title: "All-time regular-season record",
+                },
+              ]),
           {
             label: "Titles",
             value: (
@@ -232,17 +243,16 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
             {weekly.length ? (
               <div className="pt-3">
                 <WeeklyScoresChart data={weekly} teamLabel={team?.name ?? name} />
+                {/* the high and low weeks are Best and Worst Weeks' first rows */}
                 <StatGrid
-                  className="mt-4 sm:grid-cols-3"
+                  className="mt-4 sm:grid-cols-4"
                   cols={2}
                   items={[
-                    { label: "High", value: stats.current.high ? fmtPts(stats.current.high.pf) : "—", sub: stats.current.high ? gameWeekLabel(stats.current.high) : undefined },
-                    { label: "Low", value: stats.current.low ? fmtPts(stats.current.low.pf) : "—", sub: stats.current.low ? gameWeekLabel(stats.current.low) : undefined },
                     { label: "Against", value: fmtPts(stats.current.pa, 1), sub: `${fmtPts(stats.current.avgPa, 1)} / wk` },
-                    { label: "Win %", value: pct3(stats.current.pct), sub: `${fmtRecord(stats.current.wins, stats.current.losses, stats.current.ties)} H2H${s?.streak ? ` · ${s.streak}` : ""}` },
+                    { label: "Win %", value: pct3(stats.current.pct), sub: s?.streak ? `Streak ${s.streak}` : "Head-to-head" },
                     {
                       label: "All-Play",
-                      value: stats.allPlayRow ? fmtRecord(stats.allPlayRow.wins, stats.allPlayRow.losses, stats.allPlayRow.ties) : "—",
+                      value: stats.allPlayRow ? record(stats.allPlayRow.wins, stats.allPlayRow.losses, stats.allPlayRow.ties) : "—",
                       sub: stats.allPlayRow ? `${pct3(stats.allPlayRow.pct)} · ${stats.allPlayRow.expectedWins.toFixed(1)} exp. wins` : undefined,
                     },
                     {
@@ -351,9 +361,10 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                             <Avatar name={r.opp.name} src={r.opp.avatarUrl} size={40} />
                             <span className="min-w-0 flex-1">
                               <ManagerName m={r.opp} className="block truncate text-subhead font-bold text-ink" />
-                              {r.opp.team && <span className="block truncate text-footnote text-muted">{r.opp.team.name}</span>}
+                              {/* an open team (no manager) is named once, with its tag under it */}
+                              {r.opp.team && <span className="block truncate text-footnote text-muted">{r.opp.userId ? r.opp.team.name : <span className="t-label">Open Team</span>}</span>}
                             </span>
-                            <NumCol label="Record" value={fmtRecord(r.wins, r.losses, r.ties)} />
+                            <NumCol label="Record" value={record(r.wins, r.losses, r.ties)} />
                             <NumCol label="Margin" value={signed(r.avgMargin, 1)} tone={r.avgMargin > 0 ? "win" : r.avgMargin < 0 ? "loss" : "muted"} />
                           </>
                         }
@@ -364,13 +375,13 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                             { label: "Win %", value: pct3(r.pct), tone: r.pct > 0.5 ? "good" : r.pct < 0.5 ? "bad" : undefined },
                             { label: "PF", value: fmtPts(r.pf, 1) },
                             { label: "PA", value: fmtPts(r.pa, 1) },
-                            { label: "Playoffs", value: r.playoffWins + r.playoffLosses ? fmtRecord(r.playoffWins, r.playoffLosses) : "—" },
+                            { label: "Playoffs", value: r.playoffWins + r.playoffLosses ? record(r.playoffWins, r.playoffLosses) : "—" },
                             { label: "Streak", value: r.streak || "—" },
                           ]}
                         />
                         {r.last && (
                           <p className="mt-3 flex items-center gap-1.5 text-footnote text-muted">
-                            <span className="font-label text-label uppercase">Last</span>
+                            <span className="font-voice text-label uppercase">Last</span>
                             <ResultPill result={r.last.result} />
                             <span className="numeral font-bold text-ink">
                               {fmtPts(r.last.pf, 1)}–{fmtPts(r.last.pa, 1)}
@@ -409,12 +420,12 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                           <td className="min-w-[180px]">
                             <ManagerChip m={r.opp} size={24} />
                           </td>
-                          <td className="num font-bold">{fmtRecord(r.wins, r.losses, r.ties)}</td>
+                          <td className="num font-bold">{record(r.wins, r.losses, r.ties)}</td>
                           <td className={cn("num", r.pct > 0.5 ? "text-win" : r.pct < 0.5 ? "text-loss" : "")}>{pct3(r.pct)}</td>
                           <td className="num">{fmtPts(r.pf, 1)}</td>
                           <td className="num">{fmtPts(r.pa, 1)}</td>
                           <td className={cn("num", r.avgMargin > 0 ? "text-win" : r.avgMargin < 0 ? "text-loss" : "")}>{signed(r.avgMargin, 1)}</td>
-                          <td className="num">{r.playoffWins + r.playoffLosses ? fmtRecord(r.playoffWins, r.playoffLosses) : "—"}</td>
+                          <td className="num">{r.playoffWins + r.playoffLosses ? record(r.playoffWins, r.playoffLosses) : "—"}</td>
                           <td>{r.streak || "—"}</td>
                           <td className="hidden whitespace-nowrap text-footnote lg:table-cell">
                             {r.last && (
@@ -466,7 +477,8 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                       </span>
                     </span>
                     {f.champion && <Icon name="trophy" size={18} className="shrink-0 text-gold" title={trophy} />}
-                    <NumCol label="Record" value={fmtRecord(f.wins, f.losses, f.ties)} />
+                    {/* one season in progress: its record is the KPI above */}
+                    {!(oneSeason && f.inProgress) && <NumCol label="Record" value={record(f.wins, f.losses, f.ties)} />}
                   </li>
                 ))}
               </ul>
@@ -482,23 +494,29 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
           </div>
 
           {/* ── Moves ── */}
-          <SectionBar id="moves" title="Moves and Trades" value={<BarTotal label="In" value={season} />} info={`All-time totals, with this season's under each.${fab ? "" : " Waiver budget counts stay at $0 in a league without waiver bids."}`} infoTitle="About Moves">
+          <SectionBar
+            id="moves"
+            title="Moves and Trades"
+            value={<BarTotal label="All-Time" value={moveTotal} />}
+            info={`All-time totals${oneSeason ? "" : ", with this season's under each"}: adds, waiver claims, drops and trades.${fab ? "" : " Waiver budget counts stay at $0 in a league without waiver bids."}`}
+            infoTitle="About Moves"
+          >
             <div className="pt-3">
               <StatGrid
                 cols={3}
                 className="sm:grid-cols-6"
                 items={[
-                  { label: "Adds", value: String(stats.moves.adds), sub: `${stats.moves.seasonCounts.adds} in ${season}` },
-                  { label: "Claims", value: String(stats.moves.waivers), sub: `${stats.moves.seasonCounts.waivers} in ${season}` },
-                  { label: "Drops", value: String(stats.moves.drops), sub: `${stats.moves.seasonCounts.drops} in ${season}` },
-                  { label: "Trades", value: String(stats.moves.trades), sub: `${stats.moves.seasonCounts.trades} in ${season}` },
-                  { label: "Budget Spent", value: fmtMoney(stats.moves.faabSpent), sub: `${fmtMoney(stats.moves.faabSpentSeason)} in ${season}` },
+                  { label: "Adds", value: String(stats.moves.adds), sub: inSeason(stats.moves.seasonCounts.adds) },
+                  { label: "Claims", value: String(stats.moves.waivers), sub: inSeason(stats.moves.seasonCounts.waivers) },
+                  { label: "Drops", value: String(stats.moves.drops), sub: inSeason(stats.moves.seasonCounts.drops) },
+                  { label: "Trades", value: String(stats.moves.trades), sub: inSeason(stats.moves.seasonCounts.trades) },
+                  { label: "Budget Spent", value: fmtMoney(stats.moves.faabSpent), sub: oneSeason ? undefined : `${fmtMoney(stats.moves.faabSpentSeason)} in ${season}` },
                   ...(stats.moves.faabBalance !== null && fab ? [{ label: "Budget Left", value: fmtMoney(stats.moves.faabBalance), sub: "this season" }] : []),
                 ]}
               />
             </div>
             <div className="mt-4 border-t border-line pt-3">
-              <h3 className="mb-2 font-label text-label uppercase text-muted">Trade Partners</h3>
+              <h3 className="mb-2 t-label text-muted">Trade Partners</h3>
               {stats.moves.partners.length ? (
                 <ul className="flex flex-wrap gap-1">
                   {stats.moves.partners.map((x) => (
@@ -514,7 +532,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
             </div>
             <div className="mt-3 flex border-t border-line">
               <SeeAll href={team ? `/transactions?team=${team.id}` : "/transactions"} className="flex-1 border-t-0">
-                Transaction Log
+                Transactions
               </SeeAll>
               <SeeAll href="/trades/history" className="flex-1 border-l border-t-0">
                 Trade History
@@ -538,15 +556,17 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                       valueText={`${fmtMoney(salary.committed)} / ${fmtMoney(salary.cap)}`}
                     />
                   )}
-                  <StatGrid
-                    className="mt-3"
-                    cols={3}
-                    items={[
-                      ...(salary.enabled ? [{ label: "Cap Space", value: fmtMoney(salary.space), tone: salary.space < 0 ? ("bad" as const) : ("good" as const) }] : []),
-                      ...(salary.enabled && salary.deadMoney > 0 ? [{ label: "Dead Money", value: fmtMoney(salary.deadMoney), tone: "bad" as const }] : []),
-                      { label: "Payroll", value: fmtMoney(salary.totalSalary) },
-                    ]}
-                  />
+                  {/* the payroll is the bar's value; Contracts is linked below */}
+                  {salary.enabled && (
+                    <StatGrid
+                      className="mt-3"
+                      cols={3}
+                      items={[
+                        { label: "Cap Space", value: fmtMoney(salary.space), tone: salary.space < 0 ? ("bad" as const) : ("good" as const) },
+                        ...(salary.deadMoney > 0 ? [{ label: "Dead Money", value: fmtMoney(salary.deadMoney), tone: "bad" as const }] : []),
+                      ]}
+                    />
+                  )}
                 </div>
                 <RankList className="border-t border-line">
                   {salary.slices.map((x) => (
@@ -600,7 +620,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
             </div>
             {(socials.length > 0 || (p?.showEmail && user.email) || (p?.showPhone && user.phone)) && (
               <div className="mt-3 border-t border-line pt-3">
-                <h3 className="mb-1 font-label text-label uppercase text-muted">Contact</h3>
+                <h3 className="mb-1 t-label text-muted">Contact</h3>
                 <ul>
                   {p?.showEmail && (
                     <li>
@@ -643,7 +663,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                     lead={<TeamLogo team={team} size={40} round />}
                     title={team.name}
                     mine={me}
-                    sub={[s ? `${fmtRecord(s.wins, s.losses, s.ties)} · ${ordinal(s.rank)}` : null, division].filter(Boolean).join(" · ") || "—"}
+                    sub={[oneSeason ? null : s ? `${record(s.wins, s.losses, s.ties)} · ${ordinal(s.rank)}` : null, division ? (/division$/i.test(division) ? division : `${division} Division`) : null].filter(Boolean).join(" · ") || undefined}
                     chevron
                   />
                 </li>
@@ -654,8 +674,8 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
 
           <SectionBar title="All-Time" sticky={false}>
             <ShowMore initial={6} className="divide-y divide-line">
-              <StatRow label="Regular season" value={`${fmtRecord(stats.allTime.regular.wins, stats.allTime.regular.losses, stats.allTime.regular.ties)} (${pct3(stats.allTime.regular.pct)})`} />
-              <StatRow label="Playoffs" value={stats.allTime.playoffs.wins + stats.allTime.playoffs.losses ? fmtRecord(stats.allTime.playoffs.wins, stats.allTime.playoffs.losses, stats.allTime.playoffs.ties) : "—"} />
+              {!oneSeason && <StatRow label="Regular season" value={`${record(stats.allTime.regular.wins, stats.allTime.regular.losses, stats.allTime.regular.ties)} (${pct3(stats.allTime.regular.pct)})`} />}
+              <StatRow label="Playoffs" value={stats.allTime.playoffs.wins + stats.allTime.playoffs.losses ? record(stats.allTime.playoffs.wins, stats.allTime.playoffs.losses, stats.allTime.playoffs.ties) : "—"} />
               <StatRow label="Championships" value={champSeasons.length ? `${champSeasons.length} (${champSeasons.join(", ")})` : "0"} />
               <StatRow label="Playoff trips" value={String(stats.allTime.playoffApps)} />
               <StatRow label="Points for" value={fmtPts(stats.allTime.regular.pf, 1)} />
@@ -686,7 +706,7 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
           )}
         </aside>
       </div>
-    </div>
+    </PageFrame>
   );
 }
 
@@ -709,7 +729,7 @@ function WeeksList({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-subhead font-bold text-ink" title={`${g.season} ${gameWeekLabel(g)}`}>
                   {g.season} · {gameWeekLabel(g)}
-                  {g.isPlayoff && <span className="ml-1.5 font-label text-label uppercase text-muted">Playoffs</span>}
+                  {g.isPlayoff && <span className="ml-1.5 t-label text-muted">Playoffs</span>}
                 </span>
                 <span className="block truncate text-footnote text-muted">
                   {fmtPts(g.pa)} vs <TeamName team={{ name: oppOf(g).name }} manager={oppOf(g).first} wrap className="font-medium" />

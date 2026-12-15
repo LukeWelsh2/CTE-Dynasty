@@ -1,5 +1,6 @@
-// Research › News (the default sub-tab): pills Team · Position · Players · Type, the live "Updated" line, then
-// "Your Roster" (stories about a player on my roster now) and "Around the League" (every other story), newest first.
+// Research › News (the default sub-tab): pills Team · Position · Players · Type, the "Updated" line (its live dot only
+// while the last sync is under 30 minutes old), then "Your Roster" (stories about a player on my roster now) and
+// "Around the League" (every other story), newest first, in a 768px reading column from md up.
 // A story's head opens the player card; the story opens its sheet. New stories from the sync wait under
 // "↑ n New Stories" (the news.new live event) so the list never moves while you read.
 import type { Metadata } from "next";
@@ -47,21 +48,26 @@ export default async function ResearchNewsPage({ searchParams }: { searchParams:
   pills[3].short = "Stories";
 
   const synced = await lastNewsSync().catch(() => null);
+  // the live dot only while the feed is fresh (I-163): a sync in the last half hour
+  const fresh = !!synced && Date.now() - synced.getTime() < 30 * 60 * 1000;
   const meta = (
     <MetaLine
-      live
+      live={fresh}
       info={
         <>
           <p>
             <b className="text-ink">Live feed.</b> Player news and injury reports sync every 10 minutes; new stories wait under a <b className="text-ink">New Stories</b> button at the top,
             so the list never jumps while you read. Stories about your players come first.
           </p>
-          <p className="mt-2">A dot marks a story that arrived since your last visit. Times are in the league&apos;s time zone.</p>
+          <p className="mt-2">
+            Back-to-back stories about one player share his row; when two feeds report the same thing within a few minutes, the second copy sits under{" "}
+            <b className="text-ink">More Source</b>. A dot marks a story that arrived since your last visit. Times are in the league&apos;s time zone.
+          </p>
         </>
       }
-      infoTitle="About News"
+      infoTitle="News"
     >
-      {synced ? `Updated ${timeAgo(synced)} · ${fmtWeekdayTime(synced, tz)}` : "Not synced yet"}
+      {synced ? `Updated ${timeAgo(synced, tz)} · ${fmtWeekdayTime(synced, tz)}` : "Not synced yet"}
     </MetaLine>
   );
 
@@ -101,7 +107,8 @@ export default async function ResearchNewsPage({ searchParams }: { searchParams:
     <>
       <FilterPills pills={pills} subTab="News" fit={3} />
       {meta}
-      <ResearchBody wide sub="news">
+      {/* a reading measure for the feed from md up (I-169); the tables keep the full width */}
+      <ResearchBody wide sub="news" className="md:max-w-[768px]">
         {body}
       </ResearchBody>
     </>

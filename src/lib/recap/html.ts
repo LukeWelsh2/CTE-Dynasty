@@ -2,6 +2,7 @@
 // plus a plain-text alternative. Wrapped in the branded emailLayout(). Every interpolated string is escaped
 // and team colors are validated before they reach a style attribute.
 import { emailLayout } from "@/lib/email";
+import { record, scoreline } from "@/lib/utils";
 import { fmtNum, ordinalWord, previewGameNote, recapGameLine } from "./compute";
 import type { RecapContent, RecapMatchup, RecapSide, RecapTeam } from "./types";
 
@@ -279,7 +280,7 @@ ${matchupTable(c, { ...motw, blurb: c.matchupOfWeek.summary })}`,
           c.standings.map((s) => {
             const t = teamOf(c, s.teamId);
             const mv = s.change > 0 ? `<span style="color:${WIN}">&#9650;${s.change}</span>` : s.change < 0 ? `<span style="color:${LOSS}">&#9660;${-s.change}</span>` : `<span style="color:${MUTED}">–</span>`;
-            const rec = s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`;
+            const rec = record(s.wins, s.losses, s.ties);
             const taco = c.lastPlace?.teamId === s.teamId ? ` <span style="color:${MUTED};font-size:12px">(${escapeHtml(c.lastPlace.trophy)})</span>` : "";
             return [String(s.rank), mv, `${swatch(t, 10)}${escapeHtml(t.name)}${taco}`, rec, n(s.pointsFor)];
           }),
@@ -406,8 +407,8 @@ export function renderRecapText(c: RecapContent, leagueName: string, opts: Rende
         const mine = m.home.teamId === opts.teamId ? g.homeTotal : g.awayTotal;
         const theirs = m.home.teamId === opts.teamId ? g.awayTotal : g.homeTotal;
         const res = g.decided ? (g.winnerTeamId === opts.teamId ? "Beat" : "Lost to") : mine > theirs ? "Leading" : mine < theirs ? "Trailing" : "Level with";
-        out.push("", `YOUR WEEK: ${res} ${name(opp.teamId)} ${n(mine)}-${n(theirs)} ${g.decided ? `over ${g.legs} weeks` : `after week ${g.leg} of ${g.legs}`} (this week ${n(me.score)}-${n(opp.score)}) · efficiency ${pct(me.efficiency)}`);
-      } else out.push("", `YOUR WEEK: ${m.winnerTeamId === null ? "Tied" : m.winnerTeamId === opts.teamId ? "Beat" : "Lost to"} ${name(opp.teamId)} ${n(me.score)}-${n(opp.score)} · efficiency ${pct(me.efficiency)}`);
+        out.push("", `YOUR WEEK: ${res} ${name(opp.teamId)} ${scoreline(n(mine), n(theirs))} ${g.decided ? `over ${g.legs} weeks` : `after week ${g.leg} of ${g.legs}`} (this week ${scoreline(n(me.score), n(opp.score))}) · efficiency ${pct(me.efficiency)}`);
+      } else out.push("", `YOUR WEEK: ${m.winnerTeamId === null ? "Tied" : m.winnerTeamId === opts.teamId ? "Beat" : "Lost to"} ${name(opp.teamId)} ${scoreline(n(me.score), n(opp.score))} · efficiency ${pct(me.efficiency)}`);
     }
   }
   if (c.matchupOfWeek) {
@@ -434,7 +435,7 @@ export function renderRecapText(c: RecapContent, leagueName: string, opts: Rende
   }
   if (c.standings.length) {
     out.push("", "STANDINGS");
-    for (const s of c.standings) out.push(`${s.rank}. ${name(s.teamId)} ${s.ties ? `${s.wins}-${s.losses}-${s.ties}` : `${s.wins}-${s.losses}`}${s.change ? ` (${s.change > 0 ? "up" : "down"} ${Math.abs(s.change)})` : ""}`);
+    for (const s of c.standings) out.push(`${s.rank}. ${name(s.teamId)} ${record(s.wins, s.losses, s.ties)}${s.change ? ` (${s.change > 0 ? "up" : "down"} ${Math.abs(s.change)})` : ""}`);
   }
   if (c.playoffOdds?.rows.length) {
     out.push("", "PLAYOFF ODDS");

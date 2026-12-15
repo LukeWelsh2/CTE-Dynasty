@@ -1,24 +1,25 @@
-// Scores (/scoring): the league's live scoreboard for any week, in the v4 language. Large title + one line (the week and
-// where the season is), the week chips, the week's key numbers, then the week banner and one game block per matchup
-// (mine first; a tap opens the matchup). Then the NFL Games section (rows, "See All" → /scoring/nfl), Big Plays and,
-// for commissioners, the live Simulation controls. Desktop: the game blocks with a right rail.
+// Scores (/scoring): the league's live scoreboard for any week, in the Press Box language. The kicker carries the
+// page's own fact (the matchups live / final; a playoff week's round), the page name, the week chips (the one week
+// navigator, I-009), then the Matchups head — its value the week's high score (I-138) — over the status-only week banner
+// (the week's state from its NFL games) and one game block per matchup (mine first; a tap opens the matchup). Then the
+// NFL Games section (the next five games, "See All ›" → /scoring/nfl), Big Plays and, for commissioners, the live
+// Simulation controls. Desktop: the game blocks with a right rail.
 import Link from "next/link";
 import { getLeagueContext } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { loadBigPlays, loadScoreboard } from "@/lib/live/queries";
 import { maintainSimulation, simAvailability, simStatusEvent, SIM_SPEEDS } from "@/lib/live/simulate";
-import { playoffWeekInfo, regularSeasonLastWeek, wpLabel, wpPercent } from "@/lib/live/format";
+import { matchupsStatus, playoffWeekInfo } from "@/lib/live/format";
 import { db } from "@/lib/db";
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
-import { Alert, EmptyState, PageHeader, SectionBar, SeeAll, SummaryStrip, type SummaryItem } from "@/components/ui/core";
-import { WeekBanner } from "@/components/ui/fantasy";
+import { Alert, BarTotal, EmptyState, PageHeader, SectionBar, SeeAll } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
-import { LiveScoreboard, type LiveCard } from "@/components/scoring/live-scoreboard";
+import { LiveScoreboard, WeekStatusBanner, type LiveCard } from "@/components/scoring/live-scoreboard";
 import { NflGamesRail } from "@/components/scoring/nfl-games-rail";
 import { BigPlaysFeed } from "@/components/scoring/big-plays-feed";
 import { SimControls } from "@/components/scoring/sim-controls";
-import { kickoffText, WeekPills } from "@/components/scoring/bits";
+import { WeekPills } from "@/components/scoring/bits";
 
 export const metadata = { title: "Scores" };
 
@@ -80,22 +81,16 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
     if (info) markers[w] = info.label;
   }
   const teamMap = Object.fromEntries(teams.map((t) => [t.id, { abbrev: t.abbrev, primaryColor: t.primaryColor }]));
-  const lastRegular = regularSeasonLastWeek(ctx.settings);
-  const subtitle = playoff
-    ? `Week ${week} · ${playoff.label}`
-    : week <= lastRegular
-      ? `Week ${week} of ${lastRegular} · Playoffs start Week ${ctx.settings.playoffs.startWeek}`
-      : `Week ${week}`;
-  const firstKickoff = games.filter((g) => g.state === "pre").sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
-  const kickoff = firstKickoff ? kickoffText(firstKickoff, tz) : null;
-  const prevHref = week > firstWeek ? hrefFor(week - 1) : null;
-  const nextHref = week < maxWeek ? hrefFor(week + 1) : null;
-  const summary = cards.length ? scoreboardSummary(cards, ctx.myTeam?.id ?? null, decimals, managerNames) : [];
+  // the kicker: the page's own fact (I-046), never the week (the chips say it) or the season line
+  const kicker = [playoff?.label, cards.length ? matchupsLine(cards) : null].filter(Boolean).join(" · ") || null;
+  const high = cards.length ? weekHigh(cards, decimals, managerNames) : null;
   const nflHref = week === ctx.week ? "/scoring/nfl" : `/scoring/nfl?week=${week}`;
+  // the week state's clock (weekState's next kickoff), the same in the server and browser render
+  const asOf = Date.now();
 
   return (
     <div>
-      <PageHeader title="Scores" subtitle={subtitle} />
+      <PageHeader title="Scores" subtitle={kicker} />
       <WeekPills weeks={Array.from({ length: maxWeek - firstWeek + 1 }, (_, i) => firstWeek + i)} active={week} current={ctx.week} hrefFor={hrefFor} markers={markers} />
 
       {sim && sim.week === week && (
@@ -106,14 +101,42 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
 
       <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          {summary.length > 0 && <SummaryStrip items={summary} className="mb-6" />}
+          <SectionBar
+            id="matchups"
+            title="Matchups"
+            sticky={false}
+            value={
+              high ? (
+                <span title={high.title}>
+                  <BarTotal
+                    label={high.label}
+                    value={
+                      <>
+                        {high.value} <span className="font-voice text-label font-medium uppercase text-muted">{high.abbrev}</span>
+                      </>
+                    }
+                  />
+                </span>
+              ) : undefined
+            }
+          />
           {cards.length ? (
-            <LiveScoreboard leagueId={ctx.league.id} week={week} cards={cards} decimals={decimals} kickoff={kickoff} prevHref={prevHref} nextHref={nextHref} myTeamId={ctx.myTeam?.id ?? null} />
+            <div className="mt-2">
+              <LiveScoreboard
+                leagueId={ctx.league.id}
+                season={ctx.season}
+                week={week}
+                cards={cards}
+                decimals={decimals}
+                games={games}
+                tz={tz}
+                asOf={asOf}
+                myTeamId={ctx.myTeam?.id ?? null}
+              />
+            </div>
           ) : (
-            <section aria-label={`Week ${week} matchups`}>
-              <WeekBanner prevHref={prevHref} nextHref={nextHref} prevLabel={`Previous Week (Week ${week - 1})`} nextLabel={`Next Week (Week ${week + 1})`}>
-                <span className="truncate">Week {week}</span>
-              </WeekBanner>
+            <section aria-label={`Week ${week} matchups`} className="mt-2">
+              <WeekStatusBanner games={games} asOf={asOf} tz={tz} fallback={matchupsStatus([])} />
               <EmptyState title={playoff ? "Matchups Aren’t Set Yet" : `No Matchups in Week ${week}`} icon={<Icon name="trophy" size={32} />}>
                 {playoff ? (
                   <>
@@ -149,7 +172,7 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
           </SectionBar>
           <SectionBar id="big-plays" title="Big Plays" info={<p>Touchdowns, long gains, 50+ yard field goals and takeaways by rostered players, newest first.</p>}>
             <div className="-mx-4 sm:mx-0 [&>p]:pt-3 [&>ul]:border-t-0">
-              <BigPlaysFeed leagueId={ctx.league.id} plays={plays} teams={teamMap} live={week === (sim?.week ?? ctx.week) || week === ctx.week} emptyText="None yet" />
+              <BigPlaysFeed leagueId={ctx.league.id} plays={plays} teams={teamMap} live={week === (sim?.week ?? ctx.week) || week === ctx.week} tz={tz} emptyText="None yet" />
             </div>
           </SectionBar>
         </aside>
@@ -159,51 +182,26 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
 }
 
 /**
- * The week's key numbers: where the week stands (matchups / live / final), my odds (or my result), and the week's top
- * score (or top projection before kickoff).
+ * Where the week's matchups stand, for the kicker (sentence case; the caps are CSS): "6 live · 0 final", "6 matchups"
+ * before kickoff, "3 final · 3 to go" between, "All 6 final".
  */
-function scoreboardSummary(cards: LiveCard[], myTeamId: string | null, decimals: number, managerNames: Record<string, string>): SummaryItem[] {
+function matchupsLine(cards: LiveCard[]): string {
   const live = cards.filter((c) => c.status === "LIVE").length;
   const final = cards.filter((c) => c.status === "FINAL").length;
-  const started = live + final > 0;
-  const items: SummaryItem[] = [];
-  if (live) items.push({ label: "Live", value: String(live), tone: "live", sub: `${final} final · ${cards.length - live - final} to go` });
-  else if (final === cards.length) items.push({ label: "Status", value: "Final", sub: `${cards.length} matchups` });
-  else if (!started) items.push({ label: "Matchups", value: String(cards.length), sub: "none started" });
-  else items.push({ label: "Final", value: `${final}/${cards.length}`, sub: "matchups" });
+  if (live) return `${live} live · ${final} final`;
+  if (final === cards.length) return `All ${cards.length} final`;
+  if (!final) return `${cards.length} ${cards.length === 1 ? "matchup" : "matchups"}`;
+  return `${final} final · ${cards.length - final} to go`;
+}
 
-  const mine = cards.find((c) => c.isMine);
-  const homeIsMe = !!mine?.home && mine.home.team.id === myTeamId;
-  const me = mine ? (homeIsMe ? mine.home : mine.away) : null;
-  const opp = mine ? (homeIsMe ? mine.away : mine.home) : null;
-  if (mine && me && opp) {
-    const decided = mine.game ? mine.game.status === "FINAL" : mine.status === "FINAL";
-    const p = homeIsMe ? mine.homeWinProb : 1 - mine.homeWinProb;
-    if (decided) {
-      // a decided playoff game names its winner; otherwise the stored odds settle to 1 / 0 (tiebreaks included)
-      const won = mine.game ? mine.game.winnerTeamId === me.team.id : p > 0.5 || (p === 0.5 && me.score > opp.score);
-      const tied = !mine.game && p === 0.5 && me.score === opp.score;
-      items.push({
-        label: "My Result",
-        value: `${tied ? "T" : won ? "W" : "L"} ${me.score.toFixed(decimals)}`,
-        tone: tied ? undefined : won ? "good" : "bad",
-        sub: `vs ${opp.team.abbrev} ${opp.score.toFixed(decimals)}`,
-        href: `/scoring/${mine.id}`,
-      });
-    } else {
-      const pct = wpPercent(p);
-      items.push({ label: "My Odds", value: wpLabel(p), tone: pct > 50 ? "good" : pct < 50 ? "bad" : undefined, sub: `vs ${opp.team.abbrev}`, href: `/scoring/${mine.id}`, title: "My chance to win this week" });
-    }
-  }
-
+/** The Matchups bar's value: the week's high score once play starts (else the top projection), with its team. */
+function weekHigh(cards: LiveCard[], decimals: number, managerNames: Record<string, string>): { label: string; value: string; abbrev: string; title: string } | null {
+  const started = cards.some((c) => c.status === "LIVE" || c.status === "FINAL");
   const sides = cards.flatMap((c) => [c.home, c.away]).filter((s): s is NonNullable<typeof s> => !!s);
-  if (sides.length) {
-    const top = [...sides].sort((a, b) => (started ? b.score - a.score : b.projected - a.projected))[0]!;
-    items.push(
-      started
-        ? { label: "High Score", value: top.score.toFixed(decimals), sub: top.team.abbrev, title: teamLabel(top.team.name, managerNames[top.team.id]) }
-        : { label: "Top Proj", value: top.projected.toFixed(1), sub: top.team.abbrev, title: teamLabel(top.team.name, managerNames[top.team.id]) },
-    );
-  }
-  return items;
+  if (!sides.length) return null;
+  const top = [...sides].sort((a, b) => (started ? b.score - a.score : b.projected - a.projected))[0]!;
+  const title = teamLabel(top.team.name, managerNames[top.team.id]);
+  return started
+    ? { label: "High", value: top.score.toFixed(decimals), abbrev: top.team.abbrev, title: `High score: ${title}` }
+    : { label: "Top Proj", value: top.projected.toFixed(1), abbrev: top.team.abbrev, title: `Top projection: ${title}` };
 }

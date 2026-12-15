@@ -5,6 +5,7 @@ import type { LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { salaryInYear } from "@/lib/roster";
 import { ordinal } from "@/lib/utils";
+import { fmtBudget } from "@/lib/ui/words";
 
 export type AssetType = "PLAYER" | "PICK" | "FAAB";
 
@@ -41,7 +42,7 @@ export function assetKey(a: Pick<AssetRef, "type" | "playerId" | "pickId" | "fro
 export interface TradeWindow {
   open: boolean;
   reason: string | null;
-  /** informational note, e.g. "Trade deadline: end of week 11 (this week)" */
+  /** informational note, e.g. "Trade deadline: end of Week 11 (this week)" */
   note: string | null;
 }
 
@@ -58,9 +59,9 @@ export function tradeWindow(settings: LeagueSettings, phase: string, week: numbe
     return { open: true, reason: null, note: "Offseason trading window is open." };
   }
   if (phase === "REGULAR" && t.deadlineWeek !== null && t.deadlineWeek !== undefined) {
-    if (week > t.deadlineWeek) return { open: false, reason: `The trade deadline (end of week ${t.deadlineWeek}) has passed.`, note: null };
+    if (week > t.deadlineWeek) return { open: false, reason: `The trade deadline (end of Week ${t.deadlineWeek}) has passed.`, note: null };
     const left = t.deadlineWeek - week;
-    return { open: true, reason: null, note: left === 0 ? `Trade deadline: end of this week (week ${t.deadlineWeek}).` : `Trade deadline: end of week ${t.deadlineWeek} (${left} week${left === 1 ? "" : "s"} left).` };
+    return { open: true, reason: null, note: left === 0 ? `Trade deadline: end of this week (Week ${t.deadlineWeek}).` : `Trade deadline: end of Week ${t.deadlineWeek} (${left} week${left === 1 ? "" : "s"} left).` };
   }
   return { open: true, reason: null, note: null };
 }
@@ -140,8 +141,9 @@ export function pickAssetLabel(
   return `${base} (${teamName(pick.originalTeamId)})`;
 }
 
+/** A traded budget amount as an asset label: "$10 Waiver Budget" (the stored label of new trades). */
 export function faabLabel(amount: number): string {
-  return `$${amount} FAB`;
+  return fmtBudget(amount);
 }
 
 /** "received A, B; sent C" per team, for Transaction rows and chat posts */
@@ -302,7 +304,7 @@ export function checkTrade(input: TradeInput, snap: TradeSnapshot, opts: CheckOp
   if (teamIds.length < 2) errors.push("Pick at least one trade partner.");
   if (teamIds.length > maxTeams(s)) errors.push(s.trades.allowMultiTeamTrades ? `Trades can include at most ${maxTeams(s)} teams.` : "Multi-team trades are not allowed in this league.");
   for (const id of teamIds) if (!snap.teams.has(id)) errors.push("One of the teams is not in this league.");
-  if (!input.assets.length) errors.push("Add at least one player, pick or FAB to the trade.");
+  if (!input.assets.length) errors.push("Add at least one player, pick or waiver budget to the trade.");
 
   const seen = new Set<string>();
   const faabOut = new Map<string, number>();
@@ -340,15 +342,15 @@ export function checkTrade(input: TradeInput, snap: TradeSnapshot, opts: CheckOp
       else if (!pickSeasons.includes(pk.season)) errors.push(`Only ${pickSeasons[0]}–${pickSeasons[pickSeasons.length - 1]} picks can be traded.`);
       else if (!duesPaidForPicks(s, a.fromTeamId)) errors.push(`${name(a.fromTeamId)} must pay league dues before trading draft picks.`);
     } else if (a.type === "FAAB") {
-      if (!faabTradingAllowed(s)) errors.push("FAB can't be traded in this league.");
+      if (!faabTradingAllowed(s)) errors.push("Waiver budget can't be traded in this league.");
       const amt = Number(a.faabAmount ?? 0);
-      if (!Number.isInteger(amt) || amt < 1) errors.push("FAB amounts must be whole dollars of at least $1.");
+      if (!Number.isInteger(amt) || amt < 1) errors.push("Waiver budget amounts must be whole dollars of at least $1.");
       faabOut.set(a.fromTeamId, (faabOut.get(a.fromTeamId) ?? 0) + Math.max(0, amt));
     } else errors.push("Unknown asset type.");
   }
   for (const [teamId, amt] of faabOut) {
     const bal = snap.teams.get(teamId)?.faabBalance ?? 0;
-    if (amt > bal) errors.push(`${name(teamId)} only has $${bal} FAB (trade sends $${amt}).`);
+    if (amt > bal) errors.push(`${name(teamId)} only has $${bal} waiver budget (trade sends $${amt}).`);
   }
   for (const id of teamIds) {
     if (!input.assets.some((a) => a.fromTeamId === id || a.toTeamId === id)) errors.push(`${name(id)} isn't sending or receiving anything.`);
@@ -502,7 +504,7 @@ export function tradeLockProblems(input: Pick<TradeInput, "teamIds" | "assets">,
 
 // ───────────────────────────── Conflicts ─────────────────────────────
 
-/** Does an open trade include an asset that has moved (players/picks) or FAB a team can no longer afford? */
+/** Does an open trade include an asset that has moved (players/picks) or waiver budget a team can no longer afford? */
 export function tradeHasStaleAssets(
   assets: AssetRef[],
   state: { playerTeam: Map<string, string | null>; pickOwner: Map<string, { ownerTeamId: string; used: boolean }>; faabBalance: Map<string, number> },
@@ -516,7 +518,7 @@ export function tradeHasStaleAssets(
       if (!p || p.ownerTeamId !== a.fromTeamId || p.used) return "a draft pick in the offer has changed hands";
     } else if (a.type === "FAAB") faab.set(a.fromTeamId, (faab.get(a.fromTeamId) ?? 0) + Number(a.faabAmount ?? 0));
   }
-  for (const [team, amt] of faab) if ((state.faabBalance.get(team) ?? 0) < amt) return "a team no longer has enough FAB";
+  for (const [team, amt] of faab) if ((state.faabBalance.get(team) ?? 0) < amt) return "a team no longer has enough waiver budget";
   return null;
 }
 

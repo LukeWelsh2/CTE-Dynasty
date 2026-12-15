@@ -10,7 +10,7 @@ import type { KeyDate } from "@/components/home/logic";
 import { gamesByTeam, lockGroups, type WeekGame } from "@/lib/team/week-sheet";
 import { shortName } from "@/lib/team/format";
 import type { PayoutStatus } from "@/lib/payouts";
-import { weekStatus, type WeekStatus } from "@/components/home/logic";
+import type { WeekStatus } from "@/components/home/logic";
 import { loadStandingsView, type StandingsView } from "@/lib/playoffs/view";
 import { loadBracketPreview, type BracketPreviewData } from "@/components/standings/bracket-preview";
 import type { BracketHubValue } from "@/lib/playoffs/structure";
@@ -25,7 +25,7 @@ import { draftResultsTeaser, latestDraftResults, type DraftResults, type DraftTe
 import { currentPlayoffTeams, identityFor, loadLeagueHistory, loadStandings as loadHistoryStandings, seasonFinishes } from "@/lib/stats/load";
 import { seasonSummaries } from "@/lib/stats/history";
 import { playoffSchedule } from "@/lib/playoffs/structure";
-import { kickoffLabel } from "@/lib/live/format";
+import { weekState } from "@/lib/live/format";
 import { record } from "@/lib/utils";
 import type { LeagueContext } from "@/lib/league";
 import type { TickerMatchup } from "@/components/layout/score-ticker";
@@ -87,7 +87,8 @@ export async function loadHubHeader(sh: HubShared): Promise<HubHeader> {
       lastRegularWeek: s.general.firstWeek + s.general.regularSeasonWeeks - 1,
       playoffStartWeek: s.playoffs.startWeek,
       playoffTeams: s.playoffs.teams,
-      roundName: ctx.league.phase === "PLAYOFFS" ? playoffRoundName(view.schedule.roundWeeks, ctx.week) : null,
+      // playoffRoundName is null outside the bracket's round weeks, so no phase guard: a league still marked REGULAR in a playoff week reads its round too
+      roundName: playoffRoundName(view.schedule.roundWeeks, ctx.week),
       team: ctx.myTeam
         ? { name: ctx.myTeam.name, abbrev: ctx.myTeam.abbrev, rank: played && me ? me.rank : null, wins: me?.wins ?? 0, losses: me?.losses ?? 0, ties: me?.ties ?? 0 }
         : null,
@@ -110,28 +111,24 @@ export interface HubWeek {
   myTeamId: string | null;
 }
 
-export function weekStateText(st: WeekStatus, tz: string): string {
-  if (st.state === "live") return "Live";
-  if (st.state === "final") return "Final";
-  if (st.state === "pre") return st.nextKickoff ? `Starts ${kickoffLabel(st.nextKickoff, tz)}` : "Upcoming";
-  if (st.state === "between") return st.nextKickoff ? `Next ${kickoffLabel(st.nextKickoff, tz)}` : "Underway";
-  return "";
-}
-
 export async function loadHubWeek(sh: HubShared): Promise<HubWeek> {
   const { ctx } = sh;
   const tz = ctx.settings.general.timezone || "America/New_York";
   const [matchups, standings, games, view] = await Promise.all([sh.weekMatchups, sh.standings, sh.games, sh.view.catch(() => null)]);
-  const rec = new Map(standings.map((r) => [r.team.id, record(r.wins, r.losses, r.ties).replace(/-/g, "–")]));
-  const st = weekStatus([...new Set(games.values())], sh.now);
-  const round = ctx.league.phase === "PLAYOFFS" && view ? playoffRoundName(view.schedule.roundWeeks, ctx.week) : null;
+  const rec = new Map(standings.map((r) => [r.team.id, record(r.wins, r.losses, r.ties)]));
+  // the one week-state helper every week banner reads (I-042); no NFL games: no state after the label
+  const ws = weekState([...new Set(games.values())], sh.now, tz);
+  const st: WeekStatus = { state: ws.kind, total: ws.total, live: ws.live, final: ws.final, nextKickoff: ws.nextKickoff };
+  // the round names the week whenever the league is in season (a league still marked REGULAR in a playoff week too); the offseason keeps "Week N"
+  const inSeason = ctx.league.phase === "REGULAR" || ctx.league.phase === "PLAYOFFS";
+  const round = inSeason && view ? playoffRoundName(view.schedule.roundWeeks, ctx.week) : null;
   const side = (t: (typeof matchups)[number]["homeTeam"], score: number, projected: number) =>
     t ? { id: t.id, abbrev: t.abbrev, name: t.name, primaryColor: t.primaryColor, score, projected, record: rec.get(t.id) } : null;
   return {
     week: ctx.week,
     label: round ?? `Week ${ctx.week}`,
     status: st,
-    state: weekStateText(st, tz),
+    state: ws.kind === "none" ? "" : ws.text,
     matchups: matchups.map((m) => ({
       id: m.id,
       week: m.week,
@@ -221,7 +218,7 @@ export async function loadHubNav(sh: HubShared): Promise<HubNav> {
       opponent: mine && opp ? { abbrev: opp.abbrev, home: mine.homeTeamId === myTeam!.id } : null,
       bye: !!myTeam && !mine && league.phase === "REGULAR",
     }),
-    standings: view ? standingsHubValue(view.standings, myTeam?.id ?? null)?.replace(/-/g, "–") ?? null : null,
+    standings: view ? standingsHubValue(view.standings, myTeam?.id ?? null) : null,
     bracket: {
       shown: bracketCardShown({ playoffTeams: settings.playoffs.teams, hasPreview: !!preview }),
       hub: preview?.hub ?? null,

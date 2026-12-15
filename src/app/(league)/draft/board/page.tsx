@@ -1,8 +1,11 @@
 // My big board — "How do I rank this rookie class?" (private; autopick's fallback when the queue is empty).
+// Title (how the board works behind its ⓘ) with the class switch under it (the next draft's class first, the same
+// labels as Rookie Rankings), a live-draft note, then the board and Add Players.
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, ButtonLink, EmptyState, InfoButton, PageHeader, TabLinks } from "@/components/ui/core";
+import { Alert, ButtonLink, EmptyState, PageHeader, TabLinks } from "@/components/ui/core";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { firstOpenDraftSeason } from "@/lib/picks";
 import { getAdpMap, positionFilters, rookieEligibleWhere } from "@/lib/draft/data";
 import { rookieRankMap, ROOM_PLAYER_SELECT } from "@/lib/draft/state";
@@ -10,7 +13,11 @@ import { getTierBreaks } from "@/lib/draft/board";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { BigBoard, type BoardPlayer, type BoardRow } from "@/components/draft/big-board";
 
-export const metadata: Metadata = { title: "My Big Board" };
+const PAGE = PAGE_TITLES["/draft/board"];
+export const metadata: Metadata = { title: PAGE.title };
+
+/** One class label on /draft/board and /rookies: "2027 Class (Next)" for the next draft's class, then "2028 Class". */
+const classLabel = (year: number, i: number) => (i === 0 ? `${year} Class (Next)` : `${year} Class`);
 
 export default async function BigBoardPage({ searchParams }: { searchParams: Promise<{ class?: string }> }) {
   const ctx = await getLeagueContext();
@@ -20,33 +27,33 @@ export default async function BigBoardPage({ searchParams }: { searchParams: Pro
   const requested = Number(sp.class);
   const classYear = classes.includes(requested) ? requested : next;
   const usedForAutopick = ctx.settings.draft.rookie.autopickSource === "BIG_BOARD";
-  const header = (
+  // the class switch sits under the title (no switch without a team: there's no board to switch)
+  const header = (withNav: boolean) => (
     <PageHeader
-      kicker="Draft prep"
+      kicker="Draft Prep"
       className="!mb-0"
-      title={
-        <span className="inline-flex items-center gap-1">
-          My big board
-          <InfoButton title="My big board">
-            <p>Your private rookie rankings and notes — only you see them.</p>
-            {usedForAutopick && <p className="mt-2">If you&apos;re away when you&apos;re on the clock, autopick takes your queue first, then this board.</p>}
-            <p className="mt-2">Use the arrows (or drag on desktop) to reorder; ⋯ adds a note, starts a new tier or removes a player. Changes save automatically.</p>
-          </InfoButton>
-        </span>
+      title={PAGE.title}
+      infoTitle={PAGE.title}
+      info={
+        <>
+          <p>Your private rookie rankings and notes — only you see them.</p>
+          {usedForAutopick && <p className="mt-2">If you&apos;re away when you&apos;re on the clock, autopick takes your queue first, then this board.</p>}
+          <p className="mt-2">Use the arrows (or drag on desktop) to reorder; ⋯ adds a note, starts a new tier or removes a player. Changes save automatically.</p>
+        </>
       }
       actions={
         <ButtonLink href={`/rookies?class=${classYear}`} variant="secondary" size="md">
-          Rookie rankings
+          Rookie Rankings
         </ButtonLink>
       }
+      nav={withNav ? <TabLinks variant="switch" className="!mb-0" ariaLabel="Rookie class" active={String(classYear)} tabs={classes.map((c, i) => ({ key: String(c), label: classLabel(c, i), href: `/draft/board?class=${c}` }))} /> : undefined}
     />
   );
-  const tabs = <TabLinks className="!mb-0" active={String(classYear)} tabs={classes.map((c) => ({ key: String(c), label: `${c} class`, href: `/draft/board?class=${c}` }))} />;
   if (!ctx.myTeam) {
     return (
-      <div>
-        {header}
-        <EmptyState title="You don't manage a team">Big boards belong to teams. Ask the commissioner to assign you a team.</EmptyState>
+      <div className="space-y-4">
+        {header(false)}
+        <EmptyState title="You Don't Manage a Team">Big boards belong to teams. Ask the commissioner to assign you a team.</EmptyState>
       </div>
     );
   }
@@ -81,8 +88,7 @@ export default async function BigBoardPage({ searchParams }: { searchParams: Pro
     .slice(0, 400);
   return (
     <div className="space-y-4">
-      {header}
-      {tabs}
+      {header(true)}
       {draft && (draft.status === "LIVE" || draft.status === "PAUSED") && (
         <Alert tone="info">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,7 +96,7 @@ export default async function BigBoardPage({ searchParams }: { searchParams: Pro
               The {draft.name} is {draft.status.toLowerCase()} — drafted players drop off.
             </span>
             <ButtonLink href={`/draft/rookie?id=${draft.id}`} size="sm">
-              Draft room
+              Draft Room
             </ButtonLink>
           </div>
         </Alert>

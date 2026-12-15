@@ -2,8 +2,9 @@
 // The Trades segment's tile row and its two sheets.
 //   TradeTiles: Propose · Calculator · Block (trades.showTradeBlock) · Rules · Review (commissioner) as grey quick
 //   tiles (the QuickTiles geometry, composed here so a dimmed Propose can open a sheet instead of a toast).
-//   TradingClosedSheet: "Trading Is Closed" with DEADLINE / CLOSED / REOPENS tiles and the sentence, from
-//   tradingClosedData (@/components/trades/trade-nav). The Rules tile opens TradeRulesSheet.
+//   TradingClosedSheet: "Trading Is Closed" with DEADLINE / CLOSED / REOPENS tiles and one sentence that adds only what
+//   the tiles can't (when it closed, or why), then "Plan offers in the Calculator ›" (I-155), from tradingClosedData
+//   (@/components/trades/trade-nav). No sub-title: the title and the tiles say it. The Rules tile opens TradeRulesSheet.
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -21,7 +22,6 @@ export function TradingClosedSheet({ open, onClose, data }: { open: boolean; onC
       open={open}
       onClose={onClose}
       title="Trading Is Closed"
-      subtitle={data.subtitle ?? undefined}
       size="sm"
       footer={
         <button type="button" className={buttonClass("secondary", "lg", "w-full")} onClick={onClose}>
@@ -31,14 +31,19 @@ export function TradingClosedSheet({ open, onClose, data }: { open: boolean; onC
     >
       <div className="space-y-4">
         {data.tiles.length > 0 && <KeyTiles items={data.tiles} />}
-        <p className="text-body text-ink [text-wrap:pretty]">{data.sentence}</p>
+        <p className="text-body text-ink [text-wrap:pretty]">
+          {data.sentence}{" "}
+          <Link href="/trades/calculator" className="whitespace-nowrap font-bold text-accent hover:underline">
+            Plan offers in the Calculator ›
+          </Link>
+        </p>
       </div>
     </Modal>
   );
 }
 
 const TILE =
-  "relative flex h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-tile bg-sunken px-0.5 text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+  "relative flex h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-tile bg-sunken px-0.5 text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 function TileBody({ icon, label, shortLabel, dim, dot }: { icon: IconName; label: string; shortLabel?: string; dim?: boolean; dot?: boolean }) {
   return (
@@ -47,7 +52,7 @@ function TileBody({ icon, label, shortLabel, dim, dot }: { icon: IconName; label
         <Icon name={icon} size={21} />
         {dot && <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-live-fill ring-2 ring-sunken" />}
       </span>
-      <span className={cn("max-w-full truncate text-tile text-muted", dim && "opacity-dim")}>
+      <span className={cn("max-w-full truncate t-tile text-muted", dim && "opacity-dim")}>
         {shortLabel ? (
           <>
             <span className="max-[374px]:hidden">{label}</span>

@@ -1,27 +1,37 @@
 // Navigation config (src/components/layout/nav-config.ts): which phone tab every route family lights (Stage 4:
 // Roster · Matchup · Research · Moves · League), the tab roots the back circle falls back to, a pin of every desktop
 // MAIN_NAV section and child by its stable key (not its label, so wording can change without losing an entry), the
-// desktop section that lights with the query (activeSectionKey), and where the old list addresses redirect
+// one route → page name map that the menus read (PAGE_TITLES, RESEARCH_PAGES, COMMISH_PAGES: a destination has one
+// name everywhere), the desktop section that lights with the query (activeSectionKey), the shell's exceptions (the
+// score ticker's hidden pages, the team chip's own-team pages), and where the old list addresses redirect
 // (src/lib/players/links.ts, plan §3.4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BACK_ROOTS,
+  COMMISH_PAGES,
   LANDING,
   MOVES,
+  OUT_AND_QUESTIONABLE,
+  PAGE_TITLES,
   RESEARCH,
+  RESEARCH_PAGES,
   LEAGUE_HUB,
   MAIN_NAV,
   PHONE_TABS,
+  TICKER_HIDDEN,
   activeChildHref,
   activeSectionKey,
   activeTabKey,
   backRootFor,
+  isOwnTeamPage,
   isResearchRoot,
   isTabRoot,
   navItemActive,
   normalizePath,
+  pageName,
   tabActive,
+  tickerHidden,
   visibleNav,
   type TabKey,
 } from "@/components/layout/nav-config";
@@ -37,7 +47,6 @@ const ROUTES: [string, TabKey | null][] = [
   ["/standings/breakdown", "league"],
   ["/standings/power", "league"],
   ["/playoffs", "league"],
-  ["/schedule", "league"],
   ["/draft", "league"],
   ["/draft/rookie", "league"],
   ["/draft/auction", "league"],
@@ -84,6 +93,8 @@ const ROUTES: [string, TabKey | null][] = [
   ["/scoring/my", "matchup"],
   ["/scoring/m1", "matchup"],
   ["/scoring/nfl", "matchup"],
+  // the schedule sits with the scoring pages, as in the desktop Scoring section
+  ["/schedule", "matchup"],
   // Research (the tab root and its sub-tabs; the player pages and the old list addresses that redirect here)
   ["/research", "research"],
   ["/research/stats", "research"],
@@ -201,6 +212,7 @@ test("tab roots and the back circle's fallback", () => {
   assert.equal(backRootFor("/trades/history"), "/moves");
   assert.equal(backRootFor("/waivers/fab/x"), "/moves");
   assert.equal(backRootFor("/scoring/nfl"), "/scoring/my");
+  assert.equal(backRootFor("/schedule"), "/scoring/my");
   assert.equal(backRootFor("/players/p1"), "/research");
   assert.equal(backRootFor("/players/inactives"), "/research");
   assert.equal(backRootFor("/settings/profile"), "/");
@@ -210,28 +222,19 @@ test("tab roots and the back circle's fallback", () => {
 
 // The desktop MAIN_NAV, pinned by key: sections in order, each with its children in order. A wording change keeps
 // these; removing or reordering an entry fails here on purpose.
+// No "Home" section (the League section and the logo own the hub); the Research section keeps the key "players" with
+// the seven sub-tabs plus Out & Questionable; Free Agents sits under Transactions and Rookie Rankings under Draft.
 const MAIN_NAV_KEYS: [string, string[]][] = [
-  ["home", []],
   ["roster", ["roster.lineup", "roster.insights", "roster.contracts", "roster.picks", "roster.keepers", "roster.all-teams", "roster.grid"]],
   [
     "players",
-    [
-      "players.all",
-      "players.free-agents",
-      "players.rankings",
-      "players.trends",
-      "players.depth-charts",
-      "players.news",
-      "players.injuries",
-      "players.inactives",
-      "players.rookies",
-    ],
+    ["players.news", "players.injuries", "players.all", "players.rankings", "players.trends", "players.adp", "players.depth-charts", "players.inactives"],
   ],
   ["scoring", ["scoring.scoreboard", "scoring.my-matchup", "scoring.nfl", "scoring.schedule"]],
   ["standings", ["standings.standings", "standings.breakdown", "standings.power", "standings.playoffs"]],
   ["trades", ["trades.center", "trades.propose", "trades.calculator", "trades.block", "trades.history"]],
-  ["transactions", ["transactions.log", "transactions.waivers"]],
-  ["draft", ["draft.center", "draft.rookie", "draft.auction", "draft.board", "draft.results"]],
+  ["transactions", ["transactions.log", "transactions.waivers", "transactions.free-agents"]],
+  ["draft", ["draft.center", "draft.rookie", "draft.auction", "draft.board", "draft.results", "draft.rookies"]],
   ["league", ["league.chat", "league.managers", "league.rules", "league.suggestions", "league.recaps", "league.history"]],
   [
     "commish",
@@ -240,13 +243,13 @@ const MAIN_NAV_KEYS: [string, string[]][] = [
       "commish.settings",
       "commish.scoring",
       "commish.members",
-      "commish.import",
       "commish.rosters",
       "commish.trades",
       "commish.schedule",
       "commish.season",
       "commish.system",
       "commish.feedback",
+      "commish.import",
     ],
   ],
 ];
@@ -284,44 +287,51 @@ test("MAIN_NAV: commissioner-only and hidden entries filter, nothing else drops"
   assert.equal(MAIN_NAV.find((s) => s.key === "standings")!.children!.length, 4);
 });
 
-test("MAIN_NAV: Home opens the League hub and lights only there; League lights on its sub-pages", () => {
+test("MAIN_NAV: no Home section; League opens the hub and lights on it and its sub-pages, never on /leagues", () => {
   assert.equal(LEAGUE_HUB, "/league");
   assert.equal(LANDING, "/team");
-  const home = MAIN_NAV.find((s) => s.key === "home")!;
+  assert.equal(MAIN_NAV.some((s) => s.key === "home" || s.label === "Home"), false);
   const league = MAIN_NAV.find((s) => s.key === "league")!;
-  assert.equal(home.label, "Home");
-  assert.equal(home.href, "/league");
-  for (const p of ["/league", "/league/", "/league?x=1", "/league#notes"]) {
-    assert.equal(navItemActive(home, p), true, `Home on ${p}`);
-    assert.equal(navItemActive(league, p), false, `League not on ${p}`);
-  }
-  for (const p of ["/", "/team", "/chat", "/leagues"]) assert.equal(navItemActive(home, p), false, `Home not on ${p}`);
-  for (const p of ["/chat", "/managers/u1", "/rules/suggestions", "/recaps/7", "/history"]) assert.equal(navItemActive(league, p), true, `League on ${p}`);
+  assert.equal(league.label, "League");
+  assert.equal(league.href, "/league");
+  assert.equal(league.overviewLabel, "League Hub");
+  for (const p of ["/league", "/league/", "/league?x=1", "/league#notes", "/chat", "/chat/general", "/managers/u1", "/rules/suggestions", "/recaps/7", "/history"])
+    assert.equal(navItemActive(league, p), true, `League on ${p}`);
+  for (const p of ["/", "/team", "/leagues", "/standings"]) assert.equal(navItemActive(league, p), false, `League not on ${p}`);
   // exactly one section lights on the hub
   assert.deepEqual(
     MAIN_NAV.filter((s) => navItemActive(s, "/league")).map((s) => s.key),
-    ["home"],
+    ["league"],
   );
 });
 
-test("MAIN_NAV: Stage-4 hrefs (Research and Moves) with every label, and no FAB wording", () => {
+test("MAIN_NAV: Research, Moves and Draft hrefs with every label, and no FAB wording", () => {
   const href = (key: string) => MAIN_NAV.flatMap((s) => [s, ...(s.children ?? [])]).find((x) => x.key === key)!.href;
+  const research = MAIN_NAV.find((s) => s.key === "players")!;
+  assert.equal(research.label, "Research");
+  assert.equal(research.href, "/research");
   assert.deepEqual(
-    ["players.all", "players.free-agents", "players.rankings", "players.trends", "players.depth-charts", "players.news", "players.injuries", "players.inactives", "trades.center"].map(href),
+    ["players.news", "players.injuries", "players.all", "players.rankings", "players.trends", "players.adp", "players.depth-charts", "players.inactives", "transactions.free-agents", "trades.center"].map(href),
     [
-      "/research/stats",
-      "/moves?seg=waivers",
-      "/research/rankings",
-      "/research/trends",
-      "/research/depth-charts",
       "/research",
       "/research/injuries",
-      "/research/injuries?view=inactives",
+      "/research/stats",
+      "/research/rankings",
+      "/research/trends",
+      "/research/adp",
+      "/research/depth-charts",
+      "/research/injuries?by=game",
+      "/moves?seg=waivers",
       "/moves?seg=trades",
     ],
   );
+  // Out & Questionable is Injuries grouped by game (the old ?view=inactives redirects there)
+  assert.equal(OUT_AND_QUESTIONABLE, "/research/injuries?by=game");
+  const oq = research.children!.find((c) => c.key === "players.inactives")!;
+  assert.equal(oq.label, "Out & Questionable");
+  assert.equal(oq.href, OUT_AND_QUESTIONABLE);
   // unchanged addresses
-  assert.equal(href("players.rookies"), "/rookies");
+  assert.equal(href("draft.rookies"), "/rookies");
   assert.equal(href("trades.propose"), "/trades/new");
   assert.equal(href("trades.history"), "/trades/history");
   assert.equal(href("transactions.waivers"), "/waivers");
@@ -333,63 +343,262 @@ test("MAIN_NAV: Stage-4 hrefs (Research and Moves) with every label, and no FAB 
   }
   // D-words: the waiver budget is never "FAB" in a label or description
   for (const s of MAIN_NAV) for (const x of [s, ...(s.children ?? [])]) assert.ok(!/\bFAB\b/.test(`${x.label} ${"description" in x ? (x.description ?? "") : ""}`), `${x.key} has no FAB wording`);
-  const waivers = MAIN_NAV.find((s) => s.key === "transactions")!.children!.find((c) => c.key === "transactions.waivers")!;
+  const tx = MAIN_NAV.find((s) => s.key === "transactions")!.children!;
+  const waivers = tx.find((c) => c.key === "transactions.waivers")!;
   assert.equal(waivers.label, "Waivers & Budget");
   assert.equal(waivers.description, "Pending claims and waiver budgets");
-  assert.equal(MAIN_NAV.find((s) => s.key === "players")!.children!.find((c) => c.key === "players.free-agents")!.description, "Add players & place waiver bids");
+  const fa = tx.find((c) => c.key === "transactions.free-agents")!;
+  assert.equal(fa.label, "Free Agents");
+  assert.equal(fa.description, "Add players & place waiver bids");
+  // the names the audit asked for
+  const label = (key: string) => MAIN_NAV.flatMap((s) => s.children ?? []).find((c) => c.key === key)!.label;
+  assert.equal(label("league.chat"), "Message Board");
+  assert.equal(label("league.recaps"), "Weekly Recaps");
+  assert.equal(label("draft.rookies"), "Rookie Rankings");
+  assert.equal(label("scoring.scoreboard"), "Scores");
+  assert.equal(label("trades.center"), "Trades");
+  // the League Journalist is only the recaps' byline
+  for (const s of MAIN_NAV) for (const x of [s, ...(s.children ?? [])]) assert.ok(!/League Chat|League Journalist$/.test(x.label), `${x.key} says Message Board / Weekly Recaps`);
 });
 
-test("activeSectionKey: Moves lights Players on Waivers and Trades on Trades; everything else by the match lists", () => {
+// The one route → page name map (I-029): the menus, CommishNav, ResearchTabs, PageHeader titles and page metadata read
+// it, so these pins are the names on screen.
+const TITLES: [string, string, string?][] = [
+  ["/team", "Roster"],
+  ["/team/insights", "Lineup Insights", "Insights"],
+  ["/team/contracts", "Contracts & Cap", "Contracts"],
+  ["/team/picks", "Draft Picks", "Picks"],
+  ["/team/keepers", "Keepers"],
+  ["/teams", "All Teams"],
+  ["/teams/grid", "Roster Grid"],
+  ["/research", "Research"],
+  ["/scoring", "Scores"],
+  ["/scoring/my", "My Matchup", "Matchup"],
+  ["/scoring/nfl", "NFL Games"],
+  ["/schedule", "Schedule"],
+  ["/standings", "Standings"],
+  ["/standings/breakdown", "Standings Breakdown", "Breakdown"],
+  ["/standings/power", "Power Rankings", "Power"],
+  ["/playoffs", "Playoff Bracket", "Bracket"],
+  ["/moves", "Moves"],
+  ["/trades/new", "Propose a Trade", "Propose"],
+  ["/trades/calculator", "Trade Calculator", "Calculator"],
+  ["/trades/block", "Trade Block", "Block"],
+  ["/trades/history", "Trade History", "History"],
+  ["/transactions", "Transactions"],
+  ["/waivers", "Waivers & Budget", "Waivers"],
+  ["/draft", "Draft Center"],
+  ["/draft/rookie", "Rookie Draft Room", "Draft Room"],
+  ["/draft/auction", "Auction Room"],
+  ["/draft/board", "My Big Board"],
+  ["/draft/results", "Draft Results", "Results"],
+  ["/draft/lottery", "Draft Lottery", "Lottery"],
+  ["/rookies", "Rookie Rankings", "Rookies"],
+  ["/chat", "Message Board"],
+  ["/managers", "Managers"],
+  ["/rules", "Rules"],
+  ["/rules/suggestions", "Rule Suggestions", "Suggestions"],
+  ["/recaps", "Weekly Recaps", "Recaps"],
+  ["/history", "History"],
+  ["/notifications", "Notifications"],
+  ["/settings/profile", "Profile & Team", "Profile"],
+  ["/settings/notifications", "Alert Settings", "Alerts"],
+  ["/commissioner", "Commissioner", "Home"],
+  ["/commissioner/settings", "League Settings", "Settings"],
+  ["/commissioner/settings/scoring", "Scoring Rules", "Scoring"],
+  ["/commissioner/members", "Members"],
+  ["/commissioner/rosters", "Rosters"],
+  ["/commissioner/trades", "Trade Review", "Trades"],
+  ["/commissioner/schedule", "Schedule"],
+  ["/commissioner/season", "Season"],
+  ["/commissioner/system", "System"],
+  ["/commissioner/feedback", "Feedback"],
+  ["/commissioner/import", "Import League", "Import"],
+  ["/commissioner/import/accuracy", "Import Accuracy", "Accuracy"],
+];
+
+test("PAGE_TITLES: every fixed route's one title and short form", () => {
+  assert.deepEqual(
+    Object.entries(PAGE_TITLES).map(([path, n]) => [path, n.title, ...("short" in n ? [n.short] : [])]),
+    TITLES,
+  );
+  for (const [path, title, short] of TITLES) {
+    // Title Case written by hand: every word capitalised except short joining words; no FAB, no sentence case
+    assert.match(title, /^[A-Z0-9]/, `${path}: ${title}`);
+    for (const w of title.split(" ")) assert.ok(/^[A-Z0-9&]/.test(w) || ["a", "an", "and", "of", "the", "to", "by"].includes(w), `${path}: "${w}" in ${title}`);
+    assert.ok(!/\bFAB\b/.test(`${title} ${short ?? ""}`), `${path} has no FAB`);
+    // the scrolled top bar's centred slot is 114px at 360 (17px caps): a title over 13 characters needs a short form
+    if (title.length > 13) assert.ok(short && short.length <= 11, `${path}: "${title}" needs a short form`);
+    if (short) assert.ok(short.length < title.length, `${path}: the short form is shorter`);
+  }
+  // lookups ignore query, hash and a trailing slash; pages named by their data have no entry
+  assert.deepEqual(pageName("/waivers/?x=1#order"), { title: "Waivers & Budget", short: "Waivers" });
+  assert.equal(pageName("/commissioner/settings/scoring")!.title, "Scoring Rules");
+  for (const p of ["/league", "/teams/t1", "/players/p1", "/managers/u1", "/trades/tr1", "/research/stats", "/"]) assert.equal(pageName(p), null, p);
+});
+
+test("Research and commissioner pages: one order, one name, and the menus use them", () => {
+  // Research's strip order: News · Injuries · Stats · Rankings · Trends · ADP · Depth Charts
+  assert.deepEqual(
+    RESEARCH_PAGES.map((p) => [p.title, p.href]),
+    [
+      ["News", "/research"],
+      ["Injuries", "/research/injuries"],
+      ["Stats", "/research/stats"],
+      ["Rankings", "/research/rankings"],
+      ["Trends", "/research/trends"],
+      ["ADP", "/research/adp"],
+      ["Depth Charts", "/research/depth-charts"],
+    ],
+  );
+  for (const p of RESEARCH_PAGES) assert.ok(isResearchRoot(p.href), `${p.href} is a Research root`);
+  // the commissioner's pages, in CommishNav's order everywhere, named by the map
+  assert.deepEqual(
+    COMMISH_PAGES.map((p) => [p.href, p.short ?? p.title]),
+    [
+      ["/commissioner", "Home"],
+      ["/commissioner/settings", "Settings"],
+      ["/commissioner/settings/scoring", "Scoring"],
+      ["/commissioner/members", "Members"],
+      ["/commissioner/rosters", "Rosters"],
+      ["/commissioner/trades", "Trades"],
+      ["/commissioner/schedule", "Schedule"],
+      ["/commissioner/season", "Season"],
+      ["/commissioner/system", "System"],
+      ["/commissioner/feedback", "Feedback"],
+      ["/commissioner/import", "Import"],
+    ],
+  );
+  for (const p of COMMISH_PAGES) {
+    assert.deepEqual({ title: p.title, short: p.short }, { title: pageName(p.href)!.title, short: pageName(p.href)!.short }, p.href);
+    assert.ok(p.description?.trim(), `${p.href} keeps its sub-line`);
+  }
+  assert.deepEqual(
+    MAIN_NAV.find((s) => s.key === "commish")!.children!.map((c) => [c.href, c.label]),
+    COMMISH_PAGES.map((p) => [p.href, p.title]),
+  );
+  assert.deepEqual(
+    MAIN_NAV.find((s) => s.key === "players")!.children!.slice(0, RESEARCH_PAGES.length).map((c) => [c.href, c.label]),
+    RESEARCH_PAGES.map((p) => [p.href, p.title]),
+  );
+  // every other menu entry whose page is in the map carries the page's title as its label (no second name); Research's
+  // sub-tabs are named by RESEARCH_PAGES (above: /research is both the section page and its News tab)
+  const tabKeys = new Set(RESEARCH_PAGES.map((p) => p.key));
+  for (const s of MAIN_NAV)
+    for (const c of s.children ?? []) {
+      const name = c.href.includes("?") || tabKeys.has(c.key) ? null : pageName(c.href);
+      if (name) assert.equal(c.label, name.title, `${c.key} is named like its page`);
+    }
+  // nothing lost: every entry keeps a description where it had one before the rename (the sections' sub-lines)
+  for (const key of ["players.all", "players.news", "players.injuries", "league.chat", "league.history", "standings.playoffs", "commish.members", "commish.system"])
+    assert.ok(MAIN_NAV.flatMap((s) => s.children ?? []).find((c) => c.key === key)!.description, `${key} keeps a description`);
+});
+
+test("/settings stays outside every phone tab and desktop section", () => {
+  for (const p of ["/settings", "/settings/profile", "/settings/notifications"]) {
+    assert.equal(activeTabKey(p), null, p);
+    assert.equal(activeSectionKey(p, ""), null, p);
+    assert.equal(backRootFor(p), "/", p);
+  }
+  for (const t of PHONE_TABS) assert.ok(!t.match.some((m) => m === "/settings" || m.startsWith("/settings/")), `${t.key} does not own /settings`);
+});
+
+test("activeSectionKey: Moves lights Transactions on Waivers (like /waivers) and Trades on Trades; everything else by the match lists", () => {
   const cases: [string, string, string | null][] = [
-    ["/moves", "", "players"],
-    ["/moves", "seg=waivers", "players"],
-    ["/moves", "?seg=waivers&pos=RB", "players"],
+    ["/moves", "", "transactions"],
+    ["/moves", "seg=waivers", "transactions"],
+    ["/moves", "?seg=waivers&pos=RB", "transactions"],
     ["/moves", "seg=trades", "trades"],
     ["/moves", "seg=trades&tab=sent", "trades"],
     ["/moves?seg=trades", "", "trades"],
     ["/moves/", "seg=trades", "trades"],
-    ["/moves", "seg=nonsense", "players"],
+    ["/moves", "seg=nonsense", "transactions"],
     ["/research", "", "players"],
     ["/research/stats", "status=available", "players"],
-    ["/research/injuries", "view=inactives", "players"],
+    ["/research/injuries", "by=game", "players"],
     ["/players/p1", "", "players"],
-    ["/rookies", "", "players"],
+    ["/rookies", "", "draft"],
+    ["/draft/board", "", "draft"],
     ["/waivers", "", "transactions"],
     ["/waivers/fab/x", "", "transactions"],
     ["/transactions", "", "transactions"],
     ["/trades/new", "", "trades"],
     ["/trades/history", "", "trades"],
-    ["/league", "", "home"],
+    ["/schedule", "view=all", "scoring"],
+    ["/league", "", "league"],
     ["/chat", "", "league"],
     ["/team/picks", "", "roster"],
     ["/settings/profile", "", null],
   ];
   for (const [path, search, want] of cases) assert.equal(activeSectionKey(path, search), want, `${path}?${search}`);
+  // Moves › Waivers and /waivers light the same section
+  assert.equal(activeSectionKey("/moves", "seg=waivers"), activeSectionKey("/waivers", ""));
   // exactly one section lights on either segment, even though Trades' match list includes /moves
   for (const search of ["", "seg=waivers", "seg=trades"]) {
     const key = activeSectionKey("/moves", search);
-    assert.ok(key && ["players", "trades"].includes(key));
+    assert.ok(key && ["transactions", "trades"].includes(key));
   }
   // with only some sections visible the result is one of them
   assert.equal(activeSectionKey("/moves", "seg=trades", visibleNav(false)), "trades");
+  assert.equal(activeSectionKey("/moves", "", visibleNav(false)), "transactions");
 });
 
 test("activeChildHref: query hrefs need the page's query, the Moves default segment counts, the exact path beats a prefix", () => {
   const players = MAIN_NAV.find((s) => s.key === "players")!.children!;
   const trades = MAIN_NAV.find((s) => s.key === "trades")!.children!;
+  const tx = MAIN_NAV.find((s) => s.key === "transactions")!.children!;
   assert.equal(activeChildHref(players, "/research/stats", ""), "/research/stats");
   assert.equal(activeChildHref(players, "/research", ""), "/research");
   assert.equal(activeChildHref(players, "/research/rankings", "view=talent"), "/research/rankings");
+  assert.equal(activeChildHref(players, "/research/adp", ""), "/research/adp");
   assert.equal(activeChildHref(players, "/research/injuries", ""), "/research/injuries");
-  assert.equal(activeChildHref(players, "/research/injuries", "view=inactives&by=team"), "/research/injuries?view=inactives");
-  assert.equal(activeChildHref(players, "/moves", ""), "/moves?seg=waivers");
-  assert.equal(activeChildHref(players, "/moves", "seg=waivers&pos=RB"), "/moves?seg=waivers");
+  assert.equal(activeChildHref(players, "/research/injuries", "by=game&scope=starters"), "/research/injuries?by=game");
+  assert.equal(activeChildHref(players, "/research/injuries", "by=team"), "/research/injuries");
+  assert.equal(activeChildHref(tx, "/moves", ""), "/moves?seg=waivers");
+  assert.equal(activeChildHref(tx, "/moves", "seg=waivers&pos=RB"), "/moves?seg=waivers");
+  assert.equal(activeChildHref(tx, "/waivers", ""), "/waivers");
   assert.equal(activeChildHref(trades, "/moves", "seg=trades&tab=sent"), "/moves?seg=trades");
   assert.equal(activeChildHref(trades, "/moves", ""), null);
   assert.equal(activeChildHref(trades, "/trades/history", ""), "/trades/history");
   // without a query (older callers), query hrefs never win
   assert.equal(activeChildHref(players, "/research/injuries"), "/research/injuries");
   assert.equal(activeChildHref(trades, "/moves"), null);
+});
+
+test("shell exceptions: the ticker hides where the page shows the week's games; the team chip hides on my own pages", () => {
+  assert.deepEqual([...TICKER_HIDDEN], ["/scoring", "/schedule?view=all", "/schedule?view=league", "/league"]);
+  for (const [path, search] of [
+    ["/scoring", ""],
+    ["/scoring/", "week=3"],
+    ["/league", ""],
+    ["/league#notes", ""],
+    ["/schedule", "view=all"],
+    ["/schedule", "view=all&week=4"],
+    ["/schedule?view=league", ""],
+  ])
+    assert.equal(tickerHidden(path, search), true, `${path}?${search}`);
+  // the matchup pages keep it as their game switcher; every other page shows it
+  for (const [path, search] of [
+    ["/scoring/my", ""],
+    ["/scoring/m1", ""],
+    ["/scoring/nfl", ""],
+    ["/schedule", ""],
+    ["/schedule", "team=t2"],
+    ["/league/x", ""],
+    ["/leagues", ""],
+    ["/team", ""],
+    ["/standings", ""],
+  ])
+    assert.equal(tickerHidden(path, search), false, `${path}?${search}`);
+
+  const me = { myTeamId: "t1", myMatchupId: "m1" };
+  for (const p of ["/team", "/team/", "/team/insights", "/team/contracts", "/team/picks", "/team/keepers", "/teams/t1", "/moves", "/moves?seg=trades", "/scoring/my", "/scoring/m1"])
+    assert.equal(isOwnTeamPage(p, me), true, p);
+  for (const p of ["/teams", "/teams/t2", "/teams/grid", "/scoring/m2", "/scoring", "/league", "/trades/new", "/waivers", "/teamsx"]) assert.equal(isOwnTeamPage(p, me), false, p);
+  // without ids only the fixed own pages count
+  assert.equal(isOwnTeamPage("/teams/t1"), false);
+  assert.equal(isOwnTeamPage("/scoring/m1"), false);
+  assert.equal(isOwnTeamPage("/team/picks"), true);
 });
 
 test("old /players and /trades links: where they redirect, with every parameter kept", () => {

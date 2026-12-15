@@ -1,10 +1,12 @@
 "use client";
-// Team branding editor: name, abbreviation, motto, colors (with live preview + contrast check) and logo upload.
+// Team Branding editor: name, abbreviation, motto and colors, with a live preview (a grey tile, no card in the card)
+// and a contrast check. The logo is the profile photo, explained once under Photos: the preview only links there
+// ("Change in Photos", I-172). Warnings use the warn token (I-175); the monogram preview disc is 24px (I-007).
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import { Button, TeamLogo } from "@/components/ui/core";
+import { Button, MoreLink, TeamLogo } from "@/components/ui/core";
 import { updateTeamBrandingAction } from "@/lib/profiles/actions";
 import { contrastRatio } from "@/lib/profiles/schema";
 
@@ -85,12 +87,12 @@ export function BrandingForm({ initial, record }: { initial: BrandingValues; rec
 
   return (
     <div className="space-y-4">
-      {/* live preview */}
-      <div className="overflow-hidden rounded-card ring-1 ring-line/70">
-        <div className="flex items-center gap-3 bg-panel px-3 py-3">
+      {/* live preview: a grey tile inside the panel */}
+      <div className="overflow-hidden rounded-md bg-sunken">
+        <div className="flex items-center gap-3 px-3 py-3">
           <TeamLogo team={preview} size={48} round />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-title-2 font-bold leading-tight tracking-[-0.01em] text-ink">{v.name || "Team name"}</div>
+            <div className="truncate text-title-2 font-bold text-ink">{v.name || "Team name"}</div>
             <div className="truncate text-footnote text-muted">{v.motto || (record ? `${record} · ${v.abbrev}` : v.abbrev)}</div>
           </div>
           <span className="flex shrink-0 overflow-hidden rounded-full ring-1 ring-line/70" aria-label="Team colors">
@@ -98,23 +100,19 @@ export function BrandingForm({ initial, record }: { initial: BrandingValues; rec
             <span className="h-6 w-4" style={{ background: v.secondaryColor }} />
           </span>
         </div>
-        <div className="flex items-center gap-2 border-t border-line/70 bg-sunken/60 px-3 py-2 text-xs">
+        <div className="flex items-center gap-2 border-t border-line px-3 py-2 text-footnote">
           <span className="text-muted">Ticker:</span>
           <span className="inline-block h-3 w-1 rounded-sm" style={{ background: v.primaryColor }} />
           <span className="font-bold">{v.abbrev || "TM"}</span>
           {record && <span className="text-muted">{record}</span>}
           <span className="ml-auto text-muted">Monogram:</span>
-          <TeamLogo team={shield} size={22} />
+          <TeamLogo team={shield} size={24} />
         </div>
       </div>
-
-      <p className="text-footnote text-muted">
-        Your team logo is your profile photo: change it under{" "}
-        <a href="#photos" className="link">
-          Photos
-        </a>
-        . Without one your monogram shield is used.
-      </p>
+      {/* the logo is the profile photo: explained once, under Photos */}
+      <div className="-mt-2 flex justify-end">
+        <MoreLink href="#photos">Change in Photos</MoreLink>
+      </div>
 
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-[1fr_88px] gap-2">
@@ -136,17 +134,17 @@ export function BrandingForm({ initial, record }: { initial: BrandingValues; rec
           <ColorField label="Secondary color" value={v.secondaryColor} onChange={(c) => set("secondaryColor", c)} />
         </div>
         {lowContrast && (
-          <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+          <p className="flex items-start gap-1.5 text-footnote text-warn">
             <AlertTriangle size={14} className="mt-px shrink-0" /> White text is hard to read on this primary color — pick a darker shade so your monogram and banners stay legible.
           </p>
         )}
         <div className="flex items-center justify-end gap-2">
-          {dirty && <span className="mr-auto text-xs font-semibold text-amber-600 dark:text-amber-400">Unsaved changes</span>}
+          {dirty && <span className="mr-auto text-footnote font-semibold text-warn">Unsaved changes</span>}
           <Button type="button" variant="ghost" size="md" disabled={!dirty || pending} onClick={() => setV(initial)}>
             Reset
           </Button>
           <Button type="submit" size="md" disabled={!dirty || pending}>
-            {pending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save branding
+            {pending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save Branding
           </Button>
         </div>
       </form>

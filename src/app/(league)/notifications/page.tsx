@@ -1,33 +1,28 @@
-// /notifications — my inbox (design system v4, REF/60). Main question: "What's new for me?" Large title, the
-// All / Unread segments with the ⋯ sheet (Mark All Read, Mark Read or Unread, Delete Read, Alert Settings), the type
-// chips, then one grey day bar per day ("NEW: n") over flat rows; a tap opens the target and marks it read. Paging
-// ("Load Older") and an "Alert Settings" link row close the page.
+// /notifications — my inbox (design system v4, REF/60), a reading-width page. Main question: "What's new for me?"
+// Large title, the All / Unread switch (the unread count once, on Unread: I-100) with the ⋯ sheet (Mark All Read, Mark
+// Read or Unread, Delete Read, Alert Settings), the type chips ("All Types" is the reset; the group names are the
+// ones Alert Settings uses, NOTIFICATION_GROUP_TITLES), then one ruled day bar per day over flat rows; a tap opens the
+// target and marks it read. "Showing N of M" and "Load Older" appear only while there is more to page in.
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { NOTIFICATION_DEFAULTS } from "@/lib/notify";
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_GROUP_TITLES } from "@/lib/notify";
 import { groupNotificationTypes } from "@/lib/profiles/schema";
 import { budgetWords } from "@/lib/waivers/tx-logic";
-import { ButtonCard, ButtonLink, Chip, EmptyState, PageHeader, SegmentedLinks } from "@/components/ui/core";
+import { ButtonLink, Chip, EmptyState, PageFrame, PageHeader, SegmentedLinks } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { Icon } from "@/components/ui/icons";
 import { NotificationList, type InboxDay } from "@/components/community/notification-list";
 import { timeAgo } from "@/lib/utils";
+import { PAGE_TITLES } from "@/components/layout/nav-config";
 
-export const metadata: Metadata = { title: "Notifications" };
+export const metadata: Metadata = { title: PAGE_TITLES["/notifications"].title };
 export const dynamic = "force-dynamic";
 
 const PAGE = 40;
 
-// chip words in Title Case (the stored group labels are sentence case)
-const GROUP_TITLE: Record<string, string> = {
-  scoring: "Game Day",
-  trades: "Trades",
-  moves: "Waivers, Drafts and Keepers",
-  community: "Chat and Community",
-  league: "League Office",
-  other: "Other",
-};
+// the groups' names in Title Case, shared with Alert Settings (I-103)
+const GROUP_TITLE: Record<string, string> = NOTIFICATION_GROUP_TITLES;
 
 function zoned(tz: string, opts: Intl.DateTimeFormatOptions) {
   try {
@@ -84,7 +79,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       read: !!n.readAt,
       time: fullFmt.format(n.createdAt),
       clock: clockFmt.format(n.createdAt),
-      ago: timeAgo(n.createdAt),
+      ago: timeAgo(n.createdAt, tz, now),
     });
   }
 
@@ -98,13 +93,13 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     const s = q.toString();
     return s ? `/notifications?${s}` : "/notifications";
   };
-  const allCount = group ? countOf(group.types, typeCounts) : total;
   const unreadCount = group ? countOf(group.types, unreadCounts) : totalUnread;
+  const paging = rows.length < matching || page > 1;
   const groupWords = group ? (GROUP_TITLE[group.key] ?? group.label).toLowerCase() : "";
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="Notifications" />
+    <PageFrame width="reading">
+      <PageHeader title={PAGE_TITLES["/notifications"].title} />
       <NotificationList
         days={days}
         userId={ctx.user.id}
@@ -112,19 +107,20 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         readTotal={total - totalUnread}
         toolbar={
           <SegmentedLinks
+            variant="switch"
             ariaLabel="Read state"
             scroll={false}
             active={unreadOnly ? "unread" : "all"}
             options={[
-              { key: "all", label: allCount ? `All · ${allCount}` : "All", href: href({ unread: false, page: 1 }) },
+              { key: "all", label: "All", href: href({ unread: false, page: 1 }) },
               { key: "unread", label: unreadCount ? `Unread · ${unreadCount}` : "Unread", href: href({ unread: true, page: 1 }) },
             ]}
           />
         }
         filters={
           <ScrollRow as="nav" aria-label="Filter by type" snap={false} className="-mx-4 gap-2 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-            <Chip href={href({ group: null, page: 1 })} active={!group} count={unreadOnly ? totalUnread : total} scroll={false}>
-              Everything
+            <Chip href={href({ group: null, page: 1 })} active={!group} scroll={false}>
+              All Types
             </Chip>
             {groups.map((g) => {
               const n = countOf(g.types, unreadOnly ? unreadCounts : typeCounts);
@@ -146,30 +142,29 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             {(group || unreadOnly) && (
               <div className="mt-3 flex justify-center">
                 <ButtonLink href="/notifications" variant="secondary" size="md">
-                  Show Everything
+                  Show All
                 </ButtonLink>
               </div>
             )}
           </EmptyState>
         }
         footer={
-          <>
-            {rows.length > 0 && (
-              <div className="mt-2 flex min-h-12 items-center justify-between gap-3 text-footnote text-muted">
-                <span>
-                  Showing {rows.length} of {matching}
-                </span>
-                {rows.length < matching && (
-                  <ButtonLink href={href({ page: page + 1 })} variant="secondary" size="md">
-                    Load Older
-                  </ButtonLink>
-                )}
-              </div>
-            )}
-            <ButtonCard className="mt-4" title="Alert Settings" href="/settings/notifications" />
-          </>
+          // only while there is more to page in (or older pages are loaded): the count and Load Older (I-100);
+          // Alert Settings lives in the ⋯ sheet
+          rows.length > 0 && paging ? (
+            <div className="mt-2 flex min-h-12 items-center justify-between gap-3 text-footnote text-muted">
+              <span>
+                Showing {rows.length} of {matching}
+              </span>
+              {rows.length < matching && (
+                <ButtonLink href={href({ page: page + 1 })} variant="secondary" size="md">
+                  Load Older
+                </ButtonLink>
+              )}
+            </div>
+          ) : null
         }
       />
-    </div>
+    </PageFrame>
   );
 }

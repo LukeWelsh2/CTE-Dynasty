@@ -362,7 +362,7 @@ export async function addExpansionTeam(raw: { name: string; abbrev: string }): P
     });
     await ensureDraftPicks(ctx.league.id, firstOpenDraftSeason(ctx.season, ctx.league.phase), ctx.settings);
     revalidateMembers();
-    return { ok: true, message: `${team.name} added with $${budget} FAB and a full set of draft picks. Invite a manager and regenerate the schedule.` };
+    return { ok: true, message: `${team.name} added with a $${budget} waiver budget and a full set of draft picks. Invite a manager and regenerate the schedule.` };
   } catch (e) {
     return fail(e);
   }

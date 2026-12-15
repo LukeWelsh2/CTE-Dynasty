@@ -40,7 +40,7 @@ export const NOTIFICATION_DEFAULTS: Record<NotificationType, { push: boolean; em
   TRADE_VETOED: { push: true, email: false, inApp: true, label: "Trade vetoed" },
   TRADE_REVIEW: { push: true, email: false, inApp: true, label: "Trades needing review / vote" },
   TRADE_CANCELLED: { push: false, email: false, inApp: true, label: "Trade offers withdrawn, expired or reversed" },
-  WAIVER_RESULT: { push: true, email: false, inApp: true, label: "Waiver / FAB results" },
+  WAIVER_RESULT: { push: true, email: false, inApp: true, label: "Waiver results" },
   CHAT_MENTION: { push: true, email: false, inApp: true, label: "@mentions in chat" },
   CHAT_MESSAGE: { push: false, email: false, inApp: false, label: "Every chat message" },
   DRAFT_ON_CLOCK: { push: true, email: true, inApp: true, label: "You're on the clock" },
@@ -55,6 +55,20 @@ export const NOTIFICATION_DEFAULTS: Record<NotificationType, { push: boolean; em
   COMMISSIONER: { push: true, email: true, inApp: true, label: "Commissioner announcements" },
   FEEDBACK: { push: true, email: false, inApp: true, label: "Site feedback" },
   SYSTEM: { push: false, email: false, inApp: true, label: "System messages" },
+};
+
+/**
+ * The notification groups' names (Title Case), by the group keys of groupNotificationTypes (@/lib/profiles/schema).
+ * One set of words for the Inbox type chips (/notifications) and the Alert Settings groups (I-103); short enough for a
+ * chip. The type labels above stay sentence case (they are row labels).
+ */
+export const NOTIFICATION_GROUP_TITLES: Record<string, string> = {
+  scoring: "Game Day",
+  trades: "Trades",
+  moves: "Waivers, Drafts & Keepers",
+  community: "Chat & Community",
+  league: "League Office",
+  other: "Other",
 };
 
 /** Escape user-provided text (chat previews, proposal titles, comments) before it goes into email HTML. */

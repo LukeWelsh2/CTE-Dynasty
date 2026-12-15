@@ -6,9 +6,9 @@ import { isUploadUrl } from "@/lib/profiles/images";
 export const FEEDBACK_STATUSES = ["NEW", "PLANNED", "FIXED", "WONT_FIX"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
-export const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = { NEW: "New", PLANNED: "Planned", FIXED: "Fixed", WONT_FIX: "Won't fix" };
-/** Badge tone per status (blue = waiting on the commissioner, amber = accepted, green = done, grey = closed). */
-export const FEEDBACK_STATUS_TONE: Record<FeedbackStatus, "brand" | "amber" | "green" | "neutral"> = { NEW: "brand", PLANNED: "amber", FIXED: "green", WONT_FIX: "neutral" };
+export const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = { NEW: "New", PLANNED: "Planned", FIXED: "Fixed", WONT_FIX: "Won't Fix" };
+/** Badge tone per status, in theme tones (blue = waiting on the commissioner, warn = accepted, win = done, grey = closed). */
+export const FEEDBACK_STATUS_TONE: Record<FeedbackStatus, "brand" | "warn" | "win" | "neutral"> = { NEW: "brand", PLANNED: "warn", FIXED: "win", WONT_FIX: "neutral" };
 
 export function isFeedbackStatus(v: unknown): v is FeedbackStatus {
   return typeof v === "string" && (FEEDBACK_STATUSES as readonly string[]).includes(v);
@@ -140,7 +140,7 @@ export function clip(text: string, max: number): string {
 // ───────── Inbox filters ─────────
 export const FEEDBACK_FILTERS = ["open", "new", "planned", "fixed", "wont_fix", "all"] as const;
 export type FeedbackFilter = (typeof FEEDBACK_FILTERS)[number];
-export const FEEDBACK_FILTER_LABEL: Record<FeedbackFilter, string> = { open: "Open", new: "New", planned: "Planned", fixed: "Fixed", wont_fix: "Won't fix", all: "All" };
+export const FEEDBACK_FILTER_LABEL: Record<FeedbackFilter, string> = { open: "Open", new: "New", planned: "Planned", fixed: "Fixed", wont_fix: "Won't Fix", all: "All" };
 
 /** The `?status=` filter; "open" (New + Planned) by default. */
 export function parseFeedbackFilter(v: string | string[] | undefined): FeedbackFilter {

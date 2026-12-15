@@ -6,13 +6,12 @@
 // " · Final" and a kickoff's " PM" first, then " vs NO", then the live score) — the list's root carries
 // useFitGameLines().
 import type { ReactNode } from "react";
-import { OppLine, RosterRow as RosterRowView, RosterStat, SlotPill, fmtPoints } from "@/components/ui/fantasy";
+import { OppLine, RosterCaption, RosterRow as RosterRowView, RosterStat, SlotPill, fmtPoints } from "@/components/ui/fantasy";
 import { type RosterCol, type RosterView } from "@/lib/team/format";
 import type { RosterRow } from "@/lib/team/types";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
 import { FIT_DROP } from "./fit-lines";
 
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 /** The line element: fitted by useFitGameLines (data-gl, group/gl); `truncate` only as the last resort. */
 const LINE = "group/gl block min-w-0 truncate text-footnote text-muted";
 
@@ -59,7 +58,7 @@ export function GameLineText({ r, className }: { r: RosterRow; className?: strin
         {g.score && (
           <span data-drop="3" className={FIT_DROP[3]}>
             {" · "}
-            {dash(g.score)}
+            {g.score}
           </span>
         )}
         {vs}
@@ -68,7 +67,7 @@ export function GameLineText({ r, className }: { r: RosterRow; className?: strin
   // final: "W 27–24 vs DEN · Final" (the W / L score already says it's over, so " · Final" drops first)
   return (
     <span data-gl="" className={cn(LINE, className)}>
-      {g.score ? dash(g.score) : "Final"}
+      {g.score ?? "Final"}
       {g.score && vs}
       {g.score && (
         <span data-drop="1" className={FIT_DROP[1]}>
@@ -92,23 +91,49 @@ export function RowLine3({ r, view, season }: { r: RosterRow; view: RosterView; 
   return <GameLineText r={r} />;
 }
 
-/** One number column of a roster row. */
-export function rosterStat(col: RosterCol, r: RosterRow, opts: { lg?: boolean } = {}): ReactNode {
+/** A number column's caps label (the row's own label below md, the section's caption row from md). */
+export const COL_LABEL: Record<RosterCol, string> = { pts: "Pts", proj: "Proj", oprk: "Oprk", avg: "Avg", last3: "Last 3", total: "Season", bye: "Bye", salary: "Salary", yrs: "Yrs" };
+
+/**
+ * A column's width, shared by its RosterStat and its RosterCaption so the caption row lines up with the rows. `wide`
+ * (the md, lg and xl column sets): 56px, BYE and YRS 40px. Phones keep the kit's widths, LAST 3 a little wider.
+ */
+export function statWidth(col: RosterCol, wide?: boolean): string | undefined {
+  if (wide) return col === "bye" || col === "yrs" ? "sm:w-10" : undefined;
+  if (col === "last3") return "w-[52px] max-[374px]:w-12";
+  if (col === "yrs") return "w-10 max-[374px]:w-9";
+  return undefined;
+}
+
+/** One column's caption in a section's RosterCaptionRow (md and up). */
+export function rosterCaption(col: RosterCol): ReactNode {
+  const title = col === "oprk" ? "Opponent's rank against the position (1st = toughest)" : col === "total" ? "Season points" : undefined;
+  return <RosterCaption key={col} label={COL_LABEL[col]} title={title} className={statWidth(col, true)} />;
+}
+
+/**
+ * One number column of a roster row. `wide`: a column of the md, lg or xl set, labelled once by the section's caption
+ * row (the label stays for screen readers); otherwise the row labels it itself.
+ */
+export function rosterStat(col: RosterCol, r: RosterRow, opts: { wide?: boolean } = {}): ReactNode {
   const started = r.game.state === "in" || r.game.state === "post";
-  const w = opts.lg ? "w-12" : undefined;
+  const w = statWidth(col, opts.wide);
+  const caption = opts.wide ? ("none" as const) : undefined;
+  const label = COL_LABEL[col];
   switch (col) {
     case "pts":
       // live points stay in ink (REF/17): the live dot and the game line already say "live"
-      return <RosterStat key="pts" label="Pts" value={started ? fmtPoints(r.points, 1) : "—"} tone={started ? undefined : "muted"} className={w} />;
+      return <RosterStat key="pts" label={label} caption={caption} value={started ? fmtPoints(r.points, 1) : "—"} tone={started ? undefined : "muted"} className={w} />;
     case "proj": {
       const v = r.game.state === "in" ? r.liveProjected : r.projected;
-      return <RosterStat key="proj" label="Proj" value={v || r.projected ? fmtPts(v, 1) : "0.0"} className={w} />;
+      return <RosterStat key="proj" label={label} caption={caption} value={v || r.projected ? fmtPts(v, 1) : "0.0"} className={w} />;
     }
     case "oprk":
       return (
         <RosterStat
           key="oprk"
-          label="Oprk"
+          label={label}
+          caption={caption}
           title={r.oprk ? `${ordinal(r.oprk.rank)} of ${r.oprk.of} against ${r.pos} · ${r.oprk.perGame.toFixed(1)} points allowed a game (1st = toughest)` : undefined}
           value={r.oprk ? r.oprk.rank : "—"}
           tone={!r.oprk ? "muted" : r.oprk.tone === "easy" ? "good" : r.oprk.tone === "tough" ? "bad" : undefined}
@@ -116,24 +141,25 @@ export function rosterStat(col: RosterCol, r: RosterRow, opts: { lg?: boolean } 
         />
       );
     case "avg":
-      return <RosterStat key="avg" label="Avg" value={r.seasonGames ? fmtPts(r.seasonAvg, 1) : "—"} tone={r.seasonGames ? undefined : "muted"} className={w} />;
+      return <RosterStat key="avg" label={label} caption={caption} value={r.seasonGames ? fmtPts(r.seasonAvg, 1) : "—"} tone={r.seasonGames ? undefined : "muted"} className={w} />;
     case "last3":
-      return <RosterStat key="last3" label="Last 3" value={r.last3 != null ? fmtPts(r.last3, 1) : "—"} tone={r.last3 != null ? undefined : "muted"} className={cn("w-[52px] max-[374px]:w-12", w)} />;
+      return <RosterStat key="last3" label={label} caption={caption} value={r.last3 != null ? fmtPts(r.last3, 1) : "—"} tone={r.last3 != null ? undefined : "muted"} className={w} />;
     case "total":
-      return <RosterStat key="total" label="Season" value={fmtPts(r.seasonTotal, 1)} className={opts.lg ? "w-14" : undefined} />;
+      return <RosterStat key="total" label={label} caption={caption} value={fmtPts(r.seasonTotal, 1)} className={w} />;
     case "bye":
-      return <RosterStat key="bye" label="Bye" value={r.byeWeek ?? "—"} tone={r.onBye ? "bad" : r.byeWeek ? undefined : "muted"} className={opts.lg ? "w-10" : undefined} />;
+      return <RosterStat key="bye" label={label} caption={caption} value={r.byeWeek ?? "—"} tone={r.onBye ? "bad" : r.byeWeek ? undefined : "muted"} className={w} />;
     case "salary":
-      return <RosterStat key="salary" label="Salary" value={r.salary != null ? fmtMoney(r.salary) : "—"} tone={r.salary != null ? undefined : "muted"} className={w} />;
+      return <RosterStat key="salary" label={label} caption={caption} value={r.salary != null ? fmtMoney(r.salary) : "—"} tone={r.salary != null ? undefined : "muted"} className={w} />;
     case "yrs":
       return (
         <RosterStat
           key="yrs"
-          label="Yrs"
+          label={label}
+          caption={caption}
           title={r.contractEnd ? `Contract runs through ${r.contractEnd}` : undefined}
           value={r.contractYears ?? "—"}
           tone={r.contractYears != null ? undefined : "muted"}
-          className={opts.lg ? "w-10" : "w-10 max-[374px]:w-9"}
+          className={w}
         />
       );
   }

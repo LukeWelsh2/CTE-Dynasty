@@ -1,4 +1,5 @@
-// Pieces of the trade page in the v4 trade-sheet anatomy (server-safe):
+// Pieces of the trade page in the v4 trade-sheet anatomy (server-safe). Press Box: Salary In is a 28px readout figure
+// over its caps label, the counts 16px figures (P5.27); records arrive en-dashed from record() (P8.10).
 //   TradeScoreboard: two discs with records, "$27 ⇄ $8" salary in, and PLAYERS / PICKS / BUDGET counts per side
 //                    (three-team trades: one row per team).
 //   HowItsGoing:     points since the trade per side (howItsGoing from @/lib/trades/results) as two rows over a split bar.
@@ -13,8 +14,6 @@ import type { SideGoing } from "@/lib/trades/results";
 import type { TradeView } from "@/lib/trades/views";
 import { money } from "@/lib/trades/format";
 import { cn, fmtPts } from "@/lib/utils";
-
-const dash = (s: string | null) => (s ? s.replace(/(\d)-(\d)/g, "$1–$2") : "");
 
 export function sideCounts(trade: Pick<TradeView, "assets">, teamId: string) {
   const got = trade.assets.filter((a) => a.toTeamId === teamId);
@@ -40,7 +39,7 @@ export function TradeScoreboard({ trade, viewerTeamId }: { trade: TradeView; vie
         <TeamLogo team={t} size={48} />
         <span className="max-w-full truncate text-footnote text-muted" title={teamLabel(t.name, t.manager)}>
           <span className="sr-only">{t.name} </span>
-          {dash(t.record) || t.abbrev}
+          {t.record || t.abbrev}
         </span>
         {t.teamId === viewerTeamId && <YouTag />}
       </div>
@@ -51,23 +50,23 @@ export function TradeScoreboard({ trade, viewerTeamId }: { trade: TradeView; vie
         <div className="min-w-0">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
             <div className="text-right">
-              <div className="numeral font-score text-score text-ink">{money(salaryIn(trade, a.teamId))}</div>
-              <div className="font-label text-label uppercase text-muted">Salary In</div>
+              <div className="t-figure text-figure-lg text-ink">{money(salaryIn(trade, a.teamId))}</div>
+              <div className="t-label text-muted">Salary In</div>
             </div>
             <span aria-hidden className="grid h-8 w-8 place-items-center rounded-md bg-brand-deep text-white">
               <Icon name="moves" size={18} />
             </span>
             <div className="text-left">
-              <div className="numeral font-score text-score text-ink">{money(salaryIn(trade, b.teamId))}</div>
-              <div className="font-label text-label uppercase text-muted">Salary In</div>
+              <div className="t-figure text-figure-lg text-ink">{money(salaryIn(trade, b.teamId))}</div>
+              <div className="t-label text-muted">Salary In</div>
             </div>
           </div>
           <dl className="mt-3 space-y-0.5">
             {rows.map(([label, l, r]) => (
               <div key={label} className="grid grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] items-center gap-2">
-                <dd className="numeral text-right text-callout text-ink">{l}</dd>
-                <dt className="text-center font-label text-label uppercase text-muted">{label}</dt>
-                <dd className="numeral text-left text-callout text-ink">{r}</dd>
+                <dd className="t-figure text-right text-figure-md text-ink">{l}</dd>
+                <dt className="t-label text-center text-muted">{label}</dt>
+                <dd className="t-figure text-left text-figure-md text-ink">{r}</dd>
               </div>
             ))}
           </dl>
@@ -90,7 +89,7 @@ export function TradeScoreboard({ trade, viewerTeamId }: { trade: TradeView; vie
                   {t.teamId === viewerTeamId && <YouTag />}
                 </span>
                 <span className="block truncate text-footnote text-muted">
-                  {[dash(t.record), `${c.players} player${c.players === 1 ? "" : "s"}`, `${c.picks} pick${c.picks === 1 ? "" : "s"}`, c.budget ? `${money(c.budget)} budget` : null].filter(Boolean).join(" · ")}
+                  {[t.record, `${c.players} player${c.players === 1 ? "" : "s"}`, `${c.picks} pick${c.picks === 1 ? "" : "s"}`, c.budget ? `${money(c.budget)} budget` : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
               <NumCol label="Salary In" value={money(salaryIn(trade, t.teamId))} wide />

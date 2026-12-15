@@ -68,7 +68,7 @@ export function basicsProse(s: LeagueSettings, c: RulebookContext): string[] {
   out.push(`${g.leagueName} is a ${c.teamCount}-team ${type}${s.salaryCap.enabled ? " salary-cap" : ""} league${divs}.`);
   const end = playoffEndWeek(s.playoffs);
   out.push(
-    `The regular season runs Weeks ${g.firstWeek}-${lastRegularWeek(s)}${s.playoffs.teams ? ` and the playoffs run Weeks ${s.playoffs.startWeek}-${end}` : ""}. The champion takes home ${g.championTrophyName}.`,
+    `The regular season runs Weeks ${g.firstWeek}–${lastRegularWeek(s)}${s.playoffs.teams ? ` and the playoffs run Weeks ${s.playoffs.startWeek}–${end}` : ""}. The champion takes home ${g.championTrophyName}.`,
   );
   // league-refresh.ts + stat-corrections.ts: the daily re-score of last week stops at the cutoff
   out.push(
@@ -211,7 +211,7 @@ export function scoringProse(s: LeagueSettings): string[] {
   const miss = [...(sc.missedFieldGoalsByDistance ?? [])].sort((a, b) => a.min - b.min);
   if (miss.length)
     out.push(
-      `Missed field goals are scored by the exact kick distance: ${list(miss.map((r) => `${r.min === r.max ? r.min : `${r.min}-${r.max}`} yards ${r.points > 0 ? "+" : ""}${r.points}`))}; any other distance scores 0. When a game's exact kick distances aren't available (projections, for example), misses score the “FG Missed” values in the Kicking table instead.`,
+      `Missed field goals are scored by the exact kick distance: ${list(miss.map((r) => `${r.min === r.max ? r.min : `${r.min}–${r.max}`} yards ${r.points > 0 ? "+" : ""}${r.points}`))}; any other distance scores 0. When a game's exact kick distances aren't available (projections, for example), misses score the “FG Missed” values in the Kicking table instead.`,
     );
   // scoring/engine.ts calcPoints: countFromZero
   out.push(...countFromZeroProse(sc.countFromZero ?? []));
@@ -280,12 +280,12 @@ export function playoffProse(s: LeagueSettings, c: RulebookContext): string[] {
   const conf = conferencePlayoffs(s);
   const out = conf
     ? [
-        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}-${end}): ${conf.perConference} from each conference — its division winners plus wildcards by record, then the tiebreakers among the conference's teams. ${
+        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}–${end}): ${conf.perConference} from each conference — its division winners plus wildcards by record, then the tiebreakers among the conference's teams. ${
           s.standings.divisionWinnersTopSeeds ? "Division winners take the top seeds in their conference." : "Each conference's teams are seeded by record."
         } Each conference plays its own side of the bracket, so the conference champions meet in the final.`,
       ]
     : [
-        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}-${end})${p.byes ? `; the top ${plural(p.byes, "seed")} get a first-round bye` : ""}. Seeds are set by ${p.seeding === "POINTS_FOR" ? "total points" : "record"}${
+        `${p.teams} of ${c.teamCount} teams make the playoffs (Weeks ${p.startWeek}–${end})${p.byes ? `; the top ${plural(p.byes, "seed")} get a first-round bye` : ""}. Seeds are set by ${p.seeding === "POINTS_FOR" ? "total points" : "record"}${
           p.divisionWinnersQualify ? ", every division winner qualifies" : ""
         }${s.standings.divisionWinnersTopSeeds ? ", division winners are seeded first" : ""}${p.wildcardsByPoints ? `, and the last ${plural(p.wildcardsByPoints, "spot")} go to the highest scorers not already in` : ""}.`,
       ];
@@ -316,7 +316,7 @@ export function playoffProse(s: LeagueSettings, c: RulebookContext): string[] {
     ...(reverseInPlayoffs ? [`Week ${n.reverseScoringWeek}'s reverse scoring`] : []),
   ];
   if (ignored.length) out.push(`Playoff games are decided by the score alone: ${list(ignored)} ${ignored.length === 1 ? "doesn't" : "don't"} apply to them.`);
-  if (extras.length) out.push(`There is also ${list(extras)}${p.consolationStakes !== "NONE" ? `, played for ${p.consolationStakes === "ROOKIE_PICK" ? "rookie draft position" : p.consolationStakes === "PUNISHMENT" ? "avoiding the last-place punishment" : "a FAB bonus"}` : ""}.`);
+  if (extras.length) out.push(`There is also ${list(extras)}${p.consolationStakes !== "NONE" ? `, played for ${p.consolationStakes === "ROOKIE_PICK" ? "rookie draft position" : p.consolationStakes === "PUNISHMENT" ? "avoiding the last-place punishment" : "a waiver budget bonus"}` : ""}.`);
   if (p.lockRostersInPlayoffs) out.push("Rosters lock once the playoffs begin: no adds, drops or trades.");
   else {
     // playoffs/elimination.ts eliminationRuleActive
@@ -358,7 +358,7 @@ export function capProse(s: LeagueSettings): string[] {
   const noCeiling = soft && (c.softCapMaxOverage === null || c.softCapMaxOverage === undefined);
   if (soft) {
     // commissioner/roster-logic.ts luxuryTaxFor
-    const paid = c.luxuryTaxPaidAs === "DUES" ? "added to the team's league dues" : c.luxuryTaxPaidAs === "FAAB" ? "paid in FAB (charged by the commissioner)" : "settled by the commissioner";
+    const paid = c.luxuryTaxPaidAs === "DUES" ? "added to the team's league dues" : c.luxuryTaxPaidAs === "FAAB" ? "paid in waiver budget (charged by the commissioner)" : "settled by the commissioner";
     out.push(
       `${
         noCeiling
@@ -432,7 +432,7 @@ export function contractProse(s: LeagueSettings): string[] {
     const raise = c.annualRaisePercent
       ? ` Salaries rise ${c.annualRaisePercent}% each season of a contract${c.raiseAppliesTo === "ALL_EXCEPT_ROOKIE" ? " (rookie deals stay flat)" : c.raiseAppliesTo === "VETERANS_ONLY" ? " (veterans only: rookie deals and young players stay flat)" : ""}.`
       : " Salaries stay flat over a contract.";
-    out.push(`Contracts run ${c.minYears}-${c.maxYears} years (including the current season).${raise}`);
+    out.push(`Contracts run ${c.minYears}–${c.maxYears} years (including the current season).${raise}`);
     if (c.lengthLimits.length) out.push(`Long-contract limits: ${list(c.lengthLimits.map((l) => `at most ${l.maxCount} of ${l.years}+ years`))}.`);
     if (c.extensionsAllowed) out.push(`Extensions add up to ${plural(c.extensionMaxYearsAdded, "year")} at a ${c.extensionRaisePercent}% raise per year (${c.extensionWindow === "ANY_TIME" ? "any time" : c.extensionWindow === "ANY_OFFSEASON" ? "any offseason" : "in the offseason before the final year"}${c.extensionsPerTeamPerSeason !== null ? `, ${c.extensionsPerTeamPerSeason} per team per season` : ""}).`);
     // season/logic.ts planRollover (contracts.expiredContractsBecome = RFA isn't applied yet)
@@ -481,7 +481,7 @@ export function waiverProse(s: LeagueSettings): string[] {
   const w = s.waivers;
   const days = list(w.processDays.map((d) => WEEKDAY_LABELS[d]));
   const out: string[] = [];
-  if (w.type === "FAB") out.push(`Waivers use a free agent budget (FAB): every team gets ${$(w.faabBudget)} per season and bids blind. Minimum bid ${$(w.allowZeroBids ? w.minBid : Math.max(1, w.minBid))}${w.bidIncrement > 1 ? `, in ${$(w.bidIncrement)} steps` : ""}; ties go to ${w.tiebreaker === "PRIORITY" ? "waiver priority" : w.tiebreaker === "WORST_RECORD" ? "the worse record" : "the earliest claim"}.${
+  if (w.type === "FAB") out.push(`Waivers use a waiver budget: every team gets ${$(w.faabBudget)} per season and bids blind. Minimum bid ${$(w.allowZeroBids ? w.minBid : Math.max(1, w.minBid))}${w.bidIncrement > 1 ? `, in ${$(w.bidIncrement)} steps` : ""}; ties go to ${w.tiebreaker === "PRIORITY" ? "waiver priority" : w.tiebreaker === "WORST_RECORD" ? "the worse record" : "the earliest claim"}.${
         w.tiebreaker === "PRIORITY" && w.priorityType === "RESET_WEEKLY_BY_RECORD" ? " Waiver priority resets at the first run of each week: worst record first, then fewer total points." : ""
       }`);
   else if (w.type === "PRIORITY")
@@ -502,8 +502,8 @@ export function waiverProse(s: LeagueSettings): string[] {
   if (w.maxAcquisitionsPerWeek !== null) limits.push(`${w.maxAcquisitionsPerWeek} per week`);
   if (w.maxAcquisitionsPerSeason !== null) limits.push(`${w.maxAcquisitionsPerSeason} per season`);
   if (limits.length) out.push(`Acquisition limits: ${list(limits)}.`);
-  if (w.faabRollover) out.push("Unused FAB rolls over to next season.");
-  if (w.weeklyFaabAllowance) out.push(`Every team earns ${$(w.weeklyFaabAllowance)} of FAB each week.`);
+  if (w.faabRollover) out.push("Unused waiver budget rolls over to next season.");
+  if (w.weeklyFaabAllowance) out.push(`Every team earns ${$(w.weeklyFaabAllowance)} of waiver budget each week.`);
   if (w.disableAdds) out.push("Adds are currently frozen by the commissioner.");
   return out;
 }
@@ -525,7 +525,7 @@ export function tradeProse(s: LeagueSettings): string[] {
   const capWhen = capBlockWhen(s.salaryCap);
   const capLine = s.salaryCap.capType === "SOFT" ? "the soft-cap limit" : "the cap";
   if (t.allowDraftPickTrading) assets.push(`rookie draft picks (${plural(t.futurePickYears, "season")} out)`);
-  if (t.allowFaabTrading && s.waivers.faabTradable && s.waivers.type === "FAB") assets.push("FAB");
+  if (t.allowFaabTrading && s.waivers.faabTradable && s.waivers.type === "FAB") assets.push("Waiver Budget");
   out.push(
     `Tradable assets: ${list(assets)}.${t.irPlayersTradable ? "" : " Players on IR can't be traded."}${t.taxiPlayersTradable ? "" : " Taxi players can't be traded."}${
       t.requireCapCompliance && s.salaryCap.enabled && capWhen !== null
@@ -597,7 +597,7 @@ export function draftProse(s: LeagueSettings): string[] {
   }
   out.push(
     `${r.eligibility === "ROOKIES_ONLY" ? "Only rookies are eligible." : "Rookies and free agents are eligible."} The clock is ${plural(r.pickTimerMinutes, "minute")} per pick${
-      r.overnightPause ? ` (paused ${hour(r.pauseStartHour)}-${hour(r.pauseEndHour)})` : ""
+      r.overnightPause ? ` (paused ${hour(r.pauseStartHour)}–${hour(r.pauseEndHour)})` : ""
     }; ${r.onTimeout === "AUTOPICK" ? `an expired pick is made automatically from ${AUTOPICK[r.autopickSource] ?? "ADP"}` : "a team whose clock runs out is skipped and can still make that pick later while the draft is live"}.`,
   );
   // draft/data.ts auctionRules + draft/logic.ts maxBidFor + draft/auction.ts nominatePlayer / autoNominate / proxy bids
@@ -630,7 +630,7 @@ function auctionYears(s: LeagueSettings): string {
   if (!c.enabled) return "";
   if (a.contractYearsMode === "FIXED") return ` Auction contracts are ${plural(a.fixedContractYears, "year")}.`;
   const def = Math.min(c.maxYears, Math.max(c.minYears, c.defaultFreeAgentYears));
-  return ` Each bidder picks a contract length (${c.minYears === c.maxYears ? plural(c.minYears, "year") : `${c.minYears}-${c.maxYears} years`}) with the bid, and the winning bid's length applies${
+  return ` Each bidder picks a contract length (${c.minYears === c.maxYears ? plural(c.minYears, "year") : `${c.minYears}–${c.maxYears} years`}) with the bid, and the winning bid's length applies${
     a.proxyBidding ? `; a lot won by a proxy bid signs for ${plural(def, "year")}` : ""
   }.`;
 }
@@ -658,7 +658,7 @@ export function nicheProse(s: LeagueSettings): string[] {
   // niche.guillotine isn't stated: nothing applies it yet.
   if (n.tacoTrophy) out.push(`Last place (decided by ${lastPlaceBasis(s)}) earns ${n.lastPlaceTrophyName}.`);
   if (n.lastPlacePunishment) out.push(`Last-place punishment: ${n.lastPlacePunishment}`);
-  if (n.lastPlaceDraftPenalty === "LOSE_FAAB") out.push("The last-place team also loses FAB (applied by the commissioner).");
+  if (n.lastPlaceDraftPenalty === "LOSE_FAAB") out.push("The last-place team also loses waiver budget (applied by the commissioner).");
   if (n.tankingProtection) out.push("Knowingly starting inactive players to tank can be penalized by the commissioner.");
   if (n.emptyStarterFine) out.push(`Each empty starting slot costs a ${$(n.emptyStarterFine)} fine.`);
   if (n.survivorPoolEnabled) out.push("A survivor pool, run by the commissioner, goes alongside the league.");

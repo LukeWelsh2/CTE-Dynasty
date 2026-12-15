@@ -1,4 +1,7 @@
-// Loading skeletons for live scoring + schedule pages (server-safe).
+// Loading skeletons for live scoring + schedule pages (server-safe). Each sketches its page's Press Box anatomy, so
+// nothing jumps when the page lands: the caps kicker bar over the page name (.t-display: 40px, 50px from md), the week
+// chips, the status-only week banner, ruled section heads (SectionBarSkeleton) and rows.
+import { SectionBarSkeleton, TabStripSkeleton } from "@/components/ui/core";
 import { cn } from "@/lib/utils";
 
 function Bar({ className }: { className?: string }) {
@@ -16,32 +19,27 @@ function ChipRow({ n = 9 }: { n?: number }) {
   );
 }
 
-/** The KPI trio. */
-function KpiRow({ n = 3, className }: { n?: number; className?: string }) {
+/** The kicker bar and the page name, as PageHeader draws them. */
+function Head({ title, kicker = "w-40" }: { title: string; kicker?: string }) {
   return (
-    <div className={cn("grid", n === 4 ? "grid-cols-4" : "grid-cols-3", className)}>
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex flex-col items-center gap-1.5 px-2">
-          <Bar className="h-3 w-14" />
-          <Bar className="h-6 w-12" />
-          <Bar className="h-3 w-16" />
-        </div>
-      ))}
-    </div>
+    <>
+      <Bar className={cn("mb-1 h-4", kicker)} />
+      <h1 className="t-display mb-4 text-muted">{title}</h1>
+    </>
   );
 }
 
-/** Scores (/scoring): title, week chips, KPI trio, the week banner and game blocks; a right rail from lg. */
+/** Scores (/scoring): kicker and name, week chips, the Matchups head over the status banner and game blocks; a right
+ *  rail (NFL Games, Big Plays) from lg. */
 export function ScoreboardSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading scores">
-      <h1 className="mb-1 text-large-title text-muted">Scores</h1>
-      <Bar className="mb-4 h-4 w-56 sm:mb-6" />
+      <Head title="Scores" />
       <ChipRow />
-      <KpiRow className="mb-6" />
       <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div>
-          <div className="h-6 animate-pulse rounded-t-banner bg-brand-600/20" />
+          <SectionBarSkeleton title="Matchups" />
+          <div className="mt-2 h-6 animate-pulse rounded-t-banner bg-brand-600/20" />
           <div className="divide-y divide-line">
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="space-y-1 py-3">
@@ -64,9 +62,9 @@ export function ScoreboardSkeleton() {
           </div>
         </div>
         <div className="space-y-6 pt-6 lg:pt-0">
-          {[0, 1].map((i) => (
-            <div key={i} className="space-y-2">
-              <Bar className="h-8 w-full rounded-md" />
+          {["NFL Games", "Big Plays"].map((t) => (
+            <div key={t} className="space-y-2">
+              <SectionBarSkeleton title={t} />
               {Array.from({ length: 4 }, (_, j) => (
                 <Bar key={j} className="h-12 w-full" />
               ))}
@@ -78,17 +76,18 @@ export function ScoreboardSkeleton() {
   );
 }
 
-/** NFL Games (/scoring/nfl): title, week chips, KPI row, a day bar and game rows. */
+/** NFL Games (/scoring/nfl): kicker and name, week chips, the My Players Only chip, the status banner, a day head and
+ *  game rows. */
 export function NflGamesSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading NFL games">
-      <h1 className="mb-1 text-large-title text-muted">NFL Games</h1>
-      <Bar className="mb-4 h-4 w-40 sm:mb-6" />
+      <Head title="NFL Games" kicker="w-32" />
       <ChipRow />
-      <KpiRow n={4} className="mb-6" />
+      <Bar className="mb-4 h-8 w-64 rounded-chip" />
+      <div className="mb-4 h-6 animate-pulse rounded-t-banner bg-brand-600/20" />
       {[3, 6].map((rows, d) => (
         <div key={d} className="mb-6">
-          <Bar className="h-8 w-full rounded-md" />
+          <SectionBarSkeleton />
           <div className="divide-y divide-line">
             {Array.from({ length: rows }, (_, i) => (
               <div key={i} className="flex items-center gap-4 py-2.5">
@@ -128,7 +127,7 @@ export function MatchupSkeleton() {
         </div>
         <Bar className="mx-auto mt-4 h-4 w-48" />
         <Bar className="mt-3 h-1.5 w-full" />
-        <Bar className="mt-4 h-10 w-full rounded-[10px]" />
+        <TabStripSkeleton tabs={3} className="mt-4" />
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="flex min-h-[76px] items-center gap-3 border-b border-line/70 last:border-0">
             <div className="flex-1 space-y-1.5">
@@ -153,8 +152,7 @@ export function MatchupSkeleton() {
 export function ScheduleSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading schedule">
-      <Bar className="mb-2 h-3 w-32" />
-      <h1 className="mb-4 text-large-title text-muted sm:mb-6">Schedule</h1>
+      <Head title="Schedule" kicker="w-32" />
       <Bar className="mb-4 h-10 w-64 rounded-[10px]" />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
         <div className="space-y-4">

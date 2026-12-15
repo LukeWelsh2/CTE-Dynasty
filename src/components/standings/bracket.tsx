@@ -4,10 +4,11 @@
  * 1px connector arms, the champion / winner node and an extra card under the final (3rd place, 7th place).
  *
  * Layouts (one geometry, `treeLayout` in @/lib/playoffs/structure):
- * - fit: the columns fill the width (every round, the node and the 3rd place game on one 390px screen) — brackets of
- *   up to 3 rounds from 375px up;
+ * - fit: the columns fill the width (every round, the node and the 3rd place game on one 360px screen) — brackets of
+ *   up to 3 rounds from 360px up (I-073). Phones show the abbreviations; from md each slot shows a 20px logo and the
+ *   §4.4 label ("Marcus - Helmet to Helmet", the team name truncating; I-143);
  * - scroll: snap columns clamp(156px, 60vw, 210px) with logos and full names ("Avery - Gridiron Gang", the team name
- *   truncating) — 4+ rounds, or below 375px.
+ *   truncating) — 4+ rounds, or below 360px.
  * Both are rendered and CSS picks one, so the server markup never depends on the window.
  *
  * A tap on a card opens `BracketGameSheet` (both lineups, the bye sentence, the projection, …).
@@ -115,7 +116,7 @@ export function shortFeed(placeholder: string | null, opts: { reseed?: boolean; 
   return p.length > 14 ? "TBD" : p;
 }
 
-/** The fit tree's narrow cards (~80px of text at 375): "Top seed left", "Low seed left", "2nd top left". */
+/** The fit tree's narrow phone cards (~75px of text at 360): "Top seed left", "Low seed left", "2nd top left". */
 export function compactFeed(text: string): string {
   return text
     .replace(/^Highest seed left$/, "Top seed left")
@@ -195,10 +196,10 @@ export function BracketBoard({ bracket, third = null, name, node, teams, myTeamI
         <Tree {...props} mode="scroll" />
       ) : (
         <>
-          <div className="max-[374px]:hidden">
+          <div className="max-[359px]:hidden">
             <Tree {...props} mode="fit" />
           </div>
-          <div className="min-[375px]:hidden">
+          <div className="min-[360px]:hidden">
             <Tree {...props} mode="scroll" />
           </div>
         </>
@@ -258,7 +259,7 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
         const fin = real.length > 0 && real.every((g) => g.status === "FINAL");
         return (
           <div key={`h${r}`} className="absolute top-0 flex min-w-0 flex-col" style={{ left: X(r), width: W, height: TREE.head }}>
-            <span className="truncate font-label text-label uppercase text-muted">{headText(bracket, rd.heading)}</span>
+            <span className="truncate t-label text-muted">{headText(bracket, rd.heading)}</span>
             <span className={cn("flex min-w-0 items-center truncate text-footnote", live ? "font-bold text-ink" : "text-muted")}>
               {live ? (
                 <>
@@ -330,12 +331,15 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
             style={{ left: X(layout.node.col), width: W, top: layout.node.y, height: layout.node.h }}
           >
             {node.trophy && <Icon name="trophy" size={22} filled={node.gold} className={node.gold ? "text-gold" : "text-muted"} />}
-            <span className="whitespace-nowrap font-label text-label uppercase text-muted">{node.label}</span>
+            <span className="whitespace-nowrap t-label text-muted">{node.label}</span>
             {winner ? (
               scroll ? (
-                <TeamName team={winner} className={cn("max-w-full text-title-2 font-bold", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")} />
+                <TeamName team={winner} className={cn("max-w-full text-title-2 font-bold", nodeMine ? "text-accent" : "text-ink")} />
               ) : (
-                <b className={cn("max-w-full truncate text-title-2", nodeMine ? "text-brand-600 dark:text-brand-400" : "text-ink")}>{winner.abbrev}</b>
+                <>
+                  <b className={cn("max-w-full truncate text-title-2 md:hidden", nodeMine ? "text-accent" : "text-ink")}>{winner.abbrev}</b>
+                  <TeamName team={winner} className={cn("hidden max-w-full text-title-2 font-bold md:inline-flex", nodeMine ? "text-accent" : "text-ink")} />
+                </>
               )
             ) : (
               <b className="text-callout text-muted">TBD</b>
@@ -345,7 +349,7 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
       )}
       {extra && layout.extra && (
         <>
-          <span className="absolute whitespace-nowrap font-label text-label uppercase text-muted" style={{ left: X(layout.extra.col), top: layout.extra.capY }}>
+          <span className="absolute whitespace-nowrap t-label text-muted" style={{ left: X(layout.extra.col), top: layout.extra.capY }}>
             {extraCaption}
           </span>
           <GameCard
@@ -361,7 +365,9 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
       )}
     </div>
   );
-  if (!scroll) return <div className="[--po-gut:16px] md:max-w-[720px]">{board}</div>;
+  // fit: a 12px gutter on narrow phones (the cards keep ~100px at 360); 720 wide at most beside nothing, the whole main
+  // column beside the desktop rail (xl), where the slots have room for the full labels
+  if (!scroll) return <div className="[--po-gut:16px] max-[389px]:[--po-gut:12px] md:max-w-[720px] xl:max-w-none">{board}</div>;
   return (
     <div className="-mx-4 snap-x snap-mandatory overflow-x-auto overscroll-x-contain px-4 [--po-col:clamp(156px,60vw,210px)] [--po-gut:16px] [scroll-padding-left:16px] [scrollbar-width:none] max-[374px]:[--po-gut:12px] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
       {board}
@@ -370,7 +376,7 @@ function Tree({ bracket, rounds, extra, extraCaption, layout, node, winner, team
 }
 
 function sideName(s: BracketSide, g: BracketGameView, myTeamId: string | null) {
-  if (s.team) return `${s.seed !== null ? `${s.seed} seed ` : ""}${s.team.name}${s.team.id === myTeamId ? " (your team)" : ""}`;
+  if (s.team) return `${s.seed !== null ? `${s.seed} seed ` : ""}${s.team.name}${s.team.id === myTeamId ? ", your team" : ""}`;
   return g.bye ? "a bye" : (s.placeholder ?? "to be decided").toLowerCase();
 }
 
@@ -426,7 +432,7 @@ function GameCard({
         // a bye card is drawn 28px tall; its ::before makes the tap target 44px (overflow stays visible so the box isn't clipped)
         game.bye ? "h-7 grid-rows-[28px] overflow-visible rounded-sm before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']" : "h-14 grid-rows-[27px_1px_27px] rounded-md",
         mine ? "shadow-you" : "shadow-card",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
       )}
       style={style}
     >
@@ -471,14 +477,27 @@ function CardRow({
   teams: Record<string, BoardTeam>;
 }) {
   const scroll = mode === "scroll";
-  const grid = scroll ? "grid-cols-[14px_24px_minmax(0,1fr)_auto] gap-x-1.5 px-2.5" : cn(sd2 ? "grid-cols-[15px_minmax(0,1fr)_auto]" : "grid-cols-[11px_minmax(0,1fr)_auto]", "gap-x-[3px] pl-[7px] pr-[5px] max-[389px]:pl-[5px] max-[389px]:pr-1");
+  // fit: seed · abbreviation · value on phones; from md seed · 20px logo · the §4.4 label · value (I-143)
+  const grid = scroll
+    ? "grid-cols-[14px_24px_minmax(0,1fr)_auto] gap-x-1.5 px-2.5"
+    : cn(
+        sd2 ? "grid-cols-[15px_minmax(0,1fr)_auto] md:grid-cols-[15px_20px_minmax(0,1fr)_auto]" : "grid-cols-[11px_minmax(0,1fr)_auto] md:grid-cols-[11px_20px_minmax(0,1fr)_auto]",
+        "gap-x-[3px] pl-[7px] pr-[5px] max-[389px]:pl-[5px] max-[389px]:pr-1 md:gap-x-1.5 md:px-2.5",
+      );
   if (!side.team) {
     return (
       <span className={cn("grid min-w-0 items-center", grid)}>
         <span />
-        {scroll && <span />}
+        {scroll ? <span /> : <span className="hidden md:block" />}
         <span className="truncate text-footnote text-muted" title={tbd}>
-          {scroll ? tbd : compactFeed(tbd)}
+          {scroll ? (
+            tbd
+          ) : (
+            <>
+              <span className="md:hidden">{compactFeed(tbd)}</span>
+              <span className="hidden md:inline">{tbd}</span>
+            </>
+          )}
         </span>
         <span />
       </span>
@@ -502,16 +521,26 @@ function CardRow({
     q = side.lost;
   }
   const mine = side.team.id === myTeamId;
+  const tone = mine ? "text-accent" : q ? "text-muted" : "text-ink";
   return (
     <span className={cn("grid min-w-0 items-center", grid)}>
       <span className="numeral text-footnote text-muted">{side.seed ?? ""}</span>
-      {scroll && <TeamLogo team={side.team} size={24} />}
       {scroll ? (
-        <TeamName team={side.team} className={cn("text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")} />
+        <TeamLogo team={side.team} size={24} />
       ) : (
-        <span className={cn("min-w-0 truncate text-headline", mine ? "text-brand-600 dark:text-brand-400" : q ? "text-muted" : "text-ink")}>{side.team.abbrev}</span>
+        <span className="hidden md:flex">
+          <TeamLogo team={side.team} size={20} />
+        </span>
       )}
-      <span className={cn("whitespace-nowrap", !scroll && "max-[389px]:ml-[3px]", score ? cn("font-score text-score-row", q ? "text-muted" : "text-ink") : "numeral text-footnote text-muted")}>{value}</span>
+      {scroll ? (
+        <TeamName team={side.team} className={cn("text-headline", tone)} />
+      ) : (
+        <>
+          <span className={cn("min-w-0 truncate text-headline md:hidden", tone)}>{side.team.abbrev}</span>
+          <TeamName team={side.team} className={cn("hidden text-headline md:inline-flex", tone)} />
+        </>
+      )}
+      <span className={cn("whitespace-nowrap", !scroll && "max-[389px]:ml-[3px]", score ? cn("font-score text-score-tile", q ? "text-muted" : "text-ink") : "numeral text-footnote text-muted")}>{value}</span>
     </span>
   );
 }

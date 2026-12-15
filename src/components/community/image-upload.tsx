@@ -94,7 +94,7 @@ export function ImageUpload({
         type="button"
         onClick={() => input.current?.click()}
         disabled={working}
-        className={cn("group relative shrink-0 overflow-hidden ring-1 ring-line focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500", round ? "rounded-full border-4 border-panel bg-panel" : "rounded-lg")}
+        className={cn("group relative shrink-0 overflow-hidden ring-1 ring-line focus:outline-none focus-visible:ring-2 focus-visible:ring-accent", round ? "rounded-full border-4 border-panel bg-panel" : "rounded-lg")}
         style={{ width: size, height: size }}
         aria-label={`Change ${label.toLowerCase()}`}
       >
@@ -144,15 +144,15 @@ export function ImageUpload({
   );
 }
 
-/** Wide cover banner with an overlaid change button. */
+/** Wide cover banner with an overlaid change button. A saved cover whose file has gone missing shows the grey cover box
+ *  (FallbackImg), never a broken image (I-096). */
 export function CoverUpload({ current, fallbackStyle }: { current: string | null; fallbackStyle: React.CSSProperties }) {
   const input = useRef<HTMLInputElement>(null);
   const { pick, remove, working } = useImageSaver({ kind: "cover" });
   return (
     <div className="relative h-32 overflow-hidden rounded-card bg-sunken ring-1 ring-line/70 sm:h-40">
       {current ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={current} alt="Cover banner" className="h-full w-full object-cover" />
+        <FallbackImg src={current} alt="Cover banner" className="h-full w-full object-cover" fallback={<div className="h-full w-full" style={fallbackStyle} />} />
       ) : (
         <div className="h-full w-full" style={fallbackStyle} />
       )}
@@ -168,7 +168,7 @@ export function CoverUpload({ current, fallbackStyle }: { current: string | null
           </button>
         )}
         <button type="button" onClick={() => input.current?.click()} disabled={working} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-black/60 px-3 text-footnote font-semibold text-white hover:bg-black/75">
-          <Camera size={14} /> {current ? "Change cover" : "Add cover photo"}
+          <Camera size={14} /> {current ? "Change Cover" : "Add Cover Photo"}
         </button>
       </div>
       <input

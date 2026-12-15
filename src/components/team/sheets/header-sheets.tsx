@@ -1,12 +1,13 @@
 "use client";
 // The Roster header's sheets: Teams ("View any roster", standings order), Waivers (priority, budget, the next claims
-// run, your claims), News (your players' stories, newest first) and More (every team fact and every team page).
+// run, your claims), News (your players' stories, newest first, outlet credits stripped by the loader) and More, titled
+// with the team's name (the header is out of sight there, so its chips repeat the team's facts; every team page).
 // Team names carry the manager's first name in front (TeamName, docs/DESIGN.md §4.4), except the Teams sheet rows,
 // whose sub-line is the manager.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { ButtonCard, ButtonStack, EmptyRow, KeyChips, Note, StatTile, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, ButtonCard, ButtonStack, EmptyRow, KeyChips, Note, StatTile, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { BarTotal, HeadshotBadge, SectionBar, YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -15,8 +16,6 @@ import { formatKickoff } from "@/lib/team/format";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
 import { CapMeter } from "../bits";
 import { useRosterView } from "./view-context";
-
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 
 /** A news row's photo: the cut-out headshot with the NFL logo (round photo / initials without an ESPN id). */
 function PlayerLinkHeadshot({ player }: { player: NonNullable<NewsSheetItem["player"]> }) {
@@ -72,11 +71,12 @@ export function TeamsSheet({
                     <span className="truncate text-headline text-ink">{t.name}</span>
                     {t.id === myTeamId && <YouTag />}
                   </span>
+                  {/* the rank is the row's leading number, so the sub-line doesn't say it again */}
                   <span className="block truncate text-footnote text-muted">
-                    {t.manager} · {dash(t.record)} · {ordinal(t.rank)}
+                    {t.manager} · {t.record}
                   </span>
                 </span>
-                {current && <Icon name="check" size={17} className="shrink-0 text-brand-600 dark:text-brand-400" />}
+                {current && <Icon name="check" size={17} className="shrink-0 text-accent" />}
               </Link>
             </li>
           );
@@ -139,7 +139,7 @@ export function WaiversSheet({
         )}
       </section>
       <div className="mt-3 flex justify-end">
-        <Link href="/waivers" className="text-callout text-brand-600 dark:text-brand-400">
+        <Link href="/waivers" className="text-callout text-accent">
           All Waivers ›
         </Link>
       </div>
@@ -182,7 +182,7 @@ export function NewsSheet({ open, onClose, items, total, timezone }: { open: boo
         <EmptyRow icon={<Icon name="newsDoc" size={20} />} title="No Stories Yet" sub="News about your players shows here." />
       )}
       <div className="mt-3 flex justify-end">
-        <Link href="/research" className="text-callout text-brand-600 dark:text-brand-400">
+        <Link href="/research" className="text-callout text-accent">
           All News ›
         </Link>
       </div>
@@ -224,7 +224,7 @@ export function MoreSheet({
   if (!open) return null;
   const { team } = data;
   const chips = [
-    { label: "Record", value: dash(data.record) },
+    { label: "Record", value: data.record },
     ...(data.streak ? [{ label: "Streak", value: data.streak, tone: data.streak.startsWith("W") ? ("win" as const) : data.streak.startsWith("L") ? ("loss" as const) : undefined }] : []),
     ...(data.faab !== null ? [{ label: "Waiver Budget", shortLabel: "Budget", value: data.faabUnknown ? "—" : fmtMoney(data.faab) }] : []),
   ];
@@ -255,8 +255,16 @@ export function MoreSheet({
     </>
   ) : undefined;
   return (
-    <Modal open onClose={onClose} title="More" subtitle={<TeamName team={team} />}>
-      {commishNote && <Note className="pt-0">{commishNote}</Note>}
+    // titled with the team (I-123): only the top bar's menu sheet is "More"
+    <Modal open onClose={onClose} title={team.name} subtitle="Team facts and pages">
+      {commishNote && (
+        <Note className="pt-0">
+          <Badge variant="status" tone="warn" className="mr-1.5 align-[1px]">
+            Commissioner Mode
+          </Badge>
+          {commishNote}
+        </Note>
+      )}
       <div className="space-y-1">
         {/* content-sized chips (prototype): "WAIVER BUDGET: $73" needs more room than "STREAK: L2" */}
         <KeyChips items={chips} fit="content" />
@@ -266,7 +274,7 @@ export function MoreSheet({
       {data.cap && (
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-footnote text-muted">
-            <span className="font-label text-label uppercase">Salary Cap</span>
+            <span className="t-label">Salary Cap</span>
             <span className="numeral">
               <b className="font-bold text-ink">{fmtMoney(data.cap.committed)}</b> of {fmtMoney(data.cap.cap)}
               {data.cap.deadMoney > 0 && <span className="text-loss"> · {fmtMoney(data.cap.deadMoney)} dead</span>}
@@ -285,8 +293,8 @@ export function MoreSheet({
       <ButtonStack className="mt-4" label="Team pages">
         {views.includes("contracts") && (
           <ButtonCard
-            title="Contracts and Cap"
-            subtitle="Show salaries and years on the roster"
+            title="Show Contracts on Roster"
+            subtitle="Salary and years left on each row"
             icon={<Icon name="calcCircle" size={20} />}
             checked={view === "contracts" ? true : undefined}
             onClick={() => {
@@ -295,7 +303,7 @@ export function MoreSheet({
             }}
           />
         )}
-        <ButtonCard href={links.contracts} title="Contracts Page" icon={<Icon name="book" size={20} />} />
+        <ButtonCard href={links.contracts} title="Contracts & Cap" icon={<Icon name="book" size={20} />} />
         <ButtonCard href={links.insights} title="Lineup Insights" icon={<Icon name="researchBars" size={20} />} />
         <ButtonCard href={links.picks} title="Draft Picks" icon={<Icon name="checkCircle" size={20} />} />
         {links.keepers && <ButtonCard href={links.keepers} title="Keepers" icon={<Icon name="lock" size={18} />} />}

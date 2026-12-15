@@ -285,7 +285,7 @@ async function main() {
             { type: "PLAYER", fromTeamId: A.id, toTeamId: B.id, playerId: aGive.playerId, salary: aGive.salary, contractYears: aGive.contractYears, label: aGive.player.fullName },
             { type: "PICK", fromTeamId: A.id, toTeamId: B.id, pickId: pick.id, label: `${pick.season} Round ${pick.round} (${A.name})` },
             { type: "PLAYER", fromTeamId: B.id, toTeamId: A.id, playerId: bGive.playerId, salary: bGive.salary, contractYears: bGive.contractYears, label: bGive.player.fullName },
-            ...(def.a === 0 ? [{ type: "FAAB", fromTeamId: A.id, toTeamId: B.id, faabAmount: 10, label: "$10 FAB" }] : []),
+            ...(def.a === 0 ? [{ type: "FAAB", fromTeamId: A.id, toTeamId: B.id, faabAmount: 10, label: "$10 Waiver Budget" }] : []),
           ],
         },
       },
@@ -319,7 +319,7 @@ async function main() {
     }
   }
 
-  // ── Some FAB waiver pickups ──
+  // ── Some waiver-budget pickups (stored words match waivers/process.ts: "waiver budget", never "FAB") ──
   const fas = await db.player.findMany({ where: { active: true, position: { in: ["RB", "WR", "TE"] }, team: { not: null }, rosterSpots: { none: {} } }, orderBy: { searchRank: "asc" }, take: 8 });
   for (const [i, p] of fas.slice(0, 6).entries()) {
     const team = teams[(i * 5) % teams.length];
@@ -335,7 +335,7 @@ async function main() {
     }
     await db.rosterSpot.create({ data: { leagueId: league.id, teamId: team.id, playerId: p.id, salary: Math.max(1, Math.round(bid / 4)), contractYears: 1, contractStart: season, acquiredVia: "WAIVER", acquiredAt: when } });
     await db.waiverClaim.create({ data: { leagueId: league.id, teamId: team.id, season, week: wk, addPlayerId: p.id, dropPlayerId: drop?.playerId, bidAmount: bid, status: "WON", processedAt: when, createdAt: when } });
-    await db.transaction.create({ data: { leagueId: league.id, season, week: wk, type: "WAIVER", teamId: team.id, playerId: p.id, faabAmount: bid, salary: Math.max(1, Math.round(bid / 4)), description: `Claimed ${p.fullName} (${p.position} ${p.team}) for $${bid} FAB`, createdAt: when } });
+    await db.transaction.create({ data: { leagueId: league.id, season, week: wk, type: "WAIVER", teamId: team.id, playerId: p.id, faabAmount: bid, salary: Math.max(1, Math.round(bid / 4)), description: `Claimed ${p.fullName} (${p.position} ${p.team}) for $${bid} waiver budget`, createdAt: when } });
     await db.faabLedger.create({ data: { leagueId: league.id, teamId: team.id, season, amount: -bid, reason: "WAIVER", createdAt: when } });
     await db.team.update({ where: { id: team.id }, data: { faabBalance: { decrement: bid } } });
   }

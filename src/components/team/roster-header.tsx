@@ -1,9 +1,14 @@
 "use client";
-// The Roster tab's team header (docs/DESIGN.md §6.2, prototype `.rhead`): a 56px team disc, the team name as a button
-// with ▾ that opens the Teams sheet, line 2 "manager · W-L · Nth place", line 3 "$X cap room · $Y waiver budget", then
-// the quick tiles: Add · Trades · Waivers · News · More (each sheet lives here). The team name is the page's title in
-// the phone top bar once the header scrolls away. The name has no manager first name in front (docs/DESIGN.md §4.4):
-// line 2 under it is the manager; the sheets it opens carry the "Avery - Gridiron Gang" form (TeamName).
+// The Roster tab's team header (docs/DESIGN.md §6.2, prototype `.rhead`): a 56px team disc, the team name in italic
+// caps (t-display-sm) as a button with ▾ that opens the Teams sheet, status line 2 "manager · W–L · Nth place", line 3
+// "$X cap room · $Y waiver budget", then the quick tiles: Contracts · Trades · Waivers · News · More (I-133: the
+// Contracts tile replaces Add, which repeated the Moves tab; it reads "Cap", or "Salary" without a cap, because
+// "Contracts" clips in a five-across phone tile even at 430px). Below md the tiles are their own grid row; from md they are one row of
+// 40px tiles (QuickTiles compact), and from lg they sit in the header row beside the name. The team name is the page's
+// title in the phone top bar once the header scrolls away, with the team's abbreviation as the short form (a long
+// name never clips there). The name has no manager first name in front (docs/DESIGN.md §4.4): line 2 under it is the
+// manager; the sheets it opens carry the "Avery - Gridiron Gang" form (TeamName). Commissioner mode: a status badge
+// on line 2's row and the note above the header.
 //
 // ┌─ FROZEN PROPS (S2-A → S2-B) ──────────────────────────────────────────────────────────────────────────────────────┐
 // │ <RosterHeader data teams myTeamId manageOthers variant? line3? tiles? commishNote? sheets? onManageAnother? />     │
@@ -12,7 +17,7 @@
 // │   myTeamId       the viewer's team (YOU tag, "mine" → /team)                                                     │
 // │   manageOthers   commissioner with commissioner.canEditLineups (the More sheet's Manage Another Team); the Teams   │
 // │                  sheet opens every other team's page (/teams/[id]) for everyone                                    │
-// │   variant        "mine" (default): tiles Add · Trades · Waivers · News · More, line 3 cap room · waiver budget;   │
+// │   variant        "mine" (default): Contracts · Trades · Waivers · News · More, line 3 cap room · waiver budget;   │
 // │                  "other": line 3 cap room · division, tiles from `tiles` (default My Team · Trades)              │
 // │   line3          replaces line 3 (any node)                                                                      │
 // │   tiles          replaces the quick tiles (QuickTile[] from @/components/ui/tiles; 3–5 of them)                   │
@@ -22,7 +27,7 @@
 // └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { usePublishContext } from "@/components/ui/shell-context";
 import { QuickTiles, type QuickTile } from "@/components/ui/tiles";
@@ -55,8 +60,6 @@ export interface RosterHeaderProps {
 }
 
 type SheetKey = "teams" | "waivers" | "news" | "more" | null;
-
-const dash = (s: string) => s.replace(/(\d)-(\d)/g, "$1–$2");
 
 /** "$4 cap room · $73 waiver budget" (360px: "$4 cap · $73 budget"); either part is left out when the league has none. */
 export function CapBudgetLine({ cap, budget, budgetUnknown }: { cap: number | null; budget: number | null; budgetUnknown?: boolean }) {
@@ -103,12 +106,14 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
   // the phone top bar's title once the large title has scrolled away: no manager line is near it there, so it names
   // the manager (§4.4) — memoized, so the shell is not re-published on every render
   const barTitle = useMemo(() => <TeamName team={{ id: team.id, name: team.name }} />, [team.id, team.name]);
-  const titleRef = usePublishContext({ title: barTitle });
+  // the bar's short form (H15, C1): "Marcus - Helmet to Helmet" is wider than the bar's room at 360, so every team
+  // publishes its abbreviation ("H2H") for a narrow bar
+  const titleRef = usePublishContext({ title: barTitle, shortTitle: team.abbrev || undefined });
   const close = () => setOpen(null);
   const mine = variant === "mine";
 
   const manager = owner?.name ?? managerLabel(data.team);
-  const line2 = [manager, dash(data.record), data.rank != null ? `${ordinal(data.rank)} place` : null].filter(Boolean).join(" · ");
+  const line2 = [manager, data.record, data.rank != null ? `${ordinal(data.rank)} place` : null].filter(Boolean).join(" · ");
   const third =
     line3 ??
     (mine ? (
@@ -123,7 +128,10 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
 
   const defaultTiles: QuickTile[] = mine
     ? [
-        { label: "Add", icon: "plusCircle", href: "/moves?seg=waivers" },
+        // Contracts & Cap (I-133). "Contracts" is wider than a phone tile at every width (69px of 51–65), so on phones
+        // the tile says the page's other word: "Cap" (or "Salary" in a league without a cap); from md the compact chip
+        // has room for "Contracts"
+        { label: "Contracts", shortLabel: data.cap ? "Cap" : "Salary", icon: "calcCircle", href: sheets?.links.contracts ?? "/team/contracts" },
         { label: "Trades", icon: "movesCircle", href: "/moves?seg=trades" },
         { label: "Waivers", icon: "clock", onClick: () => setOpen("waivers"), disabled: !sheets, disabledReason: "Waivers aren't available here." },
         { label: "News", icon: "newsDoc", onClick: () => setOpen("news"), disabled: !sheets, disabledReason: "News isn't available here." },
@@ -140,11 +148,12 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
     <header className="mb-4">
       {commishNote && (
         <div className="mb-3 flex items-start gap-2 rounded-card px-3 py-2 text-footnote text-ink ring-1 ring-line" role="note">
-          <Icon name="info" size={14} className="mt-px shrink-0 text-brand-600 dark:text-brand-400" />
+          <Icon name="info" size={14} className="mt-px shrink-0 text-accent" />
           <span className="min-w-0">{commishNote}</span>
         </div>
       )}
-      <div className="flex items-center gap-3">
+      {/* below lg the tiles wrap to their own row (w-full); from lg they share the header row with the name */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3 lg:flex-nowrap">
         <TeamLogo team={team} size={56} />
         <div className="min-w-0 flex-1">
           <h1 ref={titleRef} className="min-w-0">
@@ -154,29 +163,32 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
               data-team-switcher=""
               aria-haspopup="dialog"
               aria-label={`Switch team, now ${team.name}`}
-              className="-my-1 flex min-h-8 max-w-full items-center gap-1 rounded-md text-left text-title-2 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+              className="-my-1 flex min-h-8 max-w-full items-center gap-1 rounded-md text-left t-display-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="truncate">{team.name}</span>
-              <Icon name="chevronDown" size={14} strokeWidth={2.25} className="shrink-0" />
+              <span className="truncate t-italic-pad">{team.name}</span>
+              <Icon name="chevronDown" size={16} strokeWidth={2.25} className="shrink-0" />
             </button>
           </h1>
-          <p className="truncate text-callout font-normal text-muted">
-            {owner ? (
-              <Link href={`/managers/${owner.id}`} className="hover:text-ink hover:underline">
-                {manager}
-              </Link>
-            ) : (
-              manager
-            )}
-            {line2.slice(manager.length)}
+          {/* the commissioner badge wraps under the status words when both don't fit (a phone), so neither truncates */}
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 t-status text-muted">
+            <span className="min-w-0 truncate">
+              {owner ? (
+                <Link href={`/managers/${owner.id}`} className="hover:text-ink hover:underline">
+                  {manager}
+                </Link>
+              ) : (
+                manager
+              )}
+              {line2.slice(manager.length)}
+            </span>
+            {commishNote && <Badge variant="status" tone="warn">Commissioner Mode</Badge>}
           </p>
-          {third && <p className="numeral truncate text-callout font-normal text-muted">{third}</p>}
+          {third && <p className="numeral truncate t-status text-muted">{third}</p>}
         </div>
+        <nav aria-label="Team shortcuts" className="w-full lg:w-auto lg:shrink-0">
+          <QuickTiles items={tileList} cols={cols} compact className="sm:max-w-[560px] md:max-w-none" />
+        </nav>
       </div>
-
-      <nav aria-label="Team shortcuts" className="mt-3">
-        <QuickTiles items={tileList} cols={cols} className="sm:max-w-[560px]" />
-      </nav>
 
       <TeamsSheet open={open === "teams"} onClose={close} teams={teams} currentId={team.id} myTeamId={myTeamId} manageOthers={manageOthers} />
       {sheets && (

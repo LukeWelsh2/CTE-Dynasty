@@ -220,7 +220,7 @@ test("applySection + diff + grouped summaries", () => {
   const grouped = groupChanges(settingsChanges(cur, n2), cur, n2);
   assert.equal(grouped.length, 1, "rookie scale cells collapse into one change");
   assert.equal(grouped[0].path, "contracts.rookieScale");
-  assert.match(labelForPath("salaryCap.deadMoney.futureSeasonPercent"), /Salary cap: Each future season/);
+  assert.match(labelForPath("salaryCap.deadMoney.futureSeasonPercent"), /Salary Cap: Each future season/);
   assert.equal(labelForPath("scoring.positionOverrides.TE.rec"), "Scoring: TE Receptions override");
   assert.equal(labelForPath("scoring.rules.pass_td"), "Scoring: Passing TD");
 });
@@ -537,7 +537,7 @@ test("rulebook prose reflects the settings", () => {
   assert.match(rosterProse(s).join(" "), /starts 11 players/);
   assert.match(scoringProse(s).join(" "), /full point-per-reception/);
   assert.match(scoringProse(s).join(" "), /TE receptions 1\.5/);
-  assert.match(playoffProse(s, { teamNames: new Map(), teamCount: 12, season: 2026 }).join(" "), /6 of 12 teams make the playoffs \(Weeks 15-17\)/);
+  assert.match(playoffProse(s, { teamNames: new Map(), teamCount: 12, season: 2026 }).join(" "), /6 of 12 teams make the playoffs \(Weeks 15–17\)/);
   s.playoffs.teams = 0;
   assert.match(playoffProse(s, { teamNames: new Map(), teamCount: 12, season: 2026 })[0], /no playoffs/);
   assert.match(waiverProse(s).join(" "), /\$100 per season/);
@@ -553,7 +553,9 @@ test("cron descriptions", () => {
   assert.equal(describeCron("7 * * * *"), "Hourly at :07");
   assert.equal(describeCron("20 */6 * * *"), "Every 6 hours at :20");
   assert.equal(describeCron("15 4 * * *"), "Daily at 4:15 AM ET");
-  assert.equal(describeCron("0 9 * * 2"), "0 9 * * 2");
+  assert.equal(describeCron("0 9 * * 2"), "Tuesdays at 9:00 AM ET");
+  assert.equal(describeCron("10 6 * * 0"), "Sundays at 6:10 AM ET");
+  assert.equal(describeCron("0 9 1 * 2"), "0 9 1 * 2");
 });
 
 test("scoring normalization: no-op bonus edits are not changes", () => {
@@ -648,7 +650,13 @@ test("audit labels cover other modules' actions", () => {
   assert.equal(auditLabel("solo"), "Solo");
   assert.equal(auditDetail({ headline: "CP sends Burrow to H2H", note: "fair" }), "CP sends Burrow to H2H · fair");
   assert.equal(auditDetail({ week: 12 }), "Week 12");
-  assert.equal(auditDetail({ version: 3, sections: ["salaryCap"] }), "v3 · Salary cap");
+  assert.equal(auditDetail({ version: 3, sections: ["salaryCap"] }), "Version 3 · Salary Cap");
+  // a job run reads as the job's name, its time and its result in words (never raw JSON)
+  const title = (n: string) => (n === "sync-news" ? "Player News" : n);
+  assert.equal(auditDetail({ summary: 'sync-news (1.4s): {"news":2,"injuries":5}' }, { jobTitle: title }), "Player News · 1.4s · news 2, injuries 5");
+  assert.equal(auditDetail({ summary: "sync-news (0.2s): ok" }, { jobTitle: title }), "Player News · 0.2s");
+  assert.equal(auditDetail({ summary: "sync-games (3.0s): error: fetch failed" }, { jobTitle: title }), "sync-games · 3.0s · Failed: fetch failed");
+  assert.equal(auditDetail({ summary: 'sync-news (1.4s): {"news":2,"injuryReports":17,"skipp' }), "sync-news · 1.4s · news 2, injury reports 17");
   assert.equal(auditDetail(null), "");
 });
 
@@ -660,8 +668,8 @@ test("rulebook does not promise co-managers the site can't support", () => {
 
 test("audit details don't repeat what the summary says", () => {
   assert.equal(
-    auditDetail({ summary: "Commissioner added $1 FAB to Concussion Protocol: QA credit", note: "QA credit", team: "Concussion Protocol" }),
-    "Commissioner added $1 FAB to Concussion Protocol: QA credit",
+    auditDetail({ summary: "Commissioner added $1 of waiver budget to Concussion Protocol: QA credit", note: "QA credit", team: "Concussion Protocol" }),
+    "Commissioner added $1 of waiver budget to Concussion Protocol: QA credit",
   );
   assert.equal(auditDetail({ summary: "CP Week 12: +1.5 pts", reason: "Stat correction", team: "Concussion Protocol" }), "CP Week 12: +1.5 pts · Concussion Protocol · Stat correction");
 });
@@ -1007,7 +1015,7 @@ test("rulebook fun prose: reverse scoring and side games", () => {
   assert.match(p, /Week 13 is reverse scoring: the lower score wins each matchup/);
   assert.ok(!/guillotine/i.test(p), "the guillotine isn't run by the site");
   assert.match(p, /survivor pool, run by the commissioner/);
-  assert.match(p, /loses FAB \(applied by the commissioner\)/);
+  assert.match(p, /loses waiver budget \(applied by the commissioner\)/);
   // decideWinner: the lower score wins in the reverse week
   assert.equal(decideWinner({ teamId: "h", points: 80, benchPoints: 0, topStarter: 0 }, { teamId: "a", points: 90, benchPoints: 0, topStarter: 0 }, s, { reverse: true }), "h");
   assert.match(basicsProse(s, RC).join(" "), /first Thursday at 6 AM that is at least 12 hours after a week's last kickoff/);
@@ -1192,7 +1200,7 @@ test("rulebook lineups, draft and help text: carry-over, auction details and con
   let d = draftProse(s).join(" ");
   assert.match(d, /30-second bid clock; each new high bid leaves at least 15 seconds on it/);
   assert.match(d, /Teams nominate in the order picked when the auction is created \(a random order unless the commissioner chooses another\)/);
-  assert.match(d, /Each bidder picks a contract length \(1-5 years\) with the bid, and the winning bid's length applies\./);
+  assert.match(d, /Each bidder picks a contract length \(1–5 years\) with the bid, and the winning bid's length applies\./);
   s.draft.auction.proxyBidding = true;
   s.contracts.defaultFreeAgentYears = 2;
   assert.match(draftProse(s).join(" "), /a lot won by a proxy bid signs for 2 years\./);
@@ -1251,7 +1259,7 @@ test("luxury tax wording on the commissioner pages matches the rulebook", () => 
     assert.ok(prose.includes(LUXURY_TAX_PAID_AS[paid]), `${paid}: "${LUXURY_TAX_PAID_AS[paid]}" in the rulebook`);
   }
   assert.equal(LUXURY_TAX_PAID_AS.NEXT_YEAR_CAP, "settled by the commissioner");
-  assert.equal(LUXURY_TAX_PAID_AS.FAAB, "paid in FAB (charged by the commissioner)");
+  assert.equal(LUXURY_TAX_PAID_AS.FAAB, "paid in waiver budget (charged by the commissioner)");
   assert.equal(LUXURY_TAX_PAID_AS.DUES, "added to the team's league dues");
 });
 

@@ -112,7 +112,7 @@ export async function writeSettings(
       userIds: ids,
       leagueId: ctx.league.id,
       type: "COMMISSIONER",
-      title: `League rules updated: ${sections.join(", ")}`,
+      title: `League Rules Updated: ${sections.join(", ")}`,
       body: `${changeSummary(grouped, lk, 5)}${opts.note ? `\nNote: ${opts.note}` : ""}`,
       url: "/rules",
       data: { version },

@@ -1,8 +1,9 @@
 import type { Config } from "tailwindcss";
 
-// Design tokens: see docs/DESIGN.md (v4: one white page, grey fills, one blue). Surface, text and semantic colors,
-// materials, shadows and the tab-bar footprint are CSS variables (src/app/globals.css), so light and dark themes share
-// the same class names. Token names are the v3 names (re-valued); v4 adds the ones v3 lacked.
+// Design tokens: see docs/DESIGN.md (v5 Press Box: one white page, the Barlow voice, ruled heads, one blue). Surface,
+// text and semantic colors, materials, shadows and the tab-bar footprint are CSS variables (src/app/globals.css), so
+// light and dark themes share the same class names. Token names are the v3/v4 names (re-valued); v5 adds the voice
+// roles, the readout figures and the score sizes (the bundles that combine them, `.t-*`, live in globals.css).
 //
 // CommonJS on purpose (`module.exports`, types via `satisfies`): Node 22 loads an ESM-syntax .ts config through
 // require(esm), whose cache Tailwind cannot clear, so a running `next dev` would never pick up edits to this file.
@@ -10,8 +11,10 @@ import type { Config } from "tailwindcss";
 /** CSS-variable colour (an "R G B" triplet in globals.css), so `/opacity` modifiers keep working. */
 const v = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
 
-// The v4 faces, self-hosted in public/fonts (SIL OFL 1.1; @font-face in globals.css).
+// The three faces, self-hosted in public/fonts (SIL OFL 1.1; @font-face in globals.css): Figtree for text, Barlow Semi
+// Condensed for the voice (titles, kickers, heads, tabs, chips, labels, figures), Saira Extra Condensed for scores.
 const figtree = ["Figtree", "-apple-system", "BlinkMacSystemFont", '"Segoe UI"', "Roboto", "Arial", "sans-serif"];
+const voice = ['"Barlow Semi Condensed"', '"Arial Narrow"', "sans-serif"];
 const saira = ['"Saira Extra Condensed"', '"Arial Narrow"', "sans-serif"];
 
 const config = {
@@ -27,7 +30,7 @@ const config = {
         surface: v("surface"), // the page (white)
         panel: v("panel"), // = the page in v4: a card is drawn by its ring, not a fill
         raised: v("raised"), // sheets, menus, popovers, toasts
-        sunken: v("sunken"), // the one fill grey: section bars, tiles, chips, tips, fields, skeletons
+        sunken: v("sunken"), // the one fill grey: tiles, chips, tips, fields, skeletons (section heads are ruled, v5)
         track: v("track"), // segmented track, the tab bar's selected capsule, a sheet's close circle
         pressed: {
           DEFAULT: v("pressed"), // white rows / cards / tiles while pressed (`active:bg-pressed`)
@@ -37,13 +40,16 @@ const config = {
         meter: v("meter"), // progress and win-bar tracks
         pill: v("pill"), // secondary / destructive capsule buttons
         line: v("line"), // hairlines, rings, dividers
-        rule: v("rule"), // the strong rule under a table header
+        rule: v("rule"), // the strong 2px rule under ruled section heads and a table header
         ink: v("ink"),
         muted: v("muted"),
         faint: v("faint"), // chevrons and decoration only, never information
         article: v("article"), // news and recap paragraphs
         chrome: v("chrome"),
-        // THE interactive blue (static in both themes; dark-mode blue text is `dark:text-brand-400`)
+        // THE interactive blue and the slash, theme-aware (#0866D6 light / #5B9BF7 dark): `text-accent`, `bg-accent`
+        // need no `dark:` pair
+        accent: v("accent"),
+        // the static blue scale (brand-600 = the light accent, brand-400 = the dark one); new code uses `accent`
         brand: {
           50: "#eff5ff",
           100: "#dbe8fe",
@@ -106,17 +112,20 @@ const config = {
       },
       fontFamily: {
         sans: figtree,
-        display: figtree, // legacy name: Figtree too
-        label: ['"Barlow Semi Condensed"', '"Arial Narrow"', "sans-serif"], // small UPPERCASE labels, table headers
-        score: saira, // scores, row points, slot codes
+        voice, // the Press Box voice: page names, kickers, heads, tabs, chips, labels, readout figures
+        label: voice, // alias of `voice` (small UPPERCASE labels) while callers migrate
+        score: saira, // scores, row points, slot codes, crests
         num: saira, // alias of `score`
+        // strings people type or copy only (invite and league codes, links, JSON, hex); never a label (`.kbd` is voice)
         mono: ["ui-monospace", '"SF Mono"', "SFMono-Regular", "Menlo", "monospace"],
       },
-      // v4 type roles (docs/DESIGN.md §2.1). Each carries size / line height / weight (and tracking); a role in the
-      // label or numeral face also needs `font-label` / `font-score`. A `font-*` weight class after it still wins.
+      // Type roles (docs/DESIGN.md §2). Each carries size / line height / weight (and tracking). A role in the voice
+      // also needs `font-voice` (+ `uppercase` for caps) — or use its `.t-*` bundle in globals.css; a numeral role needs
+      // `font-score`. A `font-*` weight class after a role still wins (so never pair a 600 role with font-semibold).
       fontSize: {
-        "large-title": ["1.75rem", { lineHeight: "2rem", fontWeight: "700" }], // 28/32
-        "title-2": ["1.125rem", { lineHeight: "1.5rem", fontWeight: "700" }], // 18/24
+        // Figtree text roles
+        "large-title": ["1.75rem", { lineHeight: "2rem", fontWeight: "700" }], // 28/32 (the player band's FitText)
+        "title-2": ["1.125rem", { lineHeight: "1.5rem", fontWeight: "700" }], // 18/24 content heading
         "headline-lg": ["1rem", { lineHeight: "1.375rem", fontWeight: "700" }], // 16/22
         headline: ["0.875rem", { lineHeight: "1.125rem", fontWeight: "700" }], // 14/18
         body: ["1rem", { lineHeight: "1.5rem", letterSpacing: "-0.01em", fontWeight: "400" }], // 16/24
@@ -124,23 +133,65 @@ const config = {
         subhead: ["0.875rem", { lineHeight: "1.125rem", fontWeight: "400" }], // 14/18
         button: ["1rem", { lineHeight: "1.375rem", fontWeight: "500" }], // 16/22
         post: ["0.875rem", { lineHeight: "1.25rem", fontWeight: "400" }], // 14/20, user-written posts
-        tile: ["0.8125rem", { lineHeight: "1rem", fontWeight: "500" }], // 13/16
         footnote: ["0.75rem", { lineHeight: "1rem", fontWeight: "400" }], // 12/16
-        label: ["0.75rem", { lineHeight: "1rem", fontWeight: "500" }], // 12/16 + font-label uppercase
-        sbar: ["0.75rem", { lineHeight: "1rem", fontWeight: "700" }], // 12/16 section bar, Title Case
         badge: ["0.625rem", { lineHeight: "0.8125rem", fontWeight: "500" }], // 10/13
-        tab: ["0.75rem", { lineHeight: "0.875rem", fontWeight: "500" }], // 12/14
         count: ["0.75rem", { lineHeight: "1.125rem", fontWeight: "700" }], // 12/18
-        score: ["1.8125rem", { lineHeight: "2rem", fontWeight: "800" }], // 29/32 + font-score
-        "score-row": ["1.25rem", { lineHeight: "1.375rem", fontWeight: "800" }], // 20/22 + font-score
-        slot: ["0.90625rem", { lineHeight: "1", fontWeight: "700" }], // 14.5/1 + font-score uppercase
         // relative: the manager's first name before a team name (<TeamName>, docs/DESIGN.md §4.4) — 0.8 of the team
         // name's size (never under 12px), regular weight, the line height and colour inherited from the name
         manager: ["max(0.8em, 0.75rem)", { fontWeight: "400" }],
+
+        // The voice (Barlow Semi Condensed): page names lean (italic caps, `.t-display*`), everything else stands
+        display: ["2.375rem", { lineHeight: "2.5rem", fontWeight: "700", letterSpacing: "0" }], // 38/40 page names
+        "display-lg": ["3rem", { lineHeight: "3.125rem", fontWeight: "700", letterSpacing: "0" }], // 48/50 from md
+        "display-sm": ["1.75rem", { lineHeight: "1.875rem", fontWeight: "700", letterSpacing: "0" }], // 28/30 crest titles
+        "display-xs": ["1.375rem", { lineHeight: "1.625rem", fontWeight: "700", letterSpacing: "0.01em" }], // 22/26
+        kicker: ["0.8125rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.07em" }], // 13/16 caps
+        head: ["1.25rem", { lineHeight: "1.5rem", fontWeight: "700", letterSpacing: "0.03em" }], // 20/24 voice heading
+        sbar: ["0.9375rem", { lineHeight: "1.125rem", fontWeight: "700", letterSpacing: "0.07em" }], // 15/18 ruled head
+        "sbar-sm": ["0.875rem", { lineHeight: "1rem", fontWeight: "700", letterSpacing: "0.07em" }], // 14/16
+        banner: ["0.8125rem", { lineHeight: "1rem", fontWeight: "700", letterSpacing: "0.08em" }], // 13/16 week banner
+        chip: ["0.9375rem", { lineHeight: "1.25rem", fontWeight: "600", letterSpacing: "0.04em" }], // 15/20 chips
+        "chip-sm": ["0.8125rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.04em" }], // 13/16
+        tab: ["0.875rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.02em" }], // 14/16 tab strip
+        tabbar: ["0.75rem", { lineHeight: "0.875rem", fontWeight: "600", letterSpacing: "0.04em" }], // 12/14 phone tabs
+        switch: ["0.8125rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.02em" }], // 13/16 capsule
+        nav: ["0.9375rem", { lineHeight: "1.25rem", fontWeight: "600", letterSpacing: "0.04em" }], // 15/20 desktop nav
+        "nav-sm": ["0.875rem", { lineHeight: "1.25rem", fontWeight: "600", letterSpacing: "0.04em" }], // 14/20 md-lg
+        bar: ["1.0625rem", { lineHeight: "1.375rem", fontWeight: "700", letterSpacing: "0.04em" }], // 17/22 top bar
+        wordmark: ["1.25rem", { lineHeight: "1.375rem", fontWeight: "700", letterSpacing: "0.06em" }], // 20/22
+        status: ["0.9375rem", { lineHeight: "1.25rem", fontWeight: "500", letterSpacing: "0.01em" }], // 15/20 no caps
+        week: ["1.375rem", { lineHeight: "1.5rem", fontWeight: "700", letterSpacing: "0.02em" }], // 22/24 week picker
+        abbr: ["1rem", { lineHeight: "1.25rem", fontWeight: "700", letterSpacing: "0.03em" }], // 16/20 team codes
+        tile: ["0.8125rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.05em" }], // 13/16 QuickTiles
+        label: ["0.75rem", { lineHeight: "1rem", fontWeight: "500" }], // 12/16 + font-voice uppercase (`.t-label`)
+        // readout figures (`.t-figure`: tabular lining numerals)
+        "figure-lg": ["1.75rem", { lineHeight: "1.875rem", fontWeight: "600", letterSpacing: "0" }], // 28/30 KPIs
+        figure: ["1.0625rem", { lineHeight: "1.25rem", fontWeight: "600", letterSpacing: "0" }], // 17/20
+        "figure-md": ["1rem", { lineHeight: "1.25rem", fontWeight: "600", letterSpacing: "0" }], // 16/20 PROJ, totals
+        "figure-sm": ["0.875rem", { lineHeight: "1rem", fontWeight: "500", letterSpacing: "0" }], // 14/16
+        rank: ["1.25rem", { lineHeight: "1.375rem", fontWeight: "700", letterSpacing: "0" }], // 20/22 rank numerals
+        watermark: ["4.625rem", { lineHeight: "4.625rem", fontWeight: "700", letterSpacing: "0" }], // 74/74 the VS mark
+
+        // Saira Extra Condensed numerals (+ font-score)
+        score: ["1.8125rem", { lineHeight: "2rem", fontWeight: "800" }], // 29/32
+        "score-row": ["1.375rem", { lineHeight: "1.5rem", fontWeight: "800" }], // 22/24 row points
+        "score-lg": ["2.5rem", { lineHeight: "2.625rem", fontWeight: "800", letterSpacing: "0" }], // 40/42 header
+        "score-xl": ["3rem", { lineHeight: "3.125rem", fontWeight: "800", letterSpacing: "0" }], // 48/50 header from md
+        "score-md": ["1.5rem", { lineHeight: "1.75rem", fontWeight: "800", letterSpacing: "0" }], // 24/28 compact header
+        "score-tile": ["1.25rem", { lineHeight: "1.375rem", fontWeight: "800", letterSpacing: "0" }], // 20/22 tiles
+        slot: ["0.90625rem", { lineHeight: "1", fontWeight: "700" }], // 14.5/1 + font-score uppercase
       },
-      // v4: no semibold step. Every existing `font-semibold` renders at the v4 emphasis weight.
+      // Figtree has no 600 step: `font-semibold` renders the 700 emphasis weight. `font-demi` (600) is for the voice only
+      // (LIVE, the .tbl header); a 600 role is never combined with font-semibold or font-bold.
       fontWeight: {
         semibold: "700",
+        demi: "600",
+      },
+      // stand-alone caps labels (+0.05em), voice heads (+0.07em), tab strips (+0.02em)
+      letterSpacing: {
+        label: "0.05em",
+        head: "0.07em",
+        tab: "0.02em",
       },
       borderRadius: {
         "2xs": "2px", // win-bar ends, ticks

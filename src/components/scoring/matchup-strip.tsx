@@ -44,7 +44,7 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
     <ScrollRow as="nav" aria-label={`Week ${week} matchups`} className="-mx-4 scroll-px-4 gap-2 px-4 py-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
       <Link
         href={`/scoring?week=${week}`}
-        className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-sunken text-center text-badge font-semibold uppercase leading-tight tracking-[0.06em] text-muted ring-1 ring-inset ring-line/70 transition-colors hover:text-ink active:scale-[0.98]"
+        className="t-label flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-sunken text-center text-muted transition-colors active:bg-pressed-fill [@media(hover:hover)]:hover:text-ink"
       >
         <LayoutGrid size={16} aria-hidden />
         <span>
@@ -64,22 +64,22 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
             aria-current={current ? "page" : undefined}
             aria-label={`${m.away?.abbrev ?? "Bye"} vs ${m.home?.abbrev ?? "Bye"}${current ? " (this matchup)" : ""}`}
             className={cn(
-              "min-w-[8.5rem] shrink-0 rounded-xl px-3 py-2 text-footnote transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]",
+              "min-w-[8.5rem] shrink-0 rounded-xl px-3 py-2 text-footnote transition-colors duration-press active:bg-pressed-fill active:duration-0",
               current
-                ? "bg-brand-500/10 shadow-[inset_0_0_0_2px_rgb(58_106_230)] dark:bg-brand-400/15 dark:shadow-[inset_0_0_0_2px_rgb(138_177_251)]"
+                ? "bg-surface ring-2 ring-inset ring-accent"
                 : mine
-                  ? "bg-gold-400/[0.1] shadow-[inset_0_0_0_1px_rgb(245_179_1/0.45)] hover:bg-gold-400/[0.15]"
-                  : "bg-panel shadow-card hover:bg-sunken",
+                  ? "bg-sunken ring-1 ring-inset ring-rule"
+                  : "bg-sunken [@media(hover:hover)]:hover:bg-pressed-fill",
             )}
           >
             {[m.away, m.home].map((t, i) =>
               t ? (
                 <div key={t.id} className="flex items-center justify-between gap-3 leading-5">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="h-3 w-1 shrink-0 rounded-sm ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: t.primaryColor }} aria-hidden />
-                    <span className={cn("truncate font-semibold", t.id === myTeamId ? "text-brand-700 dark:text-brand-300" : "text-ink")}>{t.abbrev}</span>
+                    <span className="h-3 w-1 shrink-0 rounded-sm ring-1 ring-inset ring-line" style={{ background: t.primaryColor }} aria-hidden />
+                    <span className={cn("truncate font-semibold", t.id === myTeamId ? "font-bold text-ink" : "text-ink")}>{t.abbrev}</span>
                   </span>
-                  <span className={cn("numeral", upcoming ? "text-muted" : lead && lead !== t.id ? "font-medium text-ink/55" : "font-semibold text-ink")}>
+                  <span className={cn("numeral", upcoming ? "text-muted" : lead && lead !== t.id ? "font-medium text-muted" : "font-semibold text-ink")}>
                     {upcoming ? t.projected.toFixed(1) : t.score.toFixed(1)}
                   </span>
                 </div>
@@ -89,7 +89,7 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
                 </div>
               ),
             )}
-            <div className={cn("mt-0.5 flex items-center gap-1 text-badge font-semibold uppercase tracking-[0.06em]", m.status === "LIVE" ? "text-live" : "text-muted")}>
+            <div className={cn("t-label mt-0.5 flex items-center gap-1", m.status === "LIVE" ? "text-live" : "text-muted")}>
               {m.status === "LIVE" && <LiveDot className="h-1.5 w-1.5" />}
               {m.status === "LIVE" ? "Live" : m.status === "FINAL" ? "Final" : "Proj"}
             </div>

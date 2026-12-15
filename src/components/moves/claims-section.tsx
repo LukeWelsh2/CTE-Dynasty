@@ -1,4 +1,4 @@
-// "Your Claims" (Moves › Waivers and /waivers): the grey bar, the warnings that will void claims at the next run (my
+// "Your Claims" (Moves › Waivers; /waivers has one pointer to it, I-079): the ruled bar, the warnings that will void claims at the next run (my
 // team can't add, or a claimed player is held for the auction pool), then ClaimList (re-rank, edit bid, change drop,
 // cancel) or the one-row empty state. Server component; data from loadClaimsPanel (@/lib/waivers/data).
 import { Alert, BarTotal, EmptyRow, SectionBar } from "@/components/ui/core";

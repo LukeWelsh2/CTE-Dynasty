@@ -13,14 +13,18 @@ import { ScoreTicker, type TickerMatchup } from "./score-ticker";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { PushPrompt } from "./push-prompt";
 import { TestSiteBanner } from "./test-site-banner";
+import { HydrationSlot, ShellMain } from "./hydration-slot";
+import { PAGE_TITLES } from "./nav-config";
 import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
 import { RosterTabDot } from "@/components/team/roster-tab-dot";
 import { isTestSite } from "@/lib/site";
 
 /**
- * Every signed-in page (design system v4): the top bar (phones: glass circles, sticky and frosted once scrolled;
- * desktop: today's bar), the desktop section menus, the live score strip (md+; phones see it on the League hub), the
- * test-site banner and push prompt, the page, the desktop footer and the phone tab bar. `ShellProvider` lets a page publish its title to the phone top bar.
+ * Every signed-in page (design system v5 Press Box): the top bar (phones: glass circles, sticky and frosted once
+ * scrolled; desktop: the wordmark bar), the desktop section menus, the 64px live score strip (md+, hidden where the
+ * page shows the week's games; phones see them on the League hub), the test-site banner and push prompt, the page,
+ * the desktop footer and the phone tab bar. Pages and menus share one route-to-title map (PAGE_TITLES in nav-config).
+ * `ShellProvider` lets a page publish its title (or a title button) to the phone top bar.
  * `ManagerNamesProvider` holds the league's teamId → manager first name map, so every kit <TeamName> shows
  * "Avery - Gridiron Gang" (docs/DESIGN.md §4.4) without each page loading owner names.
  */
@@ -58,42 +62,46 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
     <ShellProvider>
       <ManagerNamesProvider names={managerNames}>
         <div className="flex min-h-screen flex-col bg-surface">
-          <TopBar
-            user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
-            league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
-            leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
-            myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
-            unread={unread}
-            isCommish={ctx.isCommish}
-            hiddenHrefs={hiddenHrefs}
-            timezone={settings.general.timezone}
-            chatUnread={chatUnread}
-            chatChannelIds={chatChannels.map((c) => c.id)}
-            myMatchupId={myMatchupId}
-          />
-          <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
-          {/* the score strip runs on every desktop page; on phones it lives on the League hub (This Week) instead */}
-          <div className="hidden md:block">
-            <ScoreTicker leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
-          </div>
-          {isTestSite() && <TestSiteBanner />}
-          <PushPrompt />
-          {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}
-          <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(var(--tabbar-h)+16px)] pt-4 [--topbar-h:59px] md:pb-8 md:[--topbar-h:0px]">{children}</main>
-          <footer className="hidden py-5 text-center text-footnote text-muted shadow-bar-bottom md:block">
-            <span className="font-bold text-ink">{league.name}</span> · {season} Season ·{" "}
-            <Link href="/rules" className="text-brand-600 hover:underline dark:text-brand-400">
-              League Rules
-            </Link>{" "}
-            ·{" "}
-            <Link href="/settings/notifications" className="text-brand-600 hover:underline dark:text-brand-400">
-              Phone Alerts
-            </Link>
-          </footer>
-          {/* the Roster tab's red dot (my lineup must be fixed): a client island that asks /api/team/lineup-status; `stamp`
-              changes on every server render of the shell (router.refresh, a server action) so it asks again */}
-          <MobileTabBar badges={myTeam ? { roster: <RosterTabDot leagueId={league.id} stamp={Date.now()} /> } : {}} />
-          <FeedbackDialog />
+          {/* HydrationSlot / ShellMain: streamed server content never sits directly under a host element here, or a
+              late-arriving piece makes React 19.2 fail hydration of the whole page (see hydration-slot.tsx) */}
+          <HydrationSlot>
+            <TopBar
+              user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }}
+              league={{ id: league.id, name: league.name, season, logoUrl: league.logoUrl }}
+              leagues={ctx.memberships.map((m) => ({ id: m.league.id, name: m.league.name }))}
+              myTeam={myTeam ? { id: myTeam.id, name: myTeam.name, abbrev: myTeam.abbrev, logoUrl: myTeam.logoUrl, primaryColor: myTeam.primaryColor, secondaryColor: myTeam.secondaryColor, record: recordById.get(myTeam.id) } : null}
+              unread={unread}
+              isCommish={ctx.isCommish}
+              hiddenHrefs={hiddenHrefs}
+              timezone={settings.general.timezone}
+              chatUnread={chatUnread}
+              chatChannelIds={chatChannels.map((c) => c.id)}
+              myMatchupId={myMatchupId}
+            />
+            <MainNav isCommish={ctx.isCommish} hiddenHrefs={hiddenHrefs} />
+            {/* the 64px score strip on desktop pages (md+), except where the page shows the week's games itself
+                (TICKER_HIDDEN); phones see them on the League hub (This Week). The ticker's own section carries
+                `hidden md:block`, so no wrapper element sits in this row. */}
+            <ScoreTicker className="hidden md:block" leagueId={league.id} week={week} matchups={ticker} myTeamId={myTeam?.id} />
+            {isTestSite() && <TestSiteBanner />}
+            <PushPrompt />
+            {/* --topbar-h: the sticky phone top bar under the safe area (section bars stick below it); 0 from md */}
+            <ShellMain className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-[calc(var(--tabbar-h)+16px)] pt-4 [--topbar-h:59px] md:pb-8 md:[--topbar-h:0px]">{children}</ShellMain>
+            <footer className="hidden py-5 text-center text-footnote text-muted shadow-bar-bottom md:block">
+              <span className="font-bold text-ink">{league.name}</span> · {season} Season ·{" "}
+              <Link href="/rules" className="text-accent hover:underline">
+                {PAGE_TITLES["/rules"].title}
+              </Link>{" "}
+              ·{" "}
+              <Link href="/settings/notifications" className="text-accent hover:underline">
+                {PAGE_TITLES["/settings/notifications"].title}
+              </Link>
+            </footer>
+            {/* the Roster tab's red dot (my lineup must be fixed): a client island that asks /api/team/lineup-status; `stamp`
+                changes on every server render of the shell (router.refresh, a server action) so it asks again */}
+            <MobileTabBar badges={myTeam ? { roster: <RosterTabDot leagueId={league.id} stamp={Date.now()} /> } : {}} />
+            <FeedbackDialog />
+          </HydrationSlot>
         </div>
       </ManagerNamesProvider>
     </ShellProvider>
