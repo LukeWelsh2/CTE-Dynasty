@@ -1,7 +1,7 @@
 // Pure lineup model shared by the lineup editor (client), server actions and insights.
 // No database / server imports here — this file is bundled into client components. Slots are named in words
-// (slotWord: "Flex", "Superflex"), never their settings labels ("W/R/T").
-import { slotWord } from "@/lib/ui/words";
+// (slotName: "Flex", "Superflex"; a league's own slot by its label), never their settings labels ("W/R/T").
+import { slotName } from "@/lib/ui/words";
 
 export interface SlotDef {
   key: string;
@@ -216,7 +216,7 @@ export function lineupIssues(assign: Assignment, slots: SlotDef[], players: Map<
     issues.push({
       kind,
       slot: id,
-      slotLabel: slotWord(s.key),
+      slotLabel: slotName(s),
       playerId: p?.id ?? null,
       playerName: p?.name ?? null,
       status: p?.injuryStatus ?? null,
@@ -377,7 +377,7 @@ const allowsEmpty = (settings: EmptyRuleSettings) => settings.roster.allowEmptyS
 
 const slotIds = (list: SlotDef[]) => list.map((s) => slotId(s.key, s.index));
 const spotNames = (list: SlotDef[]) => {
-  const names = list.map((s) => slotWord(s.key));
+  const names = list.map((s) => slotName(s));
   const text = names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `${text} spot${names.length === 1 ? "" : "s"}`;
 };
@@ -502,7 +502,7 @@ export function moveOptions(assign: Assignment, slots: SlotDef[], players: Map<s
   let bench: MoveSheetModel["bench"] = null;
   if (from && fromDef) {
     const next = applyMove(assign, slots, players, selectedId, { kind: "bench" });
-    bench = { next, avail: benchAllowed(assign, from, slots, players, settings), best: false, leaves: slotWord(fromDef.key) };
+    bench = { next, avail: benchAllowed(assign, from, slots, players, settings), best: false, leaves: slotName(fromDef) };
   }
   return { zone, slot: from, startInstead, spots, bench };
 }

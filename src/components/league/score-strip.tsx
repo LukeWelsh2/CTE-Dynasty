@@ -5,11 +5,13 @@
 // in the accent and goes first. A tap opens the matchup.
 //
 // Server-safe (no hooks), so the app shell's ticker (a client island with live score.update) and the League hub
-// (a server page, Stage 3) render the same tiles.
+// (a server page, Stage 3) render the same tiles. A score change replays the flash on the same tile (`flashAt`, the
+// client <Flash>), so the tile keeps one key: no remount, its link prefetched once.
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { LiveDot, type TeamLike } from "@/components/ui/core";
+import { Flash } from "@/components/ui/flash";
 import { teamMonogramFill } from "@/lib/ui/team-color";
 
 export type ScoreTileStatus = "UPCOMING" | "LIVE" | "FINAL";
@@ -42,8 +44,8 @@ export interface ScoreTileProps {
   label?: string | null;
   /** replaces the computed state line */
   footer?: ReactNode;
-  /** replay the score-change flash */
-  flash?: boolean;
+  /** the last score change (Date.now()): the tile replays its flash when this changes */
+  flashAt?: number;
   className?: string;
 }
 
@@ -103,7 +105,7 @@ const pts = (n: number | undefined, upcoming: boolean) => (upcoming ? (n ?? 0).t
 
 /** One game: 148×88 on phones (168 wide from sm, with records), ringed when it's yours. */
 export function ScoreTile(props: ScoreTileProps) {
-  const { href, home, away, kickoff, label, footer, flash, className } = props;
+  const { href, home, away, kickoff, label, footer, flashAt, className } = props;
   const st = scoreTileState(props);
   const upcoming = st.kind === "upcoming";
   const mine = !!(home?.mine || away?.mine);
@@ -130,12 +132,12 @@ export function ScoreTile(props: ScoreTileProps) {
       aria-label={aria}
       title={footer ? undefined : stateText(st, kickoff, label)}
       className={clsx(
-        "block h-[88px] w-[148px] flex-none snap-start rounded-bcard bg-panel px-3 pb-2 pt-2.5 text-left transition-colors duration-press active:bg-pressed-fill active:duration-0 sm:w-[168px] [@media(hover:hover)]:hover:bg-sunken",
+        "relative isolate block h-[88px] w-[148px] flex-none snap-start rounded-bcard bg-panel px-3 pb-2 pt-2.5 text-left transition-colors duration-press active:bg-pressed-fill active:duration-0 sm:w-[168px] [@media(hover:hover)]:hover:bg-sunken",
         mine ? "shadow-you" : "shadow-card",
-        flash && "animate-flash",
         className,
       )}
     >
+      <Flash at={flashAt} />
       {[away, home].map((s, i) =>
         s ? (
           <span key={i} className={clsx("flex h-[22px] items-center gap-1.5", i === 1 && "mt-1")}>

@@ -25,9 +25,9 @@ export function HubWeek({
 }: {
   leagueId: string;
   week: number;
-  /** "Week 12" or the playoff round */
+  /** "Week 12" (the playoff round is the page kicker's) */
   label: string;
-  /** "Starts Wed 8:00 PM" · "Live" · "Next Sun 1:00 PM" · "Final" */
+  /** "Starts Wed 8:00 PM" · "Live" · "Next Sun 1:00 PM" · "Final"; "Bracket Not Set" (a playoff week without games) */
   state: string;
   live: boolean;
   matchups: TickerMatchup[];
@@ -72,15 +72,15 @@ export function HubWeek({
         <ScoreStrip label={`Week ${week} scores`} className="-mx-4 pb-1 pt-2 md:mx-0 md:scroll-px-0 md:px-0">
           {games.map((m) => (
             <ScoreTile
-              // remount on a score change to replay the flash
-              key={`${m.id}-${flash[m.id] ?? 0}`}
+              // one key per game: a score change replays the flash on the same tile (no remount)
+              key={m.id}
               href={`/scoring/${m.id}`}
               status={m.status}
               homeWinProb={m.homeWinProb}
               label={m.label}
               home={tileSide(m.home, myTeamId)}
               away={tileSide(m.away, myTeamId)}
-              flash={!!flash[m.id]}
+              flashAt={flash[m.id]}
             />
           ))}
         </ScoreStrip>

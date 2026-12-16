@@ -68,15 +68,17 @@ export function TeamNameView({ id, name, manager, wrap, className, title: titleP
           {name}
         </span>
       );
-    // the first name stays on the line of the team name's first word: it never wraps onto a line of its own
+    // the first name stays on the line of the team name's first word: it never wraps onto a line of its own. The glued
+    // chunk is the one-line pattern (V1): a chunk wider than its column ("The Commish - Concussion" in a 156px header
+    // column) ends its first word in "…" instead of overflowing and being clipped mid-letter.
     const cut = name.search(/\s/);
     const head = cut === -1 ? name : name.slice(0, cut);
     const tail = cut === -1 ? "" : name.slice(cut);
     return (
       <span className={cx(NAME_ROOT, PREFIX_IN_TITLE, className)} data-team-name="" title={title}>
-        <span className="whitespace-nowrap">
-          <span className="text-manager">{first} - </span>
-          {head}
+        <span className="inline-flex max-w-full items-baseline whitespace-nowrap align-baseline">
+          <span className="shrink-0 whitespace-pre text-manager">{first} - </span>
+          <span className="min-w-0 truncate">{head}</span>
         </span>
         {tail}
       </span>

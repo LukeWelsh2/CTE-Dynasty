@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { cn } from "@/lib/utils";
 
 export function formatCountdown(ms: number): string {
@@ -33,11 +34,12 @@ export function Countdown({ to, className, doneText = "now", initialNow }: { to:
   );
 }
 
-/** Refreshes the page when the league publishes one of the given live event types. */
+/** Refreshes the page when the league publishes one of the given live event types (a burst — a waiver run's moves —
+ *  becomes one refresh: requestRefresh). */
 export function LiveRefresh({ leagueId, types }: { leagueId: string; types: string[] }) {
   const router = useRouter();
   useLiveEvents([`league:${leagueId}`], (e) => {
-    if (types.includes(e.type)) router.refresh();
+    if (types.includes(e.type)) requestRefresh(router);
   });
   return null;
 }

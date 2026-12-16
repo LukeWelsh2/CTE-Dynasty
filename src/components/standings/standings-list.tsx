@@ -11,7 +11,7 @@ import { Fragment, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Stat, TeamLogo, TeamMentions, TeamName } from "@/components/ui/core";
 import { SegmentedControl } from "@/components/ui/client";
-import { SectionBar, YouTag } from "@/components/ui/fantasy";
+import { BarTotal, SectionBar, YouTag } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { CutLine } from "./cut-line";
 
@@ -286,7 +286,7 @@ export function DivisionStandingsLists({
         {groups.map((g) => (
           <div key={g.key}>
             {g.conferenceHeading && <h3 className="pb-2 eyebrow">{g.conferenceHeading}</h3>}
-            <SectionBar title={g.title} value={`${g.rows.length} teams`} sticky={false} as="h3">
+            <SectionBar title={g.title} value={<BarTotal label="Teams" value={g.rows.length} />} sticky={false} as="h3">
               <div className="pt-2">
                 <StandingsList label={g.title} rows={g.rows} playoffAfter={null} byeAfter={null} hasOdds={hasOdds} mode={mode} />
               </div>

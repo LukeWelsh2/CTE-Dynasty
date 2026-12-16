@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, BarChart3, ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Alert, Badge, buttonClass, chipClass, Note, Panel, StatGrid } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, buttonClass, chipClass, Note, Panel, StatGrid } from "@/components/ui/core";
 import { SegmentedControl, ShowMore, Toggle } from "@/components/ui/client";
 import { DEFAULT_SETTINGS, type BonusRule, type DistanceRule, type LeagueSettings } from "@/lib/settings/schema";
 import { STAT_CATALOG, STAT_GROUPS, type StatGroup } from "@/lib/settings/stat-catalog";
@@ -227,6 +227,9 @@ export function ScoringEditor({
   const [previewing, startPreview] = useTransition();
   const [saving, startSave] = useTransition();
   const [newOverride, setNewOverride] = useState({ pos: "TE", stat: "rec", value: 1.5 });
+  // phones: Basics folds to one line until opened, so Points per Stat (the page's main job) starts on the first screen
+  // (FF-19); from md its fields always show
+  const [basicsOpen, setBasicsOpen] = useState(false);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   // the last exact-distance missed FG ranges, so switching the table off and on again brings them back
   const [missMemo, setMissMemo] = useState<DistanceRule[]>(initial.missedFieldGoalsByDistance ?? []);
@@ -356,8 +359,22 @@ export function ScoringEditor({
         </Alert>
       )}
 
-      <Section title="Basics" value={presetName(value.preset)} info="Start from a preset, then fine-tune any value below. Applying a preset resets every per-stat value; bonuses, tiers and position overrides are kept.">
-        <div className="space-y-5">
+      <Section title="Basics" value={<BarTotal label="Preset" value={presetName(value.preset)} />} info="Start from a preset, then fine-tune any value below. Applying a preset resets every per-stat value; bonuses, tiers and position overrides are kept.">
+        <button
+          type="button"
+          onClick={() => setBasicsOpen(true)}
+          aria-expanded={false}
+          aria-controls="scoring-basics"
+          className={cn("flex min-h-12 w-full items-center gap-3 border-b border-line text-left md:hidden", basicsOpen && "hidden")}
+        >
+          <span className="min-w-0 flex-1 text-callout text-muted">
+            {value.decimals} decimal{value.decimals === 1 ? "" : "s"} · {value.negativePointsFloor === null ? "no floor" : `floor ${value.negativePointsFloor}`} ·{" "}
+            {value.fieldGoalYardBonusMax == null ? "no field goal bonus cap" : `field goal bonus cap ${value.fieldGoalYardBonusMax}`}
+          </span>
+          <span className="shrink-0 text-callout font-semibold text-accent">{editable ? "Edit" : "Show"}</span>
+          <ChevronDown size={14} aria-hidden className="shrink-0 text-accent" />
+        </button>
+        <div id="scoring-basics" className={cn("space-y-5", !basicsOpen && "max-md:hidden")}>
           <Item label="Preset">
             <div className="flex flex-wrap items-center gap-2">
               {(["PPR", "HALF_PPR", "STANDARD"] as const).map((p) => (
@@ -367,7 +384,7 @@ export function ScoringEditor({
                   disabled={!editable}
                   aria-pressed={value.preset === p}
                   onClick={() => window.confirm(`Reset every per-stat value to the ${p === "HALF_PPR" ? "Half PPR" : p} preset? Bonuses, tiers and position overrides are kept.`) && setValue(applyScoringPreset(value, p))}
-                  className={chipClass(value.preset === p, "md", "disabled:opacity-50")}
+                  className={chipClass(value.preset === p, "md", "disabled:opacity-dim")}
                 >
                   {p === "HALF_PPR" ? "Half PPR" : p === "PPR" ? "PPR" : "Standard"}
                 </button>
@@ -384,7 +401,7 @@ export function ScoringEditor({
               <NumberInput ariaLabel="Decimal places" value={value.decimals} min={0} max={3} int disabled={!editable} className="w-[10rem] max-w-full" onChange={(n) => set({ decimals: n })} />
             </Item>
             <Item label="Round player totals">
-              <span className={cn("flex min-h-11 items-center", !editable && "pointer-events-none opacity-50")}>
+              <span className={cn("flex min-h-11 items-center", !editable && "pointer-events-none opacity-dim")}>
                 <Toggle checked={value.roundToDecimals} onChange={(v) => set({ roundToDecimals: v })} label={<span className="sr-only">Round player totals to {value.decimals} decimals</span>} />
               </span>
             </Item>
@@ -407,7 +424,7 @@ export function ScoringEditor({
               </div>
             </Item>
             <Item label="Negative yards count as 0" sub="Passing, rushing or receiving yards below 0 in a game score 0">
-              <span className={cn("flex min-h-11 items-center", !editable && "pointer-events-none opacity-50")}>
+              <span className={cn("flex min-h-11 items-center", !editable && "pointer-events-none opacity-dim")}>
                 <Toggle checked={yardsFromZero} onChange={setYardsFromZero} label={<span className="sr-only">Negative passing, rushing and receiving yards count as 0</span>} />
               </span>
             </Item>
@@ -416,7 +433,7 @@ export function ScoringEditor({
                 <div className="mb-1.5 text-callout font-semibold text-ink">{yardsFromZero ? "Also counted from 0" : "Counted from 0"}</div>
                 <div className="flex flex-wrap gap-2">
                   {fromZeroOthers.map((k) => (
-                    <span key={k} className="chip max-w-full py-1 text-footnote font-medium">
+                    <span key={k} className="chip chip-sm max-w-full py-1">
                       <span className="min-w-0 truncate">{statName(k)}</span>
                       {editable && (
                         <button
@@ -440,7 +457,7 @@ export function ScoringEditor({
       <Section
         title="Points per Stat"
         id="stats"
-        value={`${scoredCount} Scored`}
+        value={<BarTotal label="Scored" value={scoredCount} />}
         info={
           <>
             <p>
@@ -588,13 +605,13 @@ export function ScoringEditor({
 
       <Section
         title="Position Overrides"
-        value={overrideList.length ? `${overrideList.length} ${overrideList.length === 1 ? "Override" : "Overrides"}` : "None"}
+        value={<BarTotal label="Overrides" value={overrideList.length} />}
         info="Every position-specific value in one place (TE premium, 6-point QB touchdowns, RB carry points…)."
       >
         {overrideList.length ? (
           <div className="mb-3 flex flex-wrap gap-2">
             {overrideList.map((o) => (
-              <span key={`${o.pos}-${o.k}`} className="chip max-w-full py-1 text-footnote font-medium">
+              <span key={`${o.pos}-${o.k}`} className="chip chip-sm max-w-full py-1">
                 <span className="min-w-0 truncate">
                   <b>{posLabel(o.pos)}</b> {STAT_CATALOG.find((s) => s.key === o.k)?.label ?? o.k}: <span className="numeral">{o.v}</span> <span className="numeral text-muted">(base {value.rules[o.k] ?? 0})</span>
                 </span>
@@ -649,7 +666,7 @@ export function ScoringEditor({
 
       <Section
         title="Milestone Bonuses"
-        value={value.bonuses.length ? `${value.bonuses.length} ${value.bonuses.length === 1 ? "Bonus" : "Bonuses"}` : "None"}
+        value={<BarTotal label="Bonuses" value={value.bonuses.length} />}
         info="One-time (or repeating) bonuses for reaching a stat threshold in a game. Combined stats like rushing + receiving yards are supported. With no positions selected a bonus applies to every position. Tap a bonus to edit it."
       >
         {value.bonuses.length ? (
@@ -737,7 +754,7 @@ export function ScoringEditor({
 
       <Section
         title="Long Touchdown Bonuses"
-        value={value.longTdBonuses.length ? `${value.longTdBonuses.length} On` : "Off"}
+        value={value.longTdBonuses.length ? <BarTotal label="On" value={value.longTdBonuses.length} /> : <BarTotal label="Status" value="Off" />}
         info="Extra points for any offensive touchdown of 40+ or 50+ yards, on top of the touchdown itself. A 55-yard touchdown earns both bonuses when both are on."
       >
         <div className="divide-y divide-line">
@@ -745,7 +762,7 @@ export function ScoringEditor({
             const lt = longTd(y);
             return (
               <div key={y} className="flex min-h-14 items-center justify-between gap-3 py-1.5">
-                <span className={cn("flex items-center gap-3", !editable && "pointer-events-none opacity-60")}>
+                <span className={cn("flex items-center gap-3", !editable && "pointer-events-none opacity-dim")}>
                   <Toggle checked={!!lt} onChange={(v) => setLongTd(y, v ? 1 : null)} label={<span className="text-callout font-semibold text-ink">{y}+ yard touchdown</span>} />
                 </span>
                 {lt && <NumberInput ariaLabel={`${y}+ yard touchdown bonus`} value={lt.points} min={-100} max={100} step={0.5} suffix="pts" className="w-32 shrink-0" disabled={!editable} onChange={(n) => setLongTd(y, n)} />}
@@ -758,10 +775,10 @@ export function ScoringEditor({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <Section
           title="Field Goal Distance"
-          value={value.useFieldGoalDistance ? `${value.fieldGoalsByDistance.length} ${value.fieldGoalsByDistance.length === 1 ? "Range" : "Ranges"}` : "Off"}
+          value={value.useFieldGoalDistance ? <BarTotal label="Ranges" value={value.fieldGoalsByDistance.length} /> : <BarTotal label="Status" value="Off" />}
           info="Points for made field goals by distance. When off, every made field goal earns the flat “Field Goals Made” value."
         >
-          <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-60")}>
+          <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-dim")}>
             <Toggle checked={value.useFieldGoalDistance} onChange={(v) => set({ useFieldGoalDistance: v })} label={<span className="text-callout font-semibold text-ink">Score field goals by distance</span>} />
           </div>
           {value.useFieldGoalDistance && (
@@ -778,10 +795,10 @@ export function ScoringEditor({
 
         <Section
           title="Missed Field Goals"
-          value={missRows.length ? `${missRows.length} ${missRows.length === 1 ? "Range" : "Ranges"}` : "Off"}
+          value={missRows.length ? <BarTotal label="Ranges" value={missRows.length} /> : <BarTotal label="Status" value="Off" />}
           info="Score each missed field goal by its exact distance, taken from the NFL play-by-play; a miss outside every range scores 0. Without an exact distance (projections, or a game the play-by-play doesn't fully account for) misses score the per-stat “FG Missed” values under Kicking instead."
         >
-          <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-60")}>
+          <div className={cn("mb-3 flex min-h-11 items-center", !editable && "pointer-events-none opacity-dim")}>
             <Toggle checked={missRows.length > 0} onChange={setMissByDistance} label={<span className="text-callout font-semibold text-ink">Score misses by exact distance</span>} />
           </div>
           {missRows.length > 0 ? (
@@ -803,10 +820,10 @@ export function ScoringEditor({
       </div>
 
       <div id="def-tiers" className="grid scroll-mt-4 grid-cols-1 gap-8 lg:grid-cols-2">
-        <Section title="DST Points Allowed" value={`${value.pointsAllowedTiers.length} Tiers`} info="Points awarded to a team defense based on points allowed (inclusive upper bounds).">
+        <Section title="DST Points Allowed" value={<BarTotal label="Tiers" value={value.pointsAllowedTiers.length} />} info="Points awarded to a team defense based on points allowed (inclusive upper bounds).">
           <TierEditor tiers={value.pointsAllowedTiers} unit="Points allowed" disabled={!editable} onChange={(t) => set({ pointsAllowedTiers: t })} />
         </Section>
-        <Section title="DST Yards Allowed" value={`${value.yardsAllowedTiers.length} Tiers`} info="Points awarded to a team defense based on total yards allowed (inclusive upper bounds).">
+        <Section title="DST Yards Allowed" value={<BarTotal label="Tiers" value={value.yardsAllowedTiers.length} />} info="Points awarded to a team defense based on total yards allowed (inclusive upper bounds).">
           <TierEditor tiers={value.yardsAllowedTiers} unit="Yards allowed" disabled={!editable} onChange={(t) => set({ yardsAllowedTiers: t })} />
         </Section>
       </div>

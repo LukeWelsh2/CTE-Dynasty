@@ -41,6 +41,7 @@ export function HeadshotImg({ src, name, size, className }: { src: string; name:
       width={size}
       height={size}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={className}
       style={{ width: size, height: size }}
@@ -95,6 +96,7 @@ export function CutoutHeadshot({
         src={photoSrc}
         alt={name}
         loading="lazy"
+        decoding="async"
         onError={() => setStage(2)}
         className="absolute object-contain"
         style={{ left: px(10), top: px(3), width: px(40), height: px(40) }}
@@ -105,7 +107,7 @@ export function CutoutHeadshot({
       <>
         {logoSrc && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoSrc} alt="" aria-hidden loading="lazy" className="absolute left-0 object-contain" style={{ top: px(10), width: px(24), height: px(24) }} />
+          <img src={logoSrc} alt="" aria-hidden loading="lazy" decoding="async" className="absolute left-0 object-contain" style={{ top: px(10), width: px(24), height: px(24) }} />
         )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -113,6 +115,7 @@ export function CutoutHeadshot({
           src={cutoutSrc!}
           alt={name}
           loading="lazy"
+          decoding="async"
           onError={next}
           className="absolute top-0 object-cover"
           style={{ left: px(8), width: px(48), height: H, objectPosition: "50% 12%", borderRadius: `0 0 ${px(8)}px ${px(8)}px` }}
@@ -129,6 +132,7 @@ export function CutoutHeadshot({
           src={photoSrc}
           alt={name}
           loading="lazy"
+          decoding="async"
           onError={next}
           className="absolute top-0 rounded-full bg-sunken object-cover"
           style={{ left: px(9), width: disc, height: disc }}
@@ -140,7 +144,7 @@ export function CutoutHeadshot({
             style={{ left: px(4), bottom: -px(2), width: badge, height: badge }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logoSrc} alt="" loading="lazy" className="object-contain" style={{ width: px(12), height: px(12) }} />
+            <img src={logoSrc} alt="" loading="lazy" decoding="async" className="object-contain" style={{ width: px(12), height: px(12) }} />
           </span>
         )}
       </>

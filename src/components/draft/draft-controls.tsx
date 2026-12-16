@@ -222,10 +222,10 @@ export function OrderEditor({ draftId, teams, label = "Edit Order", canReset = t
               <span className="flex min-w-0 flex-1 text-headline">
                 <TeamName team={t} title={teamLabel(t)} />
               </span>
-              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => setOrder((o) => moveItem(o, i, i - 1))}>
+              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => setOrder((o) => moveItem(o, i, i - 1))}>
                 <ArrowUp size={16} />
               </button>
-              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${t.name} down`} disabled={i === order.length - 1} onClick={() => setOrder((o) => moveItem(o, i, i + 1))}>
+              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8" aria-label={`Move ${t.name} down`} disabled={i === order.length - 1} onClick={() => setOrder((o) => moveItem(o, i, i + 1))}>
                 <ArrowDown size={16} />
               </button>
             </li>

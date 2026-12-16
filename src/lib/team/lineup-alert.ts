@@ -21,7 +21,7 @@ import {
   type SlotDef,
 } from "@/lib/team/lineup-model";
 import { lastName, shortName } from "@/lib/team/format";
-import { slotWord } from "@/lib/ui/words";
+import { slotName } from "@/lib/ui/words";
 
 export type AlertKind = "empty" | "bye" | "out" | "watch" | "ir";
 /** must: the red dot's problems · watch: worth a look before kickoff · suggest: an optional roster move */
@@ -32,7 +32,7 @@ export interface LineupAlert {
   level: AlertLevel;
   /** the starting slot id (empty / bye / out / watch) */
   slot: string | null;
-  /** the slot in words ("Flex", "QB"; slotWord) */
+  /** the slot in words ("Flex", "QB"; slotName) */
   slotLabel: string | null;
   /** the player the alert is about (bye / out / watch / ir) */
   playerId: string | null;
@@ -84,11 +84,11 @@ function phrase(status: string | null | undefined): string {
 const f1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 
 /** The best healthy, unlocked bench player for a slot (projecting above zero). */
-function bestBench(slot: SlotDef, assign: Assignment, players: Map<string, LineupPlayerInfo>): LineupPlayerInfo | null {
+function bestBench(slot: SlotDef, assign: Assignment, players: Map<string, LineupPlayerInfo>, exclude?: ReadonlySet<string>): LineupPlayerInfo | null {
   const starters = starterSet(assign);
   let best: LineupPlayerInfo | null = null;
   for (const p of players.values()) {
-    if (starters.has(p.id) || !canStart(p) || p.locked || p.onBye || cantPlay(p.injuryStatus)) continue;
+    if (starters.has(p.id) || exclude?.has(p.id) || !canStart(p) || p.locked || p.onBye || cantPlay(p.injuryStatus)) continue;
     if (!slotAccepts(slot, p.pos) || !(p.projected > 0.05)) continue;
     if (!best || p.projected > best.projected) best = p;
   }
@@ -108,13 +108,16 @@ export function lineupAlerts(input: AlertInput): LineupAlert[] {
   const { assign, slots, players, canIr, weekOpen, editable } = input;
   if (!editable) return [];
   const items: Item[] = [];
+  // a bench player is suggested for one problem only (C4): a later problem gets the next-best player, or none
+  const used = new Set<string>();
   // 1. empty spots (fixable while any game of the week is still to start)
   if (weekOpen) {
     for (const s of slots) {
       const id = slotId(s.key, s.index);
       if (assign[id]) continue;
-      const b = bestBench(s, assign, players);
-      const word = slotWord(s.key);
+      const b = bestBench(s, assign, players, used);
+      if (b) used.add(b.id);
+      const word = slotName(s);
       items.push({
         kind: "empty",
         level: "must",
@@ -144,7 +147,7 @@ export function lineupAlerts(input: AlertInput): LineupAlert[] {
           kind: "watch",
           level: "watch",
           slot: id,
-          slotLabel: slotWord(s.key),
+          slotLabel: slotName(s),
           playerId: p.id,
           replacementId: null,
           title: `${lastName(p.name, p.pos)} is questionable`,
@@ -154,7 +157,8 @@ export function lineupAlerts(input: AlertInput): LineupAlert[] {
         });
       continue;
     }
-    const b = bestBench(s, assign, players);
+    const b = bestBench(s, assign, players, used);
+    if (b) used.add(b.id);
     // an Out / bye starter scores nothing, so the gain is the replacement's projection (a doubtful one may still play)
     const base = out && isDoubtfulStatus(p.injuryStatus) ? p.projected : 0;
     const gain = b ? `+${f1(Math.max(0, b.projected - base))}` : "";
@@ -162,7 +166,7 @@ export function lineupAlerts(input: AlertInput): LineupAlert[] {
       kind: out ? "out" : "bye",
       level: "must",
       slot: id,
-      slotLabel: slotWord(s.key),
+      slotLabel: slotName(s),
       playerId: p.id,
       replacementId: b?.id ?? null,
       title: out ? `${lastName(p.name, p.pos)} ${phrase(p.injuryStatus)}` : `${lastName(p.name, p.pos)} is on bye`,

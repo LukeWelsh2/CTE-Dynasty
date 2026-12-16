@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dashRecords, record, scoreline, timeAgo } from "@/lib/utils";
-import { fmtBudget, seasonLine, slotWord, type SeasonLineInput } from "@/lib/ui/words";
+import { fmtBudget, seasonLine, slotName, slotWord, type SeasonLineInput } from "@/lib/ui/words";
 
 const EN = "–";
 
@@ -46,6 +46,18 @@ test("dashRecords: stored hyphen records and scores read with en dashes; dates, 
 });
 
 // ───────── Slot words ─────────
+
+test("slotName: a known key, else a known stored label, else the league's own label (never a raw key)", () => {
+  assert.equal(slotName({ key: "FLEX", label: "W/R/T" }), "Flex");
+  assert.equal(slotName({ key: "SFLEX", label: "Superflex" }), "Superflex");
+  assert.equal(slotName({ key: "DEF", label: "DST" }), "DEF");
+  assert.equal(slotName({ key: "QB", label: "QB" }), "QB");
+  assert.equal(slotName({ key: "CUSTOM_1", label: "W/R/T" }), "Flex");
+  assert.equal(slotName({ key: "IDP_FLEX", label: "IDP Flex" }), "IDP Flex");
+  assert.equal(slotName({ key: "CUSTOM_1", label: "Lucky Spot" }), "Lucky Spot");
+  assert.equal(slotName({ key: "CUSTOM_1", label: "" }), "CUSTOM_1");
+  assert.equal(slotName({ key: "CUSTOM_1" }), "CUSTOM_1");
+});
 
 test("slotWord: keys and stored labels become words; positions and unknown slots stay as written", () => {
   for (const k of ["FLEX", "W/R/T", "w/r/t"]) assert.equal(slotWord(k), "Flex", k);

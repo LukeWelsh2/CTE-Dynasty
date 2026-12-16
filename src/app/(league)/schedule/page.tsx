@@ -6,21 +6,23 @@
 // Points For · Against trio; one row per week: opponent disc, vs / at, Week n + date; right: W/L + score, Live, the
 // odds over the projections, or Upcoming; the current week marked); Playoffs (each round with its real first game
 // day: real games once set, round 1 a pointer to the bracket — "Your Path: Bye, Then the 4/5 Winner" — later rounds
-// "Set when the round before ends"); Strength of Schedule and the Key Dates shown nowhere else on the page.
+// "Set when the round before ends"); Strength of Schedule (no bar value: its first row has the figure) and the Key
+// Dates shown nowhere else on the page. The Regular Season bar keeps the PF rank ("PF: 1543.2 (3rd)").
 // All Games: the compact season schedule. Week chips jump to a week; one block per week ("Week n · Quarterfinals",
 // its first game day and "Scores ›" to that week's scoreboard), one line per game (away score–score home, my game
 // tagged; a tap opens the box score). The current week carries the status-only banner (weekState: "Live · 2 NFL
-// Games", "Next Mon 8:15 PM", "Final"). Key Dates beside it.
+// Games", "Next Mon 8:15 PM", "Final") and its games stay live (LiveWeekGames: the score ticker hides on this view,
+// so this list is what moves). Key Dates beside it.
 // URL: ?team=<id> (another team) · ?view=all (or the old ?view=league) · &week=n (All Games: that week's chip marked
 // and its block scrolled into view).
 import Link from "next/link";
 import { CalendarClock, CalendarDays, Flag, Trophy } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { loadPlayoffProjection, loadSchedule, type PlayoffProjection, type ScheduleGame, type ScheduleSide, type WeekInfo } from "@/lib/live/schedule";
+import { loadPlayoffProjection, loadSchedule, type PlayoffProjection, type ScheduleGame, type WeekInfo } from "@/lib/live/schedule";
 import { fmtScore, matchupsStatus, wpPercent } from "@/lib/live/format";
 import { playoffSchedule, roundHeading } from "@/lib/playoffs/structure";
-import { BarTotal, EmptyRow, LiveDot, PageHeader, SectionBar, SegmentedLinks, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { BarTotal, EmptyRow, LiveDot, PageHeader, SectionBar, SegmentedLinks, TeamLogo, TeamName } from "@/components/ui/core";
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
 import { Icon } from "@/components/ui/icons";
@@ -30,6 +32,8 @@ import { gameResultFor, legLabel } from "@/components/scoring/playoff-game";
 import { cn, ordinal, record } from "@/lib/utils";
 import { myGameState, pctText, playoffOutlook, sidesFor, sosRanks, strengthOfSchedule } from "./logic";
 import { TeamPicker, WeekIntoView } from "./team-picker";
+import { CompactGame, type GameNames } from "./compact-game";
+import { LiveWeekGames } from "./live-week";
 
 export const metadata = { title: "Schedule" };
 
@@ -48,13 +52,20 @@ function weeksWhen(weeks: number[], weekBy: Map<number, WeekInfo>, tz: string) {
   return [weeks.length > 1 ? `Weeks ${first}–${last}` : `Week ${first}`, dayText(weekBy.get(first)?.start ?? null, tz)].filter(Boolean).join(" · ");
 }
 
-/** My Games kicker: the team's place, streak and regular-season games played ("1st place · W5 · 11 of 14 played"). */
+/** A streak in words ("W5" → "Won 5", "L2" → "Lost 2"): "W5" alone reads as Week 5. */
+function streakWords(streak: string): string | null {
+  const m = /^([WLT])(\d+)$/.exec(streak);
+  if (!m) return streak || null;
+  return `${m[1] === "W" ? "Won" : m[1] === "L" ? "Lost" : "Tied"} ${m[2]}`;
+}
+
+/** My Games kicker: the team's place, streak and regular-season games played ("1st place · Won 5 · 11 of 14 played"). */
 function teamLine(data: Data, teamId: string): string {
   const s = data.standings.get(teamId);
   const games = data.games.filter((g) => !g.isPlayoff && !!sidesFor(g, teamId));
   const played = games.filter((g) => g.status === "FINAL").length;
   if (!s || played === 0) return games.length ? `${games.length} regular-season games` : "";
-  return [`${ordinal(s.rank)} place`, s.streak || null, `${played} of ${games.length} played`].filter(Boolean).join(" · ");
+  return [`${ordinal(s.rank)} place`, streakWords(s.streak), `${played} of ${games.length} played`].filter(Boolean).join(" · ");
 }
 
 /** All Games kicker: how much of the season is played ("13 of 17 weeks played"). */
@@ -161,7 +172,21 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
                 className="whitespace-nowrap"
                 title={`Record ${rec} (${ordinal(s.rank)}) · Points for ${fmtScore(s.pointsFor)}${pf ? ` (${ordinal(pf)})` : ""} · Points against ${fmtScore(s.pointsAgainst)}`}
               >
-                <BarTotal label="Rec" value={rec} second={{ label: "PF", value: fmtScore(s.pointsFor, 1) }} />
+                {/* the PF rank stays on screen (the record's place is in the kicker); under 375px it gives way so the
+                    bar's title is not cut, and the ⓘ still says it */}
+                <BarTotal
+                  label="Rec"
+                  value={rec}
+                  second={{
+                    label: "PF",
+                    value: (
+                      <>
+                        {fmtScore(s.pointsFor, 1)}
+                        {pf ? <span className="max-[374px]:hidden"> ({ordinal(pf)})</span> : null}
+                      </>
+                    ),
+                  }}
+                />
                 <span aria-hidden className="text-footnote text-muted">
                   {" · "}
                 </span>
@@ -222,7 +247,6 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
           <SectionBar
             id="strength"
             title="Strength of Schedule"
-            value={<BarTotal label="Left" value={pctText(sos.remaining.avg)} />}
             info={<p>The average win percentage of the opponents in regular-season games, from today&apos;s standings. Rank 1 is the league&apos;s hardest remaining schedule.</p>}
           >
             <ul>
@@ -268,7 +292,7 @@ function WeekLine({ week, w, tz, current }: { week: number; w: WeekInfo | undefi
       {current ? (
         <>
           {" · "}
-          <span className="font-semibold text-brand-600 dark:text-brand-400">This Week</span>
+          <span className="font-bold text-ink">This Week</span>
         </>
       ) : null}
       {d ? ` · ${d}` : ""}
@@ -531,7 +555,7 @@ function KeyDates({ data, currentWeek, tz, omit = [] }: { data: Data; currentWee
               {past ? (
                 <span className="t-label shrink-0 text-muted">Passed</span>
               ) : now ? (
-                <span className="t-label shrink-0 text-brand-600 dark:text-brand-400">This Week</span>
+                <span className="t-label shrink-0 text-ink">This Week</span>
               ) : null}
             </li>
           );
@@ -563,14 +587,16 @@ async function AllGames({ ctx, data, week: weekParam, myId, tz }: { ctx: Ctx; da
   ]);
   // the current week's state comes from its NFL games (weekState), like every other banner
   const nflGames = nfl.map((g) => ({ state: g.state, startTime: g.startTime.toISOString(), statusDetail: g.statusDetail }));
-  // a row names a team by its manager's first name (the abbreviation when two managers share one)
+  // a row names a team by its manager's first name (the abbreviation when two managers share one); the title and the
+  // row's label carry the full "Avery - Gridiron Gang"
   const firstCount = new Map<string, number>();
   for (const f of Object.values(managerNames)) firstCount.set(f, (firstCount.get(f) ?? 0) + 1);
-  const short = (t: { id: string; abbrev: string }) => {
+  const names: GameNames = {};
+  for (const t of data.teams) {
     const f = managerNames[t.id];
-    return f && firstCount.get(f) === 1 ? f : t.abbrev;
-  };
-  const full = (t: { id: string; name: string }) => teamLabel(t.name, managerNames[t.id]);
+    names[t.id] = { short: f && firstCount.get(f) === 1 ? f : t.abbrev, full: teamLabel(t.name, f) };
+  }
+  const decimals = settings.scoring.decimals;
   const asOf = Date.now();
 
   return (
@@ -604,8 +630,10 @@ async function AllGames({ ctx, data, week: weekParam, myId, tz }: { ctx: Ctx; da
               >
                 {current && <WeekStatusBanner games={nflGames} asOf={asOf} tz={tz} fallback={matchupsStatus(games.map((g) => g.status))} className="mt-2" />}
                 <ul>
-                  {games.length ? (
-                    games.map((g) => <CompactGame key={g.id} g={g} myId={myId} decimals={settings.scoring.decimals} short={short} full={full} />)
+                  {games.length && current ? (
+                    <LiveWeekGames leagueId={ctx.league.id} week={w.week} games={games} myId={myId} decimals={decimals} names={names} />
+                  ) : games.length ? (
+                    games.map((g) => <CompactGame key={g.id} g={g} myId={myId} decimals={decimals} names={names} />)
                   ) : (
                     <li className="flex min-h-11 items-center gap-2 py-1.5 text-footnote text-muted">
                       {unset ? (
@@ -628,90 +656,5 @@ async function AllGames({ ctx, data, week: weekParam, myId, tz }: { ctx: Ctx; da
         </aside>
       </div>
     </>
-  );
-}
-
-/**
- * One game of the season schedule on one line: away (disc + first name) · the score (Saira, the loser muted; "vs"
- * before kickoff) · home. A playoff game's round sits above it; my team carries the YOU tag. A tap opens the box score.
- */
-function CompactGame({
-  g,
-  myId,
-  decimals,
-  short,
-  full,
-}: {
-  g: ScheduleGame;
-  myId: string | null;
-  decimals: number;
-  short: (t: { id: string; abbrev: string }) => string;
-  full: (t: { id: string; name: string }) => string;
-}) {
-  const a = g.away;
-  const h = g.home;
-  const final = g.status === "FINAL";
-  const started = final || g.status === "LIVE";
-  const winner = final ? (g.winnerTeamId ?? (a && h ? (a.score > h.score ? a.team.id : h.score > a.score ? h.team.id : null) : null)) : null;
-  const f = (n: number) => fmtScore(n, decimals);
-  const lost = (s: ScheduleSide) => !!winner && winner !== s.team.id;
-  const state = final ? "final" : g.status === "LIVE" ? "live" : "upcoming";
-  const aria = [
-    `Week ${g.week}`,
-    g.label,
-    a ? `${full(a.team)}${started ? ` ${f(a.score)}` : ""}` : "bye",
-    h ? `${full(h.team)}${started ? ` ${f(h.score)}` : ""}` : "bye",
-    state,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const side = (s: ScheduleSide | null, end: boolean) => {
-    if (!s) return <span className={cn("min-w-0 truncate text-callout text-muted", end && "text-right")}>Bye</span>;
-    const name = (
-      <span className={cn("min-w-0 truncate text-callout", lost(s) ? "text-muted" : "text-ink", winner === s.team.id && "font-semibold")}>{short(s.team)}</span>
-    );
-    const you = s.team.id === myId ? <YouTag className="ml-0" /> : null;
-    const logo = <TeamLogo team={s.team} size={24} />;
-    return (
-      <span className={cn("flex min-w-0 items-center gap-2", end && "justify-end")} title={full(s.team)}>
-        {end ? (
-          <>
-            {name}
-            {you}
-            {logo}
-          </>
-        ) : (
-          <>
-            {logo}
-            {name}
-            {you}
-          </>
-        )}
-      </span>
-    );
-  };
-  return (
-    <li className="border-b border-line last:border-b-0">
-      <Link
-        href={`/scoring/${g.id}`}
-        aria-label={`${aria} — box score`}
-        className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 py-1.5 transition-colors duration-press active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken/60"
-      >
-        {g.label && <span className="t-label col-span-3 truncate text-muted">{g.label}</span>}
-        {side(a, false)}
-        <span className="whitespace-nowrap text-center font-score text-score-tile">
-          {started && a && h ? (
-            <>
-              <span className={lost(a) ? "text-muted" : "text-ink"}>{f(a.score)}</span>
-              <span className="text-muted">–</span>
-              <span className={lost(h) ? "text-muted" : "text-ink"}>{f(h.score)}</span>
-            </>
-          ) : (
-            <span className="font-voice text-label uppercase text-muted">vs</span>
-          )}
-        </span>
-        {side(h, true)}
-      </Link>
-    </li>
   );
 }

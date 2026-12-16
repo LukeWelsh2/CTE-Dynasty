@@ -22,6 +22,7 @@ import { StatsSortButton, type StatsSortOption } from "@/components/research/sta
 import type { OwnerWord, PlayerRowData } from "@/lib/players/logic";
 import { teamLabel } from "@/lib/manager-label";
 import { YouTag } from "@/components/ui/fantasy";
+import { ByWidth } from "@/components/ui/by-width";
 import { STAT_BY_KEY } from "@/lib/settings/stat-catalog";
 import { cn, fmtPts } from "@/lib/utils";
 
@@ -57,10 +58,15 @@ export function PlayersTable(props: TableProps) {
     <>
       {/* the count stays in the page's meta line; the bar's value is the sort at every width (md+ also sorts from the header) */}
       <SectionBar title="Players" value={<StatsSortButton options={sorts} current={current} dir={props.f.dir} dirHrefs={dirHrefs} />} />
-      <StatsPhoneList {...props} />
-      <div className="hidden md:block">
-        <PlayersGrid {...props} />
-      </div>
+      {/* both layouts are server-rendered; the one hidden at this width unmounts after hydration */}
+      <ByWidth
+        phone={<StatsPhoneList {...props} />}
+        wide={
+          <div className="hidden md:block">
+            <PlayersGrid {...props} />
+          </div>
+        }
+      />
     </>
   );
 }
@@ -220,7 +226,7 @@ function PlayersGrid({ rows, columns, f, fptsLabel, tz, hasTeam }: TableProps) {
                       <PlayerHeadshot player={r.player} size={30} />
                     </PlayerCardButton>
                     {/* the whole cell (name and sub-line) opens the player page; the star, photo and news stay their own */}
-                    <Link href={`/players/${r.player.id}`} title={r.player.fullName} className="group/name min-w-0 after:absolute after:inset-0 after:content-['']">
+                    <Link href={`/players/${r.player.id}`} prefetch={false} title={r.player.fullName} className="group/name min-w-0 after:absolute after:inset-0 after:content-['']">
                       <span className="flex items-center gap-1">
                         <span className={cn("truncate font-semibold group-hover/name:underline", mine ? "text-accent" : "text-ink")}>{r.player.fullName}</span>
                         <InjuryTag status={r.injury.status} />

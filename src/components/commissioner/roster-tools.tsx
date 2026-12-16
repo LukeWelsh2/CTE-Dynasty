@@ -175,7 +175,7 @@ function useSpotEditor({ r, teams, teamId, amnesty }: { r: RosterRow; teams: Tea
               </span>
             </label>
             {amnesty.allowed > 0 && (
-              <label className={cn("flex min-h-11 items-start gap-2.5 py-1", !amnesty.remaining && "opacity-60")}>
+              <label className={cn("flex min-h-11 items-start gap-2.5 py-1", !amnesty.remaining && "opacity-dim")}>
                 <input
                   type="radio"
                   name={`dead-${r.spotId}`}
@@ -359,7 +359,7 @@ function Row({ r, teams, teamId, season, amnesty }: { r: RosterRow; teams: TeamO
   );
 }
 
-export function RosterEditor({ rows, teams, teamId, season, amnesty, limits }: { rows: RosterRow[]; teams: TeamOpt[]; teamId: string; season: number; amnesty: AmnestyStatus; /** "25/27" style counts for the phone section bars */ limits?: Partial<Record<RosterRow["status"], string>> }) {
+export function RosterEditor({ rows, teams, teamId, season, amnesty, limits }: { rows: RosterRow[]; teams: TeamOpt[]; teamId: string; season: number; amnesty: AmnestyStatus; /** "25/27" style counts for the phone section bars; a status left out gets no bar value (the page's KPI says it, FF-12) */ limits?: Partial<Record<RosterRow["status"], string>> }) {
   const key = (r: RosterRow) => `${r.spotId}-${r.salary}-${r.contractYears}-${r.status}-${r.isRookieContract}-${r.isFranchiseTagged}`;
   const all = (["ACTIVE", "IR", "TAXI"] as const).map((st) => ({ st, rows: rows.filter((r) => r.status === st) }));
   const groups = all.filter((g) => g.rows.length);
@@ -370,7 +370,7 @@ export function RosterEditor({ rows, teams, teamId, season, amnesty, limits }: {
           bar, so no card around them: I-054); empty IR / Taxi as half bars at the end */}
       <div className="space-y-4 xl:hidden">
         {groups.map((g) => (
-          <SectionBar key={g.st} as="h3" title={STATUS_LABEL[g.st]} value={limits?.[g.st] ? <BarTotal label="Spots" value={limits[g.st]} /> : `${g.rows.length}`}>
+          <SectionBar key={g.st} as="h3" title={STATUS_LABEL[g.st]} value={limits?.[g.st] ? <BarTotal label="Spots" value={limits[g.st]} /> : undefined}>
             <div className="divide-y divide-line">
               {g.rows.map((r) => (
                 <PhoneRow key={key(r)} r={r} teams={teams} teamId={teamId} season={season} amnesty={amnesty} />
@@ -381,7 +381,7 @@ export function RosterEditor({ rows, teams, teamId, season, amnesty, limits }: {
         {empty.length > 0 && (
           <div className="grid grid-cols-2 gap-x-4">
             {empty.map((g) => (
-              <SectionBar key={g.st} as="h3" sticky={false} title={STATUS_LABEL[g.st]} value={limits?.[g.st] ? <span className="numeral font-semibold text-ink">{limits[g.st]}</span> : "0"} />
+              <SectionBar key={g.st} as="h3" sticky={false} title={STATUS_LABEL[g.st]} value={<span className="t-figure text-figure-md text-ink">{limits?.[g.st] ?? 0}</span>} />
             ))}
           </div>
         )}

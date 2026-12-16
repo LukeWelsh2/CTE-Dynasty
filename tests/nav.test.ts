@@ -595,6 +595,14 @@ test("shell exceptions: the ticker hides where the page shows the week's games; 
   for (const p of ["/team", "/team/", "/team/insights", "/team/contracts", "/team/picks", "/team/keepers", "/teams/t1", "/moves", "/moves?seg=trades", "/scoring/my", "/scoring/m1"])
     assert.equal(isOwnTeamPage(p, me), true, p);
   for (const p of ["/teams", "/teams/t2", "/teams/grid", "/scoring/m2", "/scoring", "/league", "/trades/new", "/waivers", "/teamsx"]) assert.equal(isOwnTeamPage(p, me), false, p);
+  // FF-18: the schedule on my own games and my manager profile show my record too (the query decides the schedule's view)
+  const meU = { ...me, myUserId: "u1" };
+  for (const [p, search] of [["/schedule", ""], ["/schedule", "team=t1"], ["/schedule?team=t1", ""], ["/schedule", "team=t1&week=3"], ["/managers/u1", ""]])
+    assert.equal(isOwnTeamPage(p!, { ...meU, search }), true, `${p}?${search}`);
+  for (const [p, search] of [["/schedule", "view=all"], ["/schedule", "view=league"], ["/schedule?view=all", ""], ["/schedule", "team=t2"], ["/managers/u2", ""], ["/managers", ""]])
+    assert.equal(isOwnTeamPage(p!, { ...meU, search }), false, `${p}?${search}`);
+  // without a team the schedule opens on All Games
+  assert.equal(isOwnTeamPage("/schedule", { myUserId: "u1" }), false);
   // without ids only the fixed own pages count
   assert.equal(isOwnTeamPage("/teams/t1"), false);
   assert.equal(isOwnTeamPage("/scoring/m1"), false);

@@ -808,12 +808,14 @@ export function waiverClearsLabel(at: Date | string | null | undefined, tz: stri
   return `Clears ${tzFormat(d, tz, { month: "short", day: "numeric" })}`;
 }
 
-/** The claim date under a row's ⊕ ("12/16"), in the league time zone. */
-export function claimDateShort(at: Date | string | null | undefined, tz: string): string | null {
+/** The claim date under a row's ⊕, in the league time zone: the weekday ("Wed") when the claim runs within a week of
+ *  `now`, else the month and day ("Dec 16"). Never "12/16", which reads like a count beside "25/27" (V16). */
+export function claimDateShort(at: Date | string | null | undefined, tz: string, now: Date = new Date()): string | null {
   if (!at) return null;
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return null;
-  return tzFormat(d, tz, { month: "numeric", day: "numeric" });
+  const ahead = d.getTime() - now.getTime();
+  return ahead >= 0 && ahead < 7 * 86_400_000 ? tzFormat(d, tz, { weekday: "short" }) : tzFormat(d, tz, { month: "short", day: "numeric" });
 }
 
 /** "Wed, Dec 16, 3:00 AM": a claim run in the league time zone (accessible names, sheet sub-lines). */

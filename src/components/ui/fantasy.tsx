@@ -4,6 +4,7 @@
 // are passed in as nodes by client callers; the header with live numbers is `MatchupHeader` (./matchup-header,
 // client). The grey section bar and its helpers live in ./viz (so ./core can use them too) and are re-exported here.
 import Link from "next/link";
+import { nflCutoutUrl, nflLogoUrl } from "@/lib/nfl/images";
 import { cnV4 } from "@/lib/ui/tw-merge";
 import { slotWord } from "@/lib/ui/words";
 import { NflLogo, PlayerHeadshot, headshotUrl } from "./core";
@@ -230,7 +231,7 @@ export function VsBadge({ size = 32, className }: { size?: number; className?: s
   return (
     <span
       aria-hidden
-      className={cx("inline-flex shrink-0 select-none items-center justify-center bg-brand-deep font-voice font-bold italic leading-none tracking-[0.02em] text-white", className)}
+      className={cx("inline-flex shrink-0 select-none items-center justify-center bg-brand-deep font-voice font-bold italic leading-none tracking-tab text-white", className)}
       style={{ width: size, height: size, borderRadius: Math.max(4, Math.round(size / 4)), fontSize: Math.max(10, Math.round(size * 0.44)) }}
     >
       VS
@@ -292,15 +293,15 @@ export function PointsStack({ points, projected, align, dim, className }: { poin
 
 // ───────────────────────────── Roster pattern ─────────────────────────────
 
-/** ESPN's NFL logo for a team abbreviation (same mapping as NflLogo in ./core). */
-function nflLogoSrc(abbr: string | null | undefined): string | null {
+/** ESPN's NFL logo for a team abbreviation (same mapping as NflLogo in ./core), sized for `drawn` CSS px. */
+function nflLogoSrc(abbr: string | null | undefined, drawn: number): string | null {
   if (!abbr) return null;
-  return `https://a.espncdn.com/i/teamlogos/nfl/500/${abbr === "WAS" ? "wsh" : abbr.toLowerCase()}.png`;
+  return nflLogoUrl(abbr, drawn);
 }
 
-/** ESPN's transparent "full" headshot (a cut-out) for a player with an ESPN id. */
-function cutoutSrc(espnId: string | null | undefined): string | null {
-  return espnId ? `https://a.espncdn.com/i/headshots/nfl/players/full/${encodeURIComponent(espnId)}.png` : null;
+/** ESPN's transparent "full" headshot (a cut-out) for a player with an ESPN id, sized for the photo block `size`. */
+function cutoutSrc(espnId: string | null | undefined, size: number): string | null {
+  return espnId ? nflCutoutUrl(espnId, size * 4) : null;
 }
 
 /**
@@ -326,9 +327,9 @@ export function HeadshotBadge({
     return (
       <CutoutHeadshot
         key={player.id}
-        cutoutSrc={def ? null : cutoutSrc(player.espnId)}
-        photoSrc={headshotUrl(player)}
-        logoSrc={def ? null : nflLogoSrc(nflTeam)}
+        cutoutSrc={def ? null : cutoutSrc(player.espnId, size)}
+        photoSrc={headshotUrl(player, Math.round((size * 40) / 48))}
+        logoSrc={def ? null : nflLogoSrc(nflTeam, Math.round((size * 24) / 48))}
         name={player.fullName}
         size={size}
         def={def}
@@ -354,13 +355,19 @@ export function HeadshotBadge({
 
 // a stat column's width (a caption over it matches): 48, 56 from sm, 44 under 375px, 40 under 340px
 const STAT_W = "w-12 max-[374px]:w-11 max-[339px]:w-10 sm:w-14";
-// `statsAfterName` at md and lg: the name column holds 240px (giving way to 200 at md and 220 at lg at the least when
-// a row runs out of room) and the stat columns follow it, so a mid-width row has no empty middle; the trailing controls
-// keep the row's end. From xl the name takes the free width again and the stats sit against the trailing controls (or
-// the row's end): on a 1280+ row the columns following the name left a ~300px hole before the controls (FF-01).
-const NAME_AFTER = "md:min-w-[200px] md:flex-[0_1_240px] lg:min-w-[220px] xl:flex-1";
-// the stat block of a `statsAfterName` row (and its caption row): pushes the trailing controls to the end at md and lg
-const STATS_AFTER = "md:mr-auto xl:mr-0";
+// `statsAfterName` at md: the name column holds 240px (giving way to 200 at the least when a row runs out of room) and
+// the stat columns follow it, so a mid-width row has no empty middle (an md row has no trailing controls: its end stays
+// free). From lg, where a row ends in its controls (the Roster's ⋯ menu, and the Move-to select from xl), the name takes
+// the free width again (220px at the least) and the stats sit against the controls (or the row's end): columns that
+// followed the name left a ~250px hole before the ⋯ menu on a 1024 row and ~300px before the controls on a 1280 one.
+const NAME_AFTER = "md:min-w-[200px] md:flex-[0_1_240px] lg:min-w-[220px] lg:flex-1";
+// the stat block of a `statsAfterName` row (and its caption row): pushes the trailing controls to the end at md
+const STATS_AFTER = "md:mr-auto lg:mr-0";
+/**
+ * The name-column and stat-block classes of a `statsAfterName` row, for a hand-built row that must line up with
+ * RosterRow and RosterCaptionRow (the Roster's empty-spot rows).
+ */
+export const STATS_AFTER_NAME = { name: NAME_AFTER, stats: STATS_AFTER } as const;
 
 /**
  * One right-aligned stat column in a roster row: a caps label (`.t-label`) over the number (a readout figure, 17/20).
@@ -487,7 +494,6 @@ export function RosterRow({
   stats,
   news,
   className,
-  highlight,
   dim,
   after,
   nameExtra,
@@ -508,8 +514,6 @@ export function RosterRow({
   /** show the news mark (recent news) */
   news?: boolean;
   className?: string;
-  /** e.g. a move target */
-  highlight?: boolean;
   /** locked / not editable */
   dim?: boolean;
   /** anything under the row (inline controls) */
@@ -517,8 +521,8 @@ export function RosterRow({
   nameExtra?: React.ReactNode;
   /** row actions after the stats (⋯ menu) */
   trailing?: React.ReactNode;
-  /** at md and lg the stat columns follow a 240px name column instead of the row's far end (no empty middle); from xl
-   *  they return to the end, against the trailing controls */
+  /** at md the stat columns follow a 240px name column instead of the row's far end (no empty middle); from lg they
+   *  return to the end, against the trailing controls */
   statsAfterName?: boolean;
 }) {
   const name = player && (
@@ -548,7 +552,6 @@ export function RosterRow({
       className={cx(
         // a row's hairline goes only after a list's last row: a row that is its wrapper's only child is not "last"
         "border-b border-line [&:last-child:not([role=listitem]>*):not(li>*)]:border-b-0 [[role=listitem]:last-child>&]:border-b-0 [li:last-child>&]:border-b-0",
-        highlight && "bg-brand-600/[0.05] dark:bg-brand-400/10",
         className,
       )}
     >
@@ -568,6 +571,8 @@ export function RosterRow({
                 {href ? (
                   <Link
                     href={href}
+                    // a plain tap opens the player card in place: prefetching every row's page was never used
+                    prefetch={false}
                     title={player.name}
                     onClick={open}
                     {...(onOpen ? { "data-player-card": "", "aria-haspopup": "dialog" as const } : {})}

@@ -32,7 +32,8 @@ export default async function NewTradePage({ searchParams }: { searchParams: Pro
   const { league, settings, myTeam } = ctx;
   const baseRules = rulesSummary(settings, league.phase, ctx.week, ctx.season);
 
-  const header = <PageHeader title={sp.counter ? "Counter Offer" : "Propose a Trade"} shortTitle={sp.counter ? "Counter" : "Propose"} />;
+  // the kicker is the season: the trading window has its own line under the title (I-075), so it is not said twice
+  const header = <PageHeader kicker={`${ctx.season} Season`} title={sp.counter ? "Counter Offer" : "Propose a Trade"} shortTitle={sp.counter ? "Counter" : "Propose"} />;
   if (!settings.trades.enabled)
     return (
       <div>

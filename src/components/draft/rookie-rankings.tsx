@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Minus, Pencil, Pin, PinO
 import { toast } from "sonner";
 import { Badge, Button, Collapsible, EmptyState, Panel, StatGrid, StickyActionBar, TeamName } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
-import { HeadshotBadge, InjuryLetter, PosPill, SectionBar } from "@/components/ui/fantasy";
+import { BarTotal, HeadshotBadge, InjuryLetter, PosPill, SectionBar } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
 import { moveItem } from "@/lib/draft/logic";
 import { refreshRookieRankingsAction, restoreExcludedAction, saveRookieRankingsAction, unpinRankingAction } from "@/lib/rookies/actions";
@@ -122,7 +122,7 @@ export function RookieRankings({
               const inTier = list.filter((r) => r.tier === t);
               return (
                 <section key={t}>
-                  <SectionBar as="h2" title={`Tier ${t}`} value={`${inTier.length} player${inTier.length === 1 ? "" : "s"}`} />
+                  <SectionBar as="h2" title={`Tier ${t}`} value={<BarTotal label="Players" value={inTier.length} />} />
                   <ul>
                     {inTier.map((r) => (
                       <RankingRow key={r.id} r={r} isCommish={isCommish} />
@@ -327,7 +327,7 @@ function RankingRow({ r, isCommish }: { r: RankingRowView; isCommish: boolean })
 }
 
 function Movement({ row, compact }: { row: RankingRowView; compact?: boolean }) {
-  if (row.isNew) return compact ? <span className="text-footnote font-semibold text-accent">New</span> : <Badge tone="brand">New</Badge>;
+  if (row.isNew) return compact ? <span className="text-footnote font-semibold text-ink">New</span> : <Badge tone="brand">New</Badge>;
   if (!row.movement) return <Minus size={12} className="mx-auto inline text-muted" aria-label="No change" />;
   const up = row.movement > 0;
   return (
@@ -344,7 +344,7 @@ function UnpinButton({ id }: { id: string }) {
   return (
     <button
       type="button"
-      className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-footnote font-semibold text-accent hover:underline disabled:opacity-50"
+      className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-footnote font-semibold text-accent hover:underline disabled:opacity-dim"
       disabled={pending}
       onClick={() =>
         start(async () => {
@@ -485,10 +485,10 @@ function RankingsEditor({ classYear, rows: initial, onDone }: { classYear: numbe
                 <span className="text-footnote text-muted">{r.nflTeam ?? r.college ?? ""}</span>
                 {r.source === "COMMISSIONER" && <Pin size={12} className="ml-1 inline text-ink" aria-label="Commissioner-ranked" />}
               </span>
-              <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => setRows((rs) => moveItem(rs, i, i - 1))}>
+              <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => setRows((rs) => moveItem(rs, i, i - 1))}>
                 <ArrowUp size={16} />
               </button>
-              <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8" aria-label={`Move ${r.name} down`} disabled={i === rows.length - 1} onClick={() => setRows((rs) => moveItem(rs, i, i + 1))}>
+              <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8" aria-label={`Move ${r.name} down`} disabled={i === rows.length - 1} onClick={() => setRows((rs) => moveItem(rs, i, i + 1))}>
                 <ArrowDown size={16} />
               </button>
               <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunken hover:text-loss sm:h-8 sm:w-8" aria-label={`Remove ${r.name}`} onClick={() => setRows((rs) => rs.filter((x) => x.uid !== r.uid))}>

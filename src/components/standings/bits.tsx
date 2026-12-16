@@ -110,7 +110,7 @@ export function RankRow({
 /** Flat rows with full-bleed hairlines between them (none above the first or below the last). */
 export const ROWS = "[&>li+li]:border-t [&>li+li]:border-line";
 
-// v3: clinch markers are quiet letter chips (green = in, grey = out); the meaning is in the title / legend
+// clinch markers are quiet letter chips (green = in, grey = out; both pass AA); the meaning is in the title / legend
 const MARKER_TONE: Record<Marker, string> = {
   z: "bg-win/10 text-win",
   y: "bg-win/10 text-win",

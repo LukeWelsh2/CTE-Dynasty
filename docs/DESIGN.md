@@ -950,7 +950,7 @@ Week 12 ▾                        ( Overview ▾ ) ( Optimize )     of 40px til
 - **Section heads:** Starters shows "PTS: 15.30 · PROJ: 134.0" while games are live (`BarTotal` with `second`),
   "PROJ" alone before kickoff, "PTS" alone once final; Bench the same from `sm` (its count `BarCount` below); Reserves
   holds Injured Reserve, Taxi Squad and Dead Money disclosure rows. Only a list's last row drops its divider.
-- `RosterRow slot player href onOpen opp stats news nameExtra trailing statsAfterName highlight dim after` (`onOpen`,
+- `RosterRow slot player href onOpen opp stats news nameExtra trailing statsAfterName dim after` (`onOpen`,
   client hosts: a plain tap on the name or photo opens the player card sheet in place, the name keeps its `href`) with
   `SlotPill` (36×32, 2px ring and code in the position ink; `active` solid blue; `locked` flat grey with a lock glyph),
   `HeadshotBadge` (`variant="cutout"` uses the player's cut-out photo when `player.espnId` exists, else the round
@@ -958,10 +958,12 @@ Week 12 ▾                        ( Overview ▾ ) ( Optimize )     of 40px til
   `RosterStat label value tone caption` columns (`text-figure` values; `caption` row · phone · none).
 - **Stat columns by width** (`viewColumns`, `@/lib/team/format`): below `md` each row labels its own two columns, PROJ
   fixed on the right and the other following the row's own game (OPRK before its kickoff, PTS after). From `md` one
-  `RosterCaptionRow` per section labels the columns and the stats follow the name (`statsAfterName`): at `md` that
-  column, PROJ, AVG and SEASON; at `lg` PTS, PROJ, OPRK, AVG, LAST 3, SEASON after a 240px name column (220 at least);
-  at `xl` every column plus BYE, Salary / Yrs and the "Move to" select. The View sheet still picks Stats or Contracts
-  at `md` and `lg`, so every column stays reachable. No right rail.
+  `RosterCaptionRow` per section labels the columns (`statsAfterName`): at `md` that column, PROJ, AVG and SEASON,
+  following a 240px name column (200 at least); at `lg` PTS, PROJ, OPRK, AVG, LAST 3, SEASON; at `xl` every column plus
+  BYE, Salary / Yrs and the "Move to" select. From `lg`, where the rows end in their controls (the ⋯ menu), the name
+  takes the free width (220 at least) and the columns sit against the controls, so no row has a hole before its menu;
+  the empty-spot rows share these classes (`STATS_AFTER_NAME`). The View sheet still picks Stats or Contracts at `md`
+  and `lg`, so every column stays reachable. No right rail.
 - Lineup moves keep every rule (eligible slots, locks, empty-slot rules from `settings.roster`); saving follows
   `saveMode` (auto on your own team with Undo, batch with one Save in commissioner mode).
 
@@ -1016,7 +1018,7 @@ it, and checks CLAUDE.md's kit lists the same way. Props marked **v5** are new i
 | `ButtonCard` / `ButtonStack` | `title`, `detail?`, `subtitle?`, `icon?`, `href?` or `onClick?`, `checked?`, `danger?`, `disabled?`, `type?`, `scroll?` / `children`, `label?` |
 | `GreyBox` · `Note` · `EmptyRow` | `children`, `title?`, `icon?` · `children`, `as?` div · p · `title`, `sub?`, `icon?`, `action?`, `children?` |
 | `EmptyState` | `title`, `children?`, `icon?`, `variant?` block · row |
-| `Badge` / `BadgeTone` | `tone` neutral · brand · gold · green · red · amber · purple · live · win · loss · warn · accent · faint, `variant?` default (a 10/13 grey capsule) · status (a 20px capsule: a 6px dot and a voice caps label; `live` pulses; `gold` draws the neutral dot), **v5** `icon?` (a glyph in place of the dot), `title?` |
+| `Badge` / `BadgeTone` | `tone` neutral · brand · gold · green · red · amber · live · win · loss · warn · accent · faint (no purple: that is the TE ink, position colour only), `variant?` default (a 10/13 grey capsule) · status (a 20px capsule: a 6px dot and a voice caps label; `live` pulses; `gold` draws the neutral dot), **v5** `icon?` (a glyph in place of the dot), `title?` |
 | `statusTone(status)` | a trade / waiver / transaction state → the status pill's tone |
 | `PosBadge` · `InjuryTag` · `LiveDot` · `GameStatus` | `pos` · `status` · — · `status`, `label?` |
 | `Chip` / `chipClass(active, size, className, opts)` | `href?`, `active?` (blue fill), `count?`, `icon?`, `size?` sm · md, **v5** `name?` (Figtree as written, `.chip-name`), `title?`, `scroll?` |
@@ -1058,7 +1060,7 @@ it, and checks CLAUDE.md's kit lists the same way. Props marked **v5** are new i
 | `MatchupHeader` / `MatchupHeaderSide` (client) | `left`, `right` (sides with `badgeKind?` rank · seed and `manager?`), `leftWinProb`, `status`, `decided?`, `winLabel?`, `size?` lg · md, `showNames?` (default on), `showProjected?`, `decimals?` (2), `toPlayWhenFinal?` (§6.1) |
 | `WeekBanner` | children, **v5** `weekSheet?` (a week-sheet trigger in place of the label), `prevHref?` / `nextHref?` (both left out = a status-only banner), `prevLabel?`, `nextLabel?` |
 | `VsBadge` · `PointsStack` · `H2HPlayerBlock` / `H2HPlayer` | `size?` · `points`, `projected`, `align`, `dim?` · `p`, `align`, `empty?` |
-| `RosterRow` | `slot`, `player` (with `espnId?`), `href?`, `onOpen?`, `opp?`, `stats?`, `news?`, `nameExtra?`, `trailing?`, **v5** `statsAfterName?` (from `md`), `highlight?`, `dim?`, `after?` |
+| `RosterRow` | `slot`, `player` (with `espnId?`), `href?`, `onOpen?`, `opp?`, `stats?`, `news?`, `nameExtra?`, `trailing?`, **v5** `statsAfterName?` (from `md`), `dim?`, `after?` |
 | `RosterStat` · `RosterCaption` · `RosterCaptionRow` | `label`, `value`, `tone?`, `title?`, **v5** `caption?` row · phone · none · **v5** `label`, `title?` · **v5** children (the captions), `trailing?`, `statsAfterName?`, `photo?`: one caption row per section from `md` |
 | `SlotPill` | `slot`, `label?` (its tooltip is the slot's word), `active?`, `locked?` |
 | `PosPill` · `InjuryLetter` · `OppLine` | `pos` · `status` · `opp`, `when`, `difficulty`, **v5** `compact?` |

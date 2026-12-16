@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BellOff, BellRing, CheckCircle2, ChevronDown, Laptop, Loader2, Moon, Save, Send, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, MoreLink, Panel, SummaryStrip, buttonClass } from "@/components/ui/core";
+import { Alert, Badge, Button, ButtonCard, ButtonStack, MoreLink, Panel, SummaryStrip, buttonClass } from "@/components/ui/core";
 import { Toggle } from "@/components/ui/client";
 import { subscribeToPush } from "@/components/layout/push-prompt";
 import { removePushDeviceAction, saveNotificationPrefsAction, sendTestNotificationAction } from "@/lib/profiles/actions";
@@ -168,7 +168,7 @@ export function NotificationSettings(props: NotificationSettingsProps) {
   const CHANNELS = ["push", "email", "inApp"] as const;
   const chLabel = (ch: (typeof CHANNELS)[number]) => (ch === "push" ? "Push" : ch === "email" ? "Email" : "In-App");
   const pushOn = Object.values(v.prefs).filter((c) => c.push).length;
-  const deviceStatus = !device ? "…" : thisDeviceId ? "On" : iosNeedsInstall ? "Install" : !device.supported ? "N/A" : device.permission === "denied" ? "Blocked" : "Off";
+  const deviceStatus = !device ? "…" : thisDeviceId ? "On" : iosNeedsInstall ? "Install" : !device.supported ? "Not Supported" : device.permission === "denied" ? "Blocked" : "Off";
   const nDevices = props.devices.length;
   const shortHour = (h: number) => hourLabel(h).replace(":00", "");
   const gameDay = props.groupTitles.scoring ?? "Game Day";
@@ -200,8 +200,8 @@ export function NotificationSettings(props: NotificationSettingsProps) {
       )}
 
       {/* ── Phone alerts ── */}
-      <Panel id="devices" title="Phone Alerts" subtitle="Push notifications on your phone or computer" noPad>
-        <div className="border-t border-line/70 px-4 py-3">
+      <Panel variant="bar" id="devices" title="Phone Alerts" subtitle="Push notifications on your phone or computer">
+        <div className="pb-3">
           <h3 className="eyebrow mb-2">This Device</h3>
           {!device ? (
             <div className="flex items-center gap-2 text-callout text-muted">
@@ -246,23 +246,23 @@ export function NotificationSettings(props: NotificationSettingsProps) {
           </div>
         </div>
 
-        <div className="border-t border-line/70">
+        <div className="border-t border-line">
           {/* no count header while the empty line already says "No devices yet" (I-172) */}
           {nDevices > 0 && (
-            <div className="flex items-center justify-between px-4 pb-1 pt-3">
+            <div className="flex items-center justify-between pb-1 pt-3">
               <h3 className="eyebrow">My Devices</h3>
               <span className="numeral text-footnote font-semibold text-muted">{nDevices}</span>
             </div>
           )}
           {nDevices === 0 ? (
-            <p className="px-4 py-3 text-callout text-muted">No devices yet. Enable alerts on each phone or computer you want pinged.</p>
+            <p className="py-3 text-callout text-muted">No devices yet. Enable alerts on each phone or computer you want pinged.</p>
           ) : (
-            <ul className="divide-y divide-line/70">
+            <ul className="divide-y divide-line">
               {props.devices.map((d) => {
                 const l = deviceLabel(d.userAgent);
                 const mine = d.id === thisDeviceId;
                 return (
-                  <li key={d.id} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
+                  <li key={d.id} className="flex min-h-[56px] items-center gap-3 py-2">
                     <DeviceIcon kind={l.icon} />
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5 text-headline">
@@ -298,13 +298,13 @@ export function NotificationSettings(props: NotificationSettingsProps) {
           )}
         </div>
 
-        <details className="group/how border-t border-line/70" open={iosNeedsInstall || undefined}>
-          <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 px-4 text-headline text-ink hover:bg-sunken/70 [&::-webkit-details-marker]:hidden">
+        <details className="group/how border-y border-line" open={iosNeedsInstall || undefined}>
+          <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 text-headline text-ink [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 flex-1 truncate">How to Set Up Alerts</span>
             <span className="hidden shrink-0 text-footnote font-medium text-muted sm:inline">iPhone · Android · Desktop</span>
             <ChevronDown size={18} className="shrink-0 text-faint transition-transform duration-200 group-open/how:rotate-180" aria-hidden />
           </summary>
-          <div className="grid gap-4 px-4 pb-4 pt-1 text-callout md:grid-cols-3">
+          <div className="grid gap-4 pb-4 pt-1 text-callout md:grid-cols-3">
             <div>
               <div className="mb-1 font-semibold">iPhone / iPad (iOS 16.4+)</div>
               <ol className="list-decimal space-y-1 pl-5 text-muted">
@@ -345,48 +345,30 @@ export function NotificationSettings(props: NotificationSettingsProps) {
         </details>
       </Panel>
 
-      {/* ── TD scope ── */}
-      <Panel title="Touchdown Alerts" subtitle="Which touchdowns ping you during games" noPad>
-        <div role="radiogroup" aria-label="Touchdown alert scope" className="divide-y divide-line/70 border-t border-line/70">
-          {TD_SCOPES.map((sc) => {
-            const on = v.tdScope === sc.value;
-            return (
-              <button
-                key={sc.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setV((p) => ({ ...p, tdScope: sc.value }))}
-                className={cn("flex min-h-[56px] w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-sunken/70", on && "bg-accent/5")}
-              >
-                <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", on ? "border-accent" : "border-ink/25")}>
-                  {on && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={cn("block text-headline", on && "text-accent")}>{sc.label}</span>
-                  <span className="block text-footnote leading-[18px] text-muted">{sc.hint}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      {/* ── TD scope: a picker, so a stack of checked button cards (S12) ── */}
+      <Panel variant="bar" title="Touchdown Alerts" subtitle="Which touchdowns ping you during games">
+        <ButtonStack label="Touchdown alert scope" className="pb-1">
+          {TD_SCOPES.map((sc) => (
+            <ButtonCard key={sc.value} title={sc.label} subtitle={sc.hint} checked={v.tdScope === sc.value} onClick={() => setV((p) => ({ ...p, tdScope: sc.value }))} />
+          ))}
+        </ButtonStack>
         {v.tdScope !== "OFF" && !v.prefs.TOUCHDOWN?.push && !v.prefs.TOUCHDOWN?.inApp && (
-          <p className="border-t border-line/70 px-4 py-3 text-footnote text-warn">Touchdown alerts are off for every channel under “{gameDay}” below, so you won&apos;t get them.</p>
+          <p className="pt-2 text-footnote text-warn">Touchdown alerts are off for every channel under “{gameDay}” below, so you won&apos;t get them.</p>
         )}
       </Panel>
 
       {/* ── per type ── */}
       <Panel
+        variant="bar"
         title="Alert Types"
         subtitle="How you hear about each kind of event"
-        noPad
         actions={
           <button type="button" onClick={resetDefaults} className={buttonClass("plain", "sm")}>
             Reset
           </button>
         }
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,52px)] items-center border-t border-line/70 bg-sunken/60 py-1.5 pl-4 pr-2 sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,52px)] items-center border-b border-line py-1.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)]">
           <span className="eyebrow">Every Alert</span>
           {CHANNELS.map((ch) => (
             <div key={ch} className="flex flex-col items-center">
@@ -405,20 +387,20 @@ export function NotificationSettings(props: NotificationSettingsProps) {
         {groups.map((g, gi) => {
           const on = (ch: (typeof CHANNELS)[number]) => g.types.filter((t) => (v.prefs[t] ?? typeBy.get(t)!.defaults)[ch]).length;
           return (
-            <details key={g.key} className="group/grp border-t border-line/70" open={gi === 0 || undefined}>
-              <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 px-4 text-headline hover:bg-sunken/70 [&::-webkit-details-marker]:hidden">
+            <details key={g.key} className={cn("group/grp", gi > 0 && "border-t border-line")} open={gi === 0 || undefined}>
+              <summary className="flex min-h-12 cursor-pointer select-none list-none items-center gap-3 text-headline [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 flex-1 truncate">{props.groupTitles[g.key] ?? g.label}</span>
                 <span className="numeral shrink-0 text-footnote font-medium text-muted">
                   Push {on("push")}/{g.types.length}
                 </span>
                 <ChevronDown size={18} className="shrink-0 text-faint transition-transform duration-200 group-open/grp:rotate-180" aria-hidden />
               </summary>
-              <ul className="divide-y divide-line/70 border-t border-line/70">
+              <ul className="divide-y divide-line border-t border-line">
                 {g.types.map((t) => {
                   const meta = typeBy.get(t)!;
                   const c = v.prefs[t] ?? meta.defaults;
                   return (
-                    <li key={t} className="grid min-h-[56px] grid-cols-[minmax(0,1fr)_repeat(3,52px)] items-center py-2 pl-4 pr-2 sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)]">
+                    <li key={t} className="grid min-h-[56px] grid-cols-[minmax(0,1fr)_repeat(3,52px)] items-center py-2 sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)]">
                       <span className="min-w-0 pr-2">
                         <span className="block text-headline">{meta.label}</span>
                         {NOTIFICATION_HINTS[t] && <span className="block text-footnote leading-4 text-muted">{NOTIFICATION_HINTS[t]}</span>}
@@ -439,7 +421,7 @@ export function NotificationSettings(props: NotificationSettingsProps) {
 
       <Panel title="Quiet Hours" info={<p>Push alerts pause overnight in your time zone ({props.timezone.replace(/_/g, " ")}). They still land in your notification inbox. Change your time zone on the Profile tab.</p>}>
         <Toggle checked={v.quietHours} onChange={(on) => setV((p) => ({ ...p, quietHours: on }))} label={<span className="text-headline">Pause push alerts overnight</span>} />
-        <div className={cn("mt-3 grid grid-cols-2 gap-2", !v.quietHours && "pointer-events-none opacity-50")}>
+        <div className={cn("mt-3 grid grid-cols-2 gap-2", !v.quietHours && "pointer-events-none opacity-dim")}>
           <label className="block">
             <span className="label">From</span>
             <select className="input" value={v.quietStart} onChange={(e) => setV((p) => ({ ...p, quietStart: Number(e.target.value) }))} disabled={!v.quietHours}>
@@ -489,7 +471,7 @@ export function NotificationSettings(props: NotificationSettingsProps) {
           />
           {/* read-only: the number is edited once, on Profile (I-172) */}
           <div className="mt-3 flex items-end justify-between gap-3">
-            <div className={cn("min-w-0", !v.smsEnabled && "opacity-60")}>
+            <div className={cn("min-w-0", !v.smsEnabled && "opacity-dim")}>
               <span className="label">Mobile number</span>
               <span className="block truncate text-body text-ink">{v.phone || "None saved"}</span>
             </div>

@@ -10,6 +10,7 @@ import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import { drawLottery, type LotteryRules } from "@/lib/draft/logic";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { clearLotteryAction, runLotteryAction } from "@/lib/draft/actions";
 import type { RoomTeam } from "@/lib/draft/types";
 
@@ -84,7 +85,7 @@ export function LotteryReveal({
       setPlaying(false);
       setRevealed(data.result.length);
     }
-    router.refresh();
+    requestRefresh(router);
   });
 
   const play = (o: string[], sim: boolean) => {

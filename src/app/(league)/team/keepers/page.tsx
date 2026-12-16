@@ -10,7 +10,7 @@ import Link from "next/link";
 import { CalendarClock, Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Alert, Badge, BarCount, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Alert, Badge, BarCount, BarTotal, Collapsible, EmptyState, Note, PageHeader, SectionBar, StatRow, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { BarCountWord, CommishMode, ContractBadges, TeamSubtitle } from "@/components/team/bits";
@@ -293,7 +293,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
                   </Collapsible>
                 </SectionBar>
               )}
-              <Collapsible variant="bar" summary="Keeper Rules" meta={k.maxKeepers !== null ? `${k.maxKeepers} max` : "No limit"} bodyClassName="pt-0">
+              <Collapsible variant="bar" summary="Keeper Rules" meta={k.maxKeepers !== null ? <BarTotal label="Max" value={k.maxKeepers} /> : <BarTotal label="Limit" value="None" />} bodyClassName="pt-0">
                 <div className="[&>div]:border-b [&>div]:border-line [&>div:last-child]:border-b-0">
                   <StatRow label="Selected by" value={commishSelects ? "The commissioner" : "Each manager"} />
                   <StatRow label="Keeper salary" value={escalationText(k.escalation)} />
@@ -315,7 +315,7 @@ export default async function KeepersPage({ searchParams }: { searchParams: Prom
         id="league"
         className="mt-6"
         title={`League Keepers ${nextSeason}`}
-        value={<span className="text-footnote text-muted">{showLeague ? (window.status === "LOCKED" ? "Final" : "Commissioner View") : "Hidden"}</span>}
+        value={<BarTotal label="Status" value={showLeague ? (window.status === "LOCKED" ? "Final" : "Commissioner View") : "Hidden"} />}
       >
         {!showLeague ? (
           <p className="flex min-h-12 items-center gap-2 border-b border-line text-callout text-muted">

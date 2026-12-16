@@ -9,7 +9,7 @@ import type { Metadata } from "next";
 import { Lock } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Collapsible, MoreLink, Note, PageHeader, TabLinks } from "@/components/ui/core";
+import { BarTotal, Collapsible, MoreLink, Note, PageHeader, TabLinks } from "@/components/ui/core";
 import { ImageUpload } from "@/components/community/image-upload";
 import { CteMark, LeagueMark } from "@/components/ui/league-mark";
 import { CommishNav } from "@/components/commissioner/commish-nav";
@@ -150,7 +150,7 @@ export default async function CommissionerSettingsPage({ searchParams }: { searc
             <>
               {tab === "general" && (
                 <section id="g-league-logo" className="mb-2 scroll-mt-3">
-                  <Collapsible variant="bar" summary="League Logo" meta={league.logoUrl ? "Custom Logo" : "League Mark"} bodyClassName="pb-4 pt-2">
+                  <Collapsible variant="bar" summary="League Logo" meta={<BarTotal label="Showing" value={league.logoUrl ? "Custom Logo" : "League Mark"} />} bodyClassName="pb-4 pt-2">
                     <p className="pb-3 text-footnote text-muted">
                       Shown next to the league name: in the top bar on computers, at the top of the League page and in the ⋯ menu on phones. Without one, the blue
                       CTE mark shows (the trophy disc on the League page). Saved as soon as you pick an image.

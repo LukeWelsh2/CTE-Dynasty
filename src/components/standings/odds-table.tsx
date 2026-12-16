@@ -139,18 +139,17 @@ export function OddsTable({
   );
 }
 
-// Sequential blue ramp (validated reference palette), stepped separately for light and dark surfaces.
-const LIGHT = ["#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf", "#1c5cab"];
-const DARK = ["#0d366b", "#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6", "#3987e5", "#5598e7", "#6da7ec", "#86b6ef"];
+// Sequential blue ramp from the brand-* steps (tailwind.config.ts; S19), stepped separately for light and dark
+// surfaces. brand-500 is left out of the light ramp: neither ink nor white text reaches 4.5:1 on it.
+const LIGHT = ["#eff5ff", "#dbe8fe", "#bed6fd", "#8fb8fb", "#5b9bf7", "#0866d6", "#0050be", "#0c3d87", "#0f3369", "#0b2045"]; // brand 50-400, 600-950
+const DARK = ["#0b2045", "#0f3369", "#0c3d87", "#0050be", "#0866d6", "#2a78ee", "#5b9bf7", "#8fb8fb", "#bed6fd", "#dbe8fe"]; // brand 950-100
 
 function heat(p: number) {
   const bin = Math.min(9, Math.floor(Math.sqrt(Math.max(0, p)) * 10));
-  return {
-    "--hl": LIGHT[bin],
-    "--hd": DARK[bin],
-    "--tl": bin >= 6 ? "#ffffff" : "#0b0b0b",
-    "--td": bin >= 7 ? "#0b0b0b" : "#ffffff",
-  } as React.CSSProperties;
+  // from bin 5 the cell flips to the page colour's text (white on the dark light-mode steps, near-black on the light
+  // dark-mode steps); below it the ink (each pair clears 4.5:1)
+  const text = bin >= 5 ? "rgb(var(--c-surface))" : "rgb(var(--c-ink))";
+  return { "--hl": LIGHT[bin], "--hd": DARK[bin], "--tl": text, "--td": text } as React.CSSProperties;
 }
 
 export function SeedHeatmap({

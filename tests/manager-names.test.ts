@@ -103,7 +103,12 @@ test("TeamName wrap: inline text that keeps the first name with the team name's 
   const { TeamName } = await kit();
   const out = html(createElement(TeamName, { team: { name: "Gridiron Gang Of Five" }, manager: "Avery", wrap: true }));
   assert.equal(text(out), "Avery - Gridiron Gang Of Five");
-  assert.match(out, /<span class="whitespace-nowrap"><span class="text-manager">Avery - <\/span>Gridiron<\/span> Gang Of Five/);
+  // the glued chunk takes the one-line pattern (V1): the first name never shrinks, the head word truncates before the
+  // chunk can overflow a narrow column ("The Commish - Concussi…" rather than a clipped "Concussio")
+  assert.match(
+    out,
+    /<span class="inline-flex max-w-full items-baseline whitespace-nowrap align-baseline"><span class="shrink-0 whitespace-pre text-manager">Avery - <\/span><span class="min-w-0 truncate">Gridiron<\/span><\/span> Gang Of Five/,
+  );
   assert.equal(text(html(createElement(TeamName, { team: { name: "Solo" }, manager: "Avery", wrap: true }))), "Avery - Solo");
   assert.equal(text(html(createElement(TeamName, { team: { name: "Solo" }, wrap: true }))), "Solo");
 });

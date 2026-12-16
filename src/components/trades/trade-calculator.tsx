@@ -3,15 +3,16 @@
 // per-asset values with component breakdowns, fairness meter and cap impact, then "Propose This Trade".
 // Press Box (A4): the valuation settings are one "Values: Auto" row that opens a sheet with the four modes, Free Mode
 // and the explanation (I-078); Clear lives in the floating bar on phones and in that row from lg. The sides and Result
-// are underline tabs (P4.15) and every list is flat under a ruled head (I-077). Team selects use `.input-sm` (I-001) and
-// put your team under a "Your Team" group, never a "(you)" suffix (I-150). While trading is closed both Propose buttons
-// are dimmed and the reason is said once, beside them (I-075); below lg the floating bar's button is the one primary
-// button (I-156).
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+// are a switch capsule under the Trades tabs (one underline strip per screen, OQ14) and every list is flat under a
+// ruled head (I-077). Team selects use `.input-sm` (I-001), show the team name only (its record is on the facts line
+// under it) and put your team under a "Your Team" group, never a "(you)" suffix (I-150). While trading is closed both
+// Propose buttons are dimmed and the reason is said once, beside them (I-075); below lg the floating bar's button is the
+// one primary button (I-156), and its verdict line opens Result.
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, Check, ChevronRight, Loader2, Lock, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { SectionBar, TeamName, buttonClass } from "@/components/ui/core";
-import { Modal, SegmentedControl, Toggle, tabPanelProps } from "@/components/ui/client";
+import { Modal, SegmentedControl, Toggle } from "@/components/ui/client";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
@@ -161,8 +162,6 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
   };
 
   const [seg, setSeg] = useState<"A" | "B" | "result">("A");
-  // the step tabs' ids: each side and the result are tab panels (H32)
-  const stepsId = useId();
   const countSide = (side: Side) => (free ? freeAssets[side].length : sendPlayers[side].size + sendPicks[side].size + (sendFaab[side] > 0 ? 1 : 0));
   const sideTab = (side: Side) => {
     const tid = side === "A" ? teamA : teamB;
@@ -173,19 +172,20 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
     document.getElementById("calc-steps")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const me = myTeamId ? teamById.get(myTeamId) : undefined;
-  const optionText = (x: AssetTeam) => `${teamLabel(x)} · ${x.record}`;
+  // the select names the team; its record leads the facts line right under it (TeamHeader hideName), so neither repeats
+  const optionText = (x: AssetTeam) => teamLabel(x);
   const cur = modeOf(mode);
 
   return (
     <div className="space-y-3">
-      <div id="calc-steps" className="grid scroll-mt-3 gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
+      {/* from lg to xl the rail is 300px so each side's list keeps a phone's width (V10) */}
+      <div id="calc-steps" className="grid scroll-mt-3 gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0">
+          {/* the steps are a switch: the Trades tabs above are this screen's one underline strip (OQ14) */}
           <SegmentedControl
-            variant="tabs"
             full
-            className="mb-1 lg:hidden"
+            className="mb-3 lg:hidden"
             ariaLabel="Calculator steps"
-            idBase={stepsId}
             value={seg}
             onChange={setSeg}
             options={[
@@ -223,7 +223,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                   const t = teamById.get(tid);
                   const others = teams.filter((x) => x.id !== other && x.id !== myTeamId);
                   return (
-                    <div key={side} {...tabPanelProps(stepsId, side)} className={cn("min-w-0 space-y-3", seg !== side && "hidden lg:block")}>
+                    <div key={side} role="region" aria-label={`${t ? teamLabel(t) : `Team ${side}`} sends`} className={cn("min-w-0 space-y-3", seg !== side && "hidden lg:block")}>
                       {/* from lg to xl the side columns are narrow (231px beside the label at 1024 cut "· 9–2"): the
                           label goes above the select there (a one-column grid keeps the select's 36px height), so every
                           team's name and record show in full */}
@@ -265,6 +265,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                         <TeamAssetsPanel
                           team={t}
                           isMe={t.id === myTeamId}
+                          hideName
                           selectedPlayers={sendPlayers[side]}
                           selectedPicks={sendPicks[side]}
                           onTogglePlayer={(id) => toggleIn(setSendPlayers, side, id)}
@@ -280,7 +281,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                   );
                 })
               : (["A", "B"] as Side[]).map((side) => (
-                  <div key={side} {...tabPanelProps(stepsId, side)} className={cn("min-w-0", seg !== side && "hidden lg:block")}>
+                  <div key={side} role="region" aria-label={`Side ${side} gets`} className={cn("min-w-0", seg !== side && "hidden lg:block")}>
                     <FreeSide
                       side={side}
                       assets={freeAssets[side]}
@@ -295,7 +296,7 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
                 ))}
           </div>
         </div>
-        <aside {...tabPanelProps(stepsId, "result")} className={cn("scroll-mt-3 space-y-3 lg:sticky lg:top-3 lg:block lg:max-h-[calc(100vh-1.5rem)] lg:self-start lg:overflow-y-auto", seg !== "result" && "hidden")}>
+        <aside aria-label="Result" className={cn("scroll-mt-3 space-y-3 lg:sticky lg:top-3 lg:block lg:max-h-[calc(100vh-1.5rem)] lg:self-start lg:overflow-y-auto", seg !== "result" && "hidden")}>
           {/* the closed window is said once, beside Propose below: it leaves the problem list (I-075) */}
           <PreviewPanel
             preview={preview}
@@ -351,7 +352,11 @@ export function TradeCalculator({ teams, myTeamId, rules }: { teams: AssetTeam[]
             className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+0.5rem)] z-40 animate-rise pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] lg:hidden"
           >
             <div className="mx-auto flex max-w-[1400px] items-center gap-2 rounded-2xl bg-raised px-3 py-2.5 shadow-pop">
-              <div className="min-w-0 flex-1">
+              {/* the verdict while picking (FF-20): this line opens Result like See Result does */}
+              <div
+                className={cn("min-w-0 flex-1", seg !== "result" && "cursor-pointer")}
+                onClick={seg !== "result" ? showResult : undefined}
+              >
                 {preview ? (
                   <VerdictText
                     verdict={preview.evaluation.verdict}
@@ -499,7 +504,7 @@ function FreeSide({
                   <button
                     type="button"
                     disabled={taken.has(key)}
-                    className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-sunken disabled:opacity-40"
+                    className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-sunken disabled:opacity-dim"
                     onClick={() => {
                       onAdd({ key, type: "PLAYER", id: h.id, label: h.fullName, sub: `${h.position === "DEF" ? "DST" : h.position} ${h.team ?? "FA"}${h.salary !== null ? ` · $${h.salary}×${h.contractYears}` : ""}${h.fantasyTeam ? ` · ${h.fantasyTeam.abbrev}` : " · free agent"}` });
                       setQ("");

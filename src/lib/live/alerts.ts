@@ -84,7 +84,7 @@ export async function sendPendingTouchdownAlerts(opts: {
       userIds,
       leagueId,
       type: "TOUCHDOWN",
-      title: `🏈 TOUCHDOWN – ${e.player.fullName}`,
+      title: `🏈 Touchdown – ${e.player.fullName}`,
       body: opts.simulated ? `${body} (simulation)` : body,
       url: m ? `/scoring/${m.id}` : "/scoring",
       data: { scoringEventId: e.id, playerId: e.playerId, matchupId: m?.id ?? null, simulated: !!opts.simulated },

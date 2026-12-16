@@ -11,11 +11,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import type { ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { CardSide, GameLite, NflGamesEvent, ScoreboardCard } from "@/lib/live/types";
 import { fmtScore, matchupsStatus, weekState, wpLabel, type WeekStateGame } from "@/lib/live/format";
 import { LiveDot, TeamLogo, TeamName, WinProbBar, YouTag } from "@/components/ui/core";
 import { fmtPoints, WeekBanner } from "@/components/ui/fantasy";
+import { Flash } from "@/components/ui/flash";
 import { gameLeg } from "@/components/league/score-strip";
 import { cn, ordinal } from "@/lib/utils";
 import { gameStateShort, patchGameWeek, type PlayoffGameContext } from "./playoff-game";
@@ -23,7 +25,7 @@ import { gameStateShort, patchGameWeek, type PlayoffGameContext } from "./playof
 /** A scoreboard card; `game` = a week of a multi-week playoff game (then homeWinProb is for the whole game). */
 export type LiveCard = ScoreboardCard & { game?: PlayoffGameContext | null };
 
-/** router.refresh() at most once per `ms` (coalesces bursts of live events) */
+/** router.refresh() at most once per `ms` (coalesces bursts of live events; shared with the page's other listeners) */
 export function useThrottledRefresh(ms = 15_000) {
   const router = useRouter();
   const last = useRef(0);
@@ -38,7 +40,7 @@ export function useThrottledRefresh(ms = 15_000) {
     timer.current = setTimeout(() => {
       timer.current = null;
       last.current = Date.now();
-      router.refresh();
+      requestRefresh(router);
     }, wait);
   };
 }
@@ -219,7 +221,9 @@ function GameBlock({ card: c, flashKey, decimals, index, myTeamId }: { card: Liv
   const sideText = (s: CardSide | null) => (s ? `${s.team.name} ${upcoming ? `projected ${s.projected.toFixed(1)}` : s.score.toFixed(decimals)}` : "Bye");
   const aria = `${mine ? "Your game. " : ""}${round ? `${round}. ` : ""}${sideText(away)}, ${sideText(home)}. ${stateText}. Open matchup`;
   return (
-    <li key={flashKey} className={cn(flashKey > 0 && "animate-flash")}>
+    // a score change replays the flash on the same block (no remount: the link prefetched once, the live dot left alone)
+    <li className="relative isolate">
+      <Flash at={flashKey} />
       <Link
         href={`/scoring/${c.id}`}
         aria-label={aria}

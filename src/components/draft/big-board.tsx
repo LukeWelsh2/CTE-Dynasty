@@ -139,7 +139,7 @@ export function BigBoard({
   };
 
   const tiers = tierOf.size ? Math.max(...tierOf.values()) : 0;
-  const iconBtn = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8";
+  const iconBtn = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8";
   const saveLabel =
     save === "saving" ? (
       <>
@@ -221,7 +221,7 @@ export function BigBoard({
                           }
                         />
                         {r.rosteredBy && <span className="ml-[50px] mt-0.5 block text-footnote font-semibold text-muted">Rostered by {r.rosteredBy}</span>}
-                        {r.note && noteOpen !== r.id && <p className="ml-[50px] mt-0.5 line-clamp-2 text-footnote italic text-muted">{r.note}</p>}
+                        {r.note && noteOpen !== r.id && <p className="ml-[50px] mt-0.5 line-clamp-2 text-footnote text-muted">{r.note}</p>}
                       </div>
                       <button type="button" className={iconBtn} aria-label={`Move ${r.fullName} up`} disabled={vi === 0} onClick={() => moveVisible(vi, -1)}>
                         <ArrowUp size={17} />

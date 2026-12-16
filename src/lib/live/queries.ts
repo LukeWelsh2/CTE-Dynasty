@@ -371,15 +371,22 @@ export async function loadWeekNeighbors(ctx: LeagueContext, m: { season: number;
     last >= first
       ? await db.matchup.findMany({
           where: { leagueId: ctx.league.id, season: m.season, week: { gte: first, lte: last } },
-          select: { id: true, week: true, homeTeamId: true, awayTeamId: true },
+          select: { id: true, week: true, homeTeamId: true, awayTeamId: true, isPlayoff: true, isConsolation: true, label: true },
           // the order /scoring/my prefers: a playoff game before a consolation one
           orderBy: [{ isPlayoff: "desc" }, { isConsolation: "asc" }, { id: "asc" }],
         })
       : [];
   const myId = ctx.myTeam?.id ?? null;
+  // An earlier season's playoff weeks keep that season's own round names (C5): its stored playoff rows' labels, the
+  // multi-week "(Wk n of m)" suffix stripped as gameLeg (@/components/league/score-strip) parses it; this season's
+  // settings may have moved the playoff start or changed the format since.
+  const storedRound = (w: number): string | null => {
+    const r = rows.find((x) => x.week === w && x.isPlayoff && !x.isConsolation && x.label) ?? rows.find((x) => x.week === w && x.isPlayoff && x.label);
+    return r?.label ? r.label.replace(/ \(Wk \d+ of \d+\)$/, "") : null;
+  };
   const at = (w: number): WeekNeighbor | null => {
     if (w < first || w > last) return null;
-    const round = playoffWeekInfo(w, ctx.settings)?.label ?? null;
+    const round = m.season === ctx.season ? (playoffWeekInfo(w, ctx.settings)?.label ?? null) : storedRound(w);
     const id = weekNeighborTarget(rows.filter((r) => r.week === w), teams, myId);
     // no game for either team that week: that week's scoreboard (this season only; /scoring has no past seasons)
     if (!id) return m.season === ctx.season ? { week: w, href: `/scoring?week=${w}`, round } : null;

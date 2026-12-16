@@ -1,8 +1,9 @@
 // Trade history imported from another site (league import, Transaction.type TRADE_HISTORY): the original sentence and
 // date of every trade, grouped by section ("2026 In-Season", …), newest section first. Read-only — these trades were
-// never executed here (rosters and picks were imported as they stand).
+// never executed here (rosters and picks were imported as they stand). A ruled head over flat rows (S11: no card
+// around a list); the count is the head's value and "read-only" is in the ⓘ.
 import { db } from "@/lib/db";
-import { Badge, Panel } from "@/components/ui/core";
+import { Badge, BarTotal, Panel } from "@/components/ui/core";
 import { Collapsible } from "@/components/ui/viz";
 import { fmtDateTime } from "@/lib/commissioner/time";
 
@@ -31,17 +32,17 @@ export async function ImportedTradeHistory({ leagueId, teamId, tz, season }: { l
   const dated = (d: unknown) => !(d && typeof d === "object" && "dated" in d && (d as { dated?: unknown }).dated === false);
   return (
     <Panel
+      variant="bar"
       title="Earlier Trades"
-      subtitle={`${rows.length} imported · read-only`}
-      info={<p>Trades made on the old site before the league moved here, as the commissioners recorded them. Rosters and picks were imported as they stand, so these are history only.</p>}
-      noPad
+      actions={<BarTotal label="Imported" value={rows.length} />}
+      info={<p>Trades made on the old site before the league moved here, as the commissioners recorded them. Rosters and picks were imported as they stand, so these are history only (read-only).</p>}
     >
-      <div className="border-t border-line/70 px-4">
+      <div className="divide-y divide-line">
         {sections.map((s, i) => (
           <Collapsible key={s.name} summary={s.name} meta={`${s.rows.length}`} defaultOpen={i === 0 && rows.length <= 25}>
             <ul className="space-y-2 pb-3">
               {s.rows.map((r) => (
-                <li key={r.id} className="text-footnote leading-[18px] text-ink/90">
+                <li key={r.id} className="text-footnote text-ink">
                   <span className="mr-1.5 inline-flex items-center gap-1 align-middle">
                     <Badge tone="neutral">Imported</Badge>
                   </span>

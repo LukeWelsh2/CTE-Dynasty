@@ -10,6 +10,7 @@ import { FallbackImg } from "./league-mark";
 import { ScrollRow } from "./scroll-row";
 import { PublishShellContext } from "./shell-context";
 import { SectionBar, summaryValueIsWide, TeamName, YouTag } from "./viz";
+import { nflCutoutUrl, nflLogoUrl } from "@/lib/nfl/images";
 import { segmentedFits } from "@/lib/ui/segmented";
 import { teamMonogramFill } from "@/lib/ui/team-color";
 import { cnV4 } from "@/lib/ui/tw-merge";
@@ -367,7 +368,8 @@ export function SectionLabel({ children, right, className, as: Tag = "h3" }: { c
 }
 
 // ───────── Badges ─────────
-type Tone = "neutral" | "brand" | "gold" | "green" | "red" | "amber" | "purple" | "live" | "win" | "loss" | "warn" | "accent" | "faint";
+// no "purple": that is the TE position ink, and position colour belongs to the slot pill and position badge only (S7)
+type Tone = "neutral" | "brand" | "gold" | "green" | "red" | "amber" | "live" | "win" | "loss" | "warn" | "accent" | "faint";
 export type BadgeTone = Tone;
 // default Badge: a small grey capsule, the word in the tone's ink (all ≥ 4.5:1 on the grey); `live` is the red fill
 const BADGE_TONE: Record<Tone, string> = {
@@ -382,7 +384,6 @@ const BADGE_TONE: Record<Tone, string> = {
   loss: "bg-sunken text-loss",
   amber: "bg-sunken text-warn",
   warn: "bg-sunken text-warn",
-  purple: "bg-sunken text-pos-te",
   live: "bg-live-fill text-white",
 };
 // status pill: the 6px dot's colour (gold stays on trophy glyphs: a "gold" pill draws the neutral dot; pass `icon`
@@ -399,7 +400,6 @@ const STATUS_DOT: Record<Tone, string> = {
   loss: "bg-loss",
   amber: "bg-warn",
   warn: "bg-warn",
-  purple: "bg-pos-te",
   live: "bg-live-dot",
 };
 
@@ -1358,7 +1358,7 @@ export function Avatar({ name, src, size = 32, className }: { name: string; src?
       {face.letters}
     </span>
   );
-  if (src) return <FallbackImg src={src} alt={name} className={cn("shrink-0 rounded-full object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={disc} />;
+  if (src) return <FallbackImg src={src} alt={name} size={size} className={cn("shrink-0 rounded-full object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={disc} />;
   return disc;
 }
 
@@ -1394,7 +1394,7 @@ export function TeamLogo({ team, size = 32, className, round: _round }: { team: 
     </span>
   );
   if (team.logoUrl)
-    return <FallbackImg src={team.logoUrl} alt={team.name} className={cn("shrink-0 rounded-full bg-sunken object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={monogram} />;
+    return <FallbackImg src={team.logoUrl} alt={team.name} size={size} className={cn("shrink-0 rounded-full bg-sunken object-cover", DISC_RING, className)} style={{ width: size, height: size }} fallback={monogram} />;
   return monogram;
 }
 
@@ -1447,17 +1447,16 @@ export function TeamIdentity({
   );
 }
 
-const nflCode = (abbr: string) => (abbr === "WAS" ? "wsh" : abbr.toLowerCase());
-
-/** NFL team logo from ESPN CDN */
+/** NFL team logo from ESPN CDN, at the size it is drawn (@/lib/nfl/images) */
 export function NflLogo({ abbr, size = 20, className }: { abbr: string | null | undefined; size?: number; className?: string }) {
   if (!abbr) return null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`https://a.espncdn.com/i/teamlogos/nfl/500/${nflCode(abbr)}.png`} alt={abbr} width={size} height={size} className={cn("shrink-0 object-contain", className)} loading="lazy" />;
+  return <img src={nflLogoUrl(abbr, size)} alt={abbr} width={size} height={size} className={cn("shrink-0 object-contain", className)} loading="lazy" decoding="async" />;
 }
 
-export function headshotUrl(player: { id: string; position?: string | null; espnId?: string | null }): string {
-  if (player.position === "DEF") return `https://a.espncdn.com/i/teamlogos/nfl/500/${nflCode(player.id)}.png`;
+/** A player's round photo (Sleeper); a defense's is its team logo, sized for drawing at `drawn` CSS px. */
+export function headshotUrl(player: { id: string; position?: string | null; espnId?: string | null }, drawn = 48): string {
+  if (player.position === "DEF") return nflLogoUrl(player.id, drawn);
   return `https://sleepercdn.com/content/nfl/players/thumb/${player.id}.jpg`;
 }
 
@@ -1485,9 +1484,9 @@ export function PlayerHeadshot({
     return (
       <CutoutHeadshot
         key={player.id}
-        cutoutSrc={!def && player.espnId ? `https://a.espncdn.com/i/headshots/nfl/players/full/${encodeURIComponent(player.espnId)}.png` : null}
-        photoSrc={headshotUrl(player)}
-        logoSrc={!def && nflTeam ? `https://a.espncdn.com/i/teamlogos/nfl/500/${nflCode(nflTeam)}.png` : null}
+        cutoutSrc={!def && player.espnId ? nflCutoutUrl(player.espnId, size * 4) : null}
+        photoSrc={headshotUrl(player, Math.round((size * 40) / 48))}
+        logoSrc={!def && nflTeam ? nflLogoUrl(nflTeam, Math.round((size * 24) / 48)) : null}
         name={player.fullName}
         size={size}
         def={def}
@@ -1496,7 +1495,7 @@ export function PlayerHeadshot({
     );
   return (
     <HeadshotImg
-      src={headshotUrl(player)}
+      src={headshotUrl(player, size)}
       name={player.fullName}
       size={size}
       className={cn("shrink-0 rounded-full bg-sunken object-cover object-top", DISC_RING, def && "rounded-none bg-transparent object-contain p-0.5 outline-0", className)}
@@ -1523,7 +1522,7 @@ export function PlayerLink({
       {showHeadshot && <PlayerHeadshot player={player} size={size} />}
       <span className="min-w-0">
         <span className="flex items-center gap-1">
-          <Link href={`/players/${player.id}`} title={player.fullName} className="truncate font-bold text-ink hover:text-accent hover:underline">
+          <Link href={`/players/${player.id}`} prefetch={false} title={player.fullName} className="truncate font-bold text-ink hover:text-accent hover:underline">
             {player.fullName}
           </Link>
           <InjuryTag status={player.injuryStatus} />

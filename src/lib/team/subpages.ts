@@ -45,7 +45,7 @@ export function txLabel(type: string): { label: string; tone: BadgeTone } {
     case "DROP":
       return { label: "Drop", tone: "red" };
     case "TRADE":
-      return { label: "Trade", tone: "purple" };
+      return { label: "Trade", tone: "accent" };
     case "IR":
       return { label: "IR", tone: "amber" };
     case "TAXI":

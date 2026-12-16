@@ -22,6 +22,9 @@
 // An imported (locked) result shows the header and an "Imported result" note only. Live: score.update → totals, odds
 // and the title; player.points → cells (flash); nfl.games → clocks; scores.refresh and anything structural → a
 // throttled router.refresh().
+// Memory: the two team segments mount the first time they are opened (then stay mounted, so a half-made lineup
+// move survives switching back); an nfl.games event that changes none of this week's games keeps the same state
+// object; a changed cell replays its flash on the same element (a composited opacity fade) instead of remounting.
 import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { Info } from "lucide-react";
@@ -30,10 +33,11 @@ import type { PlayerPointsEvent, ScoreUpdateEvent, ScoresRefreshEvent } from "@/
 import type { BigPlay, GameLite, MatchupSide, NflGamesEvent, PlayerCell, WpPoint } from "@/lib/live/types";
 import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, weekState } from "@/lib/live/format";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
-import { Alert, LiveDot, SectionBarSkeleton, Skeleton, TeamName } from "@/components/ui/core";
+import { Alert, Badge, LiveDot, SectionBarSkeleton, Skeleton, TeamName } from "@/components/ui/core";
 import { SegmentedControl, tabPanelProps } from "@/components/ui/client";
 import { BarTotal, InjuryLetter, PosPill, RosterRow, RosterStat, SectionBar, SlotPill, WeekBanner, fmtPoints, slotKey, slotWord } from "@/components/ui/fantasy";
 import { MatchupHeader } from "@/components/ui/matchup-header";
+import { Flash } from "@/components/ui/flash";
 import { usePublishContext } from "@/components/ui/shell-context";
 import { useManagerFirstName, useTeamLabel } from "@/components/ui/manager-names";
 import { Icon } from "@/components/ui/icons";
@@ -126,6 +130,9 @@ export function MatchupView(props: MatchupViewProps) {
   const [patch, setPatch] = useState<Patch>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [view, setView] = useState<View>("matchup");
+  // the team segments opened so far (mounted on first open, kept mounted after)
+  const [opened, setOpened] = useState<{ left?: true; right?: true }>({});
+  if (view !== "matchup" && !opened[view]) setOpened((o) => ({ ...o, [view]: true }));
   // "Avery - Gridiron Gang" as a plain string (titles and string-built lines); <TeamName> where text can be styled
   const teamLabel = useTeamLabel();
   const leftFirst = useManagerFirstName(props.left?.team.id);
@@ -180,10 +187,11 @@ export function MatchupView(props: MatchupViewProps) {
     } else if (e.type === "nfl.games") {
       const d = e.data as NflGamesEvent;
       if (d.week !== m.week) return;
+      // only this matchup's games, and only when one of them changed: otherwise the same object (no re-render)
       setGames((g) => {
-        const next = { ...g };
-        for (const x of d.games) if (next[x.id]) next[x.id] = x;
-        return next;
+        let next: Record<string, GameLite> | null = null;
+        for (const x of d.games) if (g[x.id] && !sameGame(g[x.id], x)) (next ??= { ...g })[x.id] = x;
+        return next ?? g;
       });
     } else if (e.type === "scores.refresh") {
       if ((e.data as ScoresRefreshEvent).week === m.week) refresh(true);
@@ -385,12 +393,12 @@ export function MatchupView(props: MatchupViewProps) {
               {winner ? (
                 <>
                   {" · won by "}
-                  <b className="t-figure font-bold text-ink">{fmtScore(margin, decimals)}</b>
+                  <b className="t-figure text-figure-md text-ink">{fmtScore(margin, decimals)}</b>
                 </>
               ) : (
                 <>
                   {" · tied at "}
-                  <b className="t-figure font-bold text-ink">{fmtScore(totals.left.score, decimals)}</b>
+                  <b className="t-figure text-figure-md text-ink">{fmtScore(totals.left.score, decimals)}</b>
                 </>
               )}
             </p>
@@ -456,10 +464,10 @@ export function MatchupView(props: MatchupViewProps) {
           {players && both && (
             <>
               <div {...tabPanelProps(tabsId, "left")} className={cn("pt-3.5", view !== "left" && "hidden")}>
-                {props.leftRoster ?? <TeamRows side={left!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}
+                {opened.left && (props.leftRoster ?? <TeamRows side={left!} upcoming={upcoming} decimals={decimals} {...cellCtx} />)}
               </div>
               <div {...tabPanelProps(tabsId, "right")} className={cn("pt-3.5", view !== "right" && "hidden")}>
-                {props.rightRoster ?? <TeamRows side={right!} upcoming={upcoming} decimals={decimals} {...cellCtx} />}
+                {opened.right && (props.rightRoster ?? <TeamRows side={right!} upcoming={upcoming} decimals={decimals} {...cellCtx} />)}
               </div>
             </>
           )}
@@ -671,7 +679,7 @@ function TeamRows({ side, upcoming, decimals, ...ctx }: CellCtx & { side: Matchu
         </SectionBar>
       )}
       {side.reserve.length > 0 && (
-        <SectionBar title="IR / Taxi" value={`${side.reserve.length}`}>
+        <SectionBar title="IR / Taxi" value={<BarTotal label="Players" value={side.reserve.length} />}>
           <div role="list" aria-label={`${side.team.name} IR and taxi`}>
             {rows(side.reserve, (c) => c.slot)}
           </div>
@@ -798,9 +806,9 @@ function Half({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "right
         {p.position !== "DEF" && <span className="shrink-0">{p.nflTeam ?? "FA"}</span>}
         <InjuryLetter status={p.injuryStatus} />
         {info.rz && (
-          <span title="In the red zone" className="shrink-0 rounded-sm bg-live/15 px-1 font-voice text-badge font-bold uppercase text-live">
-            RZ
-          </span>
+          <Badge variant="status" tone="live" title="In the red zone" className="h-[15px] px-1.5">
+            Red Zone
+          </Badge>
         )}
       </span>
       <span title={info.text} className="mt-0.5 block truncate text-footnote text-muted">
@@ -824,13 +832,20 @@ function Points({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "rig
   const info = gameInfo(c, ctx.games, ctx.tz);
   const shown = info.started || points !== 0 ? fmtPoints(points) : "–";
   return (
-    <span key={live?.at ?? 0} className={cn("flex flex-col rounded-sm", align === "left" ? "items-end" : "items-start", live && "animate-flash")}>
+    <span className={cn("relative isolate flex flex-col rounded-sm", align === "left" ? "items-end" : "items-start")}>
+      <Flash at={live?.at} />
       <b className={cn("h-6 whitespace-nowrap font-score text-score-row tabular-nums", shown === "–" ? "text-muted" : "text-ink")}>{shown}</b>
       <span className="t-figure -mt-px text-figure-sm text-muted" title="Projected">
         {c.projected.toFixed(1)}
       </span>
     </span>
   );
+}
+
+/** Two clock / score snapshots of one NFL game are the same (GameLite is flat). */
+function sameGame(a: GameLite, b: GameLite): boolean {
+  for (const k of Object.keys(b) as (keyof GameLite)[]) if (a[k] !== b[k]) return false;
+  return true;
 }
 
 function Row({

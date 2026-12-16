@@ -56,7 +56,7 @@ export function RecapAdminBar({
   };
 
   return (
-    <SectionBar title="Recap Tools" value="Commissioner" className="mb-6" sticky={false}>
+    <SectionBar title="Recap Tools" info={<p>Only the commissioner sees these tools.</p>} className="mb-6" sticky={false}>
       <p className="py-2 text-footnote text-muted">
         {sentAt ? `Emailed ${sentAt}` : "Not emailed yet"} · written {generatedAt}
         {recapEnabled ? ` · emails go out ${scheduleText}` : " · automatic emails are off"}

@@ -172,7 +172,7 @@ export function ResetLinkButton({
       <button
         type="button"
         aria-disabled="true"
-        className={buttonClass("secondary", size, cn("cursor-not-allowed opacity-50", className))}
+        className={buttonClass("secondary", size, cn("cursor-not-allowed opacity-dim", className))}
         onClick={() => toast.info(blocked)}
         aria-label={`Password reset link for ${name} unavailable: ${blocked}`}
         title={blocked}

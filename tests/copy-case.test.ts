@@ -23,11 +23,7 @@ type Allow = { file: string; text: string; why: string };
 
 // ───────── Allowlist (file + the exact text; content, not line numbers) ─────────
 
-const ALLOW: Allow[] = [
-  // Draft setup forms (no Press Box package owns this file): follow-up "Create {season} Rookie Draft", "Create Auction".
-  { file: "src/components/draft/create-forms.tsx", text: "Create X rookie draft", why: "draft setup button; needs \"Create {season} Rookie Draft\"" },
-  { file: "src/components/draft/create-forms.tsx", text: "Create auction", why: "auction setup button; needs \"Create Auction\"" },
-];
+const ALLOW: Allow[] = [];
 
 // ───────── Title Case ─────────
 

@@ -42,6 +42,9 @@ import {
 import { standingsLeagueValue } from "@/lib/hub/values";
 import { loadLineupAlerts } from "@/lib/team/data";
 import { lineupWeekState } from "@/lib/team/roster-rules";
+import { pickLineupWeek } from "@/components/home/logic";
+import { lastFantasyWeek } from "@/lib/league-week";
+import { weekGamesByTeam } from "@/lib/lineup";
 import { HubIdentity, TodoChips } from "@/components/league/hub-header";
 import { HubWeek } from "@/components/league/hub-week";
 import { HubNotesSection } from "@/components/league/hub-notes";
@@ -79,11 +82,19 @@ export default async function LeagueHubPage() {
   // the lineup pointer reads the Roster's one problem list (I-039): only while a lineup can be set
   const lineupOn = !!ctx.myTeam && !settings.lineup.bestBall && (league.phase === "REGULAR" || league.phase === "PLAYOFFS" || league.phase === "PRESEASON");
   const myTeamId = ctx.myTeam?.id ?? null;
+  // the week whose lineup to check (C2): next week once every NFL game of this one is final and the league lets
+  // managers set future weeks (pickLineupWeek, as the old hub did), else this week
+  const lineupWeekP: Promise<number> =
+    lineupOn && settings.lineup.allowFutureWeekLineups
+      ? weekGamesByTeam(ctx.season, ctx.week)
+          .then((g) => pickLineupWeek(ctx.week, [...new Set(g.values())].map((x) => x.state), lastFantasyWeek(settings)))
+          .catch(() => ctx.week)
+      : Promise.resolve(ctx.week);
   const [header, todo, week, lineup, notes, nav, slotB, recap, trades, coming, news, more, champions, draft, info] = await Promise.all([
     settle("hub header", () => loadHubHeader(sh)),
     settle("hub to-do", () => actionItems(sh)),
     settle("hub week", () => loadHubWeek(sh)),
-    settle("hub lineup", () => (lineupOn && myTeamId ? loadLineupAlerts(ctx, myTeamId) : Promise.resolve(null))),
+    settle("hub lineup", async () => (lineupOn && myTeamId ? loadLineupAlerts(ctx, myTeamId, await lineupWeekP) : null)),
     settle("hub notes", () => loadHubNotes(ctx)),
     settle("hub cards", () => loadHubNav(sh)),
     settle("hub playoffs", () => loadHubSlotB(sh)),
@@ -115,8 +126,11 @@ export default async function LeagueHubPage() {
       : null;
   // the lineup pointer: the list's top item, or the week's lineup state (null: no lineup to set this week)
   const plays = week.ok ? week.data.matchups.some((m) => m.home?.id === myTeamId || m.away?.id === myTeamId) : undefined;
-  const settable = lineupOn && lineupWeekState(settings, league.phase, ctx.week, ctx.week, { hasMatchup: plays }).editable;
-  const weekOpen = week.ok ? week.data.status.total === 0 || !!week.data.status.nextKickoff : true;
+  const lineupWeek = await lineupWeekP;
+  const ahead = lineupWeek > ctx.week;
+  // next week (ahead): its lineup is open until its first kickoff; its matchup may not be scheduled yet
+  const settable = lineupOn && (ahead ? lineupWeekState(settings, league.phase, ctx.week, lineupWeek).editable : lineupWeekState(settings, league.phase, ctx.week, ctx.week, { hasMatchup: plays }).editable);
+  const weekOpen = ahead ? true : week.ok ? week.data.status.total === 0 || !!week.data.status.nextKickoff : true;
   const hasRecap = recap.ok && !!recap.data;
 
   return (
@@ -137,14 +151,14 @@ export default async function LeagueHubPage() {
             week={week.data.week}
             label={week.data.label}
             state={week.data.state}
-            live={week.data.status.state === "live"}
+            live={week.data.status.state === "live" && week.data.matchups.length > 0}
             matchups={week.data.matchups}
             myTeamId={week.data.myTeamId}
           >
             {!lineup.ok ? (
               <InlineModuleError text="Couldn't check your lineup." className="mt-1" />
             ) : settable ? (
-              <HubLineupLine alerts={lineup.data} week={week.data.week} open={weekOpen} className="mt-1" />
+              <HubLineupLine alerts={lineup.data} week={ahead ? lineupWeek : week.data.week} href={ahead ? `/team?week=${lineupWeek}` : "/team"} open={weekOpen} className="mt-1" />
             ) : null}
           </HubWeek>
         ) : (

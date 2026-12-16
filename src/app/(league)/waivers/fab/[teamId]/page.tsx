@@ -12,7 +12,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { PlayerCardButton } from "@/components/players/player-card";
-import { BarTotal, ButtonCard, EmptyState, PageHeader, SectionBar, SummaryStrip, TeamName, YouTag } from "@/components/ui/core";
+import { BarTotal, ButtonCard, EmptyState, PageFrame, PageHeader, SectionBar, SummaryStrip, TeamName, YouTag } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { loadFabLedger } from "@/lib/waivers/data";
 import { fmtDateTime } from "@/lib/waivers/format";
@@ -58,8 +58,9 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
   const mine = ctx.myTeam?.id === team.id;
   const drift = current != null && current.balance !== team.faabBalance;
 
+  // one centred reading column for the header, the KPI strip, the seasons and the log card (V3)
   return (
-    <div>
+    <PageFrame width="reading">
       <PageHeader
         kicker={
           <span className="flex min-w-0 items-center">
@@ -92,7 +93,7 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
         ]}
       />
       {seasons.length ? (
-        <div className="mt-6 space-y-6 lg:max-w-[760px]">
+        <div className="mt-6 space-y-6">
           {seasons.map((s) => (
             <SectionBar
               key={s.season}
@@ -167,8 +168,8 @@ export default async function FabLedgerPage({ params }: { params: Promise<{ team
         icon={<Icon name="newsDoc" size={20} />}
         title="Transaction Log"
         subtitle="This team's adds, drops, claims and trades"
-        className="mt-8 lg:max-w-[760px]"
+        className="mt-8"
       />
-    </div>
+    </PageFrame>
   );
 }

@@ -214,8 +214,8 @@ const config = {
       },
       boxShadow: {
         // values live in globals.css so dark mode can swap them
-        panel: "var(--shadow-panel)", // 1px inset ring of --c-line
-        card: "var(--shadow-card)", // 1px inset ring of --c-line (bordered cards, no drop shadow)
+        panel: "var(--shadow-panel)", // 1px outer ring of --c-line
+        card: "var(--shadow-card)", // 1px outer ring of --c-line (bordered cards, no drop shadow)
         you: "var(--shadow-you)", // 1.5px inset accent ring (your card / tile)
         bcard: "var(--shadow-bcard)", // button cards: inset ring + a soft 1-3px shadow
         raised: "var(--shadow-raised)", // menus, popovers, sheets
@@ -274,6 +274,8 @@ const config = {
       animation: {
         flash: "flash 1.4s cubic-bezier(0.22, 1, 0.36, 1)",
         pulseDot: "pulseDot 1.4s ease-in-out infinite",
+        // three pulses, then still: for markers that stay on screen (an endless pulse keeps the page drawing frames)
+        pulseDot3: "pulseDot 1.4s ease-in-out 3",
         "score-pop": "scorePop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)",
         "fade-in": "fadeIn 0.2s ease-out",
         rise: "rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both",

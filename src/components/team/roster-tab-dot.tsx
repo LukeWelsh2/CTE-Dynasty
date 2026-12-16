@@ -4,12 +4,12 @@
 // Roster's one ordered problem list, lineupAlerts, I-039). It asks GET /api/team/lineup-status:
 //   - on mount and on every soft navigation (pathname change);
 //   - when the window regains focus or the tab becomes visible;
-//   - when the server re-renders the shell (router.refresh, a server action's revalidatePath): `stamp` changes;
 //   - on the league's live events in LINEUP_STATUS_EVENTS (kickoffs, scores, trades, waiver runs, adds/drops);
-//   - on the window event "cte:lineup-saved", which the lineup editor fires after each save.
-// Refetches are throttled (one per 4s, the last request always runs); only a save (LINEUP_SAVED_EVENT) skips the wait,
-// so a burst of router.refresh calls (each re-renders the shell and changes `stamp`) costs one request. Only rendered
-// for a viewer with a team.
+//   - on the window event "cte:lineup-saved", which the lineup editor, the roster actions and the player card's moves
+//     fire after each save.
+// Not on every server render of the shell: a live router.refresh() comes with one of the events above, and asking on
+// each render too doubled the requests. Refetches are throttled (one per 4s, the last request always runs); only a save
+// (LINEUP_SAVED_EVENT) skips the wait. Only rendered for a viewer with a team.
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
@@ -21,7 +21,7 @@ export const LINEUP_SAVED_EVENT = "cte:lineup-saved";
 const THROTTLE_MS = 4000;
 const LIVE = new Set<string>(LINEUP_STATUS_EVENTS);
 
-export function RosterTabDot({ leagueId, stamp }: { leagueId: string; stamp?: number | string }) {
+export function RosterTabDot({ leagueId }: { leagueId: string }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<LineupStatus>({ mustFix: false, reason: null });
   const last = useRef(0);
@@ -59,7 +59,7 @@ export function RosterTabDot({ leagueId, stamp }: { leagueId: string; stamp?: nu
   useEffect(() => {
     // throttled, not forced: the first ask runs at once anyway (nothing asked yet), later ones coalesce
     refresh();
-  }, [pathname, stamp, refresh]);
+  }, [pathname, refresh]);
 
   useEffect(() => {
     const onFocus = () => refresh();

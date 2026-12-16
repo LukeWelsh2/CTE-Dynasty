@@ -13,7 +13,7 @@ export default function NotFound() {
     <main className="flex min-h-screen min-h-dvh items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="w-full max-w-md text-center">
         <Link href="/" className="mx-auto mb-6 flex w-fit flex-col items-center gap-2.5" aria-label="CTE Dynasty home">
-          <span className="flex h-12 w-12 items-center justify-center rounded-tile bg-brand-600 text-title-2 tracking-[-0.04em] text-white">CTE</span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-tile bg-brand-600 text-title-2 tracking-tight text-white">CTE</span>
           {/* the Press Box wordmark: italic caps with the leaning slash */}
           <span className="slash flex items-center gap-2 font-voice italic uppercase text-wordmark text-ink">
             <span className="t-italic-pad">CTE Dynasty</span>

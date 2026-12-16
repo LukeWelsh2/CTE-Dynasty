@@ -20,7 +20,7 @@ import { InjuryItem } from "@/components/research/injury-row";
 import { LoadFailed } from "@/components/research/load-failed";
 import { choicePill, positionPill, whoPill } from "@/components/research/pill-defs";
 import { ShowMore } from "@/components/ui/client";
-import { Alert, Badge, BarTotal, Collapsible, InjuryTag, LiveDot, NflLogo, PlayerHeadshot } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Collapsible, InjuryTag, NflLogo, PlayerHeadshot } from "@/components/ui/core";
 import { PosPill, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
@@ -245,7 +245,8 @@ function gameLine(g: InjuryGame | null, tz: string, matchup: boolean): React.Rea
   if (g.state === "in")
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <LiveDot className="shrink-0" />
+        {/* a static dot in the live colour: one per live game section, so no ping (C7) */}
+        <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-live-dot" />
         <span className="truncate">
           {vs}Live{g.statusDetail ? ` · ${g.statusDetail}` : ""} · {scoreline(g.awayScore, g.homeScore)}
         </span>

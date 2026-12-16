@@ -51,7 +51,7 @@ export function ComponentList({ components, className }: { components: ValueComp
   return (
     <ul className={cn("space-y-1.5", className)}>
       {components.map((c) => (
-        <li key={c.key} className="flex items-start gap-2 text-footnote leading-[18px]">
+        <li key={c.key} className="flex items-start gap-2 text-footnote leading-snug">
           <span className={cn("mt-[5px] h-2 w-2 shrink-0 rounded-sm", COMPONENT_COLORS[c.key] ?? "bg-brand-600")} aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="flex justify-between gap-2">

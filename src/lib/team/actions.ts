@@ -19,7 +19,7 @@ import { loadContractContext, loadMoveEnv, offersFor, toRuleSpot, waiverHoursFor
 import { fillableEmptySlots, slotId, toAssignment, type LineupPlayerInfo } from "@/lib/team/lineup-model";
 import { refreshTeamMatchup } from "@/lib/team/matchup";
 import { canStartStatus, effectiveRosterSettings, lineupWeekState, lockClock, rosterMoveCheck, type RosterMoveKind } from "@/lib/team/roster-rules";
-import { slotWord } from "@/lib/ui/words";
+import { slotName } from "@/lib/ui/words";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -129,7 +129,7 @@ export async function saveLineupAction(input: z.input<typeof lineupSchema>): Pro
         ]),
       );
       const open = fillableEmptySlots(toAssignment(proposed, slots), slots, info);
-      if (open.length) return { ok: false, error: `League rules don't allow empty starter slots — fill your ${open.map((s) => slotWord(s.key)).join(", ")} spot${open.length === 1 ? "" : "s"}.` };
+      if (open.length) return { ok: false, error: `League rules don't allow empty starter slots — fill your ${open.map((s) => slotName(s)).join(", ")} spot${open.length === 1 ? "" : "s"}.` };
     }
 
     const changed = proposed.filter((p) => (current.find((c) => c.slot === p.slot && c.slotIndex === p.slotIndex)?.playerId ?? null) !== p.playerId).length;

@@ -106,7 +106,7 @@ export function GameCell({ game, bye, kickoffLabel }: { game: { label: string; s
   );
 }
 
-const CATEGORY_TONES: Record<string, "red" | "brand" | "purple" | "neutral"> = { INJURY: "red", NEWS: "brand", ANALYSIS: "purple", TRANSACTION: "neutral" };
+const CATEGORY_TONES: Record<string, "red" | "brand" | "neutral"> = { INJURY: "red", NEWS: "brand", ANALYSIS: "neutral", TRANSACTION: "neutral" };
 
 const CATEGORY_WORDS: Record<string, string> = { INJURY: "Injury", NEWS: "News", ANALYSIS: "Analysis", TRANSACTION: "Transaction" };
 

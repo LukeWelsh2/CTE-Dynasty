@@ -128,7 +128,7 @@ export function BundleUpload() {
     });
   return (
     <div className="space-y-3">
-      <label className={cn(buttonClass("primary", "md"), "w-full cursor-pointer justify-center sm:w-auto", pending && "pointer-events-none opacity-60")}>
+      <label className={cn(buttonClass("primary", "md"), "w-full cursor-pointer justify-center sm:w-auto", pending && "pointer-events-none opacity-dim")}>
         {pending ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />}
         {pending ? "Checking the File…" : "Choose League File (.json)"}
         <input
@@ -168,7 +168,7 @@ export function BundleUpload() {
 export function RosterCsvReplace({ runId }: { runId: string }) {
   const { pending, run } = useRun();
   return (
-    <label className={cn(buttonClass("secondary", "sm"), "cursor-pointer", pending && "pointer-events-none opacity-60")}>
+    <label className={cn(buttonClass("secondary", "sm"), "cursor-pointer", pending && "pointer-events-none opacity-dim")}>
       {pending ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />}
       Replace Rosters from a Roster CSV
       <input

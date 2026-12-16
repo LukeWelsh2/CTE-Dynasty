@@ -6,7 +6,7 @@
  * Props are frozen (the League hub uses it): PayoutRace({ payouts, teams, myTeamId, title?, pot?, bare?, id? })
  *   bare: the list only (inside another section); otherwise a grey SectionBar ("Prize Race", value "$600 pot", ⓘ).
  */
-import { Badge, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, BarTotal, TeamLogo, TeamName } from "@/components/ui/core";
 import { SectionBar, YouTag } from "@/components/ui/fantasy";
 import type { PayoutStatus } from "@/lib/payouts";
 import { fmtMoney } from "@/lib/utils";
@@ -77,7 +77,7 @@ export function PayoutRace({
     <SectionBar
       id={id}
       title={title}
-      value={pot ? `${fmtMoney(pot)} pot` : undefined}
+      value={pot ? <BarTotal label="Pot" value={fmtMoney(pot)} /> : undefined}
       info={<p>Who has won each prize, or would win it if the season ended today. Record prizes follow the standings order (win %, then the tiebreakers); place prizes are decided in the playoffs.</p>}
       infoTitle="About the Prizes"
       sticky={false}

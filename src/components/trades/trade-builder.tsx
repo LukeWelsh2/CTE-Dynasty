@@ -257,7 +257,7 @@ export function TradeBuilder({
                     {/* roster · budget move as one unit: on a phone they take their own line rather than being cut */}
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-footnote text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
-                      <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
+                      <Badge tone={t.outlook === "contender" ? "green" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
                       <span className="numeral min-w-0 max-w-full truncate">
                         {t.roster.active}/{t.roster.max} roster
                         {rules.faab ? ` · ${fmtMoney(t.faabBalance)} budget` : ""}
@@ -307,7 +307,7 @@ export function TradeBuilder({
                     <span className="inline-flex items-center gap-1.5">
                       Review
                       {errors.length > 0 && (
-                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-loss px-1 text-badge font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
+                        <span className="numeral inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-live-fill px-1 text-badge font-bold text-white" aria-label={`${errors.length} issue${errors.length === 1 ? "" : "s"}`}>
                           {errors.length}
                         </span>
                       )}
@@ -397,11 +397,13 @@ export function TradeBuilder({
                     const on = drops.includes(p.id);
                     return (
                       <li key={p.id} className="border-b border-line">
-                        <label className={cn("flex min-h-[52px] cursor-pointer items-center gap-3 px-2 py-2", on && "bg-loss/10")}>
+                        {/* no row tint (only a picker's blue tint is allowed): the box is checked and the sub-line says so */}
+                        <label className="flex min-h-[52px] cursor-pointer items-center gap-3 px-2 py-2">
                           <input type="checkbox" className="h-5 w-5 shrink-0 accent-loss" checked={on} onChange={() => setDrops((d) => (d.includes(p.id) ? d.filter((x) => x !== p.id) : [...d, p.id]))} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-headline text-ink">{p.fullName}</span>
                             <span className="numeral block truncate text-footnote text-muted">
+                              {on && <span className="font-bold text-loss">Will be dropped · </span>}
                               {p.position === "DEF" ? "DST" : p.position} · ${p.salary} · {p.contractYears}y
                             </span>
                           </span>

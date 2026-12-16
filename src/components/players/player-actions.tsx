@@ -86,7 +86,7 @@ export function PlayerActionButton({ playerId, playerName, action, blockedReason
         aria-disabled="true"
         title={blockedReason ?? "Unavailable"}
         onClick={() => toast.info(blockedReason ?? `${playerName} can't be added right now.`)}
-        className={buttonClass("secondary", size, cn(sz, "cursor-not-allowed opacity-60", className))}
+        className={buttonClass("secondary", size, cn(sz, "cursor-not-allowed opacity-dim", className))}
         aria-label={`${playerName} is locked: ${blockedReason ?? ""}`}
       >
         <LockGlyph size={icon} /> {label("Locked")}
@@ -213,7 +213,7 @@ export function AcquireLead({
       >
         {pendingClaim ? <Icon name="clock" size={20} /> : <Icon name="plusCircle" size={22} />}
         {action === "claim" && (pendingClaim ? pendingClaim.bid > 0 : !!claim?.short) && (
-          <span className={cn("numeral text-footnote leading-none", pendingClaim ? "font-bold" : "text-muted")}>{pendingClaim ? `$${pendingClaim.bid}` : claim?.short}</span>
+          <span className={cn("numeral whitespace-nowrap text-footnote leading-none", pendingClaim ? "font-bold" : "text-muted")}>{pendingClaim ? `$${pendingClaim.bid}` : claim?.short}</span>
         )}
       </button>
       {open && <AcquireDialog playerId={playerId} onClose={() => setOpen(false)} onDone={onDone} />}
@@ -456,7 +456,7 @@ export function AcquireDialog({ playerId, onClose, onDone, backLabel, onBack }: 
                         setTouched(true);
                         setBid(String(Math.max(q.fab.min, (Number.isFinite(bidNum) ? bidNum : q.fab.min) - step)));
                       }}
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 disabled:opacity-40"
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 disabled:opacity-dim"
                     >
                       <Minus size={18} aria-hidden />
                     </button>
@@ -489,7 +489,7 @@ export function AcquireDialog({ playerId, onClose, onDone, backLabel, onBack }: 
                         setTouched(true);
                         setBid(String(Math.min(Math.max(q.fab.min, q.fab.balance - (q.fab.balance % step)), (Number.isFinite(bidNum) ? bidNum : q.fab.min) + step)));
                       }}
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 disabled:opacity-40"
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors duration-press active:bg-pressed-fill active:duration-0 disabled:opacity-dim"
                     >
                       <Plus size={18} aria-hidden />
                     </button>
@@ -579,7 +579,7 @@ function DropOption({ d, season, checked, onChange }: { d: DropCandidate; season
       className={cn(
         "flex min-h-14 cursor-pointer items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 active:bg-pressed",
         checked && "bg-accent/[0.08]",
-        d.locked && "cursor-not-allowed opacity-50",
+        d.locked && "cursor-not-allowed opacity-dim",
       )}
     >
       <input type="radio" name="drop" disabled={d.locked} checked={checked} onChange={onChange} aria-label={`Drop ${d.fullName}`} className="h-4 w-4 shrink-0 accent-accent" />

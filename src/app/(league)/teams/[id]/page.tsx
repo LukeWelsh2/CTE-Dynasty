@@ -83,11 +83,16 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                 { label: "Roster", value: `${lim.active}/${lim.maxActive ?? "—"}`, tone: lim.maxActive !== null && lim.active > lim.maxActive ? ("loss" as const) : undefined },
               ]}
             />
-            {h.team.motto && <Note className="pb-0 italic">“{h.team.motto}”</Note>}
+            {h.team.motto && <Note className="pb-0">“{h.team.motto}”</Note>}
           </SectionBar>
 
           {m && (
-            <SectionBar title="This Week" value={<span className="text-footnote text-muted">{m.label ?? (m.isPlayoff ? "Playoffs" : `Week ${m.week}`)}</span>}>
+            <SectionBar
+              title="This Week"
+              // caps label + figure like every bar value (V11); a playoff game adds its round, a named game ("Rivalry Week")
+              // its name
+              value={<BarTotal label="Week" value={m.week} second={m.isPlayoff ? { label: "Round", value: m.label ?? "Playoffs" } : m.label ? { label: "Game", value: m.label } : null} />}
+            >
               <MatchupRow
                 className="px-0"
                 away={{ team: m.me, score: m.me.score, projected: m.me.projected, record: m.me.record }}
@@ -136,7 +141,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
             </SectionBar>
           )}
 
-          <SectionBar title="Draft Picks" value={<span className="text-footnote text-muted">{picks.owned.length} owned · {seasonSpan(picks.seasons)}</span>}>
+          <SectionBar title="Draft Picks" value={<BarTotal label="Owned" value={picks.owned.length} second={{ label: "Seasons", value: seasonSpan(picks.seasons) }} />}>
             {picks.owned.length === 0 ? (
               <Note>No rookie picks owned.</Note>
             ) : (
@@ -167,7 +172,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
             {manageQuery !== null && <SeeAll href={`/team/picks${manageQuery}`}>See All Picks</SeeAll>}
           </SectionBar>
 
-          <SectionBar title="Transactions" value={txs.length ? <span className="text-footnote text-muted">Last {txs.length}</span> : undefined}>
+          <SectionBar title="Transactions" value={txs.length ? <BarTotal label="Recent" value={txs.length} /> : undefined}>
             {txs.length === 0 ? (
               <Note>No transactions yet.</Note>
             ) : (

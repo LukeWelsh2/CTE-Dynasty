@@ -1,4 +1,5 @@
 // NFL teams reference data
+import { espnImg, nflLogoPx } from "./images";
 export interface NflTeam {
   abbr: string;
   espnAbbr: string;
@@ -53,11 +54,13 @@ export function fromEspnAbbr(abbr: string): string {
   return abbr;
 }
 
-export function teamLogoUrl(abbr: string | null | undefined): string | null {
+/** ESPN's logo for a team, sized for drawing at `drawn` CSS px (@/lib/nfl/images). */
+export function teamLogoUrl(abbr: string | null | undefined, drawn = 32): string | null {
   if (!abbr) return null;
   const t = NFL_TEAM_BY_ABBR[abbr];
   const code = (t?.espnAbbr ?? abbr).toLowerCase();
-  return `https://a.espncdn.com/i/teamlogos/nfl/500/${code}.png`;
+  const px = nflLogoPx(drawn);
+  return espnImg(`/i/teamlogos/nfl/500/${code}.png`, px, px);
 }
 
 export function teamFullName(abbr: string | null | undefined): string {

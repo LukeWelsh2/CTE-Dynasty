@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import type { GameLite, NflGamesEvent } from "@/lib/live/types";
 import { LiveDot } from "@/components/ui/core";
+import { Flash } from "@/components/ui/flash";
 import { cn } from "@/lib/utils";
 import { gameDayLabel, GameStatusText, gameLineText, NflLogoDisc } from "./bits";
 
@@ -46,7 +47,17 @@ export function NflGamesRail({
       const n = byId.get(g.id);
       if (n && (n.homeScore !== g.homeScore || n.awayScore !== g.awayScore)) changed[g.id] = Date.now();
     }
-    setGames((cur) => cur.map((g) => byId.get(g.id) ?? g));
+    // the same array when none of these games changed (no re-render)
+    setGames((cur) => {
+      let moved = false;
+      const next = cur.map((g) => {
+        const n = byId.get(g.id);
+        if (!n || sameGame(g, n)) return g;
+        moved = true;
+        return n;
+      });
+      return moved ? next : cur;
+    });
     if (Object.keys(changed).length) setFlash((f) => ({ ...f, ...changed }));
   });
 
@@ -69,7 +80,8 @@ export function NflGamesRail({
           <h3 className="eyebrow pb-1 pt-3">{grp.day}</h3>
           <ul className="divide-y divide-line">
             {grp.games.map((g) => (
-              <GameRow key={`${g.id}-${flash[g.id] ?? 0}`} game={g} tz={tz} flash={!!flash[g.id]} />
+              // one key per game: a score change replays the flash on the same row (no remount)
+              <GameRow key={g.id} game={g} tz={tz} flashAt={flash[g.id]} />
             ))}
           </ul>
         </div>
@@ -91,7 +103,12 @@ export function nextGames<T extends { id: string; state: string; startTime: stri
   return games.filter((g) => pick.has(g.id)).sort((a, b) => t(a) - t(b) || a.id.localeCompare(b.id));
 }
 
-function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: boolean }) {
+/** Two snapshots of one NFL game are the same (GameLite is flat). */
+function sameGame(a: GameLite, b: GameLite): boolean {
+  return (Object.keys(b) as (keyof GameLite)[]).every((k) => a[k] === b[k]);
+}
+
+function GameRow({ game: g, tz, flashAt }: { game: GameLite; tz: string; flashAt?: number }) {
   const live = g.state === "in";
   const final = g.state === "post";
   const started = live || final;
@@ -119,7 +136,8 @@ function GameRow({ game: g, tz, flash }: { game: GameLite; tz: string; flash: bo
     );
   };
   return (
-    <li className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-1.5", flash && "animate-flash")}>
+    <li className="relative isolate grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-1.5">
+      <Flash at={flashAt} />
       <span className="min-w-0">
         {team(g.awayTeam, g.awayScore, g.homeScore)}
         {team(g.homeTeam, g.homeScore, g.awayScore)}

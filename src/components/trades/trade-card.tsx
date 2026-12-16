@@ -238,7 +238,7 @@ export function TradeTimeline({ trade, tz }: { trade: TradeView; tz: string }) {
             className={cn(
               "inline-block h-2 w-2 rounded-full",
               st.state === "done" && "bg-win",
-              st.state === "current" && "animate-pulseDot bg-warn",
+              st.state === "current" && "animate-pulseDot3 bg-warn",
               st.state === "todo" && "bg-track",
               st.state === "bad" && "bg-loss",
             )}
@@ -395,7 +395,7 @@ export function TradeCard({
         className="flex min-h-12 items-center gap-2 border-b border-line px-4 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
       >
         <StatusBadge status={trade.status} />
-        {trade.parentTradeId && <Badge tone="purple">Counter</Badge>}
+        {trade.parentTradeId && <Badge tone="amber">Counter</Badge>}
         <span className="min-w-0 flex-1 truncate text-callout text-ink">{when}</span>
         <span className="shrink-0 text-callout text-accent">Details</span>
       </Link>
@@ -419,6 +419,9 @@ export function TradeCard({
           const incoming = trade.assets.filter((a) => a.toTeamId === t.teamId);
           const evT = ev?.teams.find((x) => x.teamId === t.teamId);
           const mine = t.teamId === viewerTeamId;
+          // Salary In only sums something new with two or more players: one player's row already shows his Salary
+          // (FF-06), and the name then gets the full width
+          const playersIn = incoming.filter((a) => a.type === "PLAYER").length;
           return (
             <section key={t.teamId} aria-label={`${t.name} receives`} className={cn("min-w-0 px-4", i > 0 && "border-t border-line md:border-t-0")}>
               <div className="flex min-h-14 items-center gap-3 py-2">
@@ -426,14 +429,14 @@ export function TradeCard({
                   <TeamLogo team={t} size={32} />
                 </span>
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  {/* the full name on up to two lines (a phone card has room for two beside Salary In), never cut to "Blindside Ban…" */}
+                  {/* the full name on up to two lines, never cut to "Blindside Ban…" */}
                   <TeamName team={{ id: t.teamId, name: t.name }} manager={t.manager} wrap title={teamLabel(t.name, t.manager)} className="line-clamp-2 min-w-0 text-headline text-ink" />
                   {mine && <YouTag />}
                   {trade.status === "PROPOSED" && (
                     <span className={cn("shrink-0 t-label", t.accepted ? "text-win" : "text-muted")}>{t.accepted ? "Accepted" : "Waiting"}</span>
                   )}
                 </span>
-                <BarTotal label="Salary In" value={money(salaryIn(trade, t.teamId))} />
+                {playersIn > 1 && <BarTotal label="Salary In" value={money(salaryIn(trade, t.teamId))} />}
               </div>
               {incoming.length ? (
                 <div>
@@ -468,7 +471,7 @@ export function TradeCard({
           {trade.message && (
             <p className="flex items-start gap-2 text-footnote text-ink">
               <Icon name="chatBubble" size={14} className="mt-[2px] shrink-0 text-muted" />
-              <span className="min-w-0 break-words italic">“{trade.message}”</span>
+              <span className="min-w-0 break-words">“{trade.message}”</span>
             </p>
           )}
           {note && <p className="text-footnote text-muted">{note}</p>}

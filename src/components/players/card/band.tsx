@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { NflLogo, TeamName } from "@/components/ui/core";
 import { teamLabel } from "@/lib/manager-label";
+import { nflCutoutUrl } from "@/lib/nfl/images";
 import { logoNeedsDisc } from "@/lib/nfl/team-colors";
 import { cn } from "@/lib/utils";
 import { FitText } from "./bits";
@@ -92,14 +93,15 @@ function BandName({ full, short, as: Tag, id, className }: { full: string; short
  *  on the band. */
 function BandPhoto({ head }: { head: CardHead }) {
   const p = head.player;
-  const cut = !p.isDef && p.espnId ? `https://a.espncdn.com/i/headshots/nfl/players/full/${encodeURIComponent(p.espnId)}.png` : null;
+  // drawn 110 × 80 (object-contain): 330 × 240 is 1:1 on a 3x screen
+  const cut = !p.isDef && p.espnId ? nflCutoutUrl(p.espnId, 330) : null;
   const round = p.isDef ? null : `https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(p.id)}.jpg`;
   const [stage, setStage] = useState<0 | 1 | 2>(cut ? 0 : round ? 1 : 2);
   if (stage === 2) return null;
   if (stage === 0 && cut)
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={cut} alt="" aria-hidden onError={() => setStage(1)} className="absolute bottom-3 right-2 h-[80px] w-[110px] object-contain object-bottom" />
+      <img src={cut} alt="" aria-hidden decoding="async" onError={() => setStage(1)} className="absolute bottom-3 right-2 h-[80px] w-[110px] object-contain object-bottom" />
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element

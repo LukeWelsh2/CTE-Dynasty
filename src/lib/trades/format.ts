@@ -3,21 +3,6 @@ import type { LeagueSettings } from "@/lib/settings/schema";
 import { lastFantasyWeek } from "@/lib/league-week";
 import { ordinal } from "@/lib/utils";
 
-export type TradeStatusKey = "PROPOSED" | "COUNTERED" | "ACCEPTED" | "COMPLETED" | "REJECTED" | "CANCELLED" | "VETOED" | "EXPIRED" | "REVERSED";
-export type BadgeTone = "neutral" | "brand" | "gold" | "green" | "red" | "amber" | "purple" | "live";
-
-export const STATUS_META: Record<TradeStatusKey, { label: string; tone: BadgeTone; description: string }> = {
-  PROPOSED: { label: "Pending", tone: "amber", description: "Waiting for a response" },
-  COUNTERED: { label: "Countered", tone: "purple", description: "Replaced by a counter offer" },
-  ACCEPTED: { label: "In Review", tone: "brand", description: "Accepted — in the review period" },
-  COMPLETED: { label: "Completed", tone: "green", description: "Processed" },
-  REJECTED: { label: "Rejected", tone: "red", description: "Turned down" },
-  CANCELLED: { label: "Cancelled", tone: "neutral", description: "Withdrawn or cancelled" },
-  VETOED: { label: "Vetoed", tone: "red", description: "Blocked in review" },
-  EXPIRED: { label: "Expired", tone: "neutral", description: "No response in time" },
-  REVERSED: { label: "Reversed", tone: "purple", description: "Undone by the commissioner" },
-};
-
 export function fmtWhen(d: Date | string | null | undefined, tz: string, opts: { withYear?: boolean } = {}): string {
   if (!d) return "—";
   return new Date(d).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", ...(opts.withYear ? { year: "numeric" } : {}), hour: "numeric", minute: "2-digit" });

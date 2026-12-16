@@ -339,12 +339,12 @@ function GameBody({
           {lScore !== rScore ? (
             <>
               {" · won by "}
-              <b className="t-figure font-bold text-ink">{fmtScore(Math.abs(lScore - rScore), decimals)}</b>
+              <b className="t-figure text-figure-md text-ink">{fmtScore(Math.abs(lScore - rScore), decimals)}</b>
             </>
           ) : (
             <>
               {" · tied at "}
-              <b className="t-figure font-bold text-ink">{fmtScore(lScore, decimals)}</b>
+              <b className="t-figure text-figure-md text-ink">{fmtScore(lScore, decimals)}</b>
               {winner && (
                 <>
                   {" · "}

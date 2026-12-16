@@ -183,10 +183,10 @@ export function contrastRatio(a: string, b: string): number {
 // ───────────────────────────── Notification preferences ─────────────────────────────
 
 export const TD_SCOPES = [
-  { value: "MY_STARTERS", label: "My starters", hint: "Only players in your starting lineup" },
-  { value: "MY_ROSTER", label: "My whole roster", hint: "Starters, bench, IR and taxi" },
-  { value: "MY_MATCHUP", label: "My matchup", hint: "Your starters plus your opponent's" },
-  { value: "LEAGUE", label: "Entire league", hint: "Every rostered player in the league" },
+  { value: "MY_STARTERS", label: "My Starters", hint: "Only players in your starting lineup" },
+  { value: "MY_ROSTER", label: "My Whole Roster", hint: "Starters, bench, IR and taxi" },
+  { value: "MY_MATCHUP", label: "My Matchup", hint: "Your starters plus your opponent's" },
+  { value: "LEAGUE", label: "Entire League", hint: "Every rostered player in the league" },
   { value: "OFF", label: "Off", hint: "No touchdown alerts" },
 ] as const;
 

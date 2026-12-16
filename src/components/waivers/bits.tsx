@@ -7,7 +7,7 @@ export function MoneyChip({ amount, kind, className }: { amount: number; kind: "
   const tone = kind === "fab" ? "text-win" : kind === "dead" ? "text-loss" : "text-ink";
   return (
     <span className={cn("inline-flex shrink-0 items-baseline whitespace-nowrap rounded-full bg-sunken px-2 py-px", className)}>
-      <span className={cn("t-figure text-figure-sm font-bold", tone)}>${amount}</span>
+      <span className={cn("t-figure text-figure-sm", tone)}>${amount}</span>
       <span className="ml-1 t-label text-muted">{kind === "fab" ? "Budget" : kind === "dead" ? "Dead" : "Sal"}</span>
     </span>
   );

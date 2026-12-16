@@ -216,7 +216,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             onClick={() => void submit()}
             disabled={!text.trim() || remaining < 0}
             aria-label="Send message"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition-[background-color,opacity,transform] hover:bg-brand-700 active:scale-95 disabled:opacity-40 sm:h-10 sm:w-10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition-[background-color,opacity,transform] hover:bg-brand-700 active:scale-95 disabled:opacity-dim sm:h-10 sm:w-10"
           >
             <SendHorizonal size={18} />
           </button>

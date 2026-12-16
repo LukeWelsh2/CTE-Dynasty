@@ -91,11 +91,11 @@ export function ClaimList({
       {fab && (
         <div className="border-b border-line py-2 text-footnote text-muted">
           <span className="whitespace-nowrap">
-            <span className="t-label">Pending Bids</span> <b className="t-figure text-figure-sm font-bold text-ink">${total}</b>
+            <span className="t-label">Pending Bids</span> <b className="t-figure text-figure-sm text-ink">${total}</b>
           </span>
           <span aria-hidden> · </span>
           <span className="whitespace-nowrap">
-            <span className="t-label">Budget Left</span> <b className="t-figure text-figure-sm font-bold text-ink">${balance}</b>
+            <span className="t-label">Budget Left</span> <b className="t-figure text-figure-sm text-ink">${balance}</b>
           </span>
           {over && <span className="mt-0.5 block font-bold text-warn">Bids above your budget fail once earlier claims spend it: claims run in your order.</span>}
         </div>
@@ -141,7 +141,7 @@ function ClaimRow({
   const salary = salaryFor(salaryRule, valid ? n : claim.bid, fab);
   const p = claim.player;
   const arrow =
-    "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-press after:absolute after:-inset-1.5 after:content-[''] active:bg-pressed-fill disabled:opacity-30 [@media(hover:hover)]:hover:bg-sunken [@media(hover:hover)]:hover:text-ink";
+    "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-press after:absolute after:-inset-1.5 after:content-[''] active:bg-pressed-fill disabled:opacity-dim [@media(hover:hover)]:hover:bg-sunken [@media(hover:hover)]:hover:text-ink";
   const label = "w-9 shrink-0 t-label text-muted sm:w-auto";
   return (
     <li data-row={`claim-${claim.id}`} className="flex gap-3 border-b border-line py-3 last:border-b-0">
@@ -185,7 +185,7 @@ function ClaimRow({
             title="Cancel claim"
             disabled={pending}
             onClick={() => setConfirm(true)}
-            className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-loss transition-colors duration-press active:bg-pressed-fill disabled:opacity-40 [@media(hover:hover)]:hover:bg-sunken"
+            className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-loss transition-colors duration-press active:bg-pressed-fill disabled:opacity-dim [@media(hover:hover)]:hover:bg-sunken"
           >
             <Trash2 size={17} />
           </button>

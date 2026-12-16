@@ -92,8 +92,15 @@ test("waiverClearsLabel: today, a weekday, a date, soon — by the league's cale
 });
 
 test("claimDateShort / claimRunLabel: the ⊕'s date and the claim run, in the league time zone", () => {
-  assert.equal(claimDateShort(RUN, "America/New_York"), "12/15");
-  assert.equal(claimDateShort(RUN, "Europe/London"), "12/16");
+  // more than a week ahead (or past): the month and day
+  const early = new Date("2026-12-01T12:00:00Z");
+  assert.equal(claimDateShort(RUN, "America/New_York", early), "Dec 15");
+  assert.equal(claimDateShort(RUN, "Europe/London", early), "Dec 16");
+  // within a week: the weekday
+  const near = new Date("2026-12-13T12:00:00Z");
+  assert.equal(claimDateShort(RUN, "America/New_York", near), "Tue");
+  assert.equal(claimDateShort(RUN, "Europe/London", near), "Wed");
+  assert.equal(claimDateShort(RUN, "Europe/London", new Date("2026-12-20T00:00:00Z")), "Dec 16");
   assert.equal(claimDateShort(null, "UTC"), null);
   assert.equal(space(claimRunLabel(RUN, "America/New_York")), "Tue, Dec 15, 10:00 PM");
   assert.equal(space(claimRunLabel(RUN, "Asia/Tokyo")), "Wed, Dec 16, 12:00 PM");

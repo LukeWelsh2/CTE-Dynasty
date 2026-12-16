@@ -58,7 +58,8 @@ export function SaveChangesBar({
           <span className="font-semibold text-ink">
             {count} change{count === 1 ? "" : "s"}
           </span>
-          {issues > 0 ? <span className="block truncate text-footnote font-semibold text-loss">{issues} to fix first</span> : <span className="block truncate text-footnote text-muted">Not saved yet</span>}
+          {/* wraps rather than truncates: at 360 the status words would lose their end */}
+          {issues > 0 ? <span className="block text-footnote font-semibold text-loss">{issues} to fix first</span> : <span className="block text-footnote text-muted">Not saved yet</span>}
         </div>
         <button type="button" className={buttonClass("secondary", "md", "shrink-0 px-3")} onClick={onReset} disabled={pending}>
           <RotateCcw size={14} aria-hidden /> Reset

@@ -102,14 +102,14 @@ export function CapMeter({ committed, deadMoney, cap, className }: { committed: 
 const TAG = "inline-flex h-[18px] items-center rounded px-1 font-voice text-badge font-bold uppercase leading-none";
 const NEUTRAL = "bg-sunken text-muted";
 
-/** A contract's tags: EXT (already extended), R (rookie deal), FT (franchise tag) in the neutral grey, EXP (expiring
- *  after this season) in the warn tone. */
+/** A contract's tags: Ext (already extended), R (rookie deal), Tag (franchise tag) in the neutral grey (caps through the
+ *  voice face), and Exp (expiring after this season) as the status pill with the warn dot (S5: the word stays on grey). */
 export function ContractBadges({ isRookie, isTagged, isExtended, years, className }: { isRookie: boolean; isTagged: boolean; isExtended?: boolean; years: number | null; className?: string }) {
   return (
     <span className={cn("inline-flex gap-0.5", className)}>
       {isExtended && (
         <span title="Contract already extended" className={cn(TAG, NEUTRAL)}>
-          EXT
+          Ext
         </span>
       )}
       {isRookie && (
@@ -119,13 +119,13 @@ export function ContractBadges({ isRookie, isTagged, isExtended, years, classNam
       )}
       {isTagged && (
         <span title="Franchise tag" className={cn(TAG, NEUTRAL)}>
-          FT
+          Tag
         </span>
       )}
       {years !== null && years <= 1 && (
-        <span title="Expiring after this season" className={cn(TAG, "bg-warn/15 text-warn")}>
-          EXP
-        </span>
+        <Badge variant="status" tone="warn" title="Expiring after this season" className="h-[18px] px-1.5">
+          Exp
+        </Badge>
       )}
     </span>
   );

@@ -26,8 +26,10 @@ export interface Destination {
 /**
  * The team line over a side: logo, the name (YOU tag on your own team) and one facts line — record · outlook · cap room
  * · roster · budget (the three figures folded into a line so the first asset row is on the first phone screen, I-076).
+ * `hideName`: a team select right above already names the team (the calculator, V9), so the line is the crest, the YOU
+ * tag and the facts.
  */
-export function TeamHeader({ team, isMe, compact, capEnabled = false, faab = false }: { team: AssetTeam; isMe?: boolean; compact?: boolean; capEnabled?: boolean; faab?: boolean }) {
+export function TeamHeader({ team, isMe, compact, capEnabled = false, faab = false, hideName = false }: { team: AssetTeam; isMe?: boolean; compact?: boolean; capEnabled?: boolean; faab?: boolean; hideName?: boolean }) {
   const teamLabel = useTeamLabel();
   const full = team.roster.active >= team.roster.max;
   const facts = [
@@ -39,13 +41,16 @@ export function TeamHeader({ team, isMe, compact, capEnabled = false, faab = fal
     <div className="flex min-w-0 items-center gap-3">
       <TeamLogo team={team} size={compact ? 32 : 40} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center text-headline text-ink">
-          <TeamName team={team} title={teamLabel(team)} />
-          {isMe && <YouTag />}
-        </div>
+        {!hideName && (
+          <div className="flex min-w-0 items-center text-headline text-ink">
+            <TeamName team={team} title={teamLabel(team)} />
+            {isMe && <YouTag />}
+          </div>
+        )}
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-footnote text-muted">
+          {hideName && isMe && <YouTag className="ml-0" />}
           <span className="numeral">{team.record}</span>
-          <Badge tone={team.outlook === "contender" ? "green" : team.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[team.outlook]}</Badge>
+          <Badge tone={team.outlook === "contender" ? "green" : "neutral"}>{OUTLOOK_LABEL[team.outlook]}</Badge>
           {/* cap room · roster · budget: each fact keeps its words together and carries the "·" after it, so a narrow
               side (a phone, a 1024 column, a 3-team column) wraps between facts, never cuts one and never starts a
               line with "·" */}
@@ -77,7 +82,8 @@ export function SideTab({ teamId, mine, abbrev, count, text }: { teamId?: string
     <span className="flex min-w-0 items-center justify-center gap-1.5">
       <span className="min-w-0 truncate">{text ?? (mine ? "You Send" : `${first ?? abbrev ?? "?"} Sends`)}</span>
       {count > 0 && (
-        <span className="numeral inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-track px-1 text-badge font-bold text-ink" aria-label={`${count} selected`}>
+        // bg-meter reads on the white strip, on the grey switch track and on the switch's thumb alike
+        <span className="numeral inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-meter px-1 text-badge font-bold text-ink" aria-label={`${count} selected`}>
           {count}
         </span>
       )}
@@ -92,8 +98,9 @@ function CheckDot({ on, disabled }: { on: boolean; disabled?: boolean }) {
       aria-hidden
       className={cn(
         "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors",
-        on ? "bg-accent text-white" : "shadow-[inset_0_0_0_1.5px_rgb(var(--c-ink)/0.25)]",
-        disabled && "opacity-40",
+        // brand-600 is the same blue in both themes: white clears 5.41:1 on it (the dark accent gave 2.81, S4)
+        on ? "bg-brand-600 text-white" : "shadow-[inset_0_0_0_1.5px_rgb(var(--c-ink)/0.25)]",
+        disabled && "opacity-dim",
       )}
     >
       {on && <Check size={14} strokeWidth={3} />}
@@ -125,9 +132,12 @@ export function TeamAssetsPanel({
   retainOf,
   onRetain,
   lockedPickSeasons,
+  hideName,
 }: {
   team: AssetTeam;
   isMe?: boolean;
+  /** a team select right above names the team: the team line shows the crest, YOU and the facts only (V9) */
+  hideName?: boolean;
   selectedPlayers: Set<string>;
   selectedPicks: Set<string>;
   onTogglePlayer: (id: string) => void;
@@ -196,7 +206,7 @@ export function TeamAssetsPanel({
   return (
     <section className={cn("flex min-w-0 flex-col", className)} aria-label={`${teamLabel(team)} assets`} {...panelProps}>
       <header className="pb-3">
-        <TeamHeader team={team} isMe={isMe} capEnabled={capEnabled} faab={allowFaab} />
+        <TeamHeader team={team} isMe={isMe} capEnabled={capEnabled} faab={allowFaab} hideName={hideName} />
       </header>
       <SectionBar title="Players" value={filtered ? <BarCount shown={players.length} total={team.players.length} /> : undefined}>
         <div className="flex items-center gap-2 border-b border-line py-2">

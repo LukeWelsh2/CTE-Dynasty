@@ -4,6 +4,7 @@
 // OPRK) at the right. A played row expands in place to the full box score and how the points were scored.
 import { useState } from "react";
 import { ChevronDown } from "@/components/ui/icons";
+import { nflLogoUrl } from "@/lib/nfl/images";
 import { cn } from "@/lib/utils";
 import type { LogRow } from "./card/types";
 
@@ -18,7 +19,7 @@ const TONE = { tough: "text-loss", easy: "text-win", avg: "text-ink" } as const;
 function Logo({ abbr }: { abbr: string | null }) {
   if (!abbr) return <span aria-hidden className="h-8 w-8 shrink-0 rounded-full bg-sunken" />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`https://a.espncdn.com/i/teamlogos/nfl/500/${abbr === "WAS" ? "wsh" : abbr.toLowerCase()}.png`} alt="" aria-hidden width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 object-contain" />;
+  return <img src={nflLogoUrl(abbr, 32)} alt="" aria-hidden width={32} height={32} loading="lazy" decoding="async" className="h-8 w-8 shrink-0 object-contain" />;
 }
 
 function Cols({ a, b }: { a: [string, string, string?]; b: [string, string, string?] }) {

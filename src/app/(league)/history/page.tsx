@@ -354,7 +354,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <div className="space-y-6">
           <div className="min-w-0 space-y-6">
             {/* ── Champions ── */}
-            <SectionBar title="Champions" value={<BarTotal label="Seasons" value={summaries.length || 1} />} info={`${trophy} winners by season. Tap a season for its runner-up, top seed and high score.`} infoTitle="About Champions">
+            {/* the season count is the kicker's ("1 Season"): no bar value repeating it (V12) */}
+            <SectionBar title="Champions" info={`${trophy} winners by season. Tap a season for its runner-up, top seed and high score.`} infoTitle="About Champions">
               <ul className={FLAT}>
                 {summaries.map((s) => {
                   const champ = s.champion ? who(s.champion.key) : null;

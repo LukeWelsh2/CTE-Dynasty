@@ -1,14 +1,15 @@
 // Trade Block (Press Box) — "Who is shopping what, and what does every team need?"
-// Large title + the trade pages' tabs (four at most, I-149) → summary strip (on the block · needs · teams) → my block
-// editor (the form stays first: the strip counts the league, the card counts mine; I-182 was refuted) → position chips
-// → one card per team: the players / picks it is shopping (Roster-style rows with value + Offer) and what it needs.
+// Kicker (how many teams are on the block) + large title + the trade pages' tabs (four at most, I-149) → my block editor
+// (the form stays first; its card counts mine) → "On the Block", a ruled head whose value counts the league's listings
+// and needs (S14: no KPI trio as a tab page's first block) → position chips → one card per team: the players / picks it
+// is shopping (Roster-style rows with value + Offer) and what it needs.
 // My team is bold with the YOU tag (never link blue); "listed …" times are in the league time zone (I-044).
 import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SummaryStrip, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonLink, Chip, Collapsible, EmptyState, PageHeader, PosBadge, SectionBar, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { HeadshotBadge, InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { PickIcon } from "@/components/trades/trade-card";
@@ -27,11 +28,11 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const { league, settings, myTeam } = ctx;
   const tz = settings.general.timezone;
-  const header = <PageHeader title="Trade Block" nav={<TradesNav active="block" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />;
+  const header = (kicker: string) => <PageHeader kicker={kicker} title="Trade Block" nav={<TradesNav active="block" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />;
   if (!settings.trades.showTradeBlock)
     return (
       <div>
-        {header}
+        {header(`${ctx.season} Season`)}
         <EmptyState title="The Trade Block Is Turned Off">The commissioner has disabled the trade block for this league.</EmptyState>
       </div>
     );
@@ -78,15 +79,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
 
   return (
     <div>
-      {header}
-      <SummaryStrip
-        className="mb-4"
-        items={[
-          { label: "Listed", value: offeringCount, sub: "players & picks" },
-          { label: "Needs", value: seekingCount, sub: "listed" },
-          { label: "Teams", value: teams.length - quiet.length, sub: `of ${teams.length} active` },
-        ]}
-      />
+      {header(`${teams.length - quiet.length} of ${teams.length} Teams on the Block`)}
       {me && (
         <section className="card mb-4 px-4">
           <Collapsible
@@ -104,6 +97,13 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
         </section>
       )}
 
+      {/* the league's listings: players and picks listed, and the needs */}
+      <SectionBar
+        title="On the Block"
+        sticky={false}
+        className="mb-3"
+        value={offeringCount || seekingCount ? <BarTotal label="Listed" value={offeringCount} second={{ label: "Needs", value: seekingCount }} /> : undefined}
+      />
       <ScrollRow className="-mx-4 mb-3 gap-2 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0" aria-label="Filter by position">
         <Chip href={chipHref("")} active={!posFilter} scroll={false}>
           All
@@ -136,9 +136,9 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                       </Link>
                       {isMe && <YouTag />}
                     </span>
-                    <div className="flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
+                    <div className="flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                       <span className="numeral shrink-0">{t.record}</span>
-                      <Badge tone={t.outlook === "contender" ? "green" : t.outlook === "rebuild" ? "purple" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
+                      <Badge tone={t.outlook === "contender" ? "green" : "neutral"}>{OUTLOOK_LABEL[t.outlook]}</Badge>
                       <span className="truncate">
                         {settings.salaryCap.enabled ? `${fmtMoney(t.cap.space)} room` : ""}
                         {offers > 0 ? `${settings.salaryCap.enabled ? " · " : ""}${offers} open offer${offers === 1 ? "" : "s"}` : ""}
@@ -170,7 +170,7 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                                   </Link>
                                   <InjuryLetter status={pl.injuryStatus} className="text-footnote" />
                                 </div>
-                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote leading-[18px] text-muted">
+                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-footnote text-muted">
                                   <PosPill pos={pl.position} />
                                   <span className="min-w-0 truncate">
                                     {pl.nflTeam ?? "FA"} · <span className="numeral font-medium text-ink">${pl.salary} · {pl.contractYears} yr{pl.contractYears === 1 ? "" : "s"}</span>
@@ -181,11 +181,11 @@ export default async function TradeBlockPage({ searchParams }: { searchParams: P
                             ) : (
                               <>
                                 <TeamText text={pk?.label ?? ""} teams={teams} className="text-headline leading-5 text-ink" />
-                                <div className="text-footnote leading-[18px] text-muted">{pk?.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk?.slotLabel}`}</div>
+                                <div className="text-footnote text-muted">{pk?.pickInRound ? `Pick ${pk.slotLabel}` : `Projected ${pk?.slotLabel}`}</div>
                               </>
                             )}
                             <div className="mt-0.5 truncate text-footnote leading-4 text-muted" title={e.note ?? undefined}>
-                              {e.note ? <span className="italic text-ink">“{e.note}” · </span> : null}
+                              {e.note ? <span className="text-ink">“{e.note}” · </span> : null}
                               listed {timeAgo(e.createdAt, tz)}
                             </div>
                           </div>

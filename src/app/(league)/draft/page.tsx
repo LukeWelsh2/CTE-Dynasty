@@ -430,7 +430,7 @@ export default async function DraftCenterPage() {
         ) : (
           <>
             <div className="divide-y divide-line md:hidden">
-              <Collapsible summary="Traded Picks" meta={`${tradedRows.length} in ${windowLabel}`}>
+              <Collapsible summary="Traded Picks" meta={`${tradedRows.length} traded`}>
                 <TradedPicksList rows={tradedRows} seasons={ledgerSeasons} myTeamId={myTeamId} />
               </Collapsible>
               <Collapsible summary="Picks Owned by Team" meta={`${teams.length} teams`}>

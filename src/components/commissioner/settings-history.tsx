@@ -108,7 +108,7 @@ export function SettingsHistory({
                 )}
               </div>
               <div className="px-4 pb-3.5 pt-2">
-                {r.note && <p className="mb-1.5 text-post italic text-ink">“{r.note}”</p>}
+                {r.note && <p className="mb-1.5 text-post text-ink">“{r.note}”</p>}
                 {!raw.length && <p className="text-footnote text-muted">Snapshot of every setting at this version.</p>}
                 <ul className="space-y-1 text-callout leading-snug">
                   {grouped.slice(0, 12).map((c, i) => (

@@ -13,7 +13,22 @@ import { cnV4 } from "@/lib/ui/tw-merge";
 
 const cx = cnV4;
 
-export function FallbackImg({ src, alt, className, style, fallback }: { src: string; alt: string; className?: string; style?: CSSProperties; fallback: ReactNode }) {
+export function FallbackImg({
+  src,
+  alt,
+  className,
+  style,
+  fallback,
+  size,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  style?: CSSProperties;
+  fallback: ReactNode;
+  /** the drawn size in px when fixed (width/height attributes; the styles still size it) */
+  size?: number;
+}) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -23,7 +38,7 @@ export function FallbackImg({ src, alt, className, style, fallback }: { src: str
   }, [src]);
   if (failedSrc === src) return <>{fallback}</>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={ref} src={src} alt={alt} className={className} style={style} onError={() => setFailedSrc(src)} />;
+  return <img ref={ref} src={src} alt={alt} width={size} height={size} decoding="async" className={className} style={style} onError={() => setFailedSrc(src)} />;
 }
 
 /** The blue "CTE" squircle (r9 at 32px, scaled): the letters in the voice face at 700 (the Press Box lockup's wordmark
@@ -63,6 +78,7 @@ export function LeagueMark({
       src={logoUrl}
       alt=""
       fallback={fb}
+      size={size ?? undefined}
       className={cx("shrink-0 bg-surface object-cover ring-1 ring-line", shape === "disc" ? "rounded-full" : "", className)}
       style={size == null ? undefined : { width: size, height: size, ...(shape === "squircle" ? { borderRadius: Math.round((size * 9) / 32) } : {}) }}
     />

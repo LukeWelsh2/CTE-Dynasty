@@ -510,35 +510,6 @@ export function txLabel(type: string): string {
   return TX_LABELS[type] ?? type.charAt(0) + type.slice(1).toLowerCase();
 }
 
-export type TxTone = "green" | "red" | "brand" | "gold" | "purple" | "amber" | "neutral";
-
-export function txTone(type: string): TxTone {
-  switch (type) {
-    case "ADD":
-    case "WAIVER":
-    case "ACTIVATE":
-      return "green";
-    case "DROP":
-      return "red";
-    case "TRADE":
-      return "brand";
-    case "AUCTION":
-    case "ROOKIE_DRAFT":
-    case "DRAFT":
-      return "gold";
-    case "KEEPER":
-    case "CONTRACT":
-      return "purple";
-    case "COMMISSIONER":
-    case "FAAB":
-    case "IR":
-    case "TAXI":
-      return "amber";
-    default:
-      return "neutral";
-  }
-}
-
 // ───────────────────────────── Recap teaser / playoff odds / chat ─────────────────────────────
 
 export interface RecapTeaser {

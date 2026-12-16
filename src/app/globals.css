@@ -458,7 +458,10 @@ h3 {
   .dark .skeleton {
     background-color: rgb(var(--c-track));
   }
-  /* LiveDot: the dot's own background color pings outward */
+  /* LiveDot: the dot's own background color pings outward three times (~5 s), then the dot stays solid. A ping that
+     never ends keeps the compositor drawing 45–60 frames a second for as long as a dot is on screen (5–13% of a core
+     per tab while games are live). A dot pings again when it mounts again (a game going live, a page opened); a score
+     change replays its tile's tint (<Flash>), not the ping. */
   .live-dot {
     position: relative;
     display: inline-block;
@@ -471,7 +474,7 @@ h3 {
     inset: 0;
     border-radius: inherit;
     background: inherit;
-    animation: cte-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+    animation: cte-ping 1.6s cubic-bezier(0, 0, 0.2, 1) 3;
   }
   /* LiveNumber: a changed number flashes green (up) / red (down), then settles back to its own color */
   .num-up {

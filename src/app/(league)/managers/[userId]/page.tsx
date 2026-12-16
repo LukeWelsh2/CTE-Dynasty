@@ -277,7 +277,13 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
             title="Lineup Efficiency"
             value={eff ? <BarTotal label="Rank" value={`${ordinal(eff.rank)} of ${eff.of}`} /> : undefined}
             infoTitle="About Lineup Efficiency"
-            info={<p>Points started vs the best possible lineup from that week&apos;s roster (actual points). 100% = a perfect lineup.</p>}
+            info={
+              <>
+                <p>Points started vs the best possible lineup from that week&apos;s roster (actual points). 100% = a perfect lineup.</p>
+                {/* two engines, two measures (FF-22): say which one this is */}
+                <p>Each week&apos;s roster is rebuilt from the transaction log (adds, drops, trades, IR and taxi moves), so it counts the players who were there that week. Team Insights uses today&apos;s roster, so its figure can differ slightly.</p>
+              </>
+            }
           >
             {eff ? (
               <div className="pt-3">
@@ -289,13 +295,13 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                   caption="Season efficiency"
                   valueText={fmtPct(eff.summary.efficiency, 1)}
                 />
+                {/* the rank is the bar's value ("Rank 6th of 12"), so no Rank tile under it (FF-14) */}
                 <StatGrid
                   className="mt-4"
-                  cols={3}
+                  cols={2}
                   items={[
                     { label: "On Bench", value: fmtPts(eff.summary.benchLeft, 1), sub: "pts left" },
                     { label: "Perfect", value: String(eff.summary.perfectWeeks), sub: `of ${eff.weeks.length} weeks` },
-                    { label: "Rank", value: ordinal(eff.rank), sub: `of ${eff.of}` },
                   ]}
                 />
                 <div className="mt-3 border-t border-line">
@@ -552,7 +558,9 @@ export default async function ManagerProfilePage({ params }: { params: Promise<{
                       max={salary.cap}
                       size="md"
                       tone={salary.space < 0 ? "bad" : "brand"}
-                      caption="Cap used"
+                      // the bar's payroll plus dead money is what the cap counts: said, so $279 beside $280 reads (V17)
+                      caption={salary.deadMoney > 0 ? `Payroll ${fmtMoney(salary.totalSalary)} + ${fmtMoney(salary.deadMoney)} dead money` : "Cap used"}
+                      label={salary.deadMoney > 0 ? `Cap used: payroll ${fmtMoney(salary.totalSalary)} plus ${fmtMoney(salary.deadMoney)} dead money` : "Cap used"}
                       valueText={`${fmtMoney(salary.committed)} / ${fmtMoney(salary.cap)}`}
                     />
                   )}

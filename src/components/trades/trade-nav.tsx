@@ -103,7 +103,7 @@ export function TradeRulesStrip({ rules, className, planHref }: { rules: TradeRu
       <span
         title={windowText}
         className={cn(
-          "inline-flex min-w-0 items-start gap-2 rounded-xl px-3 py-1.5 text-footnote font-semibold leading-[18px]",
+          "inline-flex min-w-0 items-start gap-2 rounded-xl px-3 py-1.5 text-footnote font-semibold leading-snug",
           "bg-sunken",
           !rules.windowOpen ? "text-loss" : urgent ? "text-warn" : "text-ink",
         )}

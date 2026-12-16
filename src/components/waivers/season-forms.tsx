@@ -60,7 +60,7 @@ export function PhaseForm({ current, phases, nextSeason }: { current: string; ph
                     aria-hidden
                     className={cn(
                       "mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-figure text-figure-sm",
-                      state === "done" ? "bg-win text-white" : state === "current" ? "bg-brand-600 text-white" : "bg-sunken text-muted",
+                      state === "done" ? "bg-win text-surface" : state === "current" ? "bg-brand-600 text-white" : "bg-sunken text-muted",
                     )}
                   >
                     {i + 1}

@@ -54,7 +54,7 @@ import { Dropdown, Modal, ThemeToggle, useSheetHistory } from "@/components/ui/c
 import { Back, Bell, ChatBubble, ChevronDown, ChevronRight, Close, Icon, Magnifier } from "@/components/ui/icons";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { cn } from "@/lib/utils";
-import { notificationBodyText } from "@/lib/players/news-text";
+import { notificationBodyText, notificationTitleText } from "@/lib/players/news-text";
 import { budgetWords } from "@/lib/waivers/tx-logic";
 import { logoutAction, switchLeagueAction } from "@/lib/auth/actions";
 import { notificationHref } from "@/lib/notifications/href";
@@ -490,7 +490,7 @@ function NotificationGroups({ feed, tz, onPick, inset }: { feed: NotificationFee
                       <span className="flex items-start justify-between gap-3">
                         <span className={cn("min-w-0 text-subhead text-ink", read ? "font-medium" : "font-bold")}>
                           {!read && <span className="sr-only">Unread: </span>}
-                          {budgetWords(n.title)}
+                          {budgetWords(notificationTitleText(n.type, n.title))}
                         </span>
                         <span className="shrink-0 whitespace-nowrap text-footnote text-muted" suppressHydrationWarning>
                           {time.format(new Date(n.createdAt))}
@@ -844,6 +844,32 @@ function MoreSheet({
   );
 }
 
+type MyTeamChipProps = { myTeam: TopBarTeam; path: string; myMatchupId?: string | null; myUserId: string; search: string };
+
+/**
+ * The desktop bar's team chip (lg+): crest, name and record, a link to the Roster. Hidden on my own pages, whose header
+ * already shows them (isOwnTeamPage). From lg the flex-1 search wrapper gives way, so the name gets 200px (V15).
+ */
+function MyTeamChip({ myTeam, path, myMatchupId, myUserId, search }: MyTeamChipProps) {
+  if (isOwnTeamPage(path, { myTeamId: myTeam.id, myMatchupId, myUserId, search })) return null;
+  return (
+    <Link href="/team" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors duration-press hover:bg-sunken lg:flex">
+      <TeamLogo team={myTeam} size={30} />
+      <span>
+        <span className="block max-w-[200px] truncate text-subhead font-bold xl:max-w-[260px]">
+          <TeamName team={myTeam} />
+        </span>
+        {myTeam.record && <span className="block text-footnote tabular-nums text-muted">{myTeam.record}</span>}
+      </span>
+    </Link>
+  );
+}
+
+function MyTeamChipWithSearch(props: Omit<MyTeamChipProps, "search">) {
+  const search = useSearchParams()?.toString() ?? "";
+  return <MyTeamChip {...props} search={search} />;
+}
+
 /** The ⋯ sheet with the page's query (useSearchParams needs its own Suspense boundary; the fallback reads the path only). */
 function MoreSheetWithSearch(props: Omit<Parameters<typeof MoreSheet>[0], "search">) {
   const search = useSearchParams()?.toString() ?? "";
@@ -1011,17 +1037,12 @@ export function TopBar({ user, league, leagues, myTeam, unread, isCommish, hidde
         <div className="flex min-w-0 flex-1 justify-center px-2">
           <SearchPill />
         </div>
-        {/* my team (lg+), except on my own pages, whose header already shows it */}
-        {myTeam && !isOwnTeamPage(path, { myTeamId: myTeam.id, myMatchupId }) && (
-          <Link href="/team" className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors duration-press hover:bg-sunken lg:flex">
-            <TeamLogo team={myTeam} size={30} />
-            <span>
-              <span className="block max-w-[160px] truncate text-subhead font-bold xl:max-w-[260px]">
-                <TeamName team={myTeam} />
-              </span>
-              {myTeam.record && <span className="block text-footnote tabular-nums text-muted">{myTeam.record}</span>}
-            </span>
-          </Link>
+        {/* my team (lg+), except on my own pages, whose header already shows it (the schedule's view reads the query:
+            useSearchParams needs its own Suspense boundary; the fallback reads the path only) */}
+        {myTeam && (
+          <Suspense fallback={<MyTeamChip myTeam={myTeam} path={path} myMatchupId={myMatchupId} myUserId={user.id} search="" />}>
+            <MyTeamChipWithSearch myTeam={myTeam} path={path} myMatchupId={myMatchupId} myUserId={user.id} />
+          </Suspense>
         )}
         <ThemeToggle variant="icon" />
         <DesktopBell feed={feed} tz={timezone} />

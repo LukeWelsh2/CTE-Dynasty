@@ -10,7 +10,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowLeftRight, ArrowUp, Check, Clock, Search, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/client";
-import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, MoreLink, Panel, StatGrid, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Button, ButtonLink, EmptyState, Meter, MoreLink, Panel, StatGrid, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, PosPill } from "@/components/ui/fantasy";
 import { cn } from "@/lib/utils";
@@ -514,7 +514,7 @@ function AvailablePlayers({
         aria-pressed={queued}
         aria-label={queued ? `Remove ${p.fullName} from queue` : `Add ${p.fullName} to queue`}
         title={queued ? "In your queue" : "Add to queue"}
-        className={cn("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-sunken disabled:opacity-50 sm:h-8 sm:w-8", queued ? "text-accent" : "text-muted")}
+        className={cn("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8", queued ? "text-accent" : "text-muted")}
       >
         {queued ? <Star size={18} fill="currentColor" /> : <Star size={18} />}
       </button>
@@ -593,7 +593,7 @@ function AvailablePlayers({
                     sub={
                       <span className="min-w-0 truncate text-muted">
                         {!p.isRookie ? "Vet" : p.college ?? ""}
-                        {p.boardRank ? <span className="font-semibold text-accent"> · Board #{p.boardRank}</span> : null}
+                        {p.boardRank ? <span className="font-semibold text-ink"> · Board #{p.boardRank}</span> : null}
                       </span>
                     }
                   />
@@ -808,20 +808,20 @@ function QueuePanel({ state, canPick, onDraft, refetch }: { state: RookieRoomSta
     setLocal(null);
   };
   if (!state.myTeamId) return <EmptyState title="No Team">Queues belong to teams.</EmptyState>;
-  const iconBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken disabled:opacity-30 sm:h-8 sm:w-8";
+  const iconBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8";
   return (
     <Panel
+      variant="bar"
       title="My Queue"
       subtitle={state.draft.onTimeout === "SKIP" ? "Your wish list for the next pick" : "Autopick takes the top player"}
       info={<p>{state.draft.onTimeout === "SKIP" ? "If your clock runs out, your pick is skipped — you can still make it later while the draft is live." : `If your clock runs out, autopick uses ${AUTOPICK_TEXT[state.draft.autopickSource]}.`}</p>}
-      noPad
     >
       {queue.length === 0 ? (
-        <p className="border-t border-line px-4 py-4 text-footnote text-muted">
+        <p className="py-4 text-footnote text-muted">
           Tap <Star size={13} className="inline align-[-2px]" aria-label="star" /> on a player to queue him.
         </p>
       ) : (
-        <ol className="divide-y divide-line border-t border-line">
+        <ol className="divide-y divide-line">
           {queue.map((p, i) => (
             <li
               key={p.id}
@@ -832,7 +832,7 @@ function QueuePanel({ state, canPick, onDraft, refetch }: { state: RookieRoomSta
                 if (drag !== null && drag !== i) void persist(moveItem(queue, drag, i));
                 setDrag(null);
               }}
-              className={cn("flex min-h-[64px] items-center gap-1.5 py-2 pl-3 pr-2 sm:pl-4", drag === i && "opacity-50")}
+              className={cn("flex min-h-[64px] items-center gap-1.5 py-2", drag === i && "opacity-50")}
             >
               <span className="w-5 shrink-0 cursor-grab text-center t-figure text-rank text-muted" title="Drag to reorder (desktop)">
                 {i + 1}
@@ -870,13 +870,13 @@ function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomSta
   return (
     <div className="space-y-4">
       {state.myTeamId && (
-        <Panel title="My Picks" subtitle={`${mine.length} made · ${upcoming.length} to go`} noPad>
+        <Panel variant="bar" title="My Picks" actions={<BarTotal label="Made" value={mine.length} second={{ label: "To Go", value: upcoming.length }} />}>
           {upcoming.length === 0 && mine.length === 0 ? (
-            <p className="border-t border-line px-4 py-4 text-footnote text-muted">You don&apos;t own a pick in this draft.</p>
+            <p className="py-4 text-footnote text-muted">You don&apos;t own a pick in this draft.</p>
           ) : (
-            <ul className="divide-y divide-line border-t border-line">
+            <ul className="divide-y divide-line">
               {mine.map((p) => (
-                <li key={p.pickId} className="flex min-h-14 items-center gap-3 px-4 py-2">
+                <li key={p.pickId} className="flex min-h-14 items-center gap-3 py-2">
                   {pickBox(roundPickLabel(p.round, p.pickInRound))}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-headline text-ink">{p.selection!.fullName}</span>
@@ -895,7 +895,7 @@ function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomSta
                 const orig = p.originalTeamId !== p.ownerTeamId ? teamsById.get(p.originalTeamId) : null;
                 const away = p.index - state.draft.currentIndex;
                 return (
-                  <li key={p.pickId} className="flex min-h-14 items-center gap-3 px-4 py-2">
+                  <li key={p.pickId} className="flex min-h-14 items-center gap-3 py-2">
                     {pickBox(roundPickLabel(p.round, p.pickInRound), away === 0 ? "live" : away < 0 ? "loss" : undefined)}
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate text-headline", away === 0 ? "text-live" : away < 0 ? "text-loss" : "text-ink")}>
@@ -914,15 +914,15 @@ function PicksPanel({ state, teamsById, upcoming, mine }: { state: RookieRoomSta
           )}
         </Panel>
       )}
-      <Panel title="Recent Picks" noPad actions={<MoreLink href={`/draft/results?id=${state.draft.id}`}>See All</MoreLink>}>
+      <Panel variant="bar" title="Recent Picks" actions={<MoreLink href={`/draft/results?id=${state.draft.id}`}>See All</MoreLink>}>
         {recent.length === 0 ? (
-          <p className="border-t border-line px-4 py-4 text-footnote text-muted">No picks yet.</p>
+          <p className="py-4 text-footnote text-muted">No picks yet.</p>
         ) : (
-          <ul className="divide-y divide-line border-t border-line">
+          <ul className="divide-y divide-line">
             {recent.map((p) => {
               const team = teamsById.get(p.ownerTeamId);
               return (
-                <li key={p.pickId} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+                <li key={p.pickId} className="flex min-h-[52px] items-center gap-3 py-2">
                   <span className="numeral w-9 shrink-0 text-headline text-ink">{roundPickLabel(p.round, p.pickInRound)}</span>
                   {team && <TeamLogo team={team} size={24} />}
                   <span className="min-w-0 flex-1">

@@ -1,6 +1,7 @@
 // Synced injury / news notes as UI text. The feed's comments credit an outlet (", A. Reporter of Some Site reports.")
 // and so name real reporters and outlets; the site shows the note without the credit (CLAUDE.md: no outlet names in
 // UI text). Pure, so the sync job and the notification lists share it (tests/news-text.test.ts).
+import { slotWord } from "@/lib/ui/words";
 
 /** A credit verb ("…, X of Y reports."). */
 const VERB = "(?:reports?|reported|relays|relayed|notes|noted|writes|wrote|tweets|tweeted|hears)";
@@ -76,10 +77,42 @@ export function stripOutletCredit(text: string | null | undefined): string {
     .trim();
 }
 
-/** A stored notification's body as shown: injury notes (from the news feed) lose their outlet credits. */
+/** A starter slot's code in a stored lineup warning ("W/R/T", "SFLEX", "DST") as its word; anything else stays. */
+function slotCodeWord(code: string): string | null {
+  if (/^(IR|TAXI|TX|BN|BENCH)$/i.test(code)) return null;
+  const w = slotWord(code);
+  return w !== code ? w : null;
+}
+
+/** A stored notification's body as shown: injury notes (from the news feed) lose their outlet credits; an older lineup
+ *  warning's slot code reads as its word ("Derrick Henry (W/R/T) is on a bye" → "(Flex)"). Stored rows stay as written. */
 export function notificationBodyText(type: string | null | undefined, body: string | null | undefined): string {
   if (!body) return "";
-  return type === "INJURY" ? stripOutletCredit(body) : body;
+  if (type === "INJURY") return stripOutletCredit(body);
+  if (type === "LINEUP_WARNING")
+    return body
+      .replace(/\(([A-Z][A-Z/]{0,9})\)/g, (m: string, code: string) => {
+        const w = slotCodeWord(code);
+        return w ? `(${w})` : m;
+      })
+      .replace(/\bYour ([A-Z][A-Z/]{0,9}) slot\b/g, (m: string, code: string) => {
+        const w = slotCodeWord(code);
+        return w ? `Your ${w} slot` : m;
+      });
+  return body;
+}
+
+/** A stored notification's title as shown: an older touchdown alert's typed caps ("🏈 TOUCHDOWN – …") in Title Case,
+ *  and an older lineup warning's slot code as its word ("empty W/R/T slot" → "empty Flex slot"). Stored rows stay. */
+export function notificationTitleText(type: string | null | undefined, title: string | null | undefined): string {
+  if (!title) return "";
+  let t = title.replace(/^([^A-Za-z]*)TOUCHDOWN\b/, "$1Touchdown");
+  if (type === "LINEUP_WARNING")
+    t = t.replace(/\bempty ([A-Z][A-Z/]{0,9}) slot\b/, (m: string, code: string) => {
+      const w = slotCodeWord(code);
+      return w ? `empty ${w} slot` : m;
+    });
+  return t;
 }
 
 // ───────── Story grouping (Research › News, I-091) ─────────

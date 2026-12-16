@@ -13,7 +13,7 @@
 //                     listed, dues and payouts
 import Link from "next/link";
 import { ArrowLeftRight, CalendarDays, Clock, Gavel, Hourglass, ListChecks, Newspaper, ShieldCheck, Trophy, Users, Wallet } from "lucide-react";
-import { Badge, EmptyRow, Meter, MoreLink, Note, PlayerHeadshot, SectionBar, SectionHeader, StatRow, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Badge, BarTotal, EmptyRow, Meter, MoreLink, Note, PlayerHeadshot, SectionBar, SectionHeader, StatRow, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill, fmtPoints } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
@@ -43,7 +43,20 @@ import type { HubChampions, HubDraft, HubInfo } from "@/lib/hub/load";
  * week's lineup state ("Week 14 lineup set", or "lineups locked" once every game has started).
  * `alerts`: the list (null: the lineup can't be set this week, e.g. a best-ball league or a team without a game).
  */
-export function HubLineupLine({ alerts, week, open, className }: { alerts: LineupAlert[] | null; week: number; open: boolean; className?: string }) {
+export function HubLineupLine({
+  alerts,
+  week,
+  open,
+  href = "/team",
+  className,
+}: {
+  alerts: LineupAlert[] | null;
+  week: number;
+  open: boolean;
+  /** the Roster at that week: /team, or /team?week=N+1 once this week is final (C2) */
+  href?: string;
+  className?: string;
+}) {
   if (!alerts) return null;
   const top = alerts[0];
   const wk = `Week ${week}`;
@@ -68,7 +81,7 @@ export function HubLineupLine({ alerts, week, open, className }: { alerts: Lineu
   }
   return (
     <Link
-      href="/team"
+      href={href}
       className={cn(
         "-mx-4 flex min-h-12 items-center gap-2.5 px-4 py-2 transition-colors duration-press active:bg-pressed active:duration-0 md:mx-0 md:px-0 [@media(hover:hover)]:hover:bg-sunken",
         className,
@@ -132,7 +145,7 @@ function KeyDateRow({ k, timezone, now }: { k: KeyDate; timezone: string; now: D
         {k.status === "live" ? (
           <span className="t-label block text-live">Now</span>
         ) : k.status === "upcoming" && k.at ? (
-          <span className={cn("block text-footnote", soon ? "font-bold text-brand-600 dark:text-brand-400" : "text-muted")} suppressHydrationWarning>
+          <span className={cn("block text-footnote", soon ? "font-bold text-warn" : "text-muted")} suppressHydrationWarning>
             {countdownLabel(k.at, now)}
           </span>
         ) : past ? (
@@ -301,7 +314,8 @@ function NewsRow({ n, timezone }: { n: NewsLite; timezone: string }) {
 export function HubMyNews({ data, timezone, className }: { data: NewsModule; timezone: string; className?: string }) {
   if (!data.hasTeam) return null;
   const startingHurt = data.injuries.filter((i) => i.starting).length;
-  const value = data.injuries.length ? `${data.injuries.length} injured${startingHurt ? ` · ${startingHurt} starting` : ""}` : "No injuries";
+  // a caps label + figure like every bar value (V11): "INJURED: 8 · STARTING: 3", "INJURED: 0" when nobody is hurt
+  const value = <BarTotal label="Injured" value={data.injuries.length} second={startingHurt ? { label: "Starting", value: startingHurt } : null} />;
   const rows = [...data.injuries.slice(0, 6).map((i) => <InjuryRow key={`i-${i.player.id}`} i={i} />), ...data.news.map((n) => <NewsRow key={`n-${n.id}`} n={n} timezone={timezone} />)];
   return (
     <section aria-label="My Players' News" className={className}>

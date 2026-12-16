@@ -122,7 +122,13 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
             title: `Committed against the cap: ${fmtMoney(contractsNow)} in contracts + ${fmtMoney(cap.deadMoney)} dead money (${fmtMoney(cap.totalSalary)} total salary)`,
           },
           next
-            ? { label: String(next.season), value: fmtMoney(next.contracts + next.dead), sub: `of ${fmtMoney(next.cap)}`, title: `${next.season} commitments (contracts + dead money)` }
+            ? {
+                label: String(next.season),
+                value: fmtMoney(next.contracts + next.dead),
+                // the cap is stated once, under Room: a next season on the same cap shows its space instead (FF-16)
+                sub: next.cap === cap.cap ? `${fmtMoney(next.cap - next.contracts - next.dead)} space` : `of ${fmtMoney(next.cap)}`,
+                title: `${next.season} commitments (contracts + dead money) against a ${fmtMoney(next.cap)} cap`,
+              }
             : { label: "Dead", value: fmtMoney(cap.deadMoney), sub: `${data.deadCap.length} players`, tone: cap.deadMoney > 0 ? "bad" : undefined },
           {
             label: "Expiring",
@@ -361,7 +367,8 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
             </div>
           </SectionBar>
 
-          <Collapsible variant="bar" summary="Contract Rules" meta={contractsOn ? `${settings.contracts.minYears}–${settings.contracts.maxYears} yrs` : "Off"} bodyClassName="pt-0">
+          {/* no bar value: its first row (Contracts) says the length (FF-16) */}
+          <Collapsible variant="bar" summary="Contract Rules" bodyClassName="pt-0">
             <div>
               <Collapsible summary="Contracts" meta={contractsOn ? `${settings.contracts.minYears}–${settings.contracts.maxYears} yrs` : "Off"} className="border-b border-line">
                 <div>

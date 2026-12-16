@@ -113,11 +113,15 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}$${Math.abs(Ma
  * to spend this season (the season budget, money moved by trades, allowances and commissioner changes); trade and other
  * changes (allowances, commissioner) follow when they aren't zero.
  */
-export function budgetSpentLine(r: { budget: number; spent: number; tradeIn: number; tradeOut: number; adjustments: number; unknown?: boolean }): string {
+export function budgetSpentLine(
+  r: { budget: number; spent: number; tradeIn: number; tradeOut: number; adjustments: number; unknown?: boolean },
+  /** the league's season budget, already on screen: "of $X" only when this team's total differs from it (V12) */
+  leagueBudget?: number,
+): string {
   if (r.unknown) return "Budget not known yet";
   const trade = r.tradeIn - r.tradeOut;
   const total = r.budget + trade + r.adjustments;
-  const parts = [`${money(r.spent)} spent of ${money(total)}`];
+  const parts = [total === leagueBudget ? `${money(r.spent)} spent` : `${money(r.spent)} spent of ${money(total)}`];
   if (trade) parts.push(`${signed(trade)} by trade`);
   if (r.adjustments) parts.push(`${signed(r.adjustments)} adjusted`);
   return parts.join(" · ");

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Alert, Badge, ListRow, PageHeader, Panel, type BadgeTone } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, ListRow, PageHeader, Panel, type BadgeTone } from "@/components/ui/core";
 import { BundleUpload, OwnerSignupLink } from "@/components/import/import-tools";
 import { CommishNav } from "@/components/commissioner/commish-nav";
 import { PAGE_TITLES } from "@/components/layout/nav-config";
@@ -49,7 +49,7 @@ export default async function ImportPage() {
 
       <div className="space-y-8">
         {here && (
-          <Panel variant="bar" title="This League Was Imported" actions={here.importedAt ? fmtDateTime(here.importedAt, tz, { dateOnly: true }) : undefined}>
+          <Panel variant="bar" title="This League Was Imported" actions={here.importedAt ? <BarTotal label="On" value={fmtDateTime(here.importedAt, tz, { dateOnly: true })} /> : undefined}>
             <ul className="divide-y divide-line">
               <ListRow className="px-0" href="/commissioner/import/accuracy" title="Accuracy Report" subtitle="Standings, rosters and picks against the league file" chevron />
               <ListRow className="px-0" href="/commissioner/import/accuracy#invites" title="Invite Links" subtitle="One link per team" chevron />

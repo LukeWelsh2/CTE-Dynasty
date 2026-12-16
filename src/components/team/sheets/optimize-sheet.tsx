@@ -14,7 +14,7 @@ import { cantPlay } from "@/lib/team/lineup-alert";
 import { changedSlotCount, slotId, starterSet, sumStarters, type Assignment } from "@/lib/team/lineup-model";
 import type { LineupEditorData, RosterRow } from "@/lib/team/types";
 import type { LockGroup } from "@/lib/team/week-sheet";
-import { slotWord } from "@/lib/ui/words";
+import { slotName } from "@/lib/ui/words";
 import { cn, fmtPct } from "@/lib/utils";
 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
@@ -65,7 +65,7 @@ export function optimizeChanges(shown: Assignment, optimal: Assignment, data: Li
     if (!inId || inId === outId) continue;
     const shuffle = starters.has(inId);
     const left = shuffle ? null : leaver(id);
-    out.push({ slot: id, slotKey: s.key, slotLabel: slotWord(s.key), inId, outId, shuffle, gain: shuffle ? 0 : proj(inId) - (left ? proj(left) : 0), leftId: left });
+    out.push({ slot: id, slotKey: s.key, slotLabel: slotName(s), inId, outId, shuffle, gain: shuffle ? 0 : proj(inId) - (left ? proj(left) : 0), leftId: left });
   }
   return out.sort((a, b) => b.gain - a.gain);
 }
@@ -103,7 +103,8 @@ export function SwapRow({ row, action, href, className }: { row: SwapRowData; ac
         ) : (
           <span className="block truncate text-headline text-ink">{row.title}</span>
         )}
-        <span className="block truncate text-footnote text-muted">{row.sub}</span>
+        {/* two lines before it clips, so the slot at the end ("… at Superflex") stays in view (FF-03) */}
+        <span className="line-clamp-2 text-footnote text-muted">{row.sub}</span>
       </span>
       {(g !== null || row.win !== null) && (
         <span className="shrink-0 text-right">

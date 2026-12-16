@@ -8,7 +8,7 @@ import type { Metadata } from "next";
 import { DepthList, DepthTable } from "@/components/research/depth-table";
 import { ListCount, MetaLine, NoMatchRow, ResearchBar, ResearchBody } from "@/components/research/bits";
 import { LoadFailed } from "@/components/research/load-failed";
-import { SegmentedLinks } from "@/components/ui/core";
+import { SegmentedLinks, YouTag } from "@/components/ui/core";
 import { getLeagueContext } from "@/lib/league";
 import { loadDepthCharts } from "@/lib/players/depth-charts";
 import { fmtDateTime } from "@/lib/players/format";
@@ -63,7 +63,7 @@ export default async function ResearchDepthChartsPage({ searchParams }: { search
           <>
             <p>
               Each team&apos;s order from Sleeper&apos;s player feed{data?.updatedAt ? `, synced ${fmtDateTime(data.updatedAt, tz)}` : ""}
-              {stale ? " — over a week ago, so recent changes may be missing" : ""}. <b className="text-ink">YOU</b> marks your players, a team code another team&apos;s,{" "}
+              {stale ? " — over a week ago, so recent changes may be missing" : ""}. <YouTag className="ml-0" /> marks your players, a team code another team&apos;s,{" "}
               <b className="text-ink">FA</b> a free agent you can add, <b className="text-ink">Waivers</b> a dropped player you can claim until he clears,{" "}
               <b className="text-ink">Locked</b> a free agent whose game has started (a claim that runs with waivers).
             </p>

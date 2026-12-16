@@ -17,7 +17,7 @@ const LINE = "group/gl block min-w-0 truncate text-footnote text-muted";
 
 export function GameLineText({ r, className }: { r: RosterRow; className?: string }) {
   const g = r.game;
-  if (r.rosterStatus === "GONE") return <span className={cn("truncate text-footnote italic text-muted", className)}>No longer on the roster</span>;
+  if (r.rosterStatus === "GONE") return <span className={cn("truncate text-footnote text-muted", className)}>No longer on the roster</span>;
   if (g.state === "bye") return <span className={cn("truncate text-footnote font-bold text-muted", className)}>{g.status === "Free agent" ? "Free agent" : "Bye"}</span>;
   if (g.state === "pre") {
     // "Sun 1:00 PM": the meridiem drops first on a narrow row ("Sun 1:00")

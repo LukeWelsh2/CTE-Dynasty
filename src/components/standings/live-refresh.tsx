@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 
 export function LiveRefresh({ leagueId, scoreTicks = false, throttleMs = 15_000 }: { leagueId: string; scoreTicks?: boolean; throttleMs?: number }) {
   const router = useRouter();
@@ -20,7 +21,7 @@ export function LiveRefresh({ leagueId, scoreTicks = false, throttleMs = 15_000 
     timer.current = setTimeout(() => {
       timer.current = null;
       last.current = Date.now();
-      router.refresh();
+      requestRefresh(router);
     }, wait);
   });
   return null;

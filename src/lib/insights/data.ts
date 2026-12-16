@@ -12,7 +12,7 @@ import { expandSlots, type LeagueSettings } from "@/lib/settings/schema";
 import { normalizePosition } from "@/lib/settings/stat-catalog";
 import { byeWeeksByTeam, POSITION_ORDER } from "@/lib/team/format";
 import { alignToCurrent, changedSlotCount, isUnavailableStatus, keepCurrentWhereEmpty, slotId, toAssignment, toList, type Assignment, type LineupAssignmentLite } from "@/lib/team/lineup-model";
-import { slotWord } from "@/lib/ui/words";
+import { slotName } from "@/lib/ui/words";
 import { canStartStatus, lineupWeekState, lockClock } from "@/lib/team/roster-rules";
 import {
   ageByPosition,
@@ -162,6 +162,7 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
   const { league, settings, season } = ctx;
   const slots = expandSlots(settings);
   const slotKeyOf = new Map(slots.map((s) => [slotId(s.key, s.index), s.key]));
+  const slotDefOf = new Map(slots.map((s) => [slotId(s.key, s.index), s]));
   const games = await weekGamesByTeam(season, week);
   const lastWeek = lastFantasyWeek(settings);
   const [score, matchup, leagueSpots, teams, dvp, byes] = await Promise.all([
@@ -262,7 +263,7 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
     return {
       kind,
       slotKey: s.key,
-      slotLabel: slotWord(s.key),
+      slotLabel: slotName(s),
       player: p ? withProj(p.id) : null,
       bench: bench && fixLineup ? { ...withProj(bench.b.playerId), lineup: toList(fixLineup, slots) } : null,
       freeAgent: fa ? { ...brief(fa.player), projected: round2(fa.proj) } : null,
@@ -281,7 +282,7 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
       const of = dvp?.teamCount[pos] ?? 0;
       return {
         slotKey: s.slot,
-        slotLabel: slotWord(s.slot),
+        slotLabel: slotName({ key: s.slot, label: s.label }),
         player: brief(p),
         opponent: oppAbbr,
         home: !!game && game.homeTeam === p.team,
@@ -391,7 +392,7 @@ export async function loadInsights(ctx: LeagueContext, teamId: string, week: num
         in: withProj(sw.inId),
         out: sw.outId ? withProj(sw.outId) : null,
         slotKey: slotKeyOf.get(sw.slot) ?? sw.slot.split("#")[0]!,
-        slotLabel: slotWord(slotKeyOf.get(sw.slot) ?? sw.slot.split("#")[0]!),
+        slotLabel: slotName(slotDefOf.get(sw.slot) ?? { key: sw.slot.split("#")[0]! }),
         gain: sw.gain,
         winAfter: wp(sw.totals),
         lineup: toList(sw.lineup, slots),

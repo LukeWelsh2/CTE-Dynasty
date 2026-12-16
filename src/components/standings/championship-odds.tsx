@@ -15,7 +15,7 @@
  */
 import Link from "next/link";
 import { TeamLogo, TeamName } from "@/components/ui/core";
-import { SectionBar, YouTag } from "@/components/ui/fantasy";
+import { BarTotal, SectionBar, YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { formatOdds, ODDS_STYLE, oddsLabel, oddsMove, oddsWords, pctText, type OddsStyle } from "@/lib/playoffs/odds-format";
 import type { BracketGameView, BracketSide, PlayoffsView } from "@/lib/playoffs/view";
@@ -286,7 +286,7 @@ export function ChampionshipOdds({
       </ul>
       {out.length > 0 && (
         <div className="mt-4">
-          <SectionBar title="Eliminated" value={`${out.length} ${out.length === 1 ? "team" : "teams"}`} sticky={false} as="h3">
+          <SectionBar title="Eliminated" value={<BarTotal label="Teams" value={out.length} />} sticky={false} as="h3">
             <ul className={LIST}>
               {out.map((r) => (
                 <OddsRowView key={r.team.id} r={r} style={style} compareWhen={compareWhen} />
@@ -338,7 +338,7 @@ export interface LastPlaceRow {
 export function LastPlaceOdds({ rows, trophyName, info, asOf }: { rows: LastPlaceRow[]; trophyName: string | null; info: React.ReactNode; asOf?: React.ReactNode }) {
   if (!rows.length) return null;
   return (
-    <SectionBar id="last-place" title="Last Place Odds" value={asOf ?? trophyName ?? undefined} info={info} infoTitle="About Last Place">
+    <SectionBar id="last-place" title="Last Place Odds" value={asOf ?? (trophyName ? <BarTotal label="Trophy" value={trophyName} /> : undefined)} info={info} infoTitle="About Last Place">
       <ul className={LIST}>
         {rows.map((r) => {
           const v = r.decided ? (r.last ? "Last" : "—") : pctText(r.p);

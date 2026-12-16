@@ -112,7 +112,7 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
                     label={high.label}
                     value={
                       <>
-                        {high.value} <span className="font-voice text-label font-medium uppercase text-muted">{high.abbrev}</span>
+                        {high.value} <span className="t-label text-muted">{high.abbrev}</span>
                       </>
                     }
                   />

@@ -8,8 +8,10 @@
 // Number columns per width tier (I-057, I-062; viewColumns in @/lib/team/format): below md each row labels its own two
 // columns, PROJ fixed on the right and the left one following the row's own game (OPRK before its kickoff, PTS after).
 // From md one caption row per section labels the columns: 4 at md, 6 at lg, every column at xl (the View sheet still
-// picks Stats or Contracts at md and lg, so every column stays reachable); from lg the columns follow a 240px name
-// column instead of the row's far end. Matchup › a team (chrome="rows") sits in a narrower column: md and lg sets only.
+// picks Stats or Contracts at md and lg, so every column stays reachable). At md the columns follow a 240px name column
+// instead of the row's far end; from lg, where the rows end in their controls, the name takes the free width and the
+// columns sit against the controls (RosterRow `statsAfterName`; the empty-spot rows share its classes,
+// STATS_AFTER_NAME). Matchup › a team (chrome="rows") sits in a narrower column: md and lg sets only.
 //
 // Moves: tap a slot pill → the Move sheet (swap, bench, IR, taxi, activate, promote, drop); an empty spot → the Fill
 // sheet; from lg the ⋯ actions menu, and from xl (Roster page) the per-row "Move to" select.
@@ -40,10 +42,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BarCount, Button, EmptyRow, KeyChips, Note, StickyActionBar } from "@/components/ui/core";
-import { BarTotal, RosterCaptionRow, RosterRow as RosterRowView, RosterStat, SectionBar, SlotPill } from "@/components/ui/fantasy";
+import { BarTotal, RosterCaptionRow, RosterRow as RosterRowView, RosterStat, SectionBar, SlotPill, STATS_AFTER_NAME, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { PlayerCardModal } from "@/components/players/player-card";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
 import { saveLineupAction } from "@/lib/team/actions";
 import { availableViews, barTotals, positionRank, viewColumns, weekPhase, type BarPairValue, type RosterCol, type RosterView, type WeekPhase, type WinContext } from "@/lib/team/format";
@@ -84,7 +87,7 @@ import {
 } from "@/lib/team/save-mode";
 import type { LineupEditorData, RosterRow } from "@/lib/team/types";
 import { gamesByTeam, lockAtFor, lockFootnote, lockGroups } from "@/lib/team/week-sheet";
-import { slotWord } from "@/lib/ui/words";
+import { slotName, slotWord } from "@/lib/ui/words";
 import { cn, fmtMoney } from "@/lib/utils";
 import { ContractBadges } from "./bits";
 import { LineupAlertCard } from "./lineup-alert";
@@ -117,6 +120,17 @@ export interface LineupEditorProps {
   capChips?: { roomNow: number; nextSeason: number | null } | null;
   /** the Optimize sheet's win chances: the opponent's projection and every player's spread (null: no opponent) */
   win?: WinContext | null;
+}
+
+
+/** The codes the slot pill knows (positions, Flex, Superflex, IDP, the reserve groups); any other key is a league's own. */
+const KNOWN_PILL_CODES = new Set(["QB", "RB", "WR", "TE", "K", "DEF", "FLEX", "SF", "IDP", "DL", "LB", "DB", "BN", "IR", "TAXI"]);
+
+/** An empty spot's pill: a league's own slot (an unknown key) shows its short label when it fits the 36px pill (C3). */
+function pillLabel(s: SlotDef): string | undefined {
+  const k = slotKey(s.key);
+  const label = s.label?.trim();
+  return !KNOWN_PILL_CODES.has(k) && k === s.key.toUpperCase() && label && label.length <= 4 ? label : undefined;
 }
 
 export function LineupEditor(props: LineupEditorProps) {
@@ -333,7 +347,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     refreshTimer.current = setTimeout(() => {
       refreshTimer.current = null;
       lastRefresh.current = Date.now();
-      router.refresh();
+      requestRefresh(router);
     }, wait);
   }, [router]);
   useEffect(() => () => void (refreshTimer.current && clearTimeout(refreshTimer.current)), []);
@@ -447,7 +461,8 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     const t = moveTargets(shown, slots, players, r.playerId);
     const from = slotOf(shown, r.playerId);
     const rest = r.rosterStatus === "TAXI" ? "Taxi Squad" : "Bench";
-    const fromLabel = from ? slotWord(slots.find((s) => slotId(s.key, s.index) === from)?.key ?? from) : rest;
+    const fromDefOf = from ? slots.find((s) => slotId(s.key, s.index) === from) : undefined;
+    const fromLabel = from ? (fromDefOf ? slotName(fromDefOf) : slotWord(from)) : rest;
     const list: { value: string; label: string; disabled?: boolean }[] = [{ value: from ?? "BN", label: fromLabel }];
     if (from) {
       const ok = benchAllowed(shown, from, slots, players, { roster: { allowEmptyStarterSlots: data.allowEmptyStarterSlots } });
@@ -459,7 +474,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
       const occ = shown[id] ? byId.get(shown[id]!) : undefined;
       const fromDef = from ? slots.find((d) => slotId(d.key, d.index) === from) : undefined;
       const swaps = !from || (occ && fromDef && slotAccepts(fromDef, occ.pos));
-      list.push({ value: id, label: `→ ${slotWord(s.key)}${occ ? (swaps ? ` (swap ${occ.short})` : ` (${occ.short} to bench)`) : " (empty)"}` });
+      list.push({ value: id, label: `→ ${slotName(s)}${occ ? (swaps ? ` (swap ${occ.short})` : ` (${occ.short} to bench)`) : " (empty)"}` });
     }
     return { from: from ?? "BN", list };
   };
@@ -471,7 +486,8 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
       toast(rule.reason);
       return;
     }
-    const label = v === "BN" ? "the bench" : slotWord(slots.find((s) => slotId(s.key, s.index) === v)?.key ?? v);
+    const toDef = v === "BN" ? undefined : slots.find((s) => slotId(s.key, s.index) === v);
+    const label = v === "BN" ? "the bench" : toDef ? slotName(toDef) : slotWord(v);
     move(next, `${r.short} moved to ${label}`);
   };
 
@@ -588,16 +604,16 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     const inner = (
       <>
         <span className="-mx-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center">
-          <SlotPill slot={s.key} />
+          <SlotPill slot={s.key} label={pillLabel(s)} />
         </span>
         <span className="relative block h-12 w-14 shrink-0" aria-hidden>
           <span className="absolute left-[5px] top-[1px] h-[46px] w-[46px] rounded-full border-[1.5px] border-dashed border-line" />
         </span>
-        <span className="min-w-0 flex-1 lg:min-w-[220px] lg:flex-[0_1_240px]">
+        <span className={cn("min-w-0 flex-1", STATS_AFTER_NAME.name)}>
           <span className="block text-headline text-muted">Empty</span>
           <span className={cn("block truncate text-footnote", canFill ? "text-accent" : "text-muted")}>{line}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 lg:mr-auto" aria-hidden>
+        <span className={cn("flex shrink-0 items-center gap-1", STATS_AFTER_NAME.stats)} aria-hidden>
           <span className="flex gap-1 md:hidden">{viewColumns(view, "pre", opts).map((c) => blank(c))}</span>
           {tiers.map((t) => (
             <span key={t.tier} className={cn("hidden gap-1", t.show)}>
@@ -622,7 +638,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
         type="button"
         onClick={() => setSheet({ kind: "fill", slot: id })}
         aria-haspopup="dialog"
-        aria-label={`Fill the empty ${slotWord(s.key)} spot`}
+        aria-label={`Fill the empty ${slotName(s)} spot`}
         className="flex min-h-16 w-full items-center gap-2 border-b border-line py-1.5 text-left last:border-b-0 active:bg-pressed-fill"
       >
         {inner}
@@ -814,7 +830,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
                     return (
                       <li key={d.playerId} className="flex min-h-14 items-center gap-3 border-b border-line py-2 last:border-b-0">
                         <span className="min-w-0 flex-1">
-                          <Link href={`/players/${d.playerId}`} className="block truncate text-headline text-ink hover:underline">
+                          <Link href={`/players/${d.playerId}`} prefetch={false} className="block truncate text-headline text-ink hover:underline">
                             {d.name}
                           </Link>
                           <span className="block truncate text-footnote text-muted">

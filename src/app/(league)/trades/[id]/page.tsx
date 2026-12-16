@@ -356,7 +356,7 @@ export default async function TradeDetailPage({ params }: { params: Promise<{ id
 
           {trade.message && (
             <GreyBox title="Message" icon={<Icon name="chatBubble" size={20} />}>
-              <p className="italic [text-wrap:pretty]">“{trade.message}”</p>
+              <p className="[text-wrap:pretty]">“{trade.message}”</p>
             </GreyBox>
           )}
 

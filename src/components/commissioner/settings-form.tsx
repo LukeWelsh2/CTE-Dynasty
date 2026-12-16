@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Alert, Badge, Collapsible, InfoButton } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Collapsible, InfoButton } from "@/components/ui/core";
 import type { LeagueSettings, RosterSlotDef } from "@/lib/settings/schema";
 import { canonical, describeChange, groupChanges, settingsChanges, slotsStructureChanged } from "@/lib/commissioner/settings-logic";
 import { SECTION_BY_KEY, fieldEnabled, formatFieldValue, getAt, setAt, type EditableSection, type FieldDef, type GroupMeta } from "@/lib/commissioner/settings-meta";
@@ -174,7 +174,7 @@ export function SettingsSectionForm({
     );
     const showHead = !only || changed || f.help || f.notEnforced;
     return (
-      <div key={`${groupId}-${f.path}`} className={cn("min-w-0", wide && "sm:col-span-2", !fieldEnabled(f, value) && "opacity-60")}>
+      <div key={`${groupId}-${f.path}`} className={cn("min-w-0", wide && "sm:col-span-2", !fieldEnabled(f, value) && "opacity-dim")}>
         {showHead ? head : <label htmlFor={id} className="sr-only">{f.label}</label>}
         <div className={cn(f.kind === "number" && "w-[10rem] max-w-full", f.kind === "toggle" && "flex min-h-11 items-center")}>
           <FieldControl field={f} value={getAt(value, f.path)} onChange={(v) => setValue((cur: unknown) => setAt(cur, f.path, v))} disabled={!enabled} lookups={lookups} id={id} inline={f.kind === "number" ? true : undefined} />
@@ -212,9 +212,9 @@ export function SettingsSectionForm({
           const issuesHere = g.fields.filter((f) => errorFor.map.has(f.path)).length;
           const changedHere = g.fields.filter((f) => changedFields.has(f.path)).length;
           const summary = issuesHere ? (
-            <span className="font-semibold text-loss">{issuesHere === 1 ? "1 Issue" : `${issuesHere} Issues`}</span>
+            <BarTotal label={issuesHere === 1 ? "Issue" : "Issues"} value={<span className="text-loss">{issuesHere}</span>} />
           ) : changedHere ? (
-            <span className="font-semibold text-accent">{`${changedHere} Unsaved`}</span>
+            <BarTotal label="Unsaved" value={<span className="text-warn">{changedHere}</span>} />
           ) : (
             groupSummary(g, value, summaryLookups)
           );

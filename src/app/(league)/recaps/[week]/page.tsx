@@ -89,7 +89,7 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
     const playoffWeek = week >= settings.playoffs.startWeek && week <= lastFantasyWeek(settings) && season === ctx.season;
     return (
       <PageFrame width="reading">
-        <PageHeader title={`Week ${week} Recap`} kicker={season !== ctx.season ? `${season} Season` : undefined} />
+        <PageHeader title={`Week ${week} Recap`} kicker={`${season} Season`} />
         {view.state === "NOT_FINAL" ? (
           <EmptyState title={view.started ? `Week ${week} Is Still Being Played` : `Week ${week} Hasn't Kicked Off`} icon={<Icon name="clock" size={32} />}>
             The recap is written once every Week {week} matchup is final{n.weeklyRecapEnabled ? `, and emailed to the league ${schedule}` : ""}.
@@ -145,7 +145,7 @@ export default async function RecapWeekPage({ params, searchParams }: { params: 
 
   return (
     <PageFrame width="reading">
-      <PageHeader title={`Week ${week} Recap`} kicker={season !== ctx.season ? `${season} Season` : undefined} />
+      <PageHeader title={`Week ${week} Recap`} kicker={`${season} Season`} />
       <RecapHeadline c={c} meta={meta} />
       {/* the team codes and the median sit on the figures' sub-lines (the full names in each title) */}
       <SummaryStrip

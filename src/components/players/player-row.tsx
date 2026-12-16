@@ -25,8 +25,9 @@
 //   <PlayerGameLine game={PlayerRowData["game"]} oprkTone? />   "vs DAL Sun 1:00 PM" (opponent tinted easy/hard),
 //                                    "● Q3 8:17 · 21–17 vs NO" live, "W 27–24 vs DEN · Final", "Bye", "Free agent"
 //   <RankLead rank={n | null} />     a list's rank in the lead column ("–" when unranked)
-//   rowCols(row, keys?)              the number columns from PlayerRowData: "auto" (default) = PROJ · OPRK before his
-//                                    game, PTS · PROJ once it has kicked off; or explicit keys ["proj", "oprk", "pts"]
+//   rowCols(row, keys?)              the number columns from PlayerRowData: "auto" (default) = OPRK · PROJ before his
+//                                    game, PTS · PROJ once it has kicked off (PROJ rightmost, as on the Roster); or
+//                                    explicit keys ["proj", "oprk", "pts"]
 //   <PlayerDataRow row={PlayerRowData} lead?="acquire"|"owner"|"rank"|"none" rank? cols? line3? action? … />
 //                                    PlayerRow wired from one PlayerRowData (search.ts playerRowsFor / the search API):
 //                                    "acquire" (default) = YOU / the team code / our blue ⊕ (+ a claim's date), and line
@@ -196,12 +197,13 @@ export function RankLead({ rank, className }: { rank: number | null | undefined;
 export type PlayerRowColKey = "proj" | "oprk" | "pts";
 
 /**
- * The number columns for a PlayerRowData row. "auto": PROJ · OPRK before his game (OPRK green when the matchup is
- * easy, red when hard; "–" on a bye), PTS · PROJ once it has kicked off.
+ * The number columns for a PlayerRowData row. "auto": OPRK · PROJ before his game (OPRK green when the matchup is
+ * easy, red when hard; "–" on a bye), PTS · PROJ once it has kicked off — PROJ always the rightmost figure, as on the
+ * Roster rows (viewColumns in @/lib/team/format; V5).
  */
 export function rowCols(row: PlayerRowData, keys: PlayerRowColKey[] | "auto" = "auto"): PlayerRowCol[] {
   const started = row.game.state === "in" || row.game.state === "post";
-  const list: PlayerRowColKey[] = keys === "auto" ? (started ? ["pts", "proj"] : ["proj", "oprk"]) : keys;
+  const list: PlayerRowColKey[] = keys === "auto" ? (started ? ["pts", "proj"] : ["oprk", "proj"]) : keys;
   return list.slice(0, 2).map((k): PlayerRowCol => {
     if (k === "proj") return { label: "Proj", value: row.proj == null ? "–" : row.proj.toFixed(1), tone: row.proj == null ? "muted" : undefined, title: "This week's projection" };
     if (k === "pts") return { label: "Pts", value: row.pts == null ? "–" : fmtPoints(row.pts), tone: row.pts == null ? "muted" : undefined, title: "This week's points" };

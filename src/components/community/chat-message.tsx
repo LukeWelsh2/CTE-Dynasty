@@ -124,7 +124,7 @@ function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (body
           type="button"
           onClick={() => void save()}
           disabled={saving || !value.trim()}
-          className="inline-flex min-h-10 items-center rounded-control bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700 disabled:opacity-50 sm:min-h-8 sm:px-3"
+          className="inline-flex min-h-10 items-center rounded-control bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700 disabled:opacity-dim sm:min-h-8 sm:px-3"
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -256,7 +256,7 @@ function MessageRowInner({
             {isUser && author?.team && (
               <Link
                 href={`/teams/${author.team.id}`}
-                className="t-label relative inline-flex shrink-0 items-center gap-1 self-center text-muted after:absolute after:-inset-x-1.5 after:-top-2.5 after:bottom-0 after:content-[''] hover:text-ink"
+                className="t-label relative inline-flex shrink-0 items-center gap-1 self-center text-muted after:absolute after:-inset-x-1.5 after:-top-3.5 after:bottom-0 after:content-[''] hover:text-ink"
                 title={author.team.name}
               >
                 <i aria-hidden className="h-3.5 w-[3px] flex-none rounded-2xs" style={{ background: teamMonogramFill(author.team.primaryColor) }} />
@@ -287,7 +287,7 @@ function MessageRowInner({
         )}
 
         {deleted ? (
-          <p className="text-post italic text-muted">This message was deleted.</p>
+          <p className="text-post text-muted">This message was deleted.</p>
         ) : editing ? (
           <EditBox initial={msg.body} onSave={(b) => actions.onEditSave(msg, b)} onCancel={() => setEditing(null)} />
         ) : isUser ? (
@@ -488,7 +488,7 @@ function ToolButton({ label, onClick, children, danger }: { label: string; onCli
       title={label}
       aria-label={label}
       onClick={onClick}
-      className={cn("flex h-8 w-8 items-center justify-center rounded-[6px] text-muted hover:bg-sunken", danger ? "hover:text-loss" : "hover:text-ink")}
+      className={cn("flex h-8 w-8 items-center justify-center rounded-chip text-muted hover:bg-sunken", danger ? "hover:text-loss" : "hover:text-ink")}
     >
       {children}
     </button>

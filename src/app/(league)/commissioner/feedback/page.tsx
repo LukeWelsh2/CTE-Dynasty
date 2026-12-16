@@ -6,7 +6,7 @@
 import { ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Avatar, Badge, Chip, InfoButton, PageHeader, Panel } from "@/components/ui/core";
+import { Avatar, Badge, BarTotal, Chip, InfoButton, PageHeader, Panel } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { FeedbackStatusForm } from "@/components/commissioner/feedback-tools";
 import { CommishNav } from "@/components/commissioner/commish-nav";
@@ -80,10 +80,11 @@ export default async function FeedbackInboxPage({ searchParams }: { searchParams
       <Panel
         variant="bar"
         title={`${FILTER_TITLE[filter]} Reports`}
-        actions={rows.length ? (rows.length === LIMIT ? `Latest ${LIMIT}` : "Newest First") : undefined}
+        actions={rows.length ? (rows.length === LIMIT ? <BarTotal label="Latest" value={LIMIT} /> : <BarTotal label="Reports" value={rows.length} />) : undefined}
         info={
           <>
             <p>Members send these with Send Feedback (account menu, phone menu, and the test-site banner). Each report keeps the page it was sent from, the screen size, device, theme and time zone, plus an optional screenshot.</p>
+            <p>Newest first{rows.length === LIMIT ? `; the latest ${LIMIT} show` : ""}.</p>
             <p>
               <b>Statuses.</b> New → Planned → Fixed or Won&apos;t Fix. Marking a report Fixed sends its sender an alert (with your note) that links back to the page they reported. Every status change is written to the action log.
             </p>

@@ -111,6 +111,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         : `${status === "ADOPTED" ? "Adopted" : status === "REJECTED" ? "Rejected" : status === "TABLED" ? "Tabled" : "Withdrawn"}${p.resolvedAt ? ` ${fmtDateTime(p.resolvedAt, tz, { withYear: true })}` : ""} · votes are final`;
 
   const resolvedWord = status === "ADOPTED" ? "Adopted" : status === "REJECTED" ? "Rejected" : status === "TABLED" ? "Tabled" : "Withdrawn";
+  // the page kicker: where the suggestion stands, in a few words (S2)
+  const kicker =
+    status === "VOTING" ? (open || !p.votingEndsAt ? "League Vote Open" : "Vote Closed · Awaiting Decision") : status === "OPEN" ? "In Discussion" : resolvedWord;
   const showWorkflow = allowed.length > 0 || canDelete || (ctx.isCommish && status === "ADOPTED" && !!patch && !applied);
 
   return (
@@ -119,7 +122,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
       <MoreLink href="/rules/suggestions" className="mb-2 max-md:hidden">
         All Suggestions
       </MoreLink>
-      <PageHeader title="Rule Suggestion" shortTitle="Suggestion" />
+      <PageHeader kicker={kicker} title="Rule Suggestion" shortTitle="Suggestion" />
       {/* the proposal comes first (OQ6): its own title, state, author, then the case for it */}
       <header className="mb-6">
         <h2 className="text-title-2 text-ink [text-wrap:pretty] md:text-large-title">{p.title}</h2>
@@ -263,7 +266,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               </div>
             )}
             {status === "VOTING" && p.votingEndsAt && open && (
-              <p className="mt-2 flex items-center gap-1.5 text-footnote font-bold text-brand-600 dark:text-brand-400">
+              <p className="mt-2 flex items-center gap-1.5 text-footnote font-bold text-warn">
                 <Icon name="clock" size={14} /> Closes {fmtDateTime(p.votingEndsAt, tz)}
               </p>
             )}
@@ -389,7 +392,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                           </Link>
                           {mine && <YouTag className="ml-0" />}
                           {u.team && <span className="text-muted">{u.team.name}</span>}
-                          {c.userId === p.authorId && <span className="t-label text-brand-600 dark:text-brand-400">Author</span>}
+                          {c.userId === p.authorId && <span className="t-label text-ink">Author</span>}
                           {u.commish && <span className="t-label text-muted">Commish</span>}
                           <span className="text-muted" title={fmtDateTime(c.createdAt, tz, { withYear: true })}>
                             {timeAgo(c.createdAt, tz)}

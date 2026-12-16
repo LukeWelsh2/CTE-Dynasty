@@ -14,7 +14,7 @@ import type { StandingRow } from "@/lib/standings";
 import type { StandingsView } from "@/lib/playoffs/view";
 import { MARKER_INFO, type Marker } from "@/lib/sim/clinch";
 import { pctText } from "@/lib/playoffs/odds-format";
-import { SectionBar } from "@/components/ui/fantasy";
+import { BarTotal, SectionBar } from "@/components/ui/fantasy";
 import { TeamLogo, TeamName } from "@/components/ui/core";
 import { cn, fmtPts, record } from "@/lib/utils";
 import { divisionsByConference } from "@/lib/conferences";
@@ -369,7 +369,7 @@ export function DivisionTables({ view, settings, myTeamId }: TableProps) {
         return (
           <Fragment key={k || "none"}>
             {heading && <h3 className="pt-1 eyebrow">{heading}</h3>}
-            <SectionBar title={title} value={`${rows.length} teams`} sticky={false} as="h3">
+            <SectionBar title={title} value={<BarTotal label="Teams" value={rows.length} />} sticky={false} as="h3">
               <TableBox>
                 <table className="tbl min-w-[720px] [&_td]:whitespace-nowrap">
                   <thead>

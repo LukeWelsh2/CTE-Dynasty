@@ -371,7 +371,10 @@ export function OverviewTab({
             <ChevronRight size={12} className="shrink-0 text-muted" />
           </Link>
         </div>
-        <p className="mt-2 text-footnote text-muted">League scoring: {data.scoringNote}</p>
+        {/* the caveat the old "How These Numbers Work" panel carried stays with the scoring line (FF-10) */}
+        <p className="mt-2 text-footnote text-muted">
+          League scoring: {data.scoringNote}. Points use this league&apos;s scoring settings, so they can differ from other sites&apos; numbers.
+        </p>
       </div>
     </div>
   );

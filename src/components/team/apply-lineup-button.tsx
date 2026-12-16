@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { saveLineupAction } from "@/lib/team/actions";
 import type { LineupAssignmentLite } from "@/lib/team/lineup-model";
 import { friendlyError } from "@/lib/team/format";
+import { LINEUP_SAVED_EVENT } from "./roster-tab-dot";
 
 export function ApplyLineupButton({
   teamId,
@@ -49,6 +50,8 @@ export function ApplyLineupButton({
             if (!res.ok) toast.error(res.error);
             else {
               toast.success(successMessage ?? res.message ?? "Lineup updated");
+              // the Roster tab's red dot asks again (it no longer re-asks on every server render)
+              window.dispatchEvent(new Event(LINEUP_SAVED_EVENT));
               router.refresh();
             }
           } catch (e) {

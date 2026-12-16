@@ -568,16 +568,52 @@ export async function loadLineupStatus(ctx: LeagueContext, teamId: string): Prom
 
 /**
  * The Roster's one ordered lineup problem list (lineupAlerts: empty spots, starters who can't play, questionable
- * starters, IR moves) for `teamId`'s current week, from the same rows the Roster page shows — for surfaces outside the
- * Roster (the hub shows its top item and "+N more", I-039). Read-only (no lineup is materialized); [] when the lineup
- * can't be changed.
+ * starters, IR moves) for `teamId`'s lineup in `week` (default the current week; the hub passes next week once this
+ * one is final, C2), built from the same rows the Roster page reads (alertInputFromRows) — for surfaces outside the
+ * Roster (the hub shows its top item and "+N more", I-039). A light loader (C2): the week's lineup lines with their
+ * live projections, the roster, the week's games and the IR checks only (no standings, cap, season points or defense
+ * ranks). Read-only (no lineup is materialized); [] when that week's lineup can't be changed.
  */
-export async function loadLineupAlerts(ctx: LeagueContext, teamId: string): Promise<LineupAlert[]> {
-  const { editor } = await loadTeamPage(ctx, teamId, ctx.week, { manage: true, commishEdit: false, materialize: false });
-  if (!editor.editable) return [];
+export async function loadLineupAlerts(ctx: LeagueContext, teamId: string, week: number = ctx.week): Promise<LineupAlert[]> {
+  const { league, settings, season } = ctx;
+  const [games, roster, matchup] = await Promise.all([weekGamesByTeam(season, week), getTeamRoster(teamId), findMatchup(league.id, season, week, teamId)]);
+  if (!lineupWeekState(settings, league.phase, ctx.week, week, { hasMatchup: !!matchup }).editable) return [];
+  // the saved starters and the bench with their live projections, as the Roster page reads them (materialize: false)
+  const score = await weekBoard(league.id, season, week, settings, { teamIds: [teamId], games }).then((b) => b.teams.get(teamId)!);
+  await applyResolvedInjuries([...roster.map((r) => r.player), ...[...score.starters, ...score.bench].map((l) => l.player)]);
+  const slots = expandSlots(settings);
+  const saved = toAssignment(score.starters.map((s) => ({ slot: s.slot, slotIndex: s.slotIndex, playerId: s.player?.id ?? null })), slots);
+  // the IR check as the Roster's row actions run it: against the CURRENT week's lineup and games
+  const envFor = await loadMoveEnv(ctx, teamId, roster, {
+    games: week === ctx.week ? games : undefined,
+    lineupIds: week === ctx.week ? new Set(Object.values(saved).filter((x): x is string => !!x)) : undefined,
+  });
+  const ruleRoster: RuleSpot[] = roster.map(toRuleSpot);
+  const spotById = new Map(roster.map((r) => [r.playerId, r]));
+  const clock = lockClock(settings, new Date());
+  // starters in slot order, then the bench by position and projection (the Roster page's row order, so ties among
+  // bench suggestions break the same way)
+  const bench = score.bench.filter((l) => l.player).sort((a, b) => positionRank(normalizePosition(a.player!.position)) - positionRank(normalizePosition(b.player!.position)) || b.projected - a.projected);
+  const rows = [...score.starters.filter((l) => l.player), ...bench]
+    .map((l) => {
+      const p = l.player!;
+      const spot = spotById.get(p.id);
+      const rule = spot ? ruleRoster.find((x) => x.playerId === spot.playerId) : undefined;
+      return {
+        playerId: p.id,
+        name: p.fullName,
+        pos: normalizePosition(p.position),
+        rosterStatus: spot?.status ?? "GONE",
+        locked: isLocked(p.team, games, settings, clock),
+        onBye: isOnBye(p.team, games),
+        injuryStatus: p.injuryStatus,
+        liveProjected: l.liveProjected,
+        actions: spot && rule ? { ir: asAvail(rosterMoveCheck("IR", rule, ruleRoster, envFor(spot))) } : null,
+      };
+    });
   const now = Date.now();
-  const weekOpen = editor.weekGames.some((g) => g.state === "pre" && new Date(g.startTime).getTime() > now);
-  return lineupAlerts(alertInputFromRows(editor.rows, { assign: editor.saved, slots: editor.slots, taxiCanStart: editor.taxiCanStart, weekOpen, editable: true }));
+  const weekOpen = [...games.values()].some((g) => g.state === "pre" && g.startTime.getTime() > now);
+  return lineupAlerts(alertInputFromRows(rows, { assign: saved, slots, taxiCanStart: settings.roster.taxiPlayersCanStart, weekOpen, editable: true }));
 }
 
 // ───────────────────────────── The Roster page's sheets (Waivers, News) ─────────────────────────────

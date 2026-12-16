@@ -200,7 +200,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                           {p.title}
                         </Link>
                         {p.status === "VOTING" && p.votingEndsAt && (
-                          <div className={cn("mt-0.5 inline-flex items-center gap-1 text-footnote font-bold", open ? "text-brand-600 dark:text-brand-400" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
+                          <div className={cn("mt-0.5 inline-flex items-center gap-1 text-footnote font-bold", open ? "text-warn" : "text-muted")} title={fmtDateTime(p.votingEndsAt, tz)}>
                             <Icon name="clock" size={13} /> {open ? countdown(p.votingEndsAt, now) : "Awaiting decision"}
                           </div>
                         )}

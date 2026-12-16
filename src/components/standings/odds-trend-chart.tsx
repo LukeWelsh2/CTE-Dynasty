@@ -22,15 +22,30 @@ export interface TrendPoint {
   teams: Record<string, { playoff: number; bye: number; champ: number }>;
 }
 
+// slot 1 is the accent (read from the theme, below); slots 2-3 stay the validated categorical pair
 const SERIES = {
-  light: ["#2a78d6", "#eb6834", "#1baf7a"],
-  dark: ["#3987e5", "#d95926", "#199e70"],
+  light: ["#0866d6", "#eb6834", "#1baf7a"],
+  dark: ["#5b9bf7", "#d95926", "#199e70"],
 };
-// theme tokens (docs/DESIGN.md §1): hairline grid, muted text, recessive grey context lines
-const CHROME = {
-  light: { grid: "#eceef1", axis: "#e3e5e9", text: "#5c616b", context: "#d3d6dc" },
-  dark: { grid: "#26282c", axis: "#2c2e33", text: "#9ba1aa", context: "#3a3d43" },
-};
+// The chrome reads the theme tokens (docs/DESIGN.md §1, as the kit's TrendChart does; S19): the grid on the track
+// grey, the axis and the recessive context lines on the hairline grey, the ticks in muted. The fallback (the light
+// tokens) renders on the server and the first client pass, so hydration matches; the tokens apply after mount.
+type Chrome = { grid: string; axis: string; text: string; context: string; accent: string | null };
+const CHROME_FALLBACK: Chrome = { grid: "rgb(238 238 239)", axis: "rgb(217 218 222)", text: "rgb(101 102 103)", context: "rgb(217 218 222)", accent: null };
+function readChrome(): Chrome {
+  const css = getComputedStyle(document.documentElement);
+  const rgb = (name: string) => {
+    const t = css.getPropertyValue(`--c-${name}`).trim();
+    return t ? `rgb(${t})` : null;
+  };
+  return {
+    grid: rgb("track") ?? CHROME_FALLBACK.grid,
+    axis: rgb("line") ?? CHROME_FALLBACK.axis,
+    text: rgb("muted") ?? CHROME_FALLBACK.text,
+    context: rgb("line") ?? CHROME_FALLBACK.context,
+    accent: rgb("accent"),
+  };
+}
 
 function useDark() {
   const [dark, setDark] = useState(false);
@@ -53,8 +68,10 @@ const METRICS: { key: Metric; label: string }[] = [
 
 export function OddsTrendChart({ teams, history, initial, byes }: { teams: TrendTeam[]; history: TrendPoint[]; initial: string[]; byes: number }) {
   const dark = useDark();
-  const c = dark ? CHROME.dark : CHROME.light;
-  const palette = dark ? SERIES.dark : SERIES.light;
+  const [c, setC] = useState<Chrome>(CHROME_FALLBACK);
+  useEffect(() => setC(readChrome()), [dark]);
+  const base = dark ? SERIES.dark : SERIES.light;
+  const palette = c.accent ? [c.accent, ...base.slice(1)] : base;
   const [metric, setMetric] = useState<Metric>("playoff");
   const [picked, setPicked] = useState<string[]>(() => initial.filter((id) => teams.some((t) => t.id === id)).slice(0, 3));
   const colorOf = (id: string) => palette[picked.indexOf(id)] ?? c.context;

@@ -1,6 +1,7 @@
 // Manager insights engine: pure functions behind /team/insights and the lineup-warning job.
 // Data loading lives in ./data.ts; everything here is deterministic and unit-tested (tests/insights.test.ts).
 import { optimalLineup } from "@/lib/lineup";
+import { slotName } from "@/lib/ui/words";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import {
   isDoubtfulStatus,
@@ -408,18 +409,18 @@ export function findLineupWarnings(input: {
     const p = pid ? players.get(pid) : undefined;
     if (!pid || !p) {
       if (input.isLocked(null)) continue;
-      if (within(next)) out.push({ key: id, kind: "empty", slotLabel: s.label, playerName: null, status: null, kickoff: next });
+      if (within(next)) out.push({ key: id, kind: "empty", slotLabel: slotName(s), playerName: null, status: null, kickoff: next });
       continue;
     }
     if (input.isLocked(p.team)) continue;
     const game = p.team ? games.get(p.team) : undefined;
     if (!game) {
-      if (within(next)) out.push({ key: p.id, kind: "bye", slotLabel: s.label, playerName: p.fullName, status: null, kickoff: next });
+      if (within(next)) out.push({ key: p.id, kind: "bye", slotLabel: slotName(s), playerName: p.fullName, status: null, kickoff: next });
       continue;
     }
     if (game.state !== "pre") continue;
     const bad = isUnavailableStatus(p.injuryStatus) ? "injury" : isDoubtfulStatus(p.injuryStatus) ? "doubtful" : null;
-    if (bad && within(game.startTime)) out.push({ key: p.id, kind: bad, slotLabel: s.label, playerName: p.fullName, status: p.injuryStatus, kickoff: game.startTime });
+    if (bad && within(game.startTime)) out.push({ key: p.id, kind: bad, slotLabel: slotName(s), playerName: p.fullName, status: p.injuryStatus, kickoff: game.startTime });
   }
   return out;
 }

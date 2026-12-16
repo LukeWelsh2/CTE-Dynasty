@@ -118,7 +118,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
       />
 
       <div className="space-y-6">
-        {/* the photo-is-the-logo note shows once, under the photo (I-172) */}
+        {/* the photo-is-the-logo note (and the monogram fallback, FF-11) shows once, under the photo (I-172) */}
         <Panel
           id="photos"
           title="Photos"
@@ -138,7 +138,7 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
               textClassName="pt-12"
             />
           </div>
-          <p className="mt-2 text-footnote text-muted">{team ? "Your photo is also your team logo, so one upload sets both" : "Tap your photo or the cover to change it"} · up to 2 MB.</p>
+          <p className="mt-2 text-footnote text-muted">{team ? "Your photo is also your team logo, so one upload sets both (without one, your monogram shield is used)" : "Tap your photo or the cover to change it"} · up to 2 MB.</p>
         </Panel>
 
         <Panel id="about" title="About You" subtitle="Shows on your manager profile" className="scroll-mt-16 overflow-visible">
@@ -162,8 +162,8 @@ export default async function ProfileSettingsPage({ searchParams }: { searchPara
           <PasswordForm />
         </Panel>
 
-        <Panel title="Account">
-          <div className="-mt-1 divide-y divide-line/70">
+        <Panel variant="bar" title="Account">
+          <div className="divide-y divide-line">
             <StatRow label="Email" value={<span className="block max-w-[200px] truncate">{user.email}</span>} />
             <StatRow label="League role" value={ctx.member.role === "COMMISSIONER" ? "Commissioner" : ctx.member.role === "CO_COMMISSIONER" ? "Co-commissioner" : "Manager"} />
             <StatRow label="Member since" value={ctx.member.joinedAt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: ctx.settings.general.timezone })} />

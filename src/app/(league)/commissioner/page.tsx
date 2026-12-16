@@ -23,7 +23,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, ButtonCard, ButtonStack, Note, PageHeader, Panel, SeeAll, TeamName } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, ButtonStack, Note, PageHeader, Panel, SeeAll, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { CommishNav } from "@/components/commissioner/commish-nav";
 import { PAGE_TITLES } from "@/components/layout/nav-config";
@@ -129,7 +129,7 @@ export default async function CommissionerHomePage() {
       variant="bar"
       id="attention"
       title="Needs Attention"
-      actions={alertCount ? `${alertCount} Item${alertCount === 1 ? "" : "s"}` : "All Clear"}
+      actions={alertCount ? <BarTotal label="Items" value={alertCount} /> : <BarTotal label="Status" value="All Clear" />}
       info={
         <>
           <p>Every row opens the tool that fixes it.</p>
@@ -280,7 +280,7 @@ export default async function CommissionerHomePage() {
       variant="bar"
       id="lineups"
       title={`Week ${week} Lineups`}
-      actions={d.lineupAlerts.length ? `${d.lineupAlerts.length} Team${d.lineupAlerts.length === 1 ? "" : "s"} With Notes` : undefined}
+      actions={d.lineupAlerts.length ? <BarTotal label="With Notes" value={d.lineupAlerts.length} /> : undefined}
       info={<p>Teams with an empty starting slot, a starter ruled out, or a starter on a bye week.</p>}
     >
       {d.lineupAlerts.length ? (

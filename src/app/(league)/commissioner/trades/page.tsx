@@ -1,6 +1,7 @@
 // Commissioner › Trade Review — "Pending Review: trades waiting for the commissioner to approve or veto". Kicker +
 // title + sub-line + CommishNav → the trade rules strip → one count line (every count the season has: pending,
-// open, completed, reversed, vetoed, rejected, expired) → Pending Review (bar value: the review mode) → Open Offers →
+// open, completed, reversed, vetoed, rejected, expired) → Pending Review (bar value: the waiting count; the review mode
+// is in the Rules sheet and the empty line, not a bar value — V11) → Open Offers →
 // Completed Trades (hairline rows with Reverse) · Trade Log (compact rows: action, actor and note, each linking to
 // its trade). No TradesNav here: the commissioner strip is the page's one navigation.
 import type { Metadata } from "next";
@@ -9,7 +10,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, ButtonLink, MoreLink, PageHeader, Panel, TeamName } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonLink, MoreLink, PageHeader, Panel, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { TradeRulesStrip } from "@/components/trades/trade-nav";
 import { StatusBadge, TradeCard } from "@/components/trades/trade-card";
@@ -34,8 +35,6 @@ const ACTION_LABEL: Record<string, string> = {
   "trade.cancel": "Cancelled trade",
   "trade.block_remove": "Removed trade block entry",
 };
-
-const REVIEW_MODE: Record<string, string> = { COMMISSIONER: "Your Approval", LEAGUE_VOTE: "League Vote", NONE: "No Review Step" };
 
 export default async function CommissionerTradesPage() {
   const ctx = await requireCommissioner();
@@ -106,7 +105,7 @@ export default async function CommissionerTradesPage() {
       </p>
 
       <div className="space-y-8">
-        <Panel variant="bar" id="review" title="Pending Review" actions={REVIEW_MODE[reviewType] ?? undefined}>
+        <Panel variant="bar" id="review" title="Pending Review" actions={review.length ? <BarTotal label="Waiting" value={review.length} /> : undefined}>
           {review.length ? (
             <div className="space-y-3 pt-3">
               {review.map((t) => (
@@ -145,7 +144,7 @@ export default async function CommissionerTradesPage() {
           )}
         </Panel>
 
-        <Panel variant="bar" id="open" title="Open Offers">
+        <Panel variant="bar" id="open" title="Open Offers" actions={open.length ? <BarTotal label="Open" value={open.length} /> : undefined}>
           {open.length ? (
             <div className="space-y-3 pt-3">
               {open.map((t) => (
@@ -174,6 +173,7 @@ export default async function CommissionerTradesPage() {
             variant="bar"
             id="completed"
             title="Completed Trades"
+            actions={completed.length ? <BarTotal label="Trades" value={completed.length} /> : undefined}
             info={<p>Reverse moves every player, pick and waiver budget dollar back. A trade can&apos;t be reversed while the rookie draft for one of its picks is under way. The list shows the latest 25.</p>}
           >
             {completed.length ? (
@@ -252,7 +252,7 @@ export default async function CommissionerTradesPage() {
                           <span className="shrink-0 text-footnote text-muted">{fmtWhen(a.createdAt, tz)}</span>
                         </span>
                         <span className="block text-footnote text-muted">by {a.actor?.name ?? "the system"}</span>
-                        {d.note && <span className="mt-0.5 block text-footnote italic text-muted">“{d.note}”</span>}
+                        {d.note && <span className="mt-0.5 block text-footnote text-muted">“{d.note}”</span>}
                       </span>
                       {href && <ChevronRight size={14} className="mt-1 shrink-0 text-muted" aria-hidden />}
                     </>

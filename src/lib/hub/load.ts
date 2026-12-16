@@ -102,10 +102,11 @@ export async function loadHubHeader(sh: HubShared): Promise<HubHeader> {
 
 export interface HubWeek {
   week: number;
-  /** the banner's lead: "Week 12" or the playoff round */
+  /** the banner's lead: "Week 12" (a playoff round is the page kicker's, right above it) */
   label: string;
   status: WeekStatus;
-  /** "Starts Wed 8:00 PM" · "Live" · "Next Sun 1:00 PM" · "Final" (league time zone) */
+  /** "Starts Wed 8:00 PM" · "Live" · "Next Sun 1:00 PM" · "Final" (league time zone); "Bracket Not Set" in a playoff
+   *  week without games, nothing in another week without games */
   state: string;
   matchups: TickerMatchup[];
   myTeamId: string | null;
@@ -119,16 +120,18 @@ export async function loadHubWeek(sh: HubShared): Promise<HubWeek> {
   // the one week-state helper every week banner reads (I-042); no NFL games: no state after the label
   const ws = weekState([...new Set(games.values())], sh.now, tz);
   const st: WeekStatus = { state: ws.kind, total: ws.total, live: ws.live, final: ws.final, nextKickoff: ws.nextKickoff };
-  // the round names the week whenever the league is in season (a league still marked REGULAR in a playoff week too); the offseason keeps "Week N"
+  // the banner reads "Week 15": the round is the page kicker's, right above it (V6). A playoff week (a league still marked
+  // REGULAR in one too) without games yet says so instead of a kickoff time over an empty strip
   const inSeason = ctx.league.phase === "REGULAR" || ctx.league.phase === "PLAYOFFS";
   const round = inSeason && view ? playoffRoundName(view.schedule.roundWeeks, ctx.week) : null;
+  const noGames = matchups.length === 0;
   const side = (t: (typeof matchups)[number]["homeTeam"], score: number, projected: number) =>
     t ? { id: t.id, abbrev: t.abbrev, name: t.name, primaryColor: t.primaryColor, score, projected, record: rec.get(t.id) } : null;
   return {
     week: ctx.week,
-    label: round ?? `Week ${ctx.week}`,
+    label: `Week ${ctx.week}`,
     status: st,
-    state: ws.kind === "none" ? "" : ws.text,
+    state: noGames ? (round ? "Bracket Not Set" : "") : ws.kind === "none" ? "" : ws.text,
     matchups: matchups.map((m) => ({
       id: m.id,
       week: m.week,

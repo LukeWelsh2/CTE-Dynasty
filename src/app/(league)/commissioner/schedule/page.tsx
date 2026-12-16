@@ -7,7 +7,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { lastFantasyWeek } from "@/lib/league-week";
-import { chipClass, MoreLink, PageHeader, Panel, TeamName } from "@/components/ui/core";
+import { BarTotal, chipClass, MoreLink, PageHeader, Panel, TeamName } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { ActionButton } from "@/components/ui/client";
 import { AdjustmentForm, RegenerateForm, WeekEditor, type WeekRow } from "@/components/commissioner/schedule-tools";
@@ -142,12 +142,12 @@ export default async function CommissionerSchedulePage({ searchParams }: { searc
       }
       actions={
         correctionCutoff ? (
-          <span title={correctionLine ?? undefined} className={cn(!correctionsClosed && "text-win")}>
-            Corrections {correctionsClosed ? "Closed" : "Open"}
-            <span className="max-sm:hidden">
-              {" "}
-              · {correctionsClosed ? "Since" : "Until"} {fmtDateTime(correctionCutoff, tz, { dateOnly: true })}
-            </span>
+          <span title={correctionLine ?? undefined}>
+            <BarTotal
+              label="Corrections"
+              value={<span className={cn(!correctionsClosed && "text-win")}>{correctionsClosed ? "Closed" : "Open"}</span>}
+              second={{ label: correctionsClosed ? "Since" : "Until", value: fmtDateTime(correctionCutoff, tz, { dateOnly: true }), className: "max-sm:hidden" }}
+            />
           </span>
         ) : undefined
       }

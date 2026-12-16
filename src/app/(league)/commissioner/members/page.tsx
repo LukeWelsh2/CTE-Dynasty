@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
-import { Badge, EmptyState, MoreLink, PageHeader, Panel, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, BarTotal, EmptyState, MoreLink, PageHeader, Panel, TeamLogo, TeamName } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { AddTeamForm, CopyButton, InviteForm, InviteRowActions, LeagueCodeReset, ResetLinkButton, RoleSelect, TeamActions } from "@/components/commissioner/members-tools";
 import { hasFullPowers } from "@/lib/commissioner/server";
@@ -85,7 +85,11 @@ export default async function MembersPage() {
   const teamInfo = (t: (typeof teams)[number]) => ({ id: t.id, name: t.name, abbrev: t.abbrev, primaryColor: t.primaryColor, secondaryColor: t.secondaryColor, division: t.division, motto: t.motto, logoUrl: t.logoUrl });
 
   // the old KPI strip's counts, each on its own bar: open teams (Teams & Managers), dues paid (Dues), open invites
-  const teamsValue = openTeams.length ? `${openTeams.length} Open of ${teams.length}` : `${teams.length} of ${settings.general.teamCount} Teams`;
+  const teamsValue = openTeams.length ? (
+    <BarTotal label="Open" value={<span className="text-warn">{`${openTeams.length} of ${teams.length}`}</span>} />
+  ) : (
+    <BarTotal label="Teams" value={`${teams.length} of ${settings.general.teamCount}`} />
+  );
 
   return (
     <div>
@@ -96,7 +100,7 @@ export default async function MembersPage() {
         variant="bar"
         id="teams"
         title="Teams & Managers"
-        actions={<span className={cn(openTeams.length > 0 && "font-semibold text-warn")}>{teamsValue}</span>}
+        actions={teamsValue}
         info={
           <p>
             Rename a team, change a manager&apos;s role, give a team to a member without one, replace a manager with a fresh invite, or remove a manager. Every change is written to
@@ -257,7 +261,7 @@ export default async function MembersPage() {
           variant="bar"
           id="dues"
           title="Dues, Fines & Fees"
-          actions={showDues ? <span title={`${paid.size} of ${teams.length} teams paid ${fmtMoney(settings.general.leagueDues)} dues`}>{`${paid.size} of ${teams.length} Paid`}</span> : undefined}
+          actions={showDues ? <span title={`${paid.size} of ${teams.length} teams paid ${fmtMoney(settings.general.leagueDues)} dues`}><BarTotal label="Paid" value={`${paid.size} of ${teams.length}`} /></span> : undefined}
           subtitle={`${ctx.season}${settings.general.duesDueDate ? ` · due ${fmtDateTime(settings.general.duesDueDate, tz, { dateOnly: true })}` : ""}`}
           info={<p>Fines and fees are collected with dues. Tap a team&apos;s Paid / Unpaid pill to record a payment.</p>}
         >
@@ -266,7 +270,7 @@ export default async function MembersPage() {
       )}
 
       {teamless.length > 0 && (
-        <Panel variant="bar" title="Members Without a Team" actions={`${teamless.length}`} info={<p>Use Assign on a team (Manage on a computer) to give one of them a franchise.</p>}>
+        <Panel variant="bar" title="Members Without a Team" actions={<BarTotal label="Members" value={teamless.length} />} info={<p>Use Assign on a team (Manage on a computer) to give one of them a franchise.</p>}>
           <ul className="divide-y divide-line">
             {teamless.map((m) => (
               <li key={m.id} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
@@ -314,7 +318,7 @@ export default async function MembersPage() {
         )}
       </div>
 
-      <Panel variant="bar" title="Invites" actions={invites.length ? `${openInvites} Open · ${invites.length} Total` : undefined}>
+      <Panel variant="bar" title="Invites" actions={invites.length ? <BarTotal label="Open" value={openInvites} second={{ label: "Total", value: invites.length }} /> : undefined}>
         {invites.length ? (
           <>
             <div className="lg:hidden">

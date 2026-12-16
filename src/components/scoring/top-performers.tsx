@@ -1,8 +1,8 @@
 "use client";
 // The Matchup page's Top Performers toggle (prototype topPerformers): the five best players across both starting
 // lineups — by points once games start, by projection before kickoff ("Top Projections"). Each 64px row: the cut-out
-// photo, the name, position badge + NFL team · fantasy team (+ YOU), then label-over-value columns (Pts and Proj; Proj
-// only before kickoff). A row opens the player's card.
+// photo, the name, position badge + NFL team · fantasy team (+ YOU; the team code on small phones and in the xl rail),
+// then label-over-value columns (Pts and Proj; Proj only before kickoff). A row opens the player's card.
 import { TeamName } from "@/components/ui/core";
 import { HeadshotBadge, InjuryLetter, PosPill, RosterStat, YouTag, fmtPoints } from "@/components/ui/fantasy";
 import { topPlayers } from "@/lib/live/format";
@@ -55,8 +55,10 @@ export function TopPerformers({
                   {p.position !== "DEF" && <span className="shrink-0">{p.nflTeam ?? "FA"}</span>}
                   <InjuryLetter status={p.injuryStatus} />
                   <span className="shrink-0">·</span>
-                  <TeamName team={c.team} className="max-[389px]:hidden" />
-                  <span className="shrink-0 min-[390px]:hidden">{c.team.abbrev}</span>
+                  {/* the full label from 390px; the team code on small phones and in the Matchup page's 360px rail
+                      (xl), where "Marcus - Helmet to Helmet" was cut beside the two columns (FF-05) */}
+                  <TeamName team={c.team} className="max-[389px]:hidden xl:hidden" />
+                  <span className="shrink-0 min-[390px]:max-xl:hidden">{c.team.abbrev}</span>
                   {mine && <YouTag className="ml-0.5" />}
                 </span>
               </span>

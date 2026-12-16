@@ -24,7 +24,7 @@ export function categoryLabel(c: string): string {
 export type ProposalStatus = "OPEN" | "VOTING" | "ADOPTED" | "REJECTED" | "TABLED" | "WITHDRAWN";
 export const PROPOSAL_STATUSES: ProposalStatus[] = ["OPEN", "VOTING", "ADOPTED", "REJECTED", "TABLED", "WITHDRAWN"];
 
-export const STATUS_META: Record<ProposalStatus, { label: string; tone: "brand" | "gold" | "green" | "red" | "neutral" | "amber" | "purple"; hint: string }> = {
+export const STATUS_META: Record<ProposalStatus, { label: string; tone: "brand" | "gold" | "green" | "red" | "neutral" | "amber"; hint: string }> = {
   OPEN: { label: "Discussion", tone: "brand", hint: "Open for comments and early support" },
   VOTING: { label: "Voting", tone: "gold", hint: "Formal league vote in progress" },
   ADOPTED: { label: "Adopted", tone: "green", hint: "Passed and added to the league rules" },

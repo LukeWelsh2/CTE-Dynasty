@@ -1,7 +1,7 @@
 "use client";
 // The notification inbox (/notifications), design system v4: a toolbar row (the page's All / Unread switch + a ⋯
-// button), the type chips, then one ruled day bar per day ("Wed, Nov 25 · NEW: 4", the NEW count only when it differs
-// from the day's row count: I-100) over flat rows — a grey icon disc with the blue unread dot, the bold title, the
+// button), the type chips, then one ruled day bar per day carrying the day's count as on /transactions (S21), as
+// "NEW: 4 · TOTAL: 6" when only some rows are new (I-100) over flat rows — a grey icon disc with the blue unread dot, the bold title, the
 // time, up to three lines of body and a chevron. A tap opens the
 // notification's target (through notificationHref) and marks it read. The ⋯ sheet holds Mark All Read, Mark Read or
 // Unread (row by row), Delete Read and Alert Settings. Live: a new notification on user:<id> refreshes the page.
@@ -30,8 +30,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { deleteReadNotificationsAction, markNotificationsAction } from "@/lib/profiles/actions";
-import { notificationBodyText } from "@/lib/players/news-text";
+import { notificationBodyText, notificationTitleText } from "@/lib/players/news-text";
 import { budgetWords } from "@/lib/waivers/tx-logic";
 import { notificationHref } from "@/lib/notifications/href";
 import { cn } from "@/lib/utils";
@@ -131,7 +132,7 @@ export function NotificationList({
   useLiveEvents([`user:${userId}`], (e) => {
     if (e.type !== "notification") return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => router.refresh(), 400);
+    timer.current = setTimeout(() => requestRefresh(router), 400);
   });
 
   const isRead = (n: InboxItem) => readOverride[n.id] ?? n.read;
@@ -205,15 +206,22 @@ export function NotificationList({
         <div className="space-y-4">
           {days.map((d) => {
             const fresh = d.items.filter((n) => !isRead(n)).length;
-            // "NEW: n" only when some of the day's rows are read (all new: every row has its dot)
+            // the day's count (as the /transactions day bars); "NEW: n" first only when some of the day's rows are read
+            // (all new: every row has its dot)
+            const mixed = fresh > 0 && fresh !== d.items.length;
             return (
-              <SectionBar key={d.key} title={d.label} value={fresh && fresh !== d.items.length ? <BarTotal label="New" value={fresh} /> : undefined}>
+              <SectionBar
+                key={d.key}
+                title={d.label}
+                value={mixed ? <BarTotal label="New" value={fresh} second={{ label: "Total", value: d.items.length }} /> : <span className="t-figure text-figure-md text-ink">{d.items.length}</span>}
+              >
                 <ul>
                   {d.items.map((n, i) => {
                     const read = isRead(n);
                     const TypeIcon = iconFor(n.type);
-                    // D-words at display time: stored "FAB" text reads "waiver budget" (the rows stay as written)
-                    const title = budgetWords(n.title);
+                    // D-words at display time: stored "FAB" text reads "waiver budget", an older "🏈 TOUCHDOWN" reads
+                    // "🏈 Touchdown" and a lineup warning's slot code its word (the rows stay as written)
+                    const title = budgetWords(notificationTitleText(n.type, n.title));
                     const href = notificationHref({ type: n.type, url: n.url });
                     const content = (
                       <>

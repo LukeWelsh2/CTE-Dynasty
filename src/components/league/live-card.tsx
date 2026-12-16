@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { ButtonCard } from "@/components/ui/core";
 import { useChatUnread } from "@/components/layout/live-counts";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { previewText } from "@/components/home/logic";
 
 function UnreadBadge({ count, what }: { count: number; what: string }) {
@@ -99,7 +100,7 @@ export function HubLiveRefresh({ userId, generalId }: { userId: string; generalI
     if (!announcement || timer.current) return;
     timer.current = setTimeout(() => {
       timer.current = null;
-      router.refresh();
+      requestRefresh(router);
     }, 600);
   });
   return null;

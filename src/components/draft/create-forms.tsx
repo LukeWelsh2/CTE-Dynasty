@@ -45,7 +45,7 @@ export function CreateRookieDraftForm({ seasons, timezone, defaultStart }: { sea
       </div>
       <p className="text-footnote text-muted">Numbers every {season} pick from the order above. Times: {timezone.replace("_", " ")}. The order stays editable until the draft starts.</p>
       <Button type="submit" size="md" className="w-full sm:w-auto" disabled={pending}>
-        {pending ? "Creating…" : `Create ${season} rookie draft`}
+        {pending ? "Creating…" : `Create ${season} Rookie Draft`}
       </Button>
     </form>
   );
@@ -147,7 +147,7 @@ export function CreateAuctionForm({
         {note ? `${note} ` : ""}Change these in League Settings → Draft before the auction starts. Times: {timezone.replace("_", " ")}.
       </p>
       <Button type="submit" size="md" className="w-full sm:w-auto" disabled={pending}>
-        {pending ? "Creating…" : "Create auction"}
+        {pending ? "Creating…" : "Create Auction"}
       </Button>
     </form>
   );

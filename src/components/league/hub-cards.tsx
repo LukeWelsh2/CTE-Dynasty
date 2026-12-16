@@ -5,7 +5,9 @@
 //   · Message Board (from md: phones have the top bar's chat circle; live unread + the last post) · Rules (League Info
 //   behind its ⓘ) · Rule Suggestions · Weekly Recaps (only for weeks without a Latest Recap) · Transactions (only when
 //   Recent Trades can't show) · Managers (avatars) · Power Rankings (when the league shows them) · Draft (only while
-//   there are no Draft Results, or a draft is live) · History · Commissioner and Invite Code (commissioners only).
+//   there are no Draft Results, or a draft is live) · History · Commissioner, Members & Invites and (an imported
+//   league) Team Invite Links (commissioners only). The Invite Code is content, not a destination: a bordered card
+//   after the stack, outside the <nav> (S20).
 // Notifications live on the bell; scores on the Matchup tab and This Week; my place on the race's YOU row (I-095).
 // One column on phones, two from md (I-170), one again in the desktop rail. Server component; the Message Board card
 // is a client island (live-card.tsx), the copy buttons and the ⓘ too.
@@ -38,27 +40,21 @@ function AvatarStrip({ members }: { members: HubMore["members"] }) {
   );
 }
 
-/** The commissioner's invite code: copy the code or the sign-up link (an imported league: its per-team links). */
+/**
+ * The commissioner's invite code (a bordered card: content, not a link): copy the code or the sign-up link. An imported
+ * league has per-team links instead, so the card says so; the destinations (Members & Invites, Team Invite Links) are
+ * button cards in the stack above it (S20).
+ */
 function InviteCard({ invite, className }: { invite: NonNullable<HubMore["invite"]>; className?: string }) {
-  // 44px tap targets (the text keeps its size; the box grows)
-  const link = "inline-flex min-h-11 shrink-0 items-center text-callout text-brand-600 hover:underline dark:text-brand-400";
   if (invite.imported)
     return (
-      <div className={cn("rounded-bcard bg-raised px-4 py-3 shadow-bcard", className)}>
+      <div className={cn("card px-4 py-3", className)}>
         <p className="text-subhead font-bold text-ink">Invite Managers</p>
-        <p className="mt-0.5 text-footnote text-muted">This league was imported: each team has its own invite link, so every manager claims the right team.</p>
-        <div className="-mb-3 flex flex-wrap gap-x-4">
-          <Link href="/commissioner/import/accuracy#invites" className={link}>
-            Team Invite Links
-          </Link>
-          <Link href="/commissioner/members" className={link}>
-            Members &amp; Invites
-          </Link>
-        </div>
+        <p className="mt-0.5 text-footnote text-muted">This league was imported: each team has its own invite link (Team Invite Links above), so every manager claims the right team.</p>
       </div>
     );
   return (
-    <div className={cn("rounded-bcard bg-raised px-4 py-3 shadow-bcard", className)}>
+    <div className={cn("card px-4 py-3", className)}>
       <div className="flex min-h-9 items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block text-subhead font-bold text-ink">Invite Code</span>
@@ -68,9 +64,6 @@ function InviteCard({ invite, className }: { invite: NonNullable<HubMore["invite
       </div>
       <div className="-mb-2 mt-1 flex flex-wrap items-center gap-x-4">
         <CopyButton value={`/signup?code=${encodeURIComponent(invite.code)}`} absolute label="Copy Sign-Up Link" size="sm" />
-        <Link href="/commissioner/members" className={link}>
-          Members &amp; Invites
-        </Link>
       </div>
     </div>
   );
@@ -138,104 +131,109 @@ export function HubDirectory({
     : "";
   const draft = more?.draft ?? null;
   return (
-    <nav aria-labelledby="league-pages-title" className={className}>
-      <SectionHeader id="league-pages-title" title="League Pages" />
-      <ButtonStack className="md:grid-cols-2 lg:grid-cols-1">
-        <ButtonCard href="/schedule" title="Schedule" detail={nav?.schedule.text ? <Fit text={nav.schedule.text} short={nav.schedule.short} /> : undefined} />
-        <ButtonCard href="/standings" title="Standings" detail={show.standings ?? undefined} />
-        {nav?.bracket.shown && <ButtonCard href="/playoffs" title="Playoff Bracket" detail={nav.bracket.hub ? <BracketHubValueText value={nav.bracket.hub} /> : undefined} />}
-        {show.odds && <ButtonCard href="/playoffs?view=odds" title="Playoff Odds" />}
-        {nav && <ButtonCard href={nav.waiver.href} title={nav.waiver.title} detail={nav.waiver.text ? <Fit text={nav.waiver.text} short={nav.waiver.short} /> : undefined} />}
-        {nav && (
-          // phones reach the board from the top bar's chat circle; the desktop bar has none (I-052)
-          <MessageBoardCard
-            className="max-md:hidden"
-            userId={userId}
-            initialUnread={nav.chat.unread}
-            channelIds={nav.chat.channelIds}
-            generalId={nav.chat.generalId}
-            names={nav.chat.names}
-            last={last}
-          />
-        )}
-        {more ? <RulesCard value={more.rules} info={leagueInfo} /> : <ButtonCard href="/rules" title="Rules" />}
-        <ButtonCard
-          href="/rules/suggestions"
-          title="Rule Suggestions"
-          subtitle={more?.votes.first ? `Vote: ${more.votes.first}` : undefined}
-          detail={more?.votes.voting ? countWords(more.votes.voting, "open vote") : more?.votes.open ? `${more.votes.open} in talks` : undefined}
-        />
-        {show.recaps && (
+    // the wrapper carries the page's placement (className: the phone order); the invite card sits after the <nav>
+    <div className={className}>
+      <nav aria-labelledby="league-pages-title">
+        <SectionHeader id="league-pages-title" title="League Pages" />
+        <ButtonStack className="md:grid-cols-2 lg:grid-cols-1">
+          <ButtonCard href="/schedule" title="Schedule" detail={nav?.schedule.text ? <Fit text={nav.schedule.text} short={nav.schedule.short} /> : undefined} />
+          <ButtonCard href="/standings" title="Standings" detail={show.standings ?? undefined} />
+          {nav?.bracket.shown && <ButtonCard href="/playoffs" title="Playoff Bracket" detail={nav.bracket.hub ? <BracketHubValueText value={nav.bracket.hub} /> : undefined} />}
+          {show.odds && <ButtonCard href="/playoffs?view=odds" title="Playoff Odds" />}
+          {nav && <ButtonCard href={nav.waiver.href} title={nav.waiver.title} detail={nav.waiver.text ? <Fit text={nav.waiver.text} short={nav.waiver.short} /> : undefined} />}
+          {nav && (
+            // phones reach the board from the top bar's chat circle; the desktop bar has none (I-052)
+            <MessageBoardCard
+              className="max-md:hidden"
+              userId={userId}
+              initialUnread={nav.chat.unread}
+              channelIds={nav.chat.channelIds}
+              generalId={nav.chat.generalId}
+              names={nav.chat.names}
+              last={last}
+            />
+          )}
+          {more ? <RulesCard value={more.rules} info={leagueInfo} /> : <ButtonCard href="/rules" title="Rules" />}
           <ButtonCard
-            href="/recaps"
-            title="Weekly Recaps"
-            subtitle={nav?.journalist.count ? undefined : "The League Journalist writes one after each week's games are final"}
-            detail={nav?.journalist.week ? `Week ${nav.journalist.week}` : undefined}
+            href="/rules/suggestions"
+            title="Rule Suggestions"
+            subtitle={more?.votes.first ? `Vote: ${more.votes.first}` : undefined}
+            detail={more?.votes.voting ? countWords(more.votes.voting, "open vote") : more?.votes.open ? `${more.votes.open} in talks` : undefined}
           />
-        )}
-        {show.transactions && (
+          {show.recaps && (
+            <ButtonCard
+              href="/recaps"
+              title="Weekly Recaps"
+              subtitle={nav?.journalist.count ? undefined : "The League Journalist writes one after each week's games are final"}
+              detail={nav?.journalist.week ? `Week ${nav.journalist.week}` : undefined}
+            />
+          )}
+          {show.transactions && (
+            <ButtonCard
+              href="/transactions"
+              title="Transactions"
+              detail={
+                more ? (
+                  <Fit text={more.importedTrades ? `${countWords(allTrades, "trade")} · ${more.importedTrades} imported` : countWords(allTrades, "trade")} short={countWords(allTrades, "trade")} />
+                ) : undefined
+              }
+            />
+          )}
           <ButtonCard
-            href="/transactions"
-            title="Transactions"
-            detail={
-              more ? (
-                <Fit text={more.importedTrades ? `${countWords(allTrades, "trade")} · ${more.importedTrades} imported` : countWords(allTrades, "trade")} short={countWords(allTrades, "trade")} />
-              ) : undefined
-            }
+            href="/managers"
+            title="Managers"
+            subtitle={more?.members.length ? <AvatarStrip members={more.members} /> : undefined}
+            detail={more ? countWords(more.teams, "team") : undefined}
           />
-        )}
-        <ButtonCard
-          href="/managers"
-          title="Managers"
-          subtitle={more?.members.length ? <AvatarStrip members={more.members} /> : undefined}
-          detail={more ? countWords(more.teams, "team") : undefined}
-        />
-        {showPower && (
-          <ButtonCard
-            href="/standings/power"
-            title="Power Rankings"
-            subtitle={
-              more?.power
-                ? more.power.map((p, i) =>
-                    // after the first team, each team is one unit: one that doesn't fit is replaced by the "…" as a
-                    // whole, so the line never ends inside a manager's first name
-                    i ? (
-                      <span key={p.id} className="inline-block">
-                        {" · "}
-                        {i + 1} <TeamName team={p} wrap className="font-medium" />
-                      </span>
-                    ) : (
-                      <span key={p.id}>
-                        {i + 1} <TeamName team={p} wrap className="font-medium" />
-                      </span>
-                    ),
-                  )
-                : undefined
-            }
-            detail={more && !more.power ? `After Week ${more.firstWeek}` : undefined}
-          />
-        )}
-        {(show.draft || draft?.live) && (
-          <ButtonCard
-            href="/draft"
-            title="Draft"
-            detail={
-              draft?.live ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <LiveDot className="shrink-0" />
-                  Live
-                </span>
-              ) : draft && draft.total ? (
-                countWords(draft.total, "player")
-              ) : undefined
-            }
-          />
-        )}
-        <ButtonCard href="/history" title="History" detail={more ? countWords(more.seasons, "season") : undefined} />
-        {more?.commish && <ButtonCard href="/commissioner" title="Commissioner" detail={commishTodo || undefined} />}
-        {more?.invite && <InviteCard invite={more.invite} className="md:col-span-2 lg:col-span-1" />}
-      </ButtonStack>
-    </nav>
+          {showPower && (
+            <ButtonCard
+              href="/standings/power"
+              title="Power Rankings"
+              subtitle={
+                more?.power
+                  ? more.power.map((p, i) =>
+                      // after the first team, each team is one unit: one that doesn't fit is replaced by the "…" as a
+                      // whole, so the line never ends inside a manager's first name
+                      i ? (
+                        <span key={p.id} className="inline-block">
+                          {" · "}
+                          {i + 1} <TeamName team={p} wrap className="font-medium" />
+                        </span>
+                      ) : (
+                        <span key={p.id}>
+                          {i + 1} <TeamName team={p} wrap className="font-medium" />
+                        </span>
+                      ),
+                    )
+                  : undefined
+              }
+              detail={more && !more.power ? `After Week ${more.firstWeek}` : undefined}
+            />
+          )}
+          {(show.draft || draft?.live) && (
+            <ButtonCard
+              href="/draft"
+              title="Draft"
+              detail={
+                draft?.live ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <LiveDot className="shrink-0" />
+                    Live
+                  </span>
+                ) : draft && draft.total ? (
+                  countWords(draft.total, "player")
+                ) : undefined
+              }
+            />
+          )}
+          <ButtonCard href="/history" title="History" detail={more ? countWords(more.seasons, "season") : undefined} />
+          {more?.commish && <ButtonCard href="/commissioner" title="Commissioner" detail={commishTodo || undefined} />}
+          {more?.invite && <ButtonCard href="/commissioner/members" title="Members & Invites" />}
+          {more?.invite?.imported && <ButtonCard href="/commissioner/import/accuracy#invites" title="Team Invite Links" />}
+        </ButtonStack>
+      </nav>
+      {more?.invite && <InviteCard invite={more.invite} className="mt-2" />}
+    </div>
   );
 }
 

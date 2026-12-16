@@ -285,6 +285,11 @@ export function MatchupOfWeek({ c, myTeamId }: { c: C; myTeamId?: string | null 
   );
 }
 
+/** "Alpha beat Bravo 158.94–95.08." → "Alpha beat Bravo." (and "… over 2 weeks."): the score pair at the sentence's end. */
+function dropFinalScore(detail: string): string {
+  return detail.replace(/ \d[\d,]*(?:\.\d+)?[–-]\d[\d,]*(?:\.\d+)?(?=(?: over \d+ weeks)?\.$)/, "");
+}
+
 export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
   if (!c.awards.length) return null;
   return (
@@ -295,6 +300,10 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
           const t = a.teamId ? teamOf(c.teams, a.teamId) : null;
           // the Closest Game award for the Matchup of the Week's own game points there instead of telling it again
           const repeat = isMotwRepeat(a, c.matchupOfWeek);
+          // one home per score (FF-15): the week's high and low are the KPI strip's High / Low, so those awards show no
+          // points; the Biggest Blowout keeps its margin and its sentence drops the final score (the Scores grid has it)
+          const value = a.key === "TOP_SCORE" || a.key === "LOWEST_SCORE" ? null : a.value;
+          const detail = a.key === "BIGGEST_BLOWOUT" ? dropFinalScore(a.detail) : a.detail;
           return (
             <li key={a.key} className="flex gap-3 py-3">
               {t && t.id ? <RecapLogo team={t} size={32} className="mt-0.5" /> : <AwardIcon k={a.key} size={16} className="mt-0.5" />}
@@ -311,7 +320,7 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
                       </span>
                     )}
                   </span>
-                  <span className="numeral shrink-0 text-headline text-ink">{a.value}</span>
+                  {value && <span className="numeral shrink-0 text-headline text-ink">{value}</span>}
                 </div>
                 {repeat ? (
                   <p className="mt-0.5 text-post text-muted">
@@ -321,7 +330,7 @@ export function AwardsGrid({ c, isCommish }: { c: C; isCommish: boolean }) {
                     </a>
                   </p>
                 ) : (
-                  <p className="mt-0.5 text-post text-muted">{dashRecords(a.detail)}</p>
+                  <p className="mt-0.5 text-post text-muted">{dashRecords(detail)}</p>
                 )}
                 {a.player && (
                   <div className="mt-1.5 flex items-center gap-2 text-footnote">
@@ -411,7 +420,7 @@ export function ScoresGrid({ c, myTeamId = null }: { c: C; myTeamId?: string | n
       id="scores"
       className="mb-6"
       title="Final Scores"
-      value={`${c.matchups.length} game${c.matchups.length === 1 ? "" : "s"}`}
+      value={<BarTotal label="Games" value={c.matchups.length} />}
       info={<p>Every game of the week. Open a game&apos;s details for how it was won, each team&apos;s top performer, biggest bench miss and lineup efficiency.</p>}
     >
       <ul className={FLAT}>
@@ -477,7 +486,7 @@ export function EfficiencyTable({ c, myTeamId }: { c: C; myTeamId: string | null
 export function TopPerformers({ c }: { c: C }) {
   if (!c.topPerformers.length) return null;
   return (
-    <SectionBar id="performers" className="mb-6" title="Top NFL Performers" value="League scoring" info={<p>The week&apos;s best players in this league&apos;s scoring, and which team owns each one.</p>}>
+    <SectionBar id="performers" className="mb-6" title="Top NFL Performers" info={<p>The week&apos;s best players in this league&apos;s scoring, and which team owns each one.</p>}>
       <ShowMore as="ol" initial={5} className={FLAT}>
         {c.topPerformers.map((p, i) => {
           const owner = p.ownerTeamId ? teamOf(c.teams, p.ownerTeamId) : null;
@@ -537,7 +546,12 @@ function RecapTeamCell({ team }: { team: RecapTeam }) {
 export function StandingsMovement({ c, myTeamId }: { c: C; myTeamId: string | null }) {
   if (!c.standings.length) return null;
   return (
-    <SectionBar id="standings" className="mb-6" title="Standings Movement" value={`After Week ${c.week}`}>
+    <SectionBar
+      id="standings"
+      className="mb-6"
+      title="Standings Movement"
+      info={<p>The standings after Week {c.week}: each team&apos;s place, its move since the week before, its record and its points for.</p>}
+    >
       {/* phones: full-bleed like every .tbl (its outer cells carry the 16px gutter), so the team cell gets the room */}
       <div className="-mx-4 overflow-x-auto md:mx-0">
         <table className="tbl table-fixed">
@@ -595,7 +609,12 @@ export function PlayoffOddsMovers({ c }: { c: C }) {
   const o = c.playoffOdds;
   if (!o || !o.rows.length) return null;
   return (
-    <SectionBar id="odds" className="mb-6" title="Playoff Odds Movers" value={o.fromWeek ? `Since Week ${o.fromWeek}` : `Through Week ${o.toWeek}`}>
+    <SectionBar
+      id="odds"
+      className="mb-6"
+      title="Playoff Odds Movers"
+      info={<p>{o.fromWeek ? `Each team's playoff odds after Week ${o.toWeek}, and the change since the odds after Week ${o.fromWeek}, in percentage points.` : `Each team's playoff odds after Week ${o.toWeek}. There is no earlier run to compare against yet.`}</p>}
+    >
       <ShowMore as="ul" initial={6} className={FLAT}>
         {o.rows.map((r) => {
           const t = teamOf(c.teams, r.teamId);
@@ -639,7 +658,8 @@ export function TransactionsBlock({ c }: { c: C }) {
       id="transactions"
       className="mb-6"
       title="Transactions"
-      value={summary}
+      // the total as a caps label + figure (V11); the adds · drops · trades split opens from the ⓘ
+      value={<BarTotal label="Moves" value={tx.adds + tx.drops + tx.trades.length} />}
       info={
         <p>
           {summary}
@@ -737,7 +757,6 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
       id="next"
       className="mb-6 mt-8"
       title={`Week ${nw.week} Preview`}
-      value={nw.historical ? "Pre-game projections" : "Projections"}
       info={<p>{nw.historical ? `Pre-game projections and win probabilities. This recap was written after Week ${nw.week} kicked off.` : "Projected scores and win probabilities as of this recap."}</p>}
     >
       {nw.matchups.length ? (
@@ -772,7 +791,7 @@ export function NextWeekPreview({ c, myTeamId }: { c: C; myTeamId: string | null
       )}
       <SeeAll href={`/scoring?week=${nw.week}`}>Week {nw.week} Scoreboard</SeeAll>
       {nw.marquee.length > 0 && (
-        <SectionBar title="NFL Games to Watch" value="Most league starters" className="mt-6" sticky={false} as="h3">
+        <SectionBar title="NFL Games to Watch" info={<p>The NFL games with the most of this league&apos;s starters.</p>} className="mt-6" sticky={false} as="h3">
           <ul className={cn(FLAT, "sm:grid sm:grid-cols-2 sm:gap-x-6 sm:[&>li+li]:border-t-0 sm:[&>li]:border-b sm:[&>li]:border-line")}>
             {nw.marquee.map((g) => (
               <li key={g.id} className="flex flex-col gap-1 py-2.5">
@@ -811,7 +830,7 @@ export function InjuriesToWatch({ c, myTeamId }: { c: C; myTeamId: string | null
   // a backfilled recap has no injury report for a week that was already being played
   if (!c.nextWeek || c.nextWeek.historical) return null;
   return (
-    <SectionBar id="injuries" className="mb-6" title="Injuries to Watch" value={`Week ${c.nextWeek.week} starters`}>
+    <SectionBar id="injuries" className="mb-6" title="Injuries to Watch" info={<p>Injured players in this league&apos;s Week {c.nextWeek.week} starting lineups.</p>}>
       {c.injuries.length ? (
         <ShowMore as="ul" initial={5} className={FLAT}>
           {c.injuries.map((r) => {

@@ -81,6 +81,8 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
       else if (a.type === "FAAB") moved.budget += a.faabAmount ?? 0;
     }
   const breakdown = [`${done.length} completed`, reversed ? `${reversed} reversed` : null, vetoed ? `${vetoed} vetoed` : null, imported ? `${imported} imported` : null].filter(Boolean).join(" · ");
+  // the kicker: the seasons the list covers ("2026 Season", or "Seasons 2024–2026" across seasons)
+  const historyKicker = seasonFilter ? `${seasonFilter} Season` : seasons.length > 1 ? `Seasons ${seasons[seasons.length - 1]}–${seasons[0]}` : `${seasons[0] ?? ctx.season} Season`;
   const tradesSub = reversed || vetoed ? `${done.length} completed` : imported ? `${imported} imported` : seasonFilter ? `in ${seasonFilter}` : "all seasons";
 
   // team-level trade stats (completed trades of the season filter, every team)
@@ -123,7 +125,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
 
   return (
     <div>
-      <PageHeader title="Trade History" shortTitle="History" nav={<TradesNav active="history" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />
+      <PageHeader kicker={historyKicker} title="Trade History" shortTitle="History" nav={<TradesNav active="history" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />
 
       <SummaryStrip
         className="mb-4"
@@ -187,10 +189,10 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="eyebrow">Results So Far</span>
                         <span className="text-footnote text-muted">
-                          <b className="t-figure text-figure-sm font-bold text-ink">{fmtPts(results.teamTotals.get(`${t.id}:${tm.teamId}`) ?? 0, 1)}</b> starter pts
+                          <b className="t-figure text-figure-sm text-ink">{fmtPts(results.teamTotals.get(`${t.id}:${tm.teamId}`) ?? 0, 1)}</b> starter pts
                         </span>
                       </div>
-                      <ul className="mt-1 space-y-1 text-footnote leading-[18px]">
+                      <ul className="mt-1 space-y-1 text-footnote">
                         {incoming.map((a) => {
                           if (a.type === "PLAYER" && a.player) {
                             const r = results.players.get(`${t.id}:${a.player.id}`);
@@ -200,7 +202,7 @@ export default async function TradeHistoryPage({ searchParams }: { searchParams:
                                   {a.player.fullName}
                                 </span>
                                 <span className="shrink-0 text-muted">
-                                  <b className="t-figure text-figure-sm font-bold text-ink">{fmtPts(r?.started ?? 0, 1)}</b> · {r?.startedWeeks ?? 0} start{r?.startedWeeks === 1 ? "" : "s"} ·{" "}
+                                  <b className="t-figure text-figure-sm text-ink">{fmtPts(r?.started ?? 0, 1)}</b> · {r?.startedWeeks ?? 0} start{r?.startedWeeks === 1 ? "" : "s"} ·{" "}
                                   <span className="t-figure text-figure-sm">{fmtPts(r?.total ?? 0, 1)}</span> total
                                   {r && r.currentTeamId !== tm.teamId && <> · {r.currentTeamId ? `now ${teams.find((x) => x.id === r.currentTeamId)?.abbrev ?? "elsewhere"}` : "released"}</>}
                                 </span>

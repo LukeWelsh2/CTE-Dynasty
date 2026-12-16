@@ -827,6 +827,41 @@ test("lineupAlerts: one ordered list (must-fix, then watch, then suggest), the t
   assert.equal(lineupAlert(q), null);
 });
 
+test("lineupAlerts: a bench player is suggested for one problem only (C4)", async () => {
+  const { lineupAlerts } = await import("@/lib/team/lineup-alert");
+  const base = () => ({ assign: baseAssign(), slots, players: baseRoster(), canIr: new Set<string>(), weekOpen: true, editable: true });
+  // two empty RB spots (rb1 and rb2 sit on the bench): each gets its own player
+  const a = base();
+  a.assign = { ...a.assign, [slotId("RB", 0)]: null, [slotId("RB", 1)]: null };
+  assert.deepEqual(
+    lineupAlerts(a).filter((x) => x.kind === "empty").map((x) => [x.title, x.replacementId]),
+    [
+      ["RB spot is empty", "rb1"],
+      ["RB spot is empty", "rb2"],
+    ],
+  );
+  // shared with the Out / bye starters: an Out flex starter gets the next-best player (rb1 already fills the RB spot)
+  const b = base();
+  b.assign = { ...b.assign, [slotId("RB", 0)]: null };
+  b.players.set("rb3", { ...b.players.get("rb3")!, injuryStatus: "Out" });
+  assert.deepEqual(
+    lineupAlerts(b)
+      .filter((x) => x.kind === "empty" || x.kind === "out")
+      .map((x) => [x.kind, x.replacementId]),
+    [
+      ["empty", "rb1"],
+      ["out", "wr4"],
+    ],
+  );
+  // nobody left for the later problem: no suggestion (Move), never a player already suggested
+  const c = base();
+  c.assign = { ...c.assign, [slotId("RB", 0)]: null };
+  c.players.delete("wr4");
+  c.players.set("rb3", { ...c.players.get("rb3")!, injuryStatus: "Out" });
+  const out = lineupAlerts(c).find((x) => x.kind === "out")!;
+  assert.deepEqual([out.replacementId, out.action], [null, "move"]);
+});
+
 test("alertInputFromRows: the Roster rows as the alert input (gone rows skipped, taxi starts per league, client lock clock, IR offers)", async () => {
   const { alertInputFromRows, lineupAlert } = await import("@/lib/team/lineup-alert");
   const row = (playerId: string, pos: string, extra: Record<string, unknown> = {}) => ({

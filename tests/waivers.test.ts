@@ -711,6 +711,9 @@ test("budget line: spent of the season's total, trades and other changes signed"
   assert.equal(budgetSpentLine({ budget: 100, spent: 17, tradeIn: 0, tradeOut: 10, adjustments: 0 }), "$17 spent of $90 · −$10 by trade");
   assert.equal(budgetSpentLine({ budget: 100, spent: 0, tradeIn: 5, tradeOut: 0, adjustments: 3 }), "$0 spent of $108 · +$5 by trade · +$3 adjusted");
   assert.equal(budgetSpentLine({ budget: 100, spent: 0, tradeIn: 0, tradeOut: 0, adjustments: 0, unknown: true }), "Budget not known yet");
+  // the league budget on screen already: "of $X" only when the team's total differs from it (V12)
+  assert.equal(budgetSpentLine({ budget: 100, spent: 7, tradeIn: 0, tradeOut: 0, adjustments: 0 }, 100), "$7 spent");
+  assert.equal(budgetSpentLine({ budget: 100, spent: 17, tradeIn: 0, tradeOut: 10, adjustments: 0 }, 100), "$17 spent of $90 · −$10 by trade");
 });
 
 test("on waivers now: soonest to clear first, no clear time last, then by name", () => {

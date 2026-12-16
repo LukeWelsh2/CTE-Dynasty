@@ -308,7 +308,7 @@ export default async function RulesPage() {
                                 {ov.length > 0 && (
                                   <span className="ml-1.5 inline-flex flex-wrap gap-1">
                                     {ov.map((o) => (
-                                      <span key={o.pos} className="rounded-sm bg-sunken px-1 text-footnote font-bold text-accent">
+                                      <span key={o.pos} className="rounded-sm bg-sunken px-1 text-footnote font-bold text-ink">
                                         {dst(o.pos)} {o.v}
                                       </span>
                                     ))}

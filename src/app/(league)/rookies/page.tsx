@@ -1,6 +1,7 @@
 // Rookie rankings — "Who are the best rookies in this class?"
 // Title (superflex / 1-QB in the kicker, how the scores are built behind the title's ⓘ), the class switch under it (the
-// next draft's class first, the same rule and labels as My Big Board), the summary (ranked · updated · biggest riser ·
+// next draft's class first, the same rule and labels as My Big Board; after this season's draft its class comes third,
+// "(Drafted)"), the summary (ranked · updated · biggest riser ·
 // biggest faller; hidden while nothing is ranked), then the rankings (tier sections of rows on phones, the table from md).
 import type { Metadata } from "next";
 import { getLeagueContext } from "@/lib/league";
@@ -22,7 +23,9 @@ export default async function RookieRankingsPage({ searchParams }: { searchParam
   const sp = await searchParams;
   // the next draft's class first (the same rule as /draft/board): once this season's draft is done, that's next year's
   const next = firstOpenDraftSeason(ctx.league.season, ctx.league.phase);
-  const classes = [next, next + 1];
+  // after this season's draft its class stays reachable as a third choice, "2026 Class (Drafted)" (FF-09)
+  const drafted = next > ctx.league.season ? ctx.league.season : null;
+  const classes = drafted ? [next, next + 1, drafted] : [next, next + 1];
   const classYear = classes.includes(Number(sp.class)) ? Number(sp.class) : next;
   const view = await getRookieRankingsView(ctx.league.id, classYear, ctx.league.season, ctx.settings);
   const tz = ctx.settings.general.timezone;
@@ -54,7 +57,7 @@ export default async function RookieRankingsPage({ searchParams }: { searchParam
             My Big Board
           </ButtonLink>
         }
-        nav={<TabLinks variant="switch" className="!mb-0" ariaLabel="Rookie class" active={String(classYear)} tabs={classes.map((c, i) => ({ key: String(c), label: classLabel(c, i), href: `/rookies?class=${c}` }))} />}
+        nav={<TabLinks variant="switch" className="!mb-0" ariaLabel="Rookie class" active={String(classYear)} tabs={classes.map((c, i) => ({ key: String(c), label: c === drafted ? `${c} Class (Drafted)` : classLabel(c, i), href: `/rookies?class=${c}` }))} />}
       />
       {view.rows.length > 0 && (
         <SummaryStrip

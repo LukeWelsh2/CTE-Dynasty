@@ -1,7 +1,10 @@
 "use client";
 // Browser side of live updates. One shared EventSource per page; components subscribe to topics.
 //   useLiveEvents(["league:abc"], (e) => { if (e.type === "score.update") ... })
+// The stream has no replay: when it drops and EventSource reconnects by itself, whatever was sent in between never
+// arrives, so a reconnect asks for one page refresh (refreshAfterReconnect, ./refresh).
 import { useEffect, useRef } from "react";
+import { refreshAfterReconnect } from "./refresh";
 
 export interface LiveEvent<T = unknown> {
   topic: string;
@@ -33,8 +36,16 @@ function connect() {
       handlers.get("*")?.forEach((h) => h(evt));
     } catch {}
   };
+  // a drop on this stream (not a topic change: that closes it and opens a fresh one)
+  let dropped = false;
   source.onerror = () => {
-    // EventSource auto-reconnects; nothing to do
+    // EventSource reconnects by itself (the server's retry: 3000); the reopen catches the page up
+    dropped = true;
+  };
+  source.onopen = () => {
+    if (!dropped) return;
+    dropped = false;
+    refreshAfterReconnect();
   };
 }
 

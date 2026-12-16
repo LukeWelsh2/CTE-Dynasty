@@ -250,7 +250,7 @@ export function rowClaimFor(ctx: LeagueContext, a: Availability, now: Date = new
   return {
     why,
     processAt: a.processAt?.toISOString() ?? null,
-    short: claimDateShort(a.processAt, tz),
+    short: claimDateShort(a.processAt, tz, now),
     label: claimRunLabel(a.processAt, tz),
     clearsAt: why === "waivers" ? (a.clearsAt?.toISOString() ?? null) : null,
     clearsLabel: why === "waivers" ? claimRunLabel(a.clearsAt, tz) : null,

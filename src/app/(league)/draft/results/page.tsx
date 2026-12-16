@@ -2,7 +2,7 @@
 // /draft/auction points here).
 // Large title under the draft's name and date as the kicker; other drafts in a switch under it (?id= picks one).
 // Auction: [Biggest Prices · First Sales] (?view=price | order; the old nomination / team / spending views still open),
-// the KPI trio (Players · Budget · Top Price), "Most Expensive 12 of N" (or "First Sales") as roster-style rows (photo,
+// the KPI trio (Players · Budget · Avg Price), "Most Expensive · Top 12" (or "First Sales") as roster-style rows (photo,
 // name, position + NFL team · fantasy team, PRICE / YRS) with the dense table from md, then "By Team": a row per team
 // with its spending by position as a stacked bar; tap for the dollars at each position and its buys (league totals
 // close the list).
@@ -12,7 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Gavel, ListOrdered } from "lucide-react";
 import { getLeagueContext } from "@/lib/league";
-import { BarCount, BarTotal, ButtonCard, ButtonStack, EmptyRow, PageHeader, SectionBar, SegmentedLinks, SummaryStrip, TabLinks, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { BarTotal, ButtonCard, ButtonStack, EmptyRow, PageHeader, SectionBar, SegmentedLinks, SummaryStrip, TabLinks, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { ShowMore } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, PosPill, RosterStat } from "@/components/ui/fantasy";
@@ -232,21 +232,26 @@ function AuctionResults({ data, view, base, myTeamId, managers, budget, typeText
         items={[
           { label: "Players", value: rows.length, sub: passed ? `${passed} passed` : undefined },
           { label: "Budget", value: fmtMoney(budget), title: `${fmtMoney(budget)} per team · ${fmtMoney(total)} spent in all` },
-          { label: "Top Price", value: fmtMoney(top.price), title: `${top.player.fullName} · ${labelIn(managers, top.team)}` },
+          // the average, a figure the list doesn't show (the top price is Biggest Prices' first row; First Sales
+          // keeps it as the sub-line), FF-13
+          {
+            label: "Avg Price",
+            value: fmtMoney(total / rows.length),
+            sub: order ? `top ${fmtMoney(top.price)}` : undefined,
+            title: `${fmtMoney(total)} spent on ${rows.length} players · top price ${fmtMoney(top.price)}, ${top.player.fullName} · ${labelIn(managers, top.team)}`,
+          },
         ]}
       />
 
       <SectionBar
         id="sales"
         title={order ? "First Sales" : "Most Expensive"}
-        // phones list the first 12 (Show All for the rest); from md the table holds every sale in its scroll box
+        // phones list the first 12 (Show All for the rest): the bar says the list's own fact, "Top 12" / "First 12";
+        // from md the table holds every sale in its scroll box and the Players KPI above counts them (FF-13)
         value={
-          <>
-            <BarCount shown={shown} total={rows.length} className="md:hidden" />
-            <span className="max-md:hidden">
-              <BarTotal label="Players" value={rows.length} />
-            </span>
-          </>
+          <span className="md:hidden">
+            <BarTotal label={order ? "First" : "Top"} value={shown} />
+          </span>
         }
         info={about}
         infoTitle={order ? "First Sales" : "Most Expensive"}

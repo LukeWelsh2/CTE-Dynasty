@@ -277,32 +277,6 @@ export function tradeKpis(trades: readonly { status: string; sides: readonly Tra
   };
 }
 
-/** Badge tone per transaction type */
-export function txTone(type: string): "green" | "red" | "brand" | "gold" | "purple" | "amber" | "neutral" {
-  switch (type) {
-    case "ADD":
-    case "WAIVER":
-      return "green";
-    case "DROP":
-      return "red";
-    case "TRADE":
-    case "TRADE_HISTORY":
-      return "brand";
-    case "AUCTION":
-    case "ROOKIE_DRAFT":
-    case "DRAFT":
-      return "gold";
-    case "KEEPER":
-    case "CONTRACT":
-      return "purple";
-    case "COMMISSIONER":
-    case "FAAB":
-      return "amber";
-    default:
-      return "neutral";
-  }
-}
-
 export interface GroupableTx {
   id: string;
   type: string;

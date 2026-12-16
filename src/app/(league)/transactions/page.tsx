@@ -1,6 +1,7 @@
 // Transactions (Press Box) — "What moves has the league made?"
-// Kicker (the season, and the filtered team) → large title → the Transaction Log, first at every width: type chips +
-// Filters sheet (team · season · week · player) + CSV capsule, then one flat list per day under a grey day bar. Each
+// Kicker (the season, and the filtered team) → large title → the log, first at every width (no head repeating the
+// title, S13; #log lands on the filters): type chips + Filters sheet (team · season · week · player) + CSV capsule,
+// the count note (with Reset while a filter is on), then one flat list per day under a ruled day bar. Each
 // row states the move once (I-080, I-181): the type as a label eyebrow, then the player, the bid / salary / years /
 // dead-money chips and a roster move ("Active → IR"); the stored sentence only for what that line can't say
 // (txRowNote: a commissioner note, an extra clause, a row with no player), shown through budgetWords. The trade
@@ -12,7 +13,7 @@ import Link from "next/link";
 import { ArrowLeftRight, ClipboardList } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
-import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SectionHeader, SeeAll, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, ButtonLink, ButtonStack, EmptyRow, Note, PageHeader, SectionBar, SeeAll, TeamLogo, TeamName, YouTag, statusTone } from "@/components/ui/core";
 import { ShowMore } from "@/components/ui/client";
 import { InjuryLetter, PosPill } from "@/components/ui/fantasy";
 import { LiveRefresh } from "@/components/waivers/countdown";
@@ -115,18 +116,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
       <div className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
         {/* the full log: first at every width (I-081) */}
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <SectionHeader
-            id="log"
-            title="Transaction Log"
-            action={
-              filtered ? (
-                <Link href="/transactions" className="-my-2 inline-flex min-h-11 items-center px-1 text-callout font-semibold text-accent">
-                  Reset
-                </Link>
-              ) : undefined
-            }
-          />
+        {/* id="log": the #log anchor lands on the filters (the page title already names the log, S13) */}
+        <div id="log" className="min-w-0 scroll-mt-3 lg:col-start-1 lg:row-start-1">
           <TxFilters
             key={`${q.type}|${q.teamId ?? ""}|${q.season ?? "all"}|${q.week ?? ""}|${q.q}`}
             options={{
@@ -140,7 +131,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             csvHref={qs(q, 1, "/transactions/export", league.season)}
           />
 
-          <Note className="numeral">
+          <Note className="numeral flex flex-wrap items-baseline gap-x-1">
+            <span className="min-w-0">
             {result.total} {result.total === 1 ? "entry" : "entries"}
             {filterTeam && (
               <>
@@ -151,6 +143,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             {q.season !== null ? ` · ${q.season}` : " · all seasons"}
             {q.week !== null ? ` · ${weekLabel(q.week).toLowerCase()}` : ""}
             {result.truncated ? " · most recent" : ""}
+            </span>
+            {filtered && (
+              <Link href="/transactions" className="-my-3 ml-auto inline-flex min-h-11 items-center px-1 text-callout font-semibold text-accent">
+                Reset
+              </Link>
+            )}
           </Note>
 
           {result.entries.length ? (
@@ -312,7 +310,7 @@ function Chip({ value, kind }: { value: number; kind: "bid" | "sal" | "yrs" | "d
   const word = kind === "bid" ? "Bid" : kind === "dead" ? "Dead" : kind === "yrs" ? (value === 1 ? "Yr" : "Yrs") : "Sal";
   return (
     <span title={title} className="inline-flex shrink-0 items-baseline whitespace-nowrap rounded-full bg-sunken px-2 py-px">
-      <span className={cn("t-figure text-figure-sm font-bold", kind === "dead" ? "text-loss" : "text-ink")}>{kind === "yrs" ? value : `$${value}`}</span>
+      <span className={cn("t-figure text-figure-sm", kind === "dead" ? "text-loss" : "text-ink")}>{kind === "yrs" ? value : `$${value}`}</span>
       <span className="ml-1 t-label text-muted">{word}</span>
     </span>
   );

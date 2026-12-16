@@ -7,7 +7,7 @@
 // commissioner's business only.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ButtonLink, EmptyState, MoreLink, Note, PageFrame, PageHeader, SectionBar, SegmentedLinks, TeamName } from "@/components/ui/core";
+import { BarTotal, ButtonLink, EmptyState, MoreLink, Note, PageFrame, PageHeader, SectionBar, SegmentedLinks, TeamName } from "@/components/ui/core";
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { Icon } from "@/components/ui/icons";
 import { PAGE_TITLES } from "@/components/layout/nav-config";
@@ -154,7 +154,7 @@ export default async function RecapsPage({ searchParams }: { searchParams: Promi
             <SectionBar
               className={cn(inProgressNote ? "mt-4" : "mt-6")}
               title="Earlier Recaps"
-              value={`${rest.length} week${rest.length === 1 ? "" : "s"}`}
+              value={<BarTotal label="Weeks" value={rest.length} />}
               info={
                 <p>
                   The journalist writes a recap once every game of a week is final{n.weeklyRecapEnabled ? ` and emails it to the league ${schedule}` : "; automatic recap emails are off"}. {emailed} of{" "}

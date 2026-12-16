@@ -60,7 +60,7 @@ function PickCell({ c }: { c: OrderPickCell }) {
     <span className="flex flex-col items-end leading-tight">
       <span className={cn("numeral text-headline", c.owner ? "text-muted line-through decoration-1" : c.used ? "text-muted" : "text-ink")}>{c.label}</span>
       {c.owner && (
-        <span className="mt-0.5 t-label font-bold text-ink" title={`Owned by ${teamTitle(c.owner)}`}>
+        <span className="mt-0.5 t-label text-ink" title={`Owned by ${teamTitle(c.owner)}`}>
           {c.owner.abbrev}
         </span>
       )}

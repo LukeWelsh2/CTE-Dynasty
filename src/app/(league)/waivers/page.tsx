@@ -79,6 +79,7 @@ export default async function WaiversPage() {
     <div>
       <LiveRefresh leagueId={league.id} types={["waivers.processed", "transaction"]} />
       <PageHeader
+        kicker={`${season} Season`}
         title={fab ? "Waivers & Budget" : "Waivers"}
         shortTitle="Waivers"
         actions={
@@ -109,12 +110,20 @@ export default async function WaiversPage() {
             ? {
                 label: "Waiver Budget",
                 value: myRow && !myRow.unknown ? fmtMoney(myRow.cached) : "—",
-                sub: myRow?.unknown ? "not set yet" : `of ${fmtMoney(myRow ? myRow.budget + myRow.tradeIn - myRow.tradeOut + myRow.adjustments : w.faabBudget)}`,
+                // the season budget is the Waiver Order bar's value: the sub-line says what is spent (FF-17)
+                sub: myRow?.unknown ? "not set yet" : myRow ? `${fmtMoney(myRow.spent)} spent` : `of ${fmtMoney(w.faabBudget)}`,
                 tone: myRow && !myRow.unknown && myRow.cached <= 0 ? "bad" : undefined,
                 href: myTeam ? `/waivers/fab/${myTeam.id}` : undefined,
-                title: w.faabRollover ? "Unused budget rolls over" : undefined,
+                title:
+                  myRow && !myRow.unknown
+                    ? `Left of ${fmtMoney(myRow.budget + myRow.tradeIn - myRow.tradeOut + myRow.adjustments)}${w.faabRollover ? "; unused budget rolls over" : ""}`
+                    : w.faabRollover
+                      ? "Unused budget rolls over"
+                      : undefined,
               }
-            : { label: "Type", value: w.type === "PRIORITY" ? "Priority" : "FFA", sub: w.priorityType === "ROLLING" ? "rolling" : "resets weekly" },
+            : w.type === "PRIORITY"
+              ? { label: "Type", value: "Priority", sub: w.priorityType === "ROLLING" ? "rolling" : "resets weekly" }
+              : { label: "Type", value: "Open", sub: "first come, first served" },
           {
             label: "Priority",
             value: priority ? ordinal(priority) : "—",
@@ -152,7 +161,7 @@ export default async function WaiversPage() {
           )}
 
           <section>
-            <Collapsible variant="bar" summary="How Waivers Work" meta={fab ? "Budget" : TYPE_LABEL[w.type]}>
+            <Collapsible variant="bar" summary="How Waivers Work" meta={<BarTotal label="Type" value={fab ? "Budget" : TYPE_LABEL[w.type]} />}>
               <dl>
                 <RuleLine label="Type">{TYPE_LABEL[w.type]}</RuleLine>
                 <RuleLine label="Processing">
@@ -437,7 +446,8 @@ function OrderSection({
                       {mine && <YouTag />}
                     </span>
                     <span className="block truncate text-footnote text-muted" title={fab ? budgetSpentLine(r) : undefined}>
-                      {fab ? budgetSpentLine(r) : `${r.claimsWon} claim${r.claimsWon === 1 ? "" : "s"} won this season`}
+                      {/* the season budget is the bar's value: "of $X" only on a team whose total differs */}
+                      {fab ? budgetSpentLine(r, budget) : `${r.claimsWon} claim${r.claimsWon === 1 ? "" : "s"} won this season`}
                     </span>
                   </span>
                   {fab && (

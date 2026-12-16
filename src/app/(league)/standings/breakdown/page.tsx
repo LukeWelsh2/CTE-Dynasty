@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState, PageHeader, SegmentedLinks, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
-import { SectionBar } from "@/components/ui/fantasy";
+import { BarTotal, SectionBar } from "@/components/ui/fantasy";
 import { PAGE_TITLES } from "@/components/layout/nav-config";
 import { StandingsTabs } from "@/components/standings/bits";
 import { getLeagueContext } from "@/lib/league";
@@ -171,7 +171,7 @@ function GroupTable({
 }) {
   const name = title ?? group.name;
   return (
-    <SectionBar title={name} value={`${group.rows.length} teams`} info={info} infoTitle="Reading the Breakdown" sticky={false}>
+    <SectionBar title={name} value={<BarTotal label="Teams" value={group.rows.length} />} info={info} infoTitle="Reading the Breakdown" sticky={false}>
       <Box>
         <table className="tbl [&_td]:whitespace-nowrap">
           <caption className="sr-only">{name}</caption>
@@ -264,7 +264,7 @@ function ScheduleGrid({ data, myId, names, decimals }: { data: Awaited<ReturnTyp
     <SectionBar
       id="grid"
       title="Head-to-Head Grid"
-      value={remaining ? `${remaining} meeting${remaining === 1 ? "" : "s"} left` : "Row vs Column"}
+      value={remaining ? <BarTotal label="Meetings Left" value={remaining} /> : undefined}
       infoTitle="Reading the Grid"
       info={
         <p>

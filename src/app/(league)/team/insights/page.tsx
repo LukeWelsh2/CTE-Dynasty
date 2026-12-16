@@ -9,7 +9,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Badge, ButtonCard, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, TeamName, type SummaryItem } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, Collapsible, EmptyState, MoreLink, Note, PageHeader, RankBar, RankList, SectionBar, SeeAll, StatGrid, SummaryStrip, TeamName, type SummaryItem } from "@/components/ui/core";
 import { ShowMore, TrendChart } from "@/components/ui/client";
 import { HeadshotBadge, InjuryLetter, OppLine, PosPill, SlotPill } from "@/components/ui/fantasy";
 import { getLeagueContext } from "@/lib/league";
@@ -29,8 +29,6 @@ import { WeekRowLinks } from "@/components/team/week-row";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Lineup Insights" };
-
-const quiet = (s: React.ReactNode) => <span className="text-footnote text-muted">{s}</span>;
 
 export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ week?: string; team?: string }> }) {
   const ctx = await getLeagueContext();
@@ -171,7 +169,8 @@ function OptimizeSection({ data, teamId, rosterHref }: { data: InsightsData; tea
       className="min-w-0 lg:col-span-2"
     >
       <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line py-1.5">
-        <span className="min-w-0 truncate text-footnote text-muted">
+        {/* wraps beside Apply rather than clipping "No opponent this week" (FF-03) */}
+        <span className="min-w-0 text-footnote text-muted">
           {ss.opponent ? (
             <>
               vs <TeamName team={ss.opponent} wrap className="font-medium" /> · proj {fmtPts(ss.opponent.projected, 1)}
@@ -336,7 +335,7 @@ function WaiverSection({ data }: { data: InsightsData }) {
   return (
     <SectionBar
       title="Waiver Targets"
-      value={quiet(`Weeks ${w.fromWeek}–${w.toWeek}`)}
+      value={<BarTotal label="Weeks" value={`${w.fromWeek}–${w.toWeek}`} />}
       info={
         <p>
           Free agents where your starters rank lowest, by rest-of-season projections, Weeks {w.fromWeek}–{w.toWeek}. The chips rank your top players at each position against
@@ -405,7 +404,13 @@ function EfficiencySection({ data, myTeamId, names }: { data: InsightsData; myTe
   return (
     <SectionBar
       title="Lineup Efficiency"
-      info={<p>Efficiency = points your starters scored ÷ points of the best lineup you could have set from your roster that week. &quot;On bench&quot; is the difference.</p>}
+      info={
+        <>
+          <p>Efficiency = points your starters scored ÷ points of the best lineup you could have set from your roster that week. &quot;On bench&quot; is the difference.</p>
+          {/* two engines, two measures (FF-22): say which one this is */}
+          <p>The bench here is your current roster (the players you already had by each week&apos;s last kickoff), so bench players since dropped or traded away don&apos;t count. A manager&apos;s profile rebuilds each week&apos;s roster from the transaction log, so its figure can differ slightly.</p>
+        </>
+      }
       className="min-w-0"
     >
       {!e.mine || e.weeks.length === 0 ? (
@@ -537,7 +542,7 @@ function ExpiringLink({ data, href }: { data: InsightsData; href: string }) {
 function DvpTableSection({ dvp }: { dvp: NonNullable<InsightsData["dvp"]> }) {
   return (
     <section id="dvp" className="mt-6">
-      <Collapsible variant="bar" summary="Defense vs Position" meta={`All ${dvp.teams.length} · Wk 1–${dvp.throughWeek}`} bodyClassName="pt-0">
+      <Collapsible variant="bar" summary="Defense vs Position" meta={<BarTotal label="Teams" value={dvp.teams.length} second={{ label: "Weeks", value: `1–${dvp.throughWeek}` }} />} bodyClassName="pt-0">
         <Note>Fantasy points allowed per game to each position, Weeks 1–{dvp.throughWeek}. Rank 1 = toughest; green = easy matchup, red = hard.</Note>
         <div className="scroll-thin -mx-4 overflow-x-auto lg:mx-0">
           <table className="tbl tbl-compact">

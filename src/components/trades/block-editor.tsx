@@ -1,5 +1,7 @@
 "use client";
-// Manage your own trade block: players / picks you're shopping and positions you're looking for.
+// Manage your own trade block: players / picks you're shopping and positions you're looking for. The Add buttons stay
+// tappable while nothing is chosen (dimmed with aria-disabled) and say what is missing on tap: never a silent disabled
+// button (S10).
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, X } from "lucide-react";
@@ -39,7 +41,10 @@ export function BlockEditor({ players, picks, positions, allowPicks }: { players
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!asset) return;
+          if (!asset) {
+            toast.error("Pick a player or pick first.");
+            return;
+          }
           const [kind, id] = asset.split(":");
           run(() => addBlockEntryAction({ kind: "OFFERING", playerId: kind === "P" ? id : null, pickId: kind === "K" ? id : null, note: offerNote || undefined }), () => {
             setAsset("");
@@ -47,7 +52,7 @@ export function BlockEditor({ players, picks, positions, allowPicks }: { players
           });
         }}
       >
-        <div className="eyebrow">Shop a player or pick</div>
+        <div className="eyebrow">Shop a Player or Pick</div>
         <select className="input" value={asset} onChange={(e) => setAsset(e.target.value)} aria-label="Player or pick to shop">
           <option value="">Choose from your roster…</option>
           <optgroup label="Players">
@@ -68,19 +73,22 @@ export function BlockEditor({ players, picks, positions, allowPicks }: { players
           )}
         </select>
         <input className="input" maxLength={280} value={offerNote} onChange={(e) => setOfferNote(e.target.value)} placeholder="Asking price or note (optional)" aria-label="Note" />
-        <button type="submit" disabled={!asset || pending} className={buttonClass("primary", "md", "w-full sm:w-auto")}>
-          {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add to block
+        <button type="submit" disabled={pending} aria-disabled={!asset || undefined} className={buttonClass("primary", "md", "w-full sm:w-auto")}>
+          {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add to Block
         </button>
       </form>
       <form
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!pos) return;
+          if (!pos) {
+            toast.error("Pick a position first.");
+            return;
+          }
           run(() => addBlockEntryAction({ kind: "SEEKING", position: pos, note: seekNote || undefined }), () => setSeekNote(""));
         }}
       >
-        <div className="eyebrow">What you&apos;re looking for</div>
+        <div className="eyebrow">What You&apos;re Looking For</div>
         <select className="input" value={pos} onChange={(e) => setPos(e.target.value)} aria-label="Position needed">
           {positions.map((p) => (
             <option key={p} value={p}>
@@ -89,8 +97,8 @@ export function BlockEditor({ players, picks, positions, allowPicks }: { players
           ))}
         </select>
         <input className="input" maxLength={280} value={seekNote} onChange={(e) => setSeekNote(e.target.value)} placeholder="e.g. Young WR1 on a long contract" aria-label="Need note" />
-        <button type="submit" disabled={!pos || pending} className={buttonClass("secondary", "md", "w-full sm:w-auto")}>
-          {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add need
+        <button type="submit" disabled={pending} aria-disabled={!pos || undefined} className={buttonClass("secondary", "md", "w-full sm:w-auto")}>
+          {pending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add Need
         </button>
       </form>
     </div>
@@ -105,7 +113,7 @@ export function RemoveBlockEntry({ id, label, className }: { id: string; label: 
       type="button"
       disabled={pending}
       aria-label={`Remove ${label} from the trade block`}
-      className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss disabled:opacity-50", className)}
+      className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss disabled:opacity-dim", className)}
       onClick={() =>
         start(async () => {
           const r = await removeBlockEntryAction(id);

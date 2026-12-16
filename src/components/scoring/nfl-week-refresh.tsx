@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import type { NflGamesEvent } from "@/lib/live/types";
 
 export function NflWeekRefresh({ leagueId, season, week, throttleMs = 10_000 }: { leagueId: string; season: number; week: number; throttleMs?: number }) {
@@ -19,7 +20,7 @@ export function NflWeekRefresh({ leagueId, season, week, throttleMs = 10_000 }: 
       () => {
         timer.current = null;
         last.current = Date.now();
-        router.refresh();
+        requestRefresh(router);
       },
       Math.max(250, throttleMs - (Date.now() - last.current)),
     );

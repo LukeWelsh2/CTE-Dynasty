@@ -10,7 +10,7 @@
 // Commissioners get Advance Bracket, Recompute Odds and Set Seeds.
 import type { Metadata } from "next";
 import { RefreshCw, StepForward } from "lucide-react";
-import { ButtonCard, Chip, EmptyState, Note, PageFrame, PageHeader, SegmentedLinks, TabLinks, TeamName } from "@/components/ui/core";
+import { BarTotal, ButtonCard, Chip, EmptyState, Note, PageFrame, PageHeader, SegmentedLinks, TabLinks, TeamName } from "@/components/ui/core";
 import { ActionButton } from "@/components/ui/client";
 import { SectionBar } from "@/components/ui/fantasy";
 import { SummaryStrip, type SummaryItem } from "@/components/ui/viz";
@@ -169,7 +169,7 @@ async function PastSeasonOdds({ view, leagueId, myTeamId, tz, tabs, managerNames
       <SectionBar
         id="all-odds"
         title="All Playoff Odds"
-        value={latest ? `${latest.simulations.toLocaleString()} sims` : undefined}
+        value={latest ? <BarTotal label="Sims" value={latest.simulations.toLocaleString()} /> : undefined}
         info={allOddsInfo(latest, tz, view.odds.previousThrough, null)}
         infoTitle="All Playoff Odds"
       >
@@ -190,7 +190,7 @@ async function PastSeasonOdds({ view, leagueId, myTeamId, tz, tabs, managerNames
         <SectionBar
           id="seeds"
           title="Seed Chances"
-          value={plan.byes ? `Byes: 1–${plan.byes}` : undefined}
+          value={plan.byes ? <BarTotal label="Byes" value={`1–${plan.byes}`} /> : undefined}
           info={<p>The chance of finishing as each seed, from the same simulations. Blank = never in {(latest?.simulations ?? 0).toLocaleString()} simulated seasons.</p>}
         >
           <div className="pt-3">
@@ -379,7 +379,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
         <SectionBar
           id="all-odds"
           title="All Playoff Odds"
-          value={latest ? `${latest.simulations.toLocaleString()} sims · ${timeAgo(latest.computedAt, tz)}` : undefined}
+          value={latest ? <BarTotal label="Sims" value={latest.simulations.toLocaleString()} second={{ label: "Updated", value: timeAgo(latest.computedAt, tz), className: "max-sm:hidden" }} /> : undefined}
           info={allOddsInfo(latest, tz, odds.previousThrough, leverageWeek)}
           infoTitle="All Playoff Odds"
         >
@@ -400,7 +400,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
           <SectionBar
             id="seeds"
             title="Seed Chances"
-            value={view.schedule.plan.byes ? `Byes: 1–${view.schedule.plan.byes}` : undefined}
+            value={view.schedule.plan.byes ? <BarTotal label="Byes" value={`1–${view.schedule.plan.byes}`} /> : undefined}
             info={<p>The chance of finishing as each seed, from the same simulations. Blank = never in {(latest?.simulations ?? 0).toLocaleString()} simulated seasons.</p>}
           >
             <div className="pt-3">
@@ -484,7 +484,7 @@ export default async function PlayoffsPage({ searchParams }: { searchParams: Pro
       Live
     </span>
   ) : odds.latestThrough ? (
-    `After Week ${odds.latestThrough}`
+    <BarTotal label="After Week" value={odds.latestThrough} />
   ) : null;
 
   // Last Place Odds (the Toilet Bowl: the loser of each game advances, the last one standing finishes last)

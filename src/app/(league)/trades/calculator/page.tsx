@@ -1,7 +1,7 @@
 // Trade Calculator (Press Box) — "Is this deal fair for both teams?"
 // Large title + the trade pages' tabs (four at most, I-149) → the calculator: one "Values: Auto" row (the valuation
-// mode, Free Mode and the explanation in a sheet, I-078), then one side at a time on phones (You Send · Chris Sends ·
-// Result underline tabs) with a floating verdict bar; side by side with a sticky result on desktop. How values are built:
+// mode, Free Mode and the explanation in a sheet, I-078), then one side at a time on phones (a You Send · Chris Sends ·
+// Result switch under the tabs) with a floating verdict bar; side by side with a sticky result on desktop. How values are built:
 // "About Values", a flat ruled section of collapsed rows (I-077).
 import { getLeagueContext } from "@/lib/league";
 import { Collapsible, PageHeader, Panel } from "@/components/ui/core";
@@ -26,7 +26,7 @@ export default async function TradeCalculatorPage() {
   const lastFirst = pickValue({ season: values.env.nextDraftSeason, round: 1, originalTeamId: "", pickInRound: values.env.teams }, values.env, "balanced").value;
   return (
     <div className="pb-6">
-      <PageHeader title="Trade Calculator" shortTitle="Calculator" nav={<TradesNav active="calculator" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />
+      <PageHeader kicker={`${ctx.season} Season`} title="Trade Calculator" shortTitle="Calculator" nav={<TradesNav active="calculator" showBlock={settings.trades.showTradeBlock} className="mb-0" />} />
       <TradeCalculator teams={teams} myTeamId={myTeam?.id ?? null} rules={rules} />
       <Panel
         variant="bar"

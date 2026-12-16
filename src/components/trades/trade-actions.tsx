@@ -11,6 +11,7 @@ import { buttonClass } from "@/components/ui/core";
 import { Modal, Toggle } from "@/components/ui/client";
 import { acceptDropTally } from "@/components/trades/trade-nav";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { cn, fmtMoney } from "@/lib/utils";
 import { fmtValue } from "@/lib/value/model";
 import { rosterStatusWord } from "@/lib/waivers/tx-logic";
@@ -54,7 +55,7 @@ export function TradeLiveRefresh({ leagueId }: { leagueId: string }) {
   useLiveEvents([`league:${leagueId}`], (e) => {
     if (e.type !== "trade.update" && e.type !== "transaction") return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => router.refresh(), 600);
+    timer.current = setTimeout(() => requestRefresh(router), 600);
   });
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   return null;

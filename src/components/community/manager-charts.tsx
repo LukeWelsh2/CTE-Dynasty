@@ -73,7 +73,6 @@ export interface WeeklyPoint {
 
 export function WeeklyScoresChart({ data, teamLabel }: { data: WeeklyPoint[]; teamLabel: string }) {
   const c = useColors();
-  const avg = data.length ? data.reduce((a, d) => a + d.pts, 0) / data.length : 0;
   const last = data[data.length - 1];
   const values = data.flatMap((d) => [d.pts, d.leagueAvg]);
   const step = 20;
@@ -94,7 +93,7 @@ export function WeeklyScoresChart({ data, teamLabel }: { data: WeeklyPoint[]; te
           <span className="inline-block h-2 w-2 rounded-full" style={{ background: c.win }} aria-hidden /> Win
           <span className="ml-1 inline-block h-2 w-2 rounded-full" style={{ background: c.loss }} aria-hidden /> Loss
         </span>
-        <span className="numeral ml-auto">Season avg {avg.toFixed(1)}</span>
+        {/* no "Season avg" figure here: the page's Points For KPI says it ("140.3/wk", FF-14) */}
       </figcaption>
       <div className="h-56 w-full sm:h-64" role="img" aria-label={`Weekly score for ${teamLabel} compared with the league average`}>
         <ResponsiveContainer width="100%" height="100%">

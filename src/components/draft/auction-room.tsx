@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Clock, Gavel, Search, Star, X } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Button, ButtonLink, EmptyState, Meter, Panel, StatGrid, TeamLogo, TeamName, YouTag } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { HeadshotBadge, PosPill } from "@/components/ui/fantasy";
 import { cn, fmtMoney } from "@/lib/utils";
@@ -672,9 +672,9 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
     </div>
   );
   return (
-    <Panel title="Team Budgets" subtitle="By max bid" info={info} noPad>
+    <Panel variant="bar" title="Team Budgets" subtitle="Sorted by max bid" info={info}>
       {/* phones: ranked rows (max bid bar), tap for spent, cap space and players won */}
-      <ul className="divide-y divide-line border-t border-line md:hidden">
+      <ul className="divide-y divide-line border-y border-line md:hidden">
         {rows.map((b) => {
           const t = teamsById.get(b.teamId);
           const mine = b.teamId === state.myTeamId;
@@ -682,7 +682,7 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
           return (
             <li key={b.teamId}>
               <details className="group">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
                   {t && <TeamLogo team={t} size={32} />}
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center text-headline leading-5 text-ink">
@@ -702,7 +702,7 @@ function BudgetsTable({ state, teamsById }: { state: AuctionRoomState; teamsById
                   </span>
                   <ChevronDown size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
                 </summary>
-                <div className="space-y-3 border-t border-line bg-sunken px-4 py-3">
+                <div className="mb-2 space-y-3 rounded-tile bg-sunken px-4 py-3">
                   <StatGrid
                     cols={3}
                     items={[
@@ -800,16 +800,16 @@ function RecentSales({ state, teamsById }: { state: AuctionRoomState; teamsById:
   const teamLabel = useTeamLabel();
   const rows = all ? state.recent : state.recent.slice(0, 5);
   return (
-    <Panel title="Recent Sales" subtitle={state.soldCount ? `${state.soldCount} sold` : undefined} noPad>
+    <Panel variant="bar" title="Recent Sales" actions={state.soldCount ? <BarTotal label="Sold" value={state.soldCount} /> : undefined}>
       {state.recent.length === 0 ? (
-        <p className="border-t border-line px-4 py-4 text-footnote text-muted">No players sold yet.</p>
+        <p className="py-4 text-footnote text-muted">No players sold yet.</p>
       ) : (
         <>
-          <ul className="divide-y divide-line border-t border-line">
+          <ul className="divide-y divide-line">
             {rows.map((l) => {
               const t = l.winnerTeamId ? teamsById.get(l.winnerTeamId) : null;
               return (
-                <li key={l.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+                <li key={l.id} className="flex min-h-[52px] items-center gap-3 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-headline text-ink" title={l.player.fullName}>
                       {l.player.fullName}
@@ -865,6 +865,7 @@ function TargetsPanel({ state, myTurn, onNominate, run, pending }: { state: Auct
   };
   return (
     <Panel
+      variant="bar"
       title="My Targets"
       subtitle={state.draft.proxyBidding ? "Max bids auto-bid for you" : "Your private wish list"}
       info={
@@ -874,16 +875,15 @@ function TargetsPanel({ state, myTurn, onNominate, run, pending }: { state: Auct
           {state.draft.autoNominateOnTimeout && <p>If your nomination clock runs out, your top available target is nominated for you.</p>}
         </div>
       }
-      noPad
     >
       {state.targets.length === 0 ? (
-        <p className="border-t border-line px-4 py-4 text-footnote text-muted">
+        <p className="py-4 text-footnote text-muted">
           Tap <Star size={13} className="inline align-[-2px]" aria-label="star" /> on a player to target him.
         </p>
       ) : (
-        <ul className="divide-y divide-line border-t border-line">
+        <ul className="divide-y divide-line">
           {state.targets.map((t) => (
-            <li key={t.player.id} className={cn("flex min-h-[60px] items-center gap-2 py-2 pl-4 pr-2", t.status === "GONE" && "opacity-60")}>
+            <li key={t.player.id} className={cn("flex min-h-[60px] items-center gap-2 py-2", t.status === "GONE" && "opacity-60")}>
               <div className="min-w-0 flex-1">
                 <PlayerCell
                   player={t.player}
@@ -958,7 +958,7 @@ function BestAvailable({
         onClick={() => onTarget(p)}
         disabled={pending === `t-${p.id}`}
         aria-pressed={targetIds.has(p.id)}
-        className={cn("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-sunken disabled:opacity-50 sm:h-8 sm:w-8", targetIds.has(p.id) ? "text-accent" : "text-muted")}
+        className={cn("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-sunken disabled:opacity-dim sm:h-8 sm:w-8", targetIds.has(p.id) ? "text-accent" : "text-muted")}
         aria-label={targetIds.has(p.id) ? `Remove ${p.fullName} from targets` : `Add ${p.fullName} to targets`}
         title={targetIds.has(p.id) ? "Targeted" : "Add to targets"}
       >

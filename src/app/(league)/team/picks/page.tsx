@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ListOrdered, Repeat, Trophy } from "lucide-react";
-import { Badge, ButtonCard, ButtonStack, EmptyState, Note, PageHeader, SectionBar, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
+import { Badge, BarTotal, ButtonCard, ButtonStack, EmptyState, Note, PageHeader, SectionBar, SummaryStrip, TeamLogo, TeamName } from "@/components/ui/core";
 import { Icon } from "@/components/ui/icons";
 import { getLeagueContext } from "@/lib/league";
 import { teamLabel } from "@/lib/manager-label";
@@ -79,7 +79,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
               key={season}
               id={`season-${season}`}
               title={`${season} Rookie Draft`}
-              value={<span className="text-footnote text-muted">{mine.length} owned{gone.length ? ` · ${gone.length} traded` : ""}</span>}
+              value={<BarTotal label="Owned" value={mine.length} second={gone.length ? { label: "Traded", value: gone.length } : null} />}
               info={orderInfo}
               infoTitle="Draft Order"
               className="min-w-0"

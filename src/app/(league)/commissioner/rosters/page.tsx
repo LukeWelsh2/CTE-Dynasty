@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { capHit, isIrEligible, isTaxiEligible, validateRoster } from "@/lib/roster";
 import { pickShortLabel } from "@/lib/picks";
-import { Alert, Badge, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
+import { Alert, Badge, BarTotal, Chip, EmptyState, MoreLink, PageHeader, Panel, SummaryStrip, TeamLogo, TeamName, type SummaryItem } from "@/components/ui/core";
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { FaabAdjust, ForceAdd, PickOwnerSelect, RosterEditor, type RosterRow } from "@/components/commissioner/roster-tools";
@@ -186,7 +186,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
           <Panel
             variant="bar"
             title="Roster"
-            actions={spots.length !== counts.ACTIVE ? `${spots.length} Players` : undefined}
+            actions={spots.length !== counts.ACTIVE ? <BarTotal label="Players" value={spots.length} /> : undefined}
             info={<p>Edit a player&apos;s status, salary, years, rookie deal or franchise tag and press Save on that row. Move sends him (with his contract) to another team; Drop releases him with or without dead money. Every change posts to the transaction log.</p>}
           >
             {rows.length ? (
@@ -196,7 +196,9 @@ export default async function CommissionerRostersPage({ searchParams }: { search
                 teamId={team.id}
                 season={season}
                 amnesty={amnesty}
-                limits={{ ACTIVE: `${counts.ACTIVE}/${maxActive}`, IR: `${counts.IR}/${settings.roster.irSlots}`, TAXI: `${counts.TAXI}/${settings.roster.taxiSlots}` }}
+                // a bar value only where the KPI strip doesn't already say it (FF-12): never Active ("Active 25/27"
+                // above); IR and Taxi only on a capped league, whose strip shows Cap and Dead in their place
+                limits={capped ? { IR: `${counts.IR}/${settings.roster.irSlots}`, TAXI: `${counts.TAXI}/${settings.roster.taxiSlots}` } : {}}
               />
             ) : (
               <p className="py-4 text-callout text-muted">This roster is empty. Use Force Add a Player.</p>
@@ -206,7 +208,7 @@ export default async function CommissionerRostersPage({ searchParams }: { search
           <Panel
             variant="bar"
             title="Draft Picks"
-            actions={`${ownedPicks.filter((p) => p.ownerTeamId === team.id).length} Owned`}
+            actions={<BarTotal label="Owned" value={ownedPicks.filter((p) => p.ownerTeamId === team.id).length} />}
             info={
               <p>
                 Unused picks <TeamName team={team} wrap /> owns or originally held. Change a pick&apos;s owner to move it between teams. Picks are created for the next {settings.trades.futurePickYears} seasons ×{" "}
@@ -258,12 +260,12 @@ export default async function CommissionerRostersPage({ searchParams }: { search
             <ForceAdd teamId={team.id} teamName={team.name} defaults={{ salary: settings.salaryCap.minSalary, years: settings.contracts.defaultFreeAgentYears, maxYears: settings.contracts.maxYears }} />
           </Panel>
 
-          <Panel id="fab" title="Waiver Budget" subtitle={`${season} ledger`} className="scroll-mt-4">
+          <Panel variant="bar" id="fab" title="Waiver Budget" subtitle={`${season} ledger`} className="scroll-mt-4">
             <FaabAdjust teamId={team.id} balance={faab} />
             {ledger.length > 0 && (
-              <ul className="-mx-4 mt-3 divide-y divide-line border-t border-line text-footnote">
+              <ul className="mt-3 divide-y divide-line border-t border-line text-footnote">
                 {ledger.slice(0, 20).map((l) => (
-                  <li key={l.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-1.5">
+                  <li key={l.id} className="flex min-h-10 items-center justify-between gap-2 py-1.5">
                     <span className="min-w-0 truncate text-muted" title={fmtDateTime(l.createdAt, tz)}>
                       {ledgerReason(l.reason)} · {timeAgo(l.createdAt, tz)}
                     </span>

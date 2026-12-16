@@ -28,7 +28,7 @@ export interface FieldLookups {
 
 const IDP = ["DL", "LB", "DB"];
 // 36px on phones (finger-sized), 28px from sm
-const iconBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-panel text-muted shadow-[inset_0_0_0_1px_rgb(var(--c-line))] transition-colors hover:bg-sunken hover:text-ink disabled:opacity-40 sm:h-7 sm:w-7 dark:bg-white/[0.04]";
+const iconBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-panel text-muted shadow-[inset_0_0_0_1px_rgb(var(--c-line))] transition-colors hover:bg-sunken hover:text-ink disabled:opacity-dim sm:h-7 sm:w-7 dark:bg-white/[0.04]";
 /** "+ Add …" buttons under lists */
 export const addBtnClass = chipClass(false, "sm");
 
@@ -118,7 +118,7 @@ export function Chips({ options, value, onChange, disabled, ariaLabel }: { optio
             disabled={disabled}
             aria-pressed={on}
             onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
-            className={chipClass(on, "sm", "disabled:opacity-50")}
+            className={chipClass(on, "sm", "disabled:opacity-dim")}
           >
             {o.label}
           </button>
@@ -227,7 +227,7 @@ export function FieldControl({
     }
     case "toggle":
       return (
-        <div className={cn(disabled && "pointer-events-none opacity-50")}>
+        <div className={cn(disabled && "pointer-events-none opacity-dim")}>
           <Toggle checked={!!value} onChange={(v) => onChange(v)} label={<span className="text-footnote text-muted">{value ? "On" : "Off"}</span>} />
         </div>
       );
@@ -645,7 +645,7 @@ function PlayerPicker({ value, onChange, names, disabled }: { value: string[]; o
       <div className="flex flex-wrap gap-1.5">
         {!value.length && <span className="text-footnote text-muted">No undroppable players.</span>}
         {value.map((id) => (
-          <span key={id} className="chip max-w-full py-1 text-footnote font-medium">
+          <span key={id} className="chip chip-sm max-w-full py-1">
             {label(id)}
             {!disabled && (
               <button type="button" className="-my-1 -mr-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-loss" onClick={() => onChange(value.filter((x) => x !== id))} aria-label={`Remove ${label(id)}`}>

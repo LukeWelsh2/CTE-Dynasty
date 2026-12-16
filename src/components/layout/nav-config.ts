@@ -388,13 +388,25 @@ export function tickerHidden(path: string, search = ""): boolean {
 
 /**
  * Pages whose header already shows the viewer's own team, so the desktop top bar's team chip hides there (I-032):
- * the Roster and its sub-pages, the viewer's /teams/<id>, Moves and the viewer's matchup (/scoring/my lands on
- * /scoring/<myMatchupId>).
+ * the Roster and its sub-pages, the viewer's /teams/<id>, Moves, the viewer's matchup (/scoring/my lands on
+ * /scoring/<myMatchupId>), the schedule on the viewer's own games (/schedule without `view=all|league` and without
+ * another `team`: its season bar has the record) and the viewer's manager profile (/managers/<myUserId>: its KPI has
+ * the record) — FF-18. `path` may carry its query; `search` adds to it.
  */
-export function isOwnTeamPage(path: string, opts: { myTeamId?: string | null; myMatchupId?: string | null } = {}): boolean {
+export function isOwnTeamPage(
+  path: string,
+  opts: { myTeamId?: string | null; myMatchupId?: string | null; myUserId?: string | null; search?: string } = {},
+): boolean {
   const p = normalizePath(path);
   if (p === "/team" || p.startsWith("/team/") || p === MOVES || p === "/scoring/my") return true;
   if (opts.myTeamId && p === `/teams/${opts.myTeamId}`) return true;
+  if (opts.myUserId && p === `/managers/${opts.myUserId}`) return true;
+  if (opts.myTeamId && p === "/schedule") {
+    const q = pageQuery(path, opts.search);
+    const view = q.get("view");
+    const team = q.get("team");
+    if (view !== "all" && view !== "league" && (!team || team === opts.myTeamId)) return true;
+  }
   return !!opts.myMatchupId && p === `/scoring/${opts.myMatchupId}`;
 }
 

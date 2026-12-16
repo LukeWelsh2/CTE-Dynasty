@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button, buttonClass, TeamMentions } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { requestRefresh } from "@/lib/realtime/refresh";
 import { cn } from "@/lib/utils";
 import { isoToLocalInput, localInputToIso } from "@/lib/commissioner/time";
 import { PROPOSAL_CATEGORIES, STATUS_META, type ProposalCategory, type ProposalStatus } from "@/lib/proposals/logic";
@@ -384,7 +385,7 @@ export function ProposalLiveRefresh({ leagueId, id }: { leagueId: string; id?: s
       return;
     }
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => router.refresh(), 500);
+    timer.current = setTimeout(() => requestRefresh(router), 500);
   });
   return null;
 }

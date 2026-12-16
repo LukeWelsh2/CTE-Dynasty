@@ -40,7 +40,7 @@ export default function LeagueError({ error, reset }: { error: Error & { digest?
         className="card overflow-hidden text-center"
       >
         <div className="px-5 py-8 sm:px-8">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] bg-loss/10 text-loss">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-tile bg-loss/10 text-loss">
             <ShieldAlert size={28} aria-hidden />
           </span>
           <h1 id="league-error-title" className="mt-4 t-display-sm text-ink">

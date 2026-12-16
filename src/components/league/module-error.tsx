@@ -40,7 +40,7 @@ export function InlineModuleError({ text, className }: { text: string; className
         type="button"
         disabled={pending}
         onClick={() => start(() => router.refresh())}
-        className="-my-1 inline-flex min-h-11 shrink-0 items-center px-1 text-callout font-semibold text-brand-600 hover:underline disabled:opacity-60 dark:text-brand-400"
+        className="-my-1 inline-flex min-h-11 shrink-0 items-center px-1 text-callout font-semibold text-brand-600 hover:underline disabled:opacity-dim dark:text-brand-400"
       >
         {pending ? "Loading…" : "Try Again"}
       </button>

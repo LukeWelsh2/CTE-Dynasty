@@ -4,7 +4,7 @@
 // pages; "Copy All Links" closes the list when more than one link is open.
 import { db } from "@/lib/db";
 import { appBaseUrl } from "@/lib/site";
-import { Badge, Panel, TeamLogo } from "@/components/ui/core";
+import { Badge, BarTotal, Panel, TeamLogo } from "@/components/ui/core";
 import { CopyButton } from "@/components/commissioner/members-tools";
 import { placeholderLabel } from "@/lib/manager-label";
 
@@ -31,7 +31,7 @@ export async function InviteLinksPanel({ leagueId, id }: { leagueId: string; id?
       variant="bar"
       id={id}
       title="Invite Links"
-      actions={`${joined} of ${teams.length} Joined`}
+      actions={<BarTotal label="Joined" value={`${joined} of ${teams.length}`} />}
       subtitle="One link per team"
       info={
         <p>

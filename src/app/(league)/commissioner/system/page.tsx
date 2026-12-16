@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { requireCommissioner } from "@/lib/league";
 import { JOBS, jobOverdue, jobTitle } from "@/lib/jobs/registry";
 import { pushEnabled } from "@/lib/notify";
-import { Badge, chipClass, Collapsible, InfoButton, PageHeader, Panel, SummaryStrip, type BadgeTone } from "@/components/ui/core";
+import { Badge, BarTotal, chipClass, Collapsible, InfoButton, PageHeader, Panel, SummaryStrip, type BadgeTone } from "@/components/ui/core";
 import { ActionButton, ShowMore } from "@/components/ui/client";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { AnnouncementForm, EmailPreviewButton, RunJobButton } from "@/components/commissioner/system-tools";
@@ -420,7 +420,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
           <AnnouncementForm notifyDefault={settings.notifications.announcementsNotify} chatDefault={settings.notifications.announcementsToChat} />
         </div>
       </Panel>
-      <Panel variant="bar" title="Announcements" actions={announcements.length ? `${pinned} Pinned` : undefined} info={<p>Pinned announcements show on League Home. The list keeps the latest 30.</p>}>
+      <Panel variant="bar" title="Announcements" actions={announcements.length ? <BarTotal label="Pinned" value={pinned} /> : undefined} info={<p>Pinned announcements show on League Home. The list keeps the latest 30.</p>}>
         {announcements.length ? (
           <ShowMore as="ul" initial={4} className="divide-y divide-line">
             {announcements.map((a) => (
@@ -464,7 +464,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       variant="bar"
       id="audit"
       title="Action Log"
-      actions={`${auditCount.toLocaleString("en-US")} Action${auditCount === 1 ? "" : "s"}`}
+      actions={<BarTotal label="Actions" value={auditCount.toLocaleString("en-US")} />}
       className="scroll-mt-4"
       info={<p>Every commissioner action, newest first.{settings.commissioner.auditLogVisibleToLeague ? " Recent actions are also shown to the league in the rulebook." : ""}</p>}
     >

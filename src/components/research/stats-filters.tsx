@@ -57,7 +57,7 @@ export function StatsSortButton({
         aria-haspopup="dialog"
         aria-label={`Sort: ${cur?.label ?? current}, ${dir === "asc" ? "ascending" : "descending"}`}
         onClick={() => setOpen(true)}
-        className="relative inline-flex items-center gap-1 rounded-sm text-muted transition-opacity duration-press after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:opacity-60 active:duration-0"
+        className="relative inline-flex items-center gap-1 rounded-sm text-muted transition-opacity duration-press after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:opacity-60 active:duration-0"
       >
         <span className="t-label">Sort</span>
         <b className="t-label text-accent">{cur?.short ?? current}</b>

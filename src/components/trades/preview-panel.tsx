@@ -2,9 +2,10 @@
 // Live evaluation panel: the verdict + fairness bar, rule problems, then what each team gets (asset rows with value)
 // and its cap / roster / waiver budget impact. Shared by the trade builder and the calculator. How values are built is
 // behind ⓘ. `hide` drops messages the page already states once (the builder's "trading is closed" window line, I-075),
-// so the red list covers deal problems only. An empty side prints 0 (fmtValue, I-156).
-import { AlertTriangle, Loader2, XCircle } from "lucide-react";
-import { InfoButton, TeamName } from "@/components/ui/core";
+// so the red list covers deal problems only. An empty side prints 0 (fmtValue, I-156). Problems are bordered Alerts
+// (tone glyph, no tint; S6): one for the errors, then one for the warnings.
+import { Loader2 } from "lucide-react";
+import { Alert, InfoButton, TeamName } from "@/components/ui/core";
 import { useTeamLabel } from "@/components/ui/manager-names";
 import { cn } from "@/lib/utils";
 import { fmtValue, OUTLOOK_LABEL } from "@/lib/value/model";
@@ -18,12 +19,22 @@ export interface PreviewResponse {
   validation: { errors: string[]; warnings: string[]; impacts: TeamImpact[] } | null;
 }
 
-function Problem({ tone, children }: { tone: "error" | "warn"; children: React.ReactNode }) {
+/** One Alert per tone: a single message as a line, several as a list (errors first, then warnings). */
+function Problems({ tone, items, teams }: { tone: "error" | "warn"; items: string[]; teams: { id: string; name: string }[] }) {
+  if (!items.length) return null;
+  const line = (t: string) => <TeamText text={t} teams={teams} wrap nameClassName="font-medium" />;
   return (
-    <p className={cn("flex items-start gap-2 rounded-tile px-3 py-2 text-footnote text-ink", tone === "error" ? "bg-loss/10" : "bg-warn/15")}>
-      {tone === "error" ? <XCircle size={15} className="mt-px shrink-0 text-loss" aria-hidden /> : <AlertTriangle size={15} className="mt-px shrink-0 text-warn" aria-hidden />}
-      <span className="min-w-0">{children}</span>
-    </p>
+    <Alert tone={tone} className="text-footnote">
+      {items.length === 1 ? (
+        <p>{line(items[0]!)}</p>
+      ) : (
+        <ul className="list-disc space-y-1 pl-4">
+          {items.map((t) => (
+            <li key={t}>{line(t)}</li>
+          ))}
+        </ul>
+      )}
+    </Alert>
   );
 }
 
@@ -78,20 +89,8 @@ export function PreviewPanel({
           tone={ev.verdictTone}
         />
       </section>
-      {(errors.length > 0 || warnings.length > 0) && (
-        <div className="space-y-2">
-          {errors.map((e) => (
-            <Problem key={e} tone="error">
-              <TeamText text={e} teams={problemTeams} wrap nameClassName="font-medium" />
-            </Problem>
-          ))}
-          {warnings.map((w) => (
-            <Problem key={w} tone="warn">
-              <TeamText text={w} teams={problemTeams} wrap nameClassName="font-medium" />
-            </Problem>
-          ))}
-        </div>
-      )}
+      <Problems tone="error" items={errors} teams={problemTeams} />
+      <Problems tone="warn" items={warnings} teams={problemTeams} />
       <div className={cn("grid gap-3", multi ? "xl:grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2")}>
         {ev.teams.map((t) => {
           const incoming = ev.assets.filter((a) => a.toTeamId === t.teamId);

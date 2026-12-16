@@ -41,6 +41,16 @@ export function slotWord(keyOrLabel: string | null | undefined): string {
   return SLOT_WORDS[raw.toUpperCase().replace(/\s+/g, "")] ?? raw;
 }
 
+/** A league's lineup slot as a word, from its definition: a known key gives slotWord(key), else a known stored label
+ *  gives slotWord(label), else the league's own label (or the key) as written — so an IDP or a commissioner's custom
+ *  slot reads by its label ("IDP Flex"), never its key ("IDP_FLEX"). Same order as the player card's slot phrase. */
+export function slotName(s: { key: string; label?: string | null }): string {
+  const known = (raw: string | null | undefined) => !!raw && !!raw.trim() && slotWord(raw) !== raw.trim();
+  if (known(s.key)) return slotWord(s.key);
+  if (known(s.label)) return slotWord(s.label);
+  return s.label?.trim() || s.key;
+}
+
 // ───────── Waiver budget ─────────
 
 /** A waiver budget amount shown as an asset or a value label: fmtBudget(10) → "$10 Waiver Budget". Inside a sentence

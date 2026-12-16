@@ -20,7 +20,7 @@ export function Pagination({ page, pages, total, perPage, href, className }: { p
               <ChevronLeft size={14} />
             </Link>
           ) : (
-            <span className={cn(cls, "opacity-40")} aria-hidden>
+            <span className={cn(cls, "opacity-dim")} aria-hidden>
               <ChevronLeft size={14} />
             </span>
           )}
@@ -46,7 +46,7 @@ export function Pagination({ page, pages, total, perPage, href, className }: { p
               <ChevronRight size={14} />
             </Link>
           ) : (
-            <span className={cn(cls, "opacity-40")} aria-hidden>
+            <span className={cn(cls, "opacity-dim")} aria-hidden>
               <ChevronRight size={14} />
             </span>
           )}

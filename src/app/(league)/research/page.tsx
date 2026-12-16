@@ -104,13 +104,14 @@ export default async function ResearchNewsPage({ searchParams }: { searchParams:
   }
 
   return (
-    <>
+    // a reading measure for the feed from md up (I-169), centred under the full-width tabs (V3): the filters, the meta
+    // line and the feed share one column; the tables keep the full width
+    <div className="md:mx-auto md:max-w-[768px]">
       <FilterPills pills={pills} subTab="News" fit={3} />
       {meta}
-      {/* a reading measure for the feed from md up (I-169); the tables keep the full width */}
-      <ResearchBody wide sub="news" className="md:max-w-[768px]">
+      <ResearchBody wide sub="news">
         {body}
       </ResearchBody>
-    </>
+    </div>
   );
 }

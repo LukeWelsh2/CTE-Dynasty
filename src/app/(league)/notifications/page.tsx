@@ -99,7 +99,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   return (
     <PageFrame width="reading">
-      <PageHeader title={PAGE_TITLES["/notifications"].title} />
+      <PageHeader kicker={ctx.league.name} title={PAGE_TITLES["/notifications"].title} />
       <NotificationList
         days={days}
         userId={ctx.user.id}
