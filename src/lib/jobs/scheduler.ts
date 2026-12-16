@@ -1,6 +1,6 @@
 // Starts croner schedules for every job in the registry (once per process).
 import { Cron } from "croner";
-import { JOBS, runJob } from "@/lib/jobs/registry";
+import { JOBS, LIVE_SECONDS, runJob } from "@/lib/jobs/registry";
 
 const g = globalThis as unknown as { __cteScheduler?: Cron[] };
 
@@ -13,6 +13,6 @@ export function startScheduler() {
       }),
   );
   g.__cteScheduler = crons;
-  console.log(`[cte] scheduler started with ${crons.length} jobs`);
+  console.log(`[cte] scheduler started with ${crons.length} jobs (live scoring every ${LIVE_SECONDS}s while games are on)`);
   return crons;
 }

@@ -1,5 +1,7 @@
 // Shared live-scoring pipeline: stat snapshots in → scoring events, matchup refresh, live events,
 // win-probability history and touchdown alerts out. Used by the real poller and the simulation.
+// Per league: nfl.games → scoring events → player.points + scoring.play → matchup recompute →
+// score.update → win-probability points → touchdown alerts → scores.refresh.
 import type { Matchup, NflGame } from "@prisma/client";
 import { db } from "@/lib/db";
 import { publish, topics } from "@/lib/realtime/bus";
@@ -178,7 +180,41 @@ export async function processWeekUpdate(input: PipelineInput): Promise<PipelineR
       }
     }
 
-    // ── recompute matchups
+    // ── per-player point changes and the scoring plays ticker: published before the matchup recompute
+    // (they need only this update's stats and events), so a player's new points reach the pages first
+    const descByPlayer = new Map<string, string>();
+    for (const e of created) if (!descByPlayer.has(e.playerId)) descByPlayer.set(e.playerId, e.description);
+    for (const r of rostered) {
+      const scoring = league.settings.scoring;
+      const after = calcPoints(next.get(r.playerId) ?? {}, r.player.position, scoring).points;
+      const beforePts = calcPoints(previous.get(r.playerId) ?? {}, r.player.position, scoring).points;
+      const delta = Math.round((after - beforePts) * 100) / 100;
+      if (Math.abs(delta) < 0.005) continue;
+      const evt: PlayerPointsEvent = { playerId: r.playerId, week, points: after, delta, description: descByPlayer.get(r.playerId), teamIds: [r.teamId] };
+      publish(topic, "player.points", evt);
+    }
+
+    // scoring plays ticker
+    const teamByPlayer = new Map(rostered.map((r) => [r.playerId, r]));
+    for (const e of created) {
+      const r = teamByPlayer.get(e.playerId);
+      const evt: ScoringPlayEvent = {
+        id: e.id,
+        week,
+        playerId: e.playerId,
+        playerName: r?.player.fullName ?? "",
+        position: r?.player.position ?? "",
+        nflTeam: r?.player.team ?? null,
+        statKey: e.statKey,
+        points: e.points,
+        description: e.description,
+        fantasyTeamId: r?.teamId ?? null,
+        at: e.createdAt.toISOString(),
+      };
+      publish(topic, "scoring.play", evt);
+    }
+
+    // ── recompute matchups, then their score.update events
     const refreshed = await refreshWeekMatchups(league.id, season, week, league.settings);
     const beforeById = new Map(before.map((m) => [m.id, m]));
     let statusChanged = false;
@@ -201,39 +237,6 @@ export async function processWeekUpdate(input: PipelineInput): Promise<PipelineR
         };
         publish(topic, "score.update", evt);
       }
-    }
-
-    // ── per-player point changes
-    const descByPlayer = new Map<string, string>();
-    for (const e of created) if (!descByPlayer.has(e.playerId)) descByPlayer.set(e.playerId, e.description);
-    for (const r of rostered) {
-      const scoring = league.settings.scoring;
-      const after = calcPoints(next.get(r.playerId) ?? {}, r.player.position, scoring).points;
-      const beforePts = calcPoints(previous.get(r.playerId) ?? {}, r.player.position, scoring).points;
-      const delta = Math.round((after - beforePts) * 100) / 100;
-      if (Math.abs(delta) < 0.005) continue;
-      const evt: PlayerPointsEvent = { playerId: r.playerId, week, points: after, delta, description: descByPlayer.get(r.playerId), teamIds: [r.teamId] };
-      publish(topic, "player.points", evt);
-    }
-
-    // ── scoring plays ticker
-    const teamByPlayer = new Map(rostered.map((r) => [r.playerId, r]));
-    for (const e of created) {
-      const r = teamByPlayer.get(e.playerId);
-      const evt: ScoringPlayEvent = {
-        id: e.id,
-        week,
-        playerId: e.playerId,
-        playerName: r?.player.fullName ?? "",
-        position: r?.player.position ?? "",
-        nflTeam: r?.player.team ?? null,
-        statKey: e.statKey,
-        points: e.points,
-        description: e.description,
-        fantasyTeamId: r?.teamId ?? null,
-        at: e.createdAt.toISOString(),
-      };
-      publish(topic, "scoring.play", evt);
     }
 
     // ── win probability history

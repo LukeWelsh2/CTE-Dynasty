@@ -20,9 +20,9 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | Data | Source | Sync |
 |---|---|---|
 | Every NFL player (bio, team, injury status, depth chart) | `api.sleeper.app/v1/players/nfl` | daily `sync-players` |
-| Weekly stats (live during games) | `api.sleeper.app/stats/nfl/{season}/{week}` | `live-scoring` every 20s while games are live; nightly corrections |
+| Weekly stats (live during games) | `api.sleeper.app/stats/nfl/{season}/{week}` | `live-scoring` every 5s while games are live (a conditional request: an unchanged feed is a 304); nightly corrections |
 | Weekly projections | `api.sleeper.app/projections/nfl/{season}/{week}` | every 6h |
-| NFL schedule, game clock/score, spreads, O/U, moneylines | `site.api.espn.com/.../nfl/scoreboard` | hourly + live poller |
+| NFL schedule, game clock/score, spreads, O/U, moneylines | `site.api.espn.com/.../nfl/scoreboard` | hourly + live poller (every 5s while games are live) |
 | News + injury reports | `site.api.espn.com/.../nfl/news`, `/nfl/injuries` | every 10 min |
 | Headshots / logos | `sleepercdn.com`, `a.espncdn.com` | — |
 
@@ -52,7 +52,10 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 | `chat-system.ts` | `ensureDefaultChannels`, `postSystemMessage` |
 | `notify.ts` | `notify()`, `NOTIFICATION_DEFAULTS`, `sendPushToUser`, `leagueUserIds`, `teamUserIds` |
 | `email.ts` | `sendEmail()`, `emailLayout()` (no SMTP → saved to `.emails/` + EmailLog PREVIEW) |
-| `realtime/bus.ts`, `realtime/client.ts`, `realtime/events.ts` | SSE pub/sub |
+| `realtime/bus.ts`, `realtime/client.ts`, `realtime/events.ts` | SSE pub/sub; `useLiveEvents`, `useHydrated` (true once hydration is over) |
+| `realtime/live-store.ts` | `liveStore`: the browser's newest live values (score.update by matchup, player.points by player, NFL games by id, each with its event's `at`); `isNewer(at, asOf)` |
+| `realtime/live-merge.ts` | Pure overlays and merges of store values over server props: `applyScore`/`applyScoreAndOdds`, `overlayScores`, `overlayGames`/`overlayGameRecord`, `overlayPointsPatch`, `liveRosterRows`/`liveWeekGames`, `mergeArrivedPlays`, `mergeWpPoints` |
+| `realtime/refresh.ts` | `requestRefresh` (coalesced live refresh), `armResumeRefresh`, `refreshAfterReconnect`, and the stalled-refresh nudge (`registerRefreshNudge`, `shellRendered`) |
 | `nfl/state.ts`, `nfl/teams.ts` | NFL season/week; team metadata/logos |
 | `sync/*` | Sleeper + ESPN sync |
 | `jobs/registry.ts` | every background job + schedule; `runJob(name)` |
@@ -63,7 +66,7 @@ Deploy with Docker (`Dockerfile`, `docker-compose.yml`) on any VPS / Railway / F
 |---|---|---|
 | Players & research | `research/**` (News · Injuries · Stats · Rankings · Trends · ADP · Depth Charts), `players/**`; `news/**` and `injuries/**` redirect to Research (`next.config.ts`) | `lib/players/**`, `lib/sync/news.ts`, `components/players/**`, `components/research/**` |
 | My Team & insights | `team/page`, `team/insights`, `team/contracts`, `team/picks`, `teams/**` | `lib/team/**`, `lib/insights/**`, `components/team/**` |
-| Live scoring | `scoring/**`, `schedule/**` | `lib/live/**` (incl. `game-heal.ts` / `game-freshness.ts`, see Stale game rows below), `components/scoring/**` |
+| Live scoring | `scoring/**`, `schedule/**` | `lib/live/**` (incl. `poller.ts` / `cadence.ts`, see Live scoring below, and `game-heal.ts` / `game-freshness.ts`, see Stale game rows below), `components/scoring/**` |
 | Standings & playoffs | `standings/**`, `playoffs/**` | `lib/sim/**`, `lib/playoffs/**` (incl. `elimination.ts`: `championshipStatus`, the single "is this team out of the bracket?" answer used by waivers, free agency, trades and draft order), `components/standings/**` |
 | Trades | `trades/**`, `commissioner/trades/**` | `lib/trades/**`, `lib/value/**`, `components/trades/**` |
 | Drafts & rookies | `draft/**`, `rookies/**` | `lib/draft/**`, `lib/rookies/**`, `components/draft/**` |
@@ -107,6 +110,40 @@ without that check.
 
 ## Multi-week playoff games
 `settings.playoffs.weeksPerRound` / `championshipWeeks` can make one playoff game span several weeks. Each week is its own `Matchup` row; `bracketGames()` aggregates them and every week's row carries the round winner once all its weeks are final. Helpers: `playoffGameContexts`, `playoffGameWinProb`, `playoffPlacings`, `seasonHistoryRows` (`lib/playoffs/bracket.ts`), `playoffGamesFor` (`lib/live/board.ts`), `components/scoring/playoff-game.tsx`, `gameWeekLabel` (`lib/stats/manager-stats.ts`). `refreshWeekMatchups` stores whole-game odds (`multiWeekGameOdds`) on every week's row of an unfinished game, so live score events, the ticker (`tickerHeader` / `tickerGameLeg` in `components/layout/score-ticker.tsx`) and the bracket all show the same figure. Stats rule: records, playoff W-L, head-to-head and streaks count a multi-week game once (combined points); per-week records (high/low week, points per week) still count each week.
+
+## Live scoring
+The `live-scoring` job (`runLiveTick`, `lib/live/poller.ts`) ticks every `LIVE_POLL_SECONDS` (5 by default, kept within 5-60 by `livePollSeconds` in `lib/live/cadence.ts`, which the scheduler's start-up log and the NFL Games page also read). A tick with no game of the current week in progress, kicking off within 5 minutes, or final after a kickoff in the last 4 hours is one query that returns "idle". Otherwise:
+- **Both feeds at once.** The ESPN scoreboard (`syncWeekGames(…, { live: true })`: 8 s, no retry) and the Sleeper week stats (`requestLiveWeekStats`: 12 s, no retry) are requested together; when either fails, the tick fails once both have settled and the next tick tries again. The stat lines are applied after the game rows are written (exact missed field goal distances look at the games' states).
+- **Conditional stats request.** The request carries `If-None-Match` with the ETag of the feed the last completed tick applied, kept in memory per feed URL with the week's fingerprint (row count + latest `updatedAt`, `weekStatsFingerprint`). A 304, or the same ETag, while the fingerprint still matches means nothing is parsed, read or written (`liveWeekStats`); when something else wrote the week since (a stat-correction sync, `sync:all` in another process, a simulation reset) the whole feed is fetched again and compared with the stored lines. The ETag and fingerprint are kept only once the whole tick has succeeded.
+- **Changed rows only.** Game rows: the live tick writes a row when ESPN's data differs from it, and an unchanged "in" / "pre" row once a minute so the stale-row rules below still see it watched (`gameRowWriteNeeded`, `LIVE_GAME_REWRITE_MS`); every other games sync writes every row. Stat lines: every Sleeper week-stats sync (the live tick, `sync-stat-corrections`, `sync-season-stats`, `npm run sync:all`, the backfill) writes only new and changed lines (`planWeekStatWrite`: the stat map compared key by key in any key order, plus team, opponent and game) with one `INSERT … ON CONFLICT DO UPDATE` per 500 lines, and deletes the lines the feed no longer has, in one transaction. Unchanged rows keep their id and `updatedAt`, so the Commissioner › System "updated" times show the last change, not the last check.
+- **Quiet ticks.** No stat change and no game change (state, clock, score, ball): the pipeline (scoring events, matchup recompute, live events, win-probability points, touchdown alerts) is skipped, except on the first tick of a process, after a failed tick and as a heartbeat that keeps the matchup rows at most a minute old (`pipelineDue`, `heartbeatGapMs`: every 55 s at the default interval), so lineup and projection changes still reach them and they stay younger than the page-load recompute gap.
+- **After the games.** While only final games keep the poller awake (a final game keeps it awake until 4 hours after its kickoff, for late stat changes), a full tick runs every 30 s (`afterGamesTickDue`) and the ticks between return without fetching anything.
+- **Publish order.** `processWeekUpdate` (`lib/live/pipeline.ts`), per league: `nfl.games` → scoring events → `player.points` and `scoring.play` → matchup recompute (`refreshWeekMatchups`, with every team's side read in parallel) → `score.update` → win-probability points → touchdown alerts → `scores.refresh`.
+- **Simulation.** A commissioner simulation (`lib/live/simulate.ts`) owns its week's game rows and stat lines: the poller leaves that week alone, and the simulation writes its own lines every 3 s without the conditional request.
+
+## Live values on screen
+Live screens patch themselves from SSE events at once. They take fresh server props from a throttled `requestRefresh`, a navigation or the router's back/forward cache. Those props were read from the database at some moment, so an event published after that moment is newer than the props. These rules keep a screen from stepping back:
+- **Live store.** `realtime/client.ts` records every event in `liveStore` before any handler runs. It keeps the newest score.update per matchup and player.points per player (newest fantasy week only), and NFL games per id (newest season/week), each with the event's server time `at`. It holds at most 4 leagues, and an older event never replaces a newer one.
+- **asOf.** A live page or loader takes `asOf = Date.now()` BEFORE its database reads and passes it with its props. Today: AppShell → ScoreTicker; `loadHub` (`HubWeek.asOf`, `HubNav.chat.asOf`, from `sh.now`); `/scoring`; `/scoring/[id]`; `loadTeamPage` (`LineupEditorData.asOf`); `loadSchedule` (`asOf`). The pipeline publishes a value only after writing it. So a stored value with `at >= asOf` wins over the props: a tie counts, because keeping what is on screen can never step it back. A value with `at < asOf` is already in the props. Pages and events come from the same Next process, so they share one clock.
+- **Overlay at render.** Components keep their local state and event handlers. At render they lay the store's values newer than asOf over that state through `realtime/live-merge.ts`, which returns the same object when nothing applies. They read the store only once `useHydrated()` is true: the server render had no store, so reading it while hydrating would be a #418 mismatch.
+- **Lists that grow by event merge instead of being replaced.** Big Plays keeps plays that arrived after asOf and are missing from the props (`mergeArrivedPlays`). Win Chance merges its stored, once-a-minute history with the live points (`mergeWpPoints`). The hub's live chat post survives fresh props only while it is newer than asOf.
+- **Roster (`LineupEditor`).** player.points and nfl.games redraw the rows in place through `liveRosterRows`: points, plus game lines rebuilt with the server's `gameLine`. The redraw happens once per burst (requestAnimationFrame + flushSync), so the Starters/Bench totals never show half an update. Projections, stat lines and locks come with a router refresh, at most every 15 s (`REFRESH_MS`). Matchup › a team (`chrome="rows"`) shows the same live values and never refreshes.
+- **Schedule.** On My Games, the current week's rows draw their score column with `LiveGameRight` (client) over `gameRight` (`schedule/game-right.tsx`, shared by server and client). All Games uses `LiveWeekGames` with asOf.
+- **Stalled refreshes (workaround in `realtime/refresh.ts`).**
+  - The problem: about a third of `router.refresh()` payloads that had fully arrived did not reach the screen until some unrelated React update ran. That took up to 1.9 s with events every 3 s, and up to 19.8 s at the poller's old 20 s pace.
+  - React's root in those cases: the refresh's transition lane is pending, suspended and prewarmed, and never pinged; nothing is scheduled and no commit is waiting.
+  - How it is detected: a PerformanceObserver on resource entries sees the `_rsc=` response of a refresh issued by `requestRefresh` end. The shell's `RefreshNudge` (inside the AppShell's HydrationSlot) calls `shellRendered(asOf)` on every server render, which tells whether the refresh has already committed.
+  - The fix: if the shell has not committed a new server render since the refresh was issued, `RefreshNudge` gets one trivial state update 250 ms and again 1.5 s after the response ended, with a fallback 5 s after the refresh was issued. Any non-idle update clears the suspended lane, and the refresh commits.
+  - Measured: with the nudge, 0 of 342 refreshes reached the screen more than 0.3 s after their response; without it, 57 of 169 took more than 0.5 s.
+  - Controls: localStorage `cte:refresh-nudge` = `off` switches it off. Performance marks `live:shell-commit` and `live:refresh-nudge` show when it acted.
+  - Not covered: a user action's own `router.refresh()`.
+  - Exit: re-check after the Next 16.5 / React 19.3 upgrade. Switch the nudge off, measure with the live harness, and delete it if the stalls are gone.
+- **Adding a live surface.**
+  - Take asOf before its reads and pass it with the props.
+  - Handle events into local state as before, and overlay `liveStore` values newer than asOf at render, after `useHydrated()`.
+  - Merge lists that grow by event.
+  - Refresh only through `requestRefresh`, never a bare `router.refresh()` for live events, and throttle it to what cannot be patched in place.
+  - Add the surface to the live harness families.
 
 ## Stale game rows
 A page load of the current week (scoreboard, matchup) self-heals stale `NflGame` rows: `healStaleWeekGames` (`lib/live/game-heal.ts`, called from `lib/live/queries.ts`) re-syncs the week from ESPN when a row is still "pre" after kickoff or "in" with a frozen clock (rules in `lib/live/game-freshness.ts`: `isStaleGameRow`, `weekMatchupStatus`, `displayMatchupStatus`), throttled per season + week per process (one re-sync at a time) and bounded by a short timeout, so a slow or failing ESPN never hangs the page; it leaves a week alone while a commissioner simulation owns it. The League hub runs the same self-heal before it reads the week (`ensureCurrentWeekFresh`), but recomputes the stored matchup rows only when they are behind the week's games or predate a re-sync (`hubMatchupRefreshDue`), never routinely. The stats jobs re-sync games too (`resyncWeekGames`): `sync-stat-corrections` the two weeks it pulls, `sync-season-stats` the current week; both then refresh the current week's matchups.

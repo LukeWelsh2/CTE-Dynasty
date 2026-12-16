@@ -110,6 +110,9 @@ export interface HubWeek {
   state: string;
   matchups: TickerMatchup[];
   myTeamId: string | null;
+  /** the hub's clock, taken before its reads (createShared's now): live scores published after it stay over these rows
+   *  (the live store's asOf rule, @/lib/realtime/live-store) */
+  asOf: number;
 }
 
 export async function loadHubWeek(sh: HubShared): Promise<HubWeek> {
@@ -142,6 +145,7 @@ export async function loadHubWeek(sh: HubShared): Promise<HubWeek> {
       away: side(m.awayTeam, m.awayScore, m.awayProjected),
     })),
     myTeamId: ctx.myTeam?.id ?? null,
+    asOf: sh.now.getTime(),
   };
 }
 
@@ -183,7 +187,8 @@ export interface HubNav {
   bracket: { shown: boolean; hub: BracketHubValue | null; seed: number | null };
   waiver: WaiverCard;
   /** generalId + names keep the card's last-post line live (chat.message on the main board) */
-  chat: { unread: number; channelIds: string[]; generalId: string | null; names: Record<string, string>; last: { author: string; body: string; at: Date } | null };
+  /** asOf: the hub's clock before its reads — a post that arrives live after it stays over `last` (MessageBoardCard) */
+  chat: { unread: number; channelIds: string[]; generalId: string | null; names: Record<string, string>; last: { author: string; body: string; at: Date } | null; asOf: number };
   notifications: number;
   journalist: { week: number | null; count: number };
 }
@@ -234,6 +239,7 @@ export async function loadHubNav(sh: HubShared): Promise<HubNav> {
       generalId: channels.find((c) => c.slug === "general")?.id ?? null,
       names: Object.fromEntries(members.map((m) => [m.userId, m.user.profile?.displayName?.trim() || m.user.name])),
       last: lastMsg ? { author: lastMsg.user?.profile?.displayName?.trim() || lastMsg.user?.name || "League", body: lastMsg.body, at: lastMsg.createdAt } : null,
+      asOf: sh.now.getTime(),
     },
     notifications: notes,
     journalist: { week: recaps[0]?.week ?? null, count: recaps.length },

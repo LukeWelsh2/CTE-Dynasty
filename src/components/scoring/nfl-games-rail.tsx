@@ -4,9 +4,11 @@
 // red, Final; before kickoff the spread and total as plain numbers). No TV network or sportsbook names here: the
 // network lives in the game's expanded details on /scoring/nfl. Grouped by kickoff day. It shows the next five games
 // (every live one, then the next kickoffs, then the latest finals), in kickoff order; the whole week is one tap away
-// on /scoring/nfl (the section's "See All ›"), so there is no expander here (I-140). Live via nfl.games.
-import { useState } from "react";
-import { useLiveEvents } from "@/lib/realtime/client";
+// on /scoring/nfl (the section's "See All ›"), so there is no expander here (I-140). Live via nfl.games; fresh props
+// keep the game states published after their render read the database (`asOf`, @/lib/realtime/live-store).
+import { useMemo, useState } from "react";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import { overlayGames, sameGame } from "@/lib/realtime/live-merge";
 import type { GameLite, NflGamesEvent } from "@/lib/live/types";
 import { LiveDot } from "@/components/ui/core";
 import { Flash } from "@/components/ui/flash";
@@ -19,6 +21,7 @@ export function NflGamesRail({
   week,
   tz,
   games: initial,
+  asOf,
   initialCount = 5,
 }: {
   leagueId: string;
@@ -26,6 +29,8 @@ export function NflGamesRail({
   week: number;
   tz: string;
   games: GameLite[];
+  /** when the page read the games (ms, before its reads): live game states published since stay over the props */
+  asOf?: number;
   /** how many games show (every live game always shows) */
   initialCount?: number;
 }) {
@@ -61,9 +66,13 @@ export function NflGamesRail({
     if (Object.keys(changed).length) setFlash((f) => ({ ...f, ...changed }));
   });
 
-  if (!games.length) return <p className="py-3 text-footnote text-muted">No NFL games scheduled this week.</p>;
+  // the live states newer than the props (none while hydrating: the server had none)
+  const hydrated = useHydrated();
+  const current = useMemo(() => (hydrated ? overlayGames(games, leagueId, asOf) : games), [hydrated, games, leagueId, asOf]);
 
-  const shown = nextGames(games, initialCount);
+  if (!current.length) return <p className="py-3 text-footnote text-muted">No NFL games scheduled this week.</p>;
+
+  const shown = nextGames(current, initialCount);
   // group by kickoff day in the league timezone
   const groups: { day: string; games: GameLite[] }[] = [];
   for (const g of shown) {
@@ -101,11 +110,6 @@ export function nextGames<T extends { id: string; state: string; startTime: stri
   const post = games.filter((g) => g.state === "post").sort((a, b) => t(b) - t(a));
   const pick = new Set([...live, ...pre, ...post].slice(0, Math.max(n, live.length)).map((g) => g.id));
   return games.filter((g) => pick.has(g.id)).sort((a, b) => t(a) - t(b) || a.id.localeCompare(b.id));
-}
-
-/** Two snapshots of one NFL game are the same (GameLite is flat). */
-function sameGame(a: GameLite, b: GameLite): boolean {
-  return (Object.keys(b) as (keyof GameLite)[]).every((k) => a[k] === b[k]);
 }
 
 function GameRow({ game: g, tz, flashAt }: { game: GameLite; tz: string; flashAt?: number }) {

@@ -35,6 +35,9 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
   const hrefFor = (w: number) => (w === ctx.week ? "/scoring" : `/scoring?week=${w}`);
 
   const sim = await maintainSimulation();
+  // the page's clock, taken before its reads: the week state's "now" (the same in the server and browser render), and
+  // the live store's asOf (live values published after it stay over these props; @/lib/realtime/live-store)
+  const asOf = Date.now();
   const [{ cards, games }, plays, teams, managerNames] = await Promise.all([
     loadScoreboard(ctx, week),
     loadBigPlays(ctx.league.id, ctx.season, week),
@@ -85,8 +88,6 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
   const kicker = [playoff?.label, cards.length ? matchupsLine(cards) : null].filter(Boolean).join(" · ") || null;
   const high = cards.length ? weekHigh(cards, decimals, managerNames) : null;
   const nflHref = week === ctx.week ? "/scoring/nfl" : `/scoring/nfl?week=${week}`;
-  // the week state's clock (weekState's next kickoff), the same in the server and browser render
-  const asOf = Date.now();
 
   return (
     <div>
@@ -168,11 +169,11 @@ export default async function ScoringPage({ searchParams }: { searchParams: Prom
               </Link>
             }
           >
-            <NflGamesRail leagueId={ctx.league.id} season={ctx.season} week={week} tz={tz} games={games} />
+            <NflGamesRail leagueId={ctx.league.id} season={ctx.season} week={week} tz={tz} games={games} asOf={asOf} />
           </SectionBar>
           <SectionBar id="big-plays" title="Big Plays" info={<p>Touchdowns, long gains, 50+ yard field goals and takeaways by rostered players, newest first.</p>}>
             <div className="-mx-4 sm:mx-0 [&>p]:pt-3 [&>ul]:border-t-0">
-              <BigPlaysFeed leagueId={ctx.league.id} plays={plays} teams={teamMap} live={week === (sim?.week ?? ctx.week) || week === ctx.week} tz={tz} emptyText="None yet" />
+              <BigPlaysFeed leagueId={ctx.league.id} plays={plays} asOf={asOf} teams={teamMap} live={week === (sim?.week ?? ctx.week) || week === ctx.week} tz={tz} emptyText="None yet" />
             </div>
           </SectionBar>
         </aside>

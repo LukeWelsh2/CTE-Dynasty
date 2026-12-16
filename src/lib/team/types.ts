@@ -119,4 +119,9 @@ export interface LineupEditorData {
   taxiCapShare: number;
   /** "auto" for your own team, "batch" for a commissioner on another team (saveMode in @/lib/team/save-mode) */
   saveMode: SaveMode;
+  /**
+   * when loadTeamPage started reading (epoch ms, before its reads): live points and game states the browser got from
+   * events published after it stay over these rows (the live store's asOf rule, @/lib/realtime/live-store)
+   */
+  asOf: number;
 }

@@ -5,9 +5,12 @@
 // once decided — that a pointer or the arrow keys scrub ("Sun 4:25 PM · 64% · 88.1–70.2"). Before kickoff it is one
 // sentence: "The chart starts with the first kickoff, Thu 8:15 PM." Points sit evenly spaced in recorded order (the
 // stored history is sampled on movement, so a time axis would be mostly flat Mondays). The biggest swings, each
-// labelled with the scoring play behind it, follow below (a real-app extra). score.update extends the line live.
-import { useEffect, useRef, useState } from "react";
+// labelled with the scoring play behind it, follow below (a real-app extra). score.update extends the line live, at the
+// event's server time; a refresh merges the stored history with those live points (mergeWpPoints: the history is
+// sampled at most once a minute, so replacing the line with it took points off), never dropping one.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { mergeWpPoints } from "@/lib/realtime/live-merge";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
 import type { BigPlay, WpPoint } from "@/lib/live/types";
 import { timeLabel } from "@/lib/live/format";
@@ -21,6 +24,8 @@ interface Row {
   right: number;
 }
 
+/** live points kept for the line (a long game day of updates; the oldest go first) */
+const MAX_LIVE = 2000;
 const H = 148;
 const TOP = 6;
 const BOT = 20;
@@ -64,18 +69,24 @@ export function WinProbChart({
   /** the week's first kickoff ("Thu 8:15 PM"), for the pregame sentence */
   firstKickoff?: string | null;
 }) {
-  const toRow = (p: WpPoint): Row => ({
-    t: new Date(p.at).getTime(),
-    wp: leftIsHome ? p.homeWinProb : 1 - p.homeWinProb,
-    left: leftIsHome ? p.homeScore : p.awayScore,
-    right: leftIsHome ? p.awayScore : p.homeScore,
-  });
-  const [rows, setRows] = useState<Row[]>(() => initial.map(toRow));
-  const [seen, setSeen] = useState(initial);
-  if (seen !== initial) {
-    setSeen(initial);
-    setRows(initial.map(toRow));
+  // the points that arrived live (score.update), at the event's server time; a game back to Upcoming (a reset
+  // simulation) starts over
+  const [live, setLive] = useState<WpPoint[]>([]);
+  const [seenStatus, setSeenStatus] = useState(status);
+  if (seenStatus !== status) {
+    setSeenStatus(status);
+    if (status === "UPCOMING" && live.length) setLive([]);
   }
+  const rows = useMemo<Row[]>(
+    () =>
+      mergeWpPoints(initial, live).map((p) => ({
+        t: new Date(p.at).getTime(),
+        wp: leftIsHome ? p.homeWinProb : 1 - p.homeWinProb,
+        left: leftIsHome ? p.homeScore : p.awayScore,
+        right: leftIsHome ? p.awayScore : p.homeScore,
+      })),
+    [initial, live, leftIsHome],
+  );
   const [scrub, setScrub] = useState<number | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -95,7 +106,7 @@ export function WinProbChart({
     if (e.type !== "score.update") return;
     const u = e.data as ScoreUpdateEvent;
     if (u.matchupId !== matchupId || u.status === "UPCOMING") return;
-    setRows((r) => [...r, toRow({ at: new Date().toISOString(), homeWinProb: u.homeWinProb, homeScore: u.homeScore, awayScore: u.awayScore })]);
+    setLive((l) => [...l.slice(-(MAX_LIVE - 1)), { at: e.at, homeWinProb: u.homeWinProb, homeScore: u.homeScore, awayScore: u.awayScore }]);
   });
 
   const final = status === "FINAL";

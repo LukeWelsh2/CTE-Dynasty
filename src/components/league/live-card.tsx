@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { ButtonCard } from "@/components/ui/core";
 import { useChatUnread } from "@/components/layout/live-counts";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { isNewer } from "@/lib/realtime/live-store";
 import { requestRefresh } from "@/lib/realtime/refresh";
 import { previewText } from "@/components/home/logic";
 
@@ -40,6 +41,7 @@ export function MessageBoardCard({
   generalId,
   names,
   last,
+  asOf,
   className,
 }: {
   userId: string;
@@ -51,23 +53,27 @@ export function MessageBoardCard({
   names: Record<string, string>;
   /** the last post on the main board: "Name: words…" */
   last: string | null;
+  /** when the hub read `last` (ms, before its reads): a post that arrived live after it stays over it */
+  asOf?: number;
   className?: string;
 }) {
   const unread = useChatUnread(userId, initialUnread, channelIds);
-  // the newest post seen live; fresh server props (router.refresh) replace it
-  const [live, setLive] = useState<{ id: string; text: string } | null>(null);
+  // the newest post seen live (`at`: the event's server time); fresh server props (router.refresh) replace it unless
+  // it was posted after they were read (the live store's asOf rule, @/lib/realtime/live-store)
+  const [live, setLive] = useState<{ id: string; text: string; at: number } | null>(null);
   const [seen, setSeen] = useState(last);
   if (seen !== last) {
     setSeen(last);
-    setLive(null);
+    setLive((cur) => (cur && isNewer(cur.at, asOf) ? cur : null));
   }
   useLiveEvents([generalId ? `chat:${generalId}` : null], (e) => {
+    const at = Date.parse(e.at) || 0;
     if (e.type === "chat.message") {
       const p = postOf(e.data);
-      if (p) setLive({ id: p.id, text: `${names[p.userId] ?? "League"}: ${previewText(p.body, 90)}` });
+      if (p) setLive({ id: p.id, text: `${names[p.userId] ?? "League"}: ${previewText(p.body, 90)}`, at });
     } else if (e.type === "chat.edit") {
       const p = postOf(e.data);
-      if (p) setLive((cur) => (cur?.id === p.id ? { id: p.id, text: `${names[p.userId] ?? "League"}: ${previewText(p.body, 90)}` } : cur));
+      if (p) setLive((cur) => (cur?.id === p.id ? { id: p.id, text: `${names[p.userId] ?? "League"}: ${previewText(p.body, 90)}`, at } : cur));
     } else if (e.type === "chat.delete") {
       const id = (e.data as { id?: unknown } | null)?.id;
       setLive((cur) => (cur && cur.id === id ? null : cur));

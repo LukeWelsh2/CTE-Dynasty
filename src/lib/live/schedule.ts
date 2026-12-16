@@ -51,6 +51,9 @@ const teamInclude = { owner: { select: { id: true, name: true } }, member: { sel
 
 export async function loadSchedule(ctx: LeagueContext) {
   const { league, season, settings } = ctx;
+  // the schedule's clock, before its reads: live scores published after it stay over these rows in the browser (the
+  // live store's asOf rule, @/lib/realtime/live-store)
+  const asOf = Date.now();
   const [rows, standings, weekDates] = await Promise.all([
     db.matchup.findMany({
       where: { leagueId: league.id, season },
@@ -131,7 +134,7 @@ export async function loadSchedule(ctx: LeagueContext) {
     const at = endOfWeek.has(k.key) ? d?._max.startTime : d?._min.startTime;
     return { ...k, label: KEY_DATE_TITLES[k.key] ?? k.label, start: at?.toISOString() ?? null };
   });
-  return { games, weeks, teams: teams.map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev })), standings, pfRank, keyDates };
+  return { games, weeks, teams: teams.map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev })), standings, pfRank, keyDates, asOf };
 }
 
 /** Key-date row titles in Title Case (v4), by leagueKeyDates key; the source keeps its sentence-case labels. */

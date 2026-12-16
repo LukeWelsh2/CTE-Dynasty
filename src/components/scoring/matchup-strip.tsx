@@ -1,11 +1,13 @@
 "use client";
 // Horizontal switcher of every matchup in the week (live scores), current one highlighted. Scrolls with snap and
-// fades the edge with more tiles on phones; the current tile is scrolled into view.
+// fades the edge with more tiles on phones; the current tile is scrolled into view. Live values newer than the props'
+// read (asOf) stay on top of fresh props (@/lib/realtime/live-store).
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LayoutGrid } from "lucide-react";
-import { useLiveEvents } from "@/lib/realtime/client";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
+import { applyScore, overlayScores } from "@/lib/realtime/live-merge";
 import { LiveDot } from "@/components/ui/core";
 import { ScrollRow } from "@/components/ui/scroll-row";
 import { cn } from "@/lib/utils";
@@ -17,7 +19,22 @@ export interface StripMatchup {
   away: { id: string; abbrev: string; primaryColor: string; score: number; projected: number } | null;
 }
 
-export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myTeamId }: { leagueId: string; week: number; currentId: string; matchups: StripMatchup[]; myTeamId: string | null }) {
+export function MatchupStrip({
+  leagueId,
+  week,
+  currentId,
+  matchups: initial,
+  myTeamId,
+  asOf,
+}: {
+  leagueId: string;
+  week: number;
+  currentId: string;
+  matchups: StripMatchup[];
+  myTeamId: string | null;
+  /** epoch ms the server read the matchups (before its reads) */
+  asOf?: number;
+}) {
   const [ms, setMs] = useState(initial);
   const [seen, setSeen] = useState(initial);
   if (seen !== initial) {
@@ -28,15 +45,11 @@ export function MatchupStrip({ leagueId, week, currentId, matchups: initial, myT
     if (e.type !== "score.update") return;
     const u = e.data as ScoreUpdateEvent;
     if (u.week !== week) return;
-    setMs((cur) =>
-      cur.map((m) =>
-        m.id === u.matchupId
-          ? { ...m, status: u.status, home: m.home && { ...m.home, score: u.homeScore, projected: u.homeProjected }, away: m.away && { ...m.away, score: u.awayScore, projected: u.awayProjected } }
-          : m,
-      ),
-    );
+    setMs((cur) => cur.map((m) => (m.id === u.matchupId ? applyScore(m, u) : m)));
   });
-  const sorted = [...ms].sort((a, b) => {
+  const hydrated = useHydrated();
+  const shown = useMemo(() => (hydrated ? overlayScores(ms, leagueId, asOf, applyScore) : ms), [hydrated, ms, leagueId, asOf]);
+  const sorted = [...shown].sort((a, b) => {
     const mine = (m: StripMatchup) => (m.home?.id === myTeamId || m.away?.id === myTeamId ? 0 : 1);
     return mine(a) - mine(b);
   });

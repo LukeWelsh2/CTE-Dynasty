@@ -20,20 +20,21 @@ import { CalendarClock, CalendarDays, Flag, Trophy } from "lucide-react";
 import { db } from "@/lib/db";
 import { getLeagueContext } from "@/lib/league";
 import { loadPlayoffProjection, loadSchedule, type PlayoffProjection, type ScheduleGame, type WeekInfo } from "@/lib/live/schedule";
-import { fmtScore, matchupsStatus, wpPercent } from "@/lib/live/format";
+import { fmtScore, matchupsStatus } from "@/lib/live/format";
 import { playoffSchedule, roundHeading } from "@/lib/playoffs/structure";
-import { BarTotal, EmptyRow, LiveDot, PageHeader, SectionBar, SegmentedLinks, TeamLogo, TeamName } from "@/components/ui/core";
+import { BarTotal, EmptyRow, PageHeader, SectionBar, SegmentedLinks, TeamLogo, TeamName } from "@/components/ui/core";
 import { teamLabel } from "@/lib/manager-label";
 import { loadManagerFirstNames } from "@/lib/manager-names";
 import { Icon } from "@/components/ui/icons";
 import { WeekStatusBanner } from "@/components/scoring/live-scoreboard";
 import { WeekPills } from "@/components/scoring/bits";
-import { gameResultFor, legLabel } from "@/components/scoring/playoff-game";
 import { cn, ordinal, record } from "@/lib/utils";
-import { myGameState, pctText, playoffOutlook, sidesFor, sosRanks, strengthOfSchedule } from "./logic";
+import { pctText, playoffOutlook, sidesFor, sosRanks, strengthOfSchedule } from "./logic";
 import { TeamPicker, WeekIntoView } from "./team-picker";
 import { CompactGame, type GameNames } from "./compact-game";
 import { LiveWeekGames } from "./live-week";
+import { gameRight, Right } from "./game-right";
+import { LiveGameRight } from "./live-game-right";
 
 export const metadata = { title: "Schedule" };
 
@@ -135,6 +136,8 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
   const pinned = games.find((g) => g.week === ctx.week) ?? games.find((g) => g.week > ctx.week && g.status !== "FINAL") ?? null;
   const rec = record(s.wins, s.losses, s.ties);
   const byes = Math.min(settings.playoffs.byes ?? 0, settings.playoffs.teams);
+  // the current week's rows keep their score live (LiveGameRight), from the moment the schedule was read
+  const live = { leagueId: ctx.league.id, asOf: data.asOf };
 
   return (
     <>
@@ -152,7 +155,17 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
           {pinned && (
             <SectionBar id="this-week" title={pinned.week === ctx.week ? "This Week" : "Next Game"} sticky={false}>
               <ul>
-                <GameRow g={pinned} teamId={teamId} w={weekBy.get(pinned.week)} tz={tz} current={false} decimals={decimals} prefix={pinned.isPlayoff ? pinned.label : null} label={label} />
+                <GameRow
+                  g={pinned}
+                  teamId={teamId}
+                  w={weekBy.get(pinned.week)}
+                  tz={tz}
+                  current={false}
+                  decimals={decimals}
+                  prefix={pinned.isPlayoff ? pinned.label : null}
+                  label={label}
+                  live={pinned.week === ctx.week ? live : undefined}
+                />
               </ul>
             </SectionBar>
           )}
@@ -207,7 +220,9 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
               {regular.flatMap((w) => {
                 const list = byWeek.get(w.week) ?? [];
                 if (!list.length) return [<ByeRow key={w.week} w={w} tz={tz} current={w.week === ctx.week} />];
-                return list.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} label={label} />);
+                return list.map((g) => (
+                  <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} label={label} live={w.week === ctx.week ? live : undefined} />
+                ));
               })}
             </ul>
           </SectionBar>
@@ -231,7 +246,21 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
                   const roundName = roundHeading(round, ps.plan.rounds);
                   const when = weeksWhen(weeks, weekBy, tz);
                   const mineIn = weeks.flatMap((wk) => byWeek.get(wk) ?? []);
-                  if (mineIn.length) return mineIn.map((g) => <GameRow key={g.id} g={g} teamId={teamId} w={weekBy.get(g.week)} tz={tz} current={g.week === ctx.week} decimals={decimals} prefix={g.label ?? roundName} label={label} />);
+                  if (mineIn.length)
+                    return mineIn.map((g) => (
+                      <GameRow
+                        key={g.id}
+                        g={g}
+                        teamId={teamId}
+                        w={weekBy.get(g.week)}
+                        tz={tz}
+                        current={g.week === ctx.week}
+                        decimals={decimals}
+                        prefix={g.label ?? roundName}
+                        label={label}
+                        live={g.week === ctx.week ? live : undefined}
+                      />
+                    ));
                   const leagueHas = data.games.some((g) => weeks.includes(g.week));
                   if (leagueHas) return [<RoundRow key={round} title={roundName} sub={`${when} · No game for ${mine ? "you" : s.team.abbrev}`} />];
                   if (round === 1)
@@ -270,20 +299,6 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
 const ROW = "flex min-h-16 items-center gap-3 py-2";
 const LINK_ROW = cn(ROW, "transition-colors duration-press active:bg-pressed-fill [@media(hover:hover)]:hover:bg-sunken/60");
 
-/** The right column: a caps label (live, odds, a playoff game's weeks) over a condensed number, or the number alone. */
-function Right({ label, children }: { label?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <span className="flex shrink-0 flex-col items-end text-right">
-      {label != null && <span className="t-label flex items-center gap-1 whitespace-nowrap text-muted">{label}</span>}
-      <span className="whitespace-nowrap font-score text-score-row text-ink">{children}</span>
-    </span>
-  );
-}
-
-function ResultLetter({ r }: { r: "W" | "L" | "T" }) {
-  return <span className={cn("mr-1 font-sans text-headline", r === "W" ? "text-win" : r === "L" ? "text-loss" : "text-muted")}>{r}</span>;
-}
-
 function WeekLine({ week, w, tz, current }: { week: number; w: WeekInfo | undefined; tz: string; current: boolean }) {
   const d = dayText(w?.start ?? null, tz);
   return (
@@ -309,6 +324,7 @@ function GameRow({
   decimals,
   prefix,
   label,
+  live,
 }: {
   g: ScheduleGame;
   teamId: string;
@@ -319,75 +335,13 @@ function GameRow({
   prefix?: string | null;
   /** the plain "Avery - Gridiron Gang" (the title attribute) */
   label: (t: { id: string; name: string }) => string;
+  /** the current week's game: its score column follows the live events (LiveGameRight) */
+  live?: { leagueId: string; asOf: number };
 }) {
   const sides = sidesFor(g, teamId)!;
   const opp = sides.opp;
   const name = opp ? `${sides.home ? "vs" : "at"} ${opp.team.name}` : "Bye";
-  const f = (n: number) => fmtScore(n, decimals);
-  let right: React.ReactNode;
-  let result = "";
-  if (g.game) {
-    // a week of a multi-week playoff game: the game's combined score once it has started, its result once decided
-    const game = g.game;
-    const [a, b] = sides.home ? [game.homeTotal, game.awayTotal] : [game.awayTotal, game.homeTotal];
-    const res = gameResultFor(game, teamId);
-    const started = game.parts.some((p) => p.status !== "UPCOMING");
-    const wp = g.homeWinProb === null ? null : sides.home ? g.homeWinProb : 1 - g.homeWinProb;
-    if (res) result = `, ${res === "W" ? "won" : res === "L" ? "lost" : "tied"} ${f(a)}–${f(b)}`;
-    right = res ? (
-      <Right label={`${game.legs} Wks`}>
-        <ResultLetter r={res} />
-        {f(a)}–{f(b)}
-      </Right>
-    ) : started ? (
-      <Right
-        label={
-          <>
-            {g.status === "LIVE" && <LiveDot />}
-            {legLabel(game)}
-          </>
-        }
-      >
-        {f(a)}–{f(b)}
-      </Right>
-    ) : (
-      <Right label={wp === null ? legLabel(game) : `${wpPercent(wp)}% To Win`}>
-        <span className="text-muted">–</span>
-      </Right>
-    );
-  } else {
-    const st = myGameState(g, teamId);
-    if (st.kind === "final") result = `, ${st.result === "W" ? "won" : st.result === "L" ? "lost" : "tied"} ${f(st.mine)}–${f(st.theirs)}`;
-    // a final game needs no caps label: the W / L already says it
-    right =
-      st.kind === "final" ? (
-        <Right>
-          <ResultLetter r={st.result} />
-          {f(st.mine)}–{f(st.theirs)}
-        </Right>
-      ) : st.kind === "live" ? (
-        <Right
-          label={
-            <>
-              <LiveDot />
-              Live
-            </>
-          }
-        >
-          <span className={st.mine >= st.theirs ? "" : "text-muted"}>{f(st.mine)}</span>–<span className={st.mine >= st.theirs ? "text-muted" : ""}>{f(st.theirs)}</span>
-        </Right>
-      ) : st.kind === "pre" ? (
-        <Right label={st.winProb === null ? "Projected" : `${wpPercent(st.winProb)}% To Win`}>
-          <span className="text-muted">
-            {fmtScore(st.mine, 1)}–{fmtScore(st.theirs, 1)}
-          </span>
-        </Right>
-      ) : (
-        <Right label="Upcoming">
-          <span className="text-muted">–</span>
-        </Right>
-      );
-  }
+  const { right, result } = gameRight(g, teamId, decimals);
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
@@ -401,7 +355,7 @@ function GameRow({
           <OppLine prefix={prefix} home={sides.home} opp={opp?.team ?? null} title={opp ? label(opp.team) : undefined} />
           <WeekLine week={g.week} w={w} tz={tz} current={current} />
         </span>
-        {right}
+        {live ? <LiveGameRight leagueId={live.leagueId} asOf={live.asOf} g={g} teamId={teamId} decimals={decimals} /> : right}
       </Link>
     </li>
   );
@@ -631,7 +585,7 @@ async function AllGames({ ctx, data, week: weekParam, myId, tz }: { ctx: Ctx; da
                 {current && <WeekStatusBanner games={nflGames} asOf={asOf} tz={tz} fallback={matchupsStatus(games.map((g) => g.status))} className="mt-2" />}
                 <ul>
                   {games.length && current ? (
-                    <LiveWeekGames leagueId={ctx.league.id} week={w.week} games={games} myId={myId} decimals={decimals} names={names} />
+                    <LiveWeekGames leagueId={ctx.league.id} week={w.week} games={games} myId={myId} decimals={decimals} names={names} asOf={data.asOf} />
                   ) : games.length ? (
                     games.map((g) => <CompactGame key={g.id} g={g} myId={myId} decimals={decimals} names={names} />)
                   ) : (

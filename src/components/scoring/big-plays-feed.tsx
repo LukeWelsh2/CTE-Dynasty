@@ -1,10 +1,13 @@
 "use client";
 // "Big plays" feed: touchdowns, long gains, 50+ yd field goals, takeaways — from ScoringEvent rows plus
-// live scoring.play events. Optionally restricted to a set of fantasy teams (matchup page).
+// live scoring.play events. Optionally restricted to a set of fantasy teams (matchup page). Fresh props (a refresh)
+// keep the plays that arrived live after their render read the database (`asOf`, mergeArrivedPlays), so a refresh
+// never takes a play off the list.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Zap } from "lucide-react";
 import { useLiveEvents } from "@/lib/realtime/client";
+import { mergeArrivedPlays, type ArrivedPlay } from "@/lib/realtime/live-merge";
 import type { ScoringPlayEvent } from "@/lib/realtime/events";
 import type { BigPlay } from "@/lib/live/types";
 import { TOUCHDOWN_KEYS } from "@/lib/scoring/engine";
@@ -15,6 +18,7 @@ import { PointsDelta } from "./bits";
 export function BigPlaysFeed({
   leagueId,
   plays: initial,
+  asOf,
   teams,
   teamIds,
   limit = 25,
@@ -25,6 +29,8 @@ export function BigPlaysFeed({
 }: {
   leagueId: string;
   plays: BigPlay[];
+  /** when the page read the plays (ms, before its reads): plays that arrive live after it stay through a refresh */
+  asOf: number | undefined;
   teams: Record<string, { abbrev: string; primaryColor: string }>;
   teamIds?: string[];
   limit?: number;
@@ -36,15 +42,13 @@ export function BigPlaysFeed({
   /** the league timezone, for the date of a play older than a week */
   tz?: string;
 }) {
-  const [plays, setPlays] = useState(initial);
+  // plays that arrived live (newest first), each with its event's server time; the list is the props plus those of
+  // them the props can't hold yet (mergeArrivedPlays), so fresh props never drop a play the page already showed
+  const [arrived, setArrived] = useState<ArrivedPlay[]>([]);
+  const plays = useMemo(() => mergeArrivedPlays(initial, arrived, asOf, limit), [initial, arrived, asOf, limit]);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const [seen, setSeen] = useState(initial);
   const [, setNow] = useState(0);
   const [all, setAll] = useState(false);
-  if (seen !== initial) {
-    setSeen(initial);
-    setPlays(initial);
-  }
   // keep "x minutes ago" labels current
   useEffect(() => {
     const t = setInterval(() => setNow((n) => n + 1), 30_000);
@@ -68,7 +72,8 @@ export function BigPlaysFeed({
         fantasyTeam: p.fantasyTeamId && team ? { id: p.fantasyTeamId, ...team } : null,
         at: p.at,
       };
-      setPlays((cur) => (cur.some((x) => x.id === play.id) ? cur : [play, ...cur].slice(0, limit)));
+      const at = Date.parse(e.at) || Date.now();
+      setArrived((cur) => (cur.some((x) => x.play.id === play.id) ? cur : [{ play, at }, ...cur].slice(0, limit)));
       setFresh((f) => new Set(f).add(play.id));
     }
   });
@@ -92,6 +97,8 @@ export function BigPlaysFeed({
             <li key={p.id} className={cn(fresh.has(p.id) && "animate-flash")}>
               <Link
                 href={`/players/${p.playerId}`}
+                // no prefetch: the rows change all game, and every refresh re-prefetched each visible row's page
+                prefetch={false}
                 className="flex min-h-[52px] items-start gap-3 px-4 py-2.5 transition-colors duration-press active:bg-pressed active:duration-0 [@media(hover:hover)]:hover:bg-sunken"
               >
                 <PlayerHeadshot player={{ id: p.playerId, fullName: p.playerName, position: p.position }} size={32} className="mt-0.5" />

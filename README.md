@@ -14,7 +14,7 @@ A private fantasy football website for the **CTE Dynasty** league: a dynasty, sa
 | **News & injuries** | ESPN news and injury reports synced every 10 minutes. Injury alerts go to the managers who roster the player. |
 | **Roster** | Tap-to-move lineup editor, Optimize button, game-time locks, IR/taxi moves, cap and roster counts, contracts (extensions, franchise tag, rookie options) and draft picks. |
 | **Manager insights** | Start/sit suggestions with the change in win probability, injury and bye replacements, matchup difficulty, waiver targets, lineup efficiency history and a bye planner. |
-| **Live scoring** | Stats update about every 20 seconds during games. Matchup pages update instantly, with live projections and a win-probability chart. |
+| **Live scoring** | Stats update about every 5 seconds during games. Matchup pages update instantly, with live projections and a win-probability chart. |
 | **Touchdown phone alerts** | Web Push to iPhone (16.4+, once added to the Home Screen), Android and desktop. Each manager picks who triggers alerts: their starters, their roster, their matchup, or the whole league. |
 | **Standings & playoffs** | Configurable tiebreakers, all-play records, power rankings and a live playoff bracket. Playoff and championship odds come from a 10,000-run simulation, refreshed daily. |
 | **Trades** | Trades can include players, rookie picks (3 seasons × 2 rounds per team) and FAB dollars. Counter-offers, multi-team trades, commissioner or league-vote review, a trade block and a full trade history. |
@@ -162,7 +162,7 @@ accounts keep the public default password and the demo commissioner stays a site
 ## Background jobs
 | Job | When | What it does |
 |---|---|---|
-| live-scoring | every 20s (does nothing when no games are on) | Pulls in-game stats, updates matchups, sends TD alerts |
+| live-scoring | every 5s (every 30s once the games are over; does nothing when no games are on) | Pulls in-game stats, updates matchups, sends TD alerts |
 | sync-news | every 10 min | ESPN news and injury reports |
 | sync-games | hourly | NFL schedule, game state, betting lines |
 | sync-projections | every 6h | Weekly projections |

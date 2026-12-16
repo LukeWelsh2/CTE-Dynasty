@@ -1,8 +1,9 @@
 // Sleeper public API sync: every NFL player, weekly stats and weekly projections.
 // Docs: https://docs.sleeper.com  (no API key required)
+import { randomBytes } from "node:crypto";
 import { Prisma, SeasonType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { fetchJson } from "@/lib/sync/http";
+import { fetchConditional, fetchJson, type ConditionalResponse } from "@/lib/sync/http";
 import { searchName } from "@/lib/utils";
 import { normalizeInjuryStatus } from "@/lib/players/logic";
 import { enrichMissedFieldGoals, MISS_AT_PREFIX, totalMissedFieldGoals } from "@/lib/sync/espn-kicks";
@@ -179,22 +180,112 @@ function cleanStats(stats: Record<string, number>): Record<string, number> {
   return out;
 }
 
+/** The Sleeper stats feed of one week. */
+export function weekStatsUrl(season: number, week: number, seasonType: SeasonType = "REG") {
+  return `https://api.sleeper.app/stats/nfl/${season}/${week}?season_type=${seasonTypeParam(seasonType)}`;
+}
+
+/** One stat line of a week: as stored (PlayerWeekStat) or as the feed has it now. */
+export interface WeekStatLine {
+  playerId: string;
+  team: string | null;
+  opponent: string | null;
+  gameId: string | null;
+  stats: Record<string, number>;
+}
+
+/** A stored line as read back (jsonb stats, so typed loosely). */
+export type StoredStatLine = Omit<WeekStatLine, "stats"> & { stats: unknown };
+
+/** Same stat map, in any key order (jsonb stores keys in its own order)? */
+function sameStatMap(stored: unknown, stats: Record<string, number>): boolean {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return false;
+  const s = stored as Record<string, unknown>;
+  const keys = Object.keys(stats);
+  return Object.keys(s).length === keys.length && keys.every((k) => s[k] === stats[k]);
+}
+
+export interface StatWritePlan {
+  /** lines that are new or changed (stat map, team, opponent or game) */
+  upsert: WeekStatLine[];
+  /** stored players the feed no longer has */
+  remove: string[];
+}
+
 /**
- * Pull weekly stats for every player. Returns the previous + new stat maps so callers (the live
- * scoring poller) can diff them to detect touchdowns and point changes.
- *
- * `batch`: a one-off pass (backfill, sync:all, the daily stat corrections) rather than a live tick — exact missed
- * field goal distances then get their own ESPN cache (no outage window carried over from another week), a failed
- * fetch is retried once, every game that has ended is checked again, and kicker lines left without exact distances
- * are logged.
+ * Which rows to write so a week's stored stat lines end up exactly as `lines` (pure): upsert the new and changed lines
+ * (the stat map compared key by key in any key order, plus team, opponent and game), remove the stored players no
+ * longer in the feed, leave every other row alone. A player listed twice keeps his first line, as the old full
+ * rewrite (insert, skipping duplicates) did.
  */
-export async function syncWeekStats(season: number, week: number, seasonType: SeasonType = "REG", opts: { batch?: boolean } = {}) {
-  const url = `https://api.sleeper.app/stats/nfl/${season}/${week}?season_type=${seasonTypeParam(seasonType)}`;
-  const rows = await fetchJson<SleeperStatRow[]>(url, { timeoutMs: 45_000 });
+export function planWeekStatWrite(stored: readonly StoredStatLine[], lines: readonly WeekStatLine[]): StatWritePlan {
+  const before = new Map(stored.map((r) => [r.playerId, r]));
+  const seen = new Set<string>();
+  const upsert: WeekStatLine[] = [];
+  for (const l of lines) {
+    if (seen.has(l.playerId)) continue;
+    seen.add(l.playerId);
+    const s = before.get(l.playerId);
+    if (s && s.team === l.team && s.opponent === l.opponent && s.gameId === l.gameId && sameStatMap(s.stats, l.stats)) continue;
+    upsert.push(l);
+  }
+  return { upsert, remove: stored.filter((r) => !seen.has(r.playerId)).map((r) => r.playerId) };
+}
+
+/** Rows per INSERT … ON CONFLICT: at 10 bound parameters a row, far below Postgres' 65,535 per statement. */
+const UPSERT_CHUNK = 500;
+
+/** A new stat row's id (the cuid default is applied by the Prisma client, not by Postgres): time-ordered, 80 random bits. */
+function statRowId(): string {
+  return `c${Date.now().toString(36)}${randomBytes(10).toString("hex")}`;
+}
+
+/**
+ * Write a plan in one transaction: delete the removed players' rows, then one INSERT … ON CONFLICT DO UPDATE per chunk
+ * of new or changed lines (bound parameters only). Untouched rows keep their id and updatedAt; a changed row keeps its
+ * id and gets the current time as updatedAt (Prisma's @updatedAt is set by the client, so a raw write sets it itself:
+ * in UTC, as Prisma writes this "timestamp without time zone" column, whatever the session's time zone).
+ */
+async function writeWeekStatPlan(season: number, week: number, seasonType: SeasonType, plan: StatWritePlan): Promise<void> {
+  if (!plan.upsert.length && !plan.remove.length) return;
+  const updatedAt = Prisma.sql`(${new Date().toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  if (plan.remove.length) writes.push(db.playerWeekStat.deleteMany({ where: { season, week, seasonType, playerId: { in: plan.remove } } }));
+  for (let i = 0; i < plan.upsert.length; i += UPSERT_CHUNK) {
+    const values = plan.upsert
+      .slice(i, i + UPSERT_CHUNK)
+      .map(
+        (l) =>
+          Prisma.sql`(${statRowId()}, ${l.playerId}, ${season}, ${week}, ${seasonType}::"SeasonType", ${l.team}, ${l.opponent}, ${l.gameId}, ${JSON.stringify(l.stats)}::jsonb, ${updatedAt})`,
+      );
+    writes.push(db.$executeRaw`
+      INSERT INTO "PlayerWeekStat" ("id", "playerId", "season", "week", "seasonType", "team", "opponent", "gameId", "stats", "updatedAt")
+      VALUES ${Prisma.join(values)}
+      ON CONFLICT ("playerId", "season", "week", "seasonType") DO UPDATE SET
+        "team" = EXCLUDED."team", "opponent" = EXCLUDED."opponent", "gameId" = EXCLUDED."gameId", "stats" = EXCLUDED."stats", "updatedAt" = EXCLUDED."updatedAt"`);
+  }
+  await db.$transaction(writes);
+}
+
+/**
+ * A cheap fingerprint of a week's stored stat lines: row count + latest updatedAt (one aggregate on the week's index).
+ * Every write changes it (a changed row gets a new updatedAt, a removed one lowers the count), so the live poller can
+ * tell whether anything else wrote the week since its own last write.
+ */
+export async function weekStatsFingerprint(season: number, week: number, seasonType: SeasonType = "REG"): Promise<string> {
+  const agg = await db.playerWeekStat.aggregate({ where: { season, week, seasonType }, _count: { _all: true }, _max: { updatedAt: true } });
+  return `${agg._count._all}:${agg._max.updatedAt?.getTime() ?? 0}`;
+}
+
+/**
+ * Bring a week's stored stat lines in line with a feed: read what is stored (the previous snapshot), clean the feed's
+ * lines, add exact missed field goal distances, then write only what changed (planWeekStatWrite).
+ */
+async function applyWeekStats(season: number, week: number, seasonType: SeasonType, rows: SleeperStatRow[], opts: { batch?: boolean }) {
   const ids = await knownPlayerIds();
   const previous = new Map<string, Record<string, number>>();
-  const prevRows = await db.playerWeekStat.findMany({ where: { season, week, seasonType }, select: { playerId: true, stats: true } });
-  for (const r of prevRows) previous.set(r.playerId, r.stats as Record<string, number>);
+  const stored = await db.playerWeekStat.findMany({ where: { season, week, seasonType }, select: { playerId: true, stats: true, team: true, opponent: true, gameId: true } });
+  for (const r of stored) previous.set(r.playerId, r.stats as Record<string, number>);
 
   const lines: { row: SleeperStatRow; stats: Record<string, number> }[] = [];
   for (const r of rows) {
@@ -206,17 +297,92 @@ export async function syncWeekStats(season: number, week: number, seasonType: Se
   // before the comparison + write, so the live poller sees the exact distances as part of this snapshot
   const missedFieldGoals = await addMissedFieldGoalDistances(season, week, seasonType, lines, previous, opts);
 
-  const data: Prisma.PlayerWeekStatCreateManyInput[] = [];
+  const feed: WeekStatLine[] = lines.map(({ row: r, stats }) => ({ playerId: r.player_id, team: r.team ?? null, opponent: r.opponent ?? null, gameId: r.game_id ?? null, stats }));
+  const plan = planWeekStatWrite(stored, feed);
+  await writeWeekStatPlan(season, week, seasonType, plan);
+  // (the first line of a player listed twice, as stored)
   const next = new Map<string, Record<string, number>>();
-  for (const { row: r, stats } of lines) {
-    next.set(r.player_id, stats);
-    data.push({ playerId: r.player_id, season, week, seasonType, team: r.team ?? null, opponent: r.opponent ?? null, gameId: r.game_id ?? null, stats });
+  for (const l of feed) if (!next.has(l.playerId)) next.set(l.playerId, l.stats);
+  return { previous, next, count: lines.length, missedFieldGoals, written: plan.upsert.length, removed: plan.remove.length };
+}
+
+/**
+ * Pull weekly stats for every player and store them (only the lines that changed are written). Returns the previous +
+ * new stat maps so callers can diff them to detect touchdowns and point changes. The live poller uses
+ * requestLiveWeekStats + liveWeekStats instead.
+ *
+ * `batch`: a one-off pass (backfill, sync:all, the daily stat corrections) rather than a live tick — exact missed
+ * field goal distances then get their own ESPN cache (no outage window carried over from another week), a failed
+ * fetch is retried once, every game that has ended is checked again, and kicker lines left without exact distances
+ * are logged.
+ */
+export async function syncWeekStats(season: number, week: number, seasonType: SeasonType = "REG", opts: { batch?: boolean } = {}) {
+  const rows = await fetchJson<SleeperStatRow[]>(weekStatsUrl(season, week, seasonType), { timeoutMs: 45_000 });
+  const { previous, next, count, missedFieldGoals } = await applyWeekStats(season, week, seasonType, rows, opts);
+  return { previous, next, count, missedFieldGoals };
+}
+
+/** The live tick's stats request: one try, this long at most (the next tick is seconds away). */
+const LIVE_TIMEOUT_MS = 12_000;
+
+/**
+ * What a completed live tick leaves for the next one: the ETag of the feed it applied (null when Sleeper sent none) and
+ * the week's fingerprint (weekStatsFingerprint) once it had written.
+ */
+export interface LiveStatsMark {
+  etag: string | null;
+  fingerprint: string;
+}
+
+export interface LiveWeekStats {
+  /** the stored stat lines differ from what the mark's tick left (this tick wrote or removed rows, or another writer did) */
+  changed: boolean;
+  /** the feed is the one behind the mark and nothing else wrote the week since: nothing was parsed, read or written */
+  skipped: boolean;
+  /** the stored lines before this tick and the feed's lines now (both empty when skipped: no player changed) */
+  previous: Map<string, Record<string, number>>;
+  next: Map<string, Record<string, number>>;
+  written: number;
+  removed: number;
+  /** what the next tick may rely on, once this one has completed */
+  mark: LiveStatsMark;
+}
+
+/**
+ * The live tick's week-stats request (started together with the ESPN scoreboard): one short try, sent with
+ * If-None-Match when the last completed tick left an ETag, so an unchanged feed answers 304 with no body.
+ */
+export function requestLiveWeekStats(season: number, week: number, mark: LiveStatsMark | null): Promise<ConditionalResponse> {
+  return fetchConditional(weekStatsUrl(season, week), { etag: mark?.etag ?? null, timeoutMs: LIVE_TIMEOUT_MS });
+}
+
+/**
+ * The live tick's stats, from the response of requestLiveWeekStats. A 304, or a 200 carrying the mark's ETag, is the
+ * feed the last completed tick applied: as long as the week's fingerprint still matches the mark (no stat-correction
+ * job, sync:all in another process or simulation reset wrote the week since), nothing is parsed, read or written.
+ * Otherwise the full feed (asked for again without If-None-Match after a 304) is compared with what is stored and only
+ * the changed lines are written. The caller keeps the returned mark only once the whole tick has succeeded, so the tick
+ * after a failed one compares the full feed again.
+ */
+export async function liveWeekStats(season: number, week: number, response: ConditionalResponse, mark: LiveStatsMark | null): Promise<LiveWeekStats> {
+  const sameFeed = !!mark?.etag && (response.notModified || response.etag === mark.etag);
+  if (mark && sameFeed && (await weekStatsFingerprint(season, week)) === mark.fingerprint) {
+    return { changed: false, skipped: true, previous: new Map(), next: new Map(), written: 0, removed: 0, mark };
   }
-  await db.$transaction([
-    db.playerWeekStat.deleteMany({ where: { season, week, seasonType } }),
-    db.playerWeekStat.createMany({ data, skipDuplicates: true }),
-  ]);
-  return { previous, next, count: data.length, missedFieldGoals };
+  // a 304 that can't be relied on has no body to compare: ask again for the whole feed
+  const res = response.notModified ? await fetchConditional(weekStatsUrl(season, week), { timeoutMs: LIVE_TIMEOUT_MS }) : response;
+  const rows = JSON.parse(res.text) as SleeperStatRow[];
+  const r = await applyWeekStats(season, week, "REG", rows, {});
+  const fingerprint = await weekStatsFingerprint(season, week);
+  return {
+    changed: r.written + r.removed > 0 || (mark !== null && fingerprint !== mark.fingerprint),
+    skipped: false,
+    previous: r.previous,
+    next: r.next,
+    written: r.written,
+    removed: r.removed,
+    mark: { etag: res.etag, fingerprint },
+  };
 }
 
 /**

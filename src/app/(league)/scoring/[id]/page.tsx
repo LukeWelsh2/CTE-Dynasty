@@ -37,6 +37,9 @@ async function SideRoster({ ctx, teamId, week }: { ctx: LeagueContext; teamId: s
 }
 
 export default async function MatchupPage({ params }: { params: Promise<{ id: string }> }) {
+  // taken before any read: live values from events published from now on may be newer than what this render reads, so
+  // the browser keeps them over these props (the asOf rule, @/lib/realtime/live-store)
+  const asOf = Date.now();
   const { id } = await params;
   const ctx = await getLeagueContext();
   const [detail, sim] = await Promise.all([loadMatchupDetail(ctx, id), getSimState()]);
@@ -79,8 +82,8 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
       liveWeek={liveWeek}
       simulated={!!sim && sim.week === matchup.week && matchup.season === ctx.season}
       nav={nav}
-      // the week state's clock: the same in the server and the browser render (weekState's next kickoff)
-      asOf={Date.now()}
+      // the read time, also the week state's clock: the same in the server and the browser render (weekState's next kickoff)
+      asOf={asOf}
       // a past season's week: that season in League History (the scoreboard only covers this season)
       allScoresHref={matchup.season === ctx.season ? `/scoring?week=${matchup.week}` : `/history?season=${matchup.season}`}
       others={detail.others}

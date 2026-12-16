@@ -325,6 +325,8 @@ const asAvail = (c: { ok: true } | { ok: false; reason: string }): Avail => (c.o
  */
 export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: number, opts: { manage: boolean; commishEdit: boolean; materialize?: boolean; /** also read the opponent for the Optimize sheet's win chances (the Roster page) */ win?: boolean }): Promise<TeamPageData> {
   const { league, settings, season } = ctx;
+  // the rows' clock, before any read: the browser keeps live values published after it (LineupEditorData.asOf)
+  const asOf = Date.now();
   const games = await weekGamesByTeam(season, week);
   const materialize = opts.materialize ?? opts.manage;
   const [team, score, roster, standings, matchup, byes, dvp, deadAll, owners] = await Promise.all([
@@ -498,6 +500,7 @@ export async function loadTeamPage(ctx: LeagueContext, teamId: string, week: num
     taxiMaxYearsExp: settings.roster.taxiMaxYearsExp,
     taxiCapShare: settings.roster.taxiCountsAgainstCap ? 100 : Math.max(0, Math.min(100, settings.roster.taxiCapPercent ?? 0)),
     saveMode: saveMode({ own: !opts.commishEdit }),
+    asOf,
   };
   const ownerNames = new Map(owners.filter((o) => o.owner).map((o) => [o.id, o.owner!.name]));
   // the win chances the Optimize sheet shows (the scoreboard's formula): the opponent's projection read without

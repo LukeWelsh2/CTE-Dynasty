@@ -6,11 +6,13 @@
 // the score in the scoreboard numerals with the projection under it), the split win bar and one state line
 // ("Projected · AAA 62% to win", "● AAA 62% to win", "Final · AAA won by 12.40"). The whole block opens the matchup.
 // score.update patches blocks in place with a flash, nfl.games the banner; scores.refresh / structural changes trigger
-// a throttled router.refresh().
+// a throttled router.refresh(). Fresh props keep the live values published after their render read the database
+// (`asOf`, the live store's rule: @/lib/realtime/live-store), so a refresh never steps a block back.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLiveEvents } from "@/lib/realtime/client";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import { applyScore, overlayGames, overlayScores } from "@/lib/realtime/live-merge";
 import { requestRefresh } from "@/lib/realtime/refresh";
 import type { ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { CardSide, GameLite, NflGamesEvent, ScoreboardCard } from "@/lib/live/types";
@@ -24,6 +26,12 @@ import { gameStateShort, patchGameWeek, type PlayoffGameContext } from "./playof
 
 /** A scoreboard card; `game` = a week of a multi-week playoff game (then homeWinProb is for the whole game). */
 export type LiveCard = ScoreboardCard & { game?: PlayoffGameContext | null };
+
+/** A score.update on a card: state, scores and projections, the stored odds (whole-game odds for a week of a
+ *  multi-week playoff game) and that game's week. */
+function applyCardScore(c: LiveCard, u: ScoreUpdateEvent): LiveCard {
+  return { ...applyScore(c, u), homeWinProb: u.homeWinProb, game: c.game ? patchGameWeek(c.game, c.id, u.homeScore, u.awayScore, u.status) : c.game };
+}
 
 /** router.refresh() at most once per `ms` (coalesces bursts of live events; shared with the page's other listeners) */
 export function useThrottledRefresh(ms = 15_000) {
@@ -82,7 +90,8 @@ export function LiveScoreboard({
   games: GameLite[];
   /** the league time zone */
   tz: string;
-  /** when the server read the games (ms): the state reads the same in the server and browser render */
+  /** when the server read the games (ms, before its reads): the state reads the same in the server and browser render,
+   *  and live values published since stay over the props */
   asOf: number;
   myTeamId?: string | null;
 }) {
@@ -101,21 +110,7 @@ export function LiveScoreboard({
     if (e.type === "score.update") {
       const u = e.data as ScoreUpdateEvent;
       if (u.week !== week) return;
-      setCards((cs) =>
-        cs.map((c) =>
-          c.id === u.matchupId
-            ? {
-                ...c,
-                status: u.status,
-                // stored odds (and so the event's) are whole-game odds for a week of a multi-week playoff game
-                homeWinProb: u.homeWinProb,
-                game: c.game ? patchGameWeek(c.game, c.id, u.homeScore, u.awayScore, u.status) : c.game,
-                home: c.home ? { ...c.home, score: u.homeScore, projected: u.homeProjected } : null,
-                away: c.away ? { ...c.away, score: u.awayScore, projected: u.awayProjected } : null,
-              }
-            : c,
-        ),
-      );
+      setCards((cs) => cs.map((c) => (c.id === u.matchupId ? applyCardScore(c, u) : c)));
       setFlash((f) => ({ ...f, [u.matchupId]: Date.now() }));
       refresh(); // counts + top performers catch up shortly after
     } else if (e.type === "nfl.games") {
@@ -128,13 +123,17 @@ export function LiveScoreboard({
     }
   });
 
-  const fallback = useMemo(() => matchupsStatus(cards.map((c) => c.status)), [cards]);
+  // the live values newer than the props (none while hydrating: the server had none)
+  const hydrated = useHydrated();
+  const shownCards = useMemo(() => (hydrated ? overlayScores(cards, leagueId, asOf, applyCardScore) : cards), [hydrated, cards, leagueId, asOf]);
+  const shownGames = useMemo(() => (hydrated ? overlayGames(games, leagueId, asOf) : games), [hydrated, games, leagueId, asOf]);
+  const fallback = useMemo(() => matchupsStatus(shownCards.map((c) => c.status)), [shownCards]);
   return (
     <section aria-label={`Week ${week} matchups`}>
-      <WeekStatusBanner games={games} asOf={asOf} tz={tz} fallback={fallback} />
+      <WeekStatusBanner games={shownGames} asOf={asOf} tz={tz} fallback={fallback} />
       {/* one column of blocks on phones; two from md (a hairline between rows, none above the first row) */}
       <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2 [&>li+li]:border-t [&>li+li]:border-line md:[&>li:nth-child(2)]:border-t-0">
-        {cards.map((c, i) => (
+        {shownCards.map((c, i) => (
           <GameBlock key={c.id} card={c} flashKey={flash[c.id] ?? 0} decimals={decimals} index={i} myTeamId={myTeamId} />
         ))}
       </ul>

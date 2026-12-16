@@ -16,6 +16,7 @@ import { WeekStatusBanner } from "@/components/scoring/live-scoreboard";
 import { NflWeekRefresh } from "@/components/scoring/nfl-week-refresh";
 import { shortName } from "@/components/players/research-bits";
 import { getLeagueContext } from "@/lib/league";
+import { livePollSeconds } from "@/lib/live/cadence";
 import { timeLabel } from "@/lib/live/format";
 import { loadNflWeek, type NflWeekGame } from "@/lib/live/nfl-week";
 import { NFL_TEAM_BY_ABBR } from "@/lib/nfl/teams";
@@ -77,7 +78,7 @@ export default async function NflGamesPage({ searchParams }: { searchParams: Pro
           <>
             <p>Kickoff times are in the league&apos;s time zone ({tz.replace(/_/g, " ")}).</p>
             <p>
-              Scores, clocks and lines come from the NFL schedule feed: refreshed hourly, and every {Math.max(10, Number(process.env.LIVE_POLL_SECONDS || 20))} seconds while games are live.
+              Scores, clocks and lines come from the NFL schedule feed: refreshed hourly, and every {livePollSeconds()} seconds while games are live.
               The line (spread and over / under) shows before kickoff.
             </p>
             <p>

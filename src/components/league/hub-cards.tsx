@@ -151,6 +151,7 @@ export function HubDirectory({
               generalId={nav.chat.generalId}
               names={nav.chat.names}
               last={last}
+              asOf={nav.chat.asOf}
             />
           )}
           {more ? <RulesCard value={more.rules} info={leagueInfo} /> : <ButtonCard href="/rules" title="Rules" />}

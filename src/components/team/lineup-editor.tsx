@@ -16,6 +16,14 @@
 // Moves: tap a slot pill → the Move sheet (swap, bench, IR, taxi, activate, promote, drop); an empty spot → the Fill
 // sheet; from lg the ⋯ actions menu, and from xl (Roster page) the per-row "Move to" select.
 //
+// Live (during games): a player.points event for a row of the shown week sets that row's points at once, and nfl.games
+// rebuilds the rows' game lines (gameLine, the server's own formatter) — both through the live store
+// (liveRosterRows in @/lib/realtime/live-merge), so the Starters / Bench totals, which sum the rows, follow; a burst of
+// events (one scoring update) draws once, on the next animation frame. Fresh props keep the store's values published
+// after their render read the database (data.asOf), so a refresh never steps a row back. Everything else (projections,
+// stat lines, locks, the lineup itself) comes with a throttled router refresh, at most one per REFRESH_MS. Matchup › a
+// team (chrome="rows") follows the same live values but never refreshes (the Matchup page's own refresh covers it).
+//
 // Saving (owner decision D-save, saveMode in @/lib/team/save-mode):
 //   - "auto" (your own team): every lineup move saves at once through saveLineupAction, with a toast Undo that
 //     re-saves the lineup before the move. The autosave state machine (autoMove / autoUndo / autoSaveDone /
@@ -38,6 +46,7 @@
 // │ the header and the editor in one; without one the editor makes its own.                                        │
 // └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -45,9 +54,11 @@ import { BarCount, Button, EmptyRow, KeyChips, Note, StickyActionBar } from "@/c
 import { BarTotal, RosterCaptionRow, RosterRow as RosterRowView, RosterStat, SectionBar, SlotPill, STATS_AFTER_NAME, slotKey } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
 import { PlayerCardModal } from "@/components/players/player-card";
-import { useLiveEvents } from "@/lib/realtime/client";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import { liveRosterRows, liveWeekGames } from "@/lib/realtime/live-merge";
 import { requestRefresh } from "@/lib/realtime/refresh";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
+import type { NflGamesEvent } from "@/lib/live/types";
 import { saveLineupAction } from "@/lib/team/actions";
 import { availableViews, barTotals, positionRank, viewColumns, weekPhase, type BarPairValue, type RosterCol, type RosterView, type WeekPhase, type WinContext } from "@/lib/team/format";
 import { lineupAlerts, type LineupAlert } from "@/lib/team/lineup-alert";
@@ -152,6 +163,9 @@ export function LineupEditor(props: LineupEditorProps) {
 
 const ROWS_VIEWS: RosterView[] = ["overview"];
 
+/** live: at most one router refresh per this long (projections, stat lines, locks); points and game lines move in place */
+const REFRESH_MS = 15_000;
+
 type Sheet = { kind: "move"; playerId: string } | { kind: "fill"; slot: string } | { kind: "optimize" } | { kind: "week" } | { kind: "view" } | null;
 
 /** The phase a phone row's left column follows: its game hasn't started (or a bye) → OPRK; started → PTS. */
@@ -178,7 +192,19 @@ function barValue(pairs: BarPairValue[]) {
 }
 
 function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = null }: LineupEditorProps) {
-  const { slots, saved, rows, teamId, week, manage } = data;
+  const { slots, saved, teamId, week, manage } = data;
+  // the rows with the live points and game lines newer than the props (none while hydrating: the server had none);
+  // liveTick re-reads the live store after a player.points / nfl.games event for these rows (the listener below)
+  const [liveTick, setLiveTick] = useState(0);
+  const hydrated = useHydrated();
+  const rows = useMemo(() => {
+    void liveTick;
+    return hydrated ? liveRosterRows(data.rows, { leagueId: data.leagueId, week, asOf: data.asOf, timezone: data.timezone, weekGames: data.weekGames }) : data.rows;
+  }, [hydrated, liveTick, data.rows, data.leagueId, week, data.asOf, data.timezone, data.weekGames]);
+  const weekGames = useMemo(() => {
+    void liveTick;
+    return hydrated ? liveWeekGames(data.weekGames, data.leagueId, data.asOf) : data.weekGames;
+  }, [hydrated, liveTick, data.weekGames, data.leagueId, data.asOf]);
   const editable = data.editable && manage;
   const mode = data.saveMode;
   const router = useRouter();
@@ -337,26 +363,50 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     return ok;
   };
 
-  // ───────────── live: refresh server data (throttled) when my players or my matchup change ─────────────
-  const rowIds = useMemo(() => new Set(rows.map((r) => r.playerId)), [rows]);
+  // ───────────── live: points and game lines in place, server data (throttled) when my players or my matchup change ─────────────
+  const rowIds = useMemo(() => new Set(data.rows.map((r) => r.playerId)), [data.rows]);
   const lastRefresh = useRef(0);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) return;
-    const wait = Math.max(0, 4000 - (Date.now() - lastRefresh.current));
+    const wait = Math.max(0, REFRESH_MS - (Date.now() - lastRefresh.current));
     refreshTimer.current = setTimeout(() => {
       refreshTimer.current = null;
       lastRefresh.current = Date.now();
       requestRefresh(router);
     }, wait);
   }, [router]);
-  useEffect(() => () => void (refreshTimer.current && clearTimeout(refreshTimer.current)), []);
-  // Matchup › a team (chrome="rows"): the Matchup page's own throttled refresh covers live events — no second listener
-  useLiveEvents(chrome === "rows" ? [] : [`league:${data.leagueId}`], (e) => {
+  // one redraw per animation frame for a burst of events (a scoring update brings a player.points per changed player),
+  // committed in that frame (flushSync), so the totals never show a half-applied update and nothing waits a frame more
+  const frame = useRef<number | null>(null);
+  const redraw = useCallback(() => {
+    if (frame.current != null) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      flushSync(() => setLiveTick((n) => n + 1));
+    });
+  }, []);
+  useEffect(
+    () => () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      if (frame.current != null) cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+  // Matchup › a team (chrome="rows"): the same in-place values, but no refresh — the Matchup page's own throttled
+  // refresh covers live events
+  const refreshes = chrome !== "rows";
+  useLiveEvents([`league:${data.leagueId}`], (e) => {
     if (e.type === "player.points") {
       const d = e.data as PlayerPointsEvent;
-      if (d.week === week && (d.teamIds?.includes(teamId) || rowIds.has(d.playerId))) scheduleRefresh();
-    } else if (e.type === "score.update") {
+      if (d.week !== week) return;
+      if (rowIds.has(d.playerId)) redraw();
+      if (refreshes && (d.teamIds?.includes(teamId) || rowIds.has(d.playerId))) scheduleRefresh();
+    } else if (e.type === "nfl.games") {
+      const d = e.data as NflGamesEvent;
+      if (d.week === week && d.season === data.season) redraw();
+    } else if (!refreshes) return;
+    else if (e.type === "score.update") {
       const d = e.data as ScoreUpdateEvent;
       if (d.week === week && (d.homeTeamId === teamId || d.awayTeamId === teamId)) scheduleRefresh();
     } else if (e.type === "scores.refresh") {
@@ -367,7 +417,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
 
   // ───────────── players (with the client's lock clock: a kickoff passing mid-session locks the spot) ─────────────
   const lockSettings = useMemo(() => ({ lineup: { lockType: data.lockType, lockOffsetMinutes: data.lockOffsetMinutes }, general: { timezone: data.timezone } }), [data.lockType, data.lockOffsetMinutes, data.timezone]);
-  const games = useMemo(() => gamesByTeam(data.weekGames), [data.weekGames]);
+  const games = useMemo(() => gamesByTeam(weekGames), [weekGames]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.playerId, r])), [rows]);
   const nowMs = now ? Math.floor(now.getTime() / 30_000) * 30_000 : null;
   const players = useMemo(() => {
@@ -415,10 +465,10 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
   const tiers = chrome === "rows" ? ROWS_TIERS : PAGE_TIERS;
   const wideCols = (tier: WideTier["tier"]): RosterCol[] => viewColumns(view, phase, { ...opts, tier });
 
-  const weekOpen = data.weekGames.some((g) => g.state === "pre" && (now ? new Date(g.startTime).getTime() > now.getTime() : true));
+  const weekOpen = weekGames.some((g) => g.state === "pre" && (now ? new Date(g.startTime).getTime() > now.getTime() : true));
   // the week is over (Optimize dims): a past week, or every NFL game of the week played — not just my starters' games,
   // because a later game (Monday night) can still fill an open spot such as a FLEX held by a player on bye
-  const final = data.week < data.currentWeek || (data.weekGames.length > 0 && data.weekGames.every((g) => g.state === "post"));
+  const final = data.week < data.currentWeek || (weekGames.length > 0 && weekGames.every((g) => g.state === "post"));
   const rowsById = byId;
 
   // the lineup's one ordered problem list (the hub points to its top item; the Roster tab's red dot is its must-fix part)

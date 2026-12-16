@@ -3,6 +3,7 @@ import { SeasonType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { fetchJson } from "@/lib/sync/http";
 import { fromEspnAbbr } from "@/lib/nfl/teams";
+import { gameRowWriteNeeded } from "@/lib/live/game-freshness";
 
 type EspnCompetitor = { homeAway: "home" | "away"; score?: string; team: { abbreviation: string } };
 type EspnEvent = {
@@ -28,6 +29,9 @@ type EspnEvent = {
 
 type Scoreboard = { events: EspnEvent[] };
 
+/** The live tick's scoreboard request: one try, this long at most (the next tick is seconds away). */
+const LIVE_TIMEOUT_MS = 8_000;
+
 function espnSeasonType(t: SeasonType) {
   return t === "PRE" ? 1 : t === "POST" ? 3 : 2;
 }
@@ -38,45 +42,62 @@ function parseMoneyline(v: unknown): number | null {
   return null;
 }
 
-/** Fetch one week of games and upsert them. Returns the parsed games. */
-export async function syncWeekGames(season: number, week: number, seasonType: SeasonType = "REG") {
+/** One game's columns from a scoreboard event (null when the event has no home / away competitor). */
+function gameData(e: EspnEvent, season: number, week: number, seasonType: SeasonType) {
+  const c = e.competitions?.[0];
+  if (!c) return null;
+  const home = c.competitors.find((x) => x.homeAway === "home");
+  const away = c.competitors.find((x) => x.homeAway === "away");
+  if (!home || !away) return null;
+  const odds = c.odds?.[0];
+  return {
+    season,
+    week,
+    seasonType,
+    homeTeam: fromEspnAbbr(home.team.abbreviation),
+    awayTeam: fromEspnAbbr(away.team.abbreviation),
+    startTime: new Date(e.date),
+    state: e.status?.type?.state ?? "pre",
+    statusDetail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? null,
+    homeScore: Number(home.score ?? 0) || 0,
+    awayScore: Number(away.score ?? 0) || 0,
+    period: e.status?.period ?? null,
+    clock: e.status?.displayClock ?? null,
+    possession: c.situation?.possession ?? null,
+    redZone: !!c.situation?.isRedZone,
+    spread: typeof odds?.spread === "number" ? odds.spread : null,
+    overUnder: typeof odds?.overUnder === "number" ? odds.overUnder : null,
+    oddsDetails: odds?.details ?? null,
+    homeMoneyline: parseMoneyline(odds?.homeTeamOdds?.moneyLine ?? odds?.moneyline?.home?.close?.odds),
+    awayMoneyline: parseMoneyline(odds?.awayTeamOdds?.moneyLine ?? odds?.moneyline?.away?.close?.odds),
+    venue: c.venue?.fullName ?? null,
+    broadcast: c.broadcast ?? c.broadcasts?.[0]?.names?.[0] ?? null,
+  };
+}
+
+/**
+ * Fetch one week of games and upsert them. Returns the games as stored, in the scoreboard's order.
+ *
+ * `live`: the live-scoring tick. One short request (no retries: the next tick is seconds away), and a game whose stored
+ * row already holds ESPN's data is not rewritten, except an "in" or "pre" row last written over a minute ago
+ * (gameRowWriteNeeded, so the stale-row rules still see it watched); such a game comes back as stored. Every other
+ * caller (the sync-games job, the stale-row self-heal, the season schedule) writes every row.
+ */
+export async function syncWeekGames(season: number, week: number, seasonType: SeasonType = "REG", opts: { live?: boolean } = {}) {
   const url = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=${espnSeasonType(seasonType)}&dates=${season}`;
-  const sb = await fetchJson<Scoreboard>(url);
+  const sb = await fetchJson<Scoreboard>(url, opts.live ? { timeoutMs: LIVE_TIMEOUT_MS, retries: 0 } : {});
+  const parsed = (sb.events ?? []).flatMap((e) => {
+    const data = gameData(e, season, week, seasonType);
+    return data ? [{ id: e.id, data }] : [];
+  });
+  if (!parsed.length) return [];
+  // the stored rows in one read: odds ESPN drops after kickoff are kept, and the live tick compares against them
+  const stored = new Map((await db.nflGame.findMany({ where: { id: { in: parsed.map((p) => p.id) } } })).map((g) => [g.id, g]));
+  const now = new Date();
   const games = [];
-  for (const e of sb.events ?? []) {
-    const c = e.competitions?.[0];
-    if (!c) continue;
-    const home = c.competitors.find((x) => x.homeAway === "home");
-    const away = c.competitors.find((x) => x.homeAway === "away");
-    if (!home || !away) continue;
-    const odds = c.odds?.[0];
-    const homeTeamId = home.team.abbreviation;
-    const data = {
-      season,
-      week,
-      seasonType,
-      homeTeam: fromEspnAbbr(home.team.abbreviation),
-      awayTeam: fromEspnAbbr(away.team.abbreviation),
-      startTime: new Date(e.date),
-      state: e.status?.type?.state ?? "pre",
-      statusDetail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? null,
-      homeScore: Number(home.score ?? 0) || 0,
-      awayScore: Number(away.score ?? 0) || 0,
-      period: e.status?.period ?? null,
-      clock: e.status?.displayClock ?? null,
-      possession: c.situation?.possession ?? null,
-      redZone: !!c.situation?.isRedZone,
-      spread: typeof odds?.spread === "number" ? odds.spread : null,
-      overUnder: typeof odds?.overUnder === "number" ? odds.overUnder : null,
-      oddsDetails: odds?.details ?? null,
-      homeMoneyline: parseMoneyline(odds?.homeTeamOdds?.moneyLine ?? odds?.moneyline?.home?.close?.odds),
-      awayMoneyline: parseMoneyline(odds?.awayTeamOdds?.moneyLine ?? odds?.moneyline?.away?.close?.odds),
-      venue: c.venue?.fullName ?? null,
-      broadcast: c.broadcast ?? c.broadcasts?.[0]?.names?.[0] ?? null,
-    };
-    void homeTeamId;
+  for (const { id, data } of parsed) {
     // Keep previously known odds when ESPN drops them after kickoff
-    const existing = await db.nflGame.findUnique({ where: { id: e.id } });
+    const existing = stored.get(id);
     const merged = existing
       ? {
           ...data,
@@ -87,8 +108,11 @@ export async function syncWeekGames(season: number, week: number, seasonType: Se
           awayMoneyline: data.awayMoneyline ?? existing.awayMoneyline,
         }
       : data;
-    const g = await db.nflGame.upsert({ where: { id: e.id }, create: { id: e.id, ...merged }, update: merged });
-    games.push(g);
+    if (opts.live && existing && !gameRowWriteNeeded(existing, merged, now)) {
+      games.push(existing);
+      continue;
+    }
+    games.push(await db.nflGame.upsert({ where: { id }, create: { id, ...merged }, update: merged }));
   }
   return games;
 }

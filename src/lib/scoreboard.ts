@@ -331,13 +331,22 @@ export async function refreshWeekMatchups(leagueId: string, season: number, week
   const minStarters = settings.niche.minimumStartersOrForfeit ?? 0;
   const teamIds = matchups.flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((x): x is string => !!x);
   // every side first: the week's status also reads the stats, so a game row still "pre" after the game (a server down
-  // through it, stats synced before the schedule) doesn't keep the week Upcoming with its points hidden
-  const sides: { m: Matchup; home: TeamWeekScore | null; away: TeamWeekScore | null }[] = [];
-  for (const m of matchups) {
-    const home = m.homeTeamId ? await teamWeekScore(m.homeTeamId, leagueId, season, week, settings, { games }) : null;
-    const away = m.awayTeamId ? await teamWeekScore(m.awayTeamId, leagueId, season, week, settings, { games }) : null;
-    sides.push({ m, home, away });
-  }
+  // through it, stats synced before the schedule) doesn't keep the week Upcoming with its points hidden. The sides are
+  // read in parallel and kept in matchup order; a team in two of the week's matchups is read one call after the other
+  // (getLineup may create its lineup rows).
+  const byTeam = new Map<string, Promise<unknown>>();
+  const readSide = (teamId: string | null): Promise<TeamWeekScore | null> => {
+    if (!teamId) return Promise.resolve(null);
+    const read = (byTeam.get(teamId) ?? Promise.resolve()).then(() => teamWeekScore(teamId, leagueId, season, week, settings, { games }));
+    byTeam.set(teamId, read.catch(() => undefined));
+    return read;
+  };
+  const sides: { m: Matchup; home: TeamWeekScore | null; away: TeamWeekScore | null }[] = await Promise.all(
+    matchups.map(async (m) => {
+      const [home, away] = await Promise.all([readSide(m.homeTeamId), readSide(m.awayTeamId)]);
+      return { m, home, away };
+    }),
+  );
   const status = weekMatchupStatus(allGames, anyPlayedStats(sides.flatMap((s) => [s.home, s.away])));
   const anyStarted = status !== "UPCOMING";
   const zero =

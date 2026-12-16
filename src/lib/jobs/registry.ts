@@ -3,6 +3,7 @@
 import { Cron } from "croner";
 import { db } from "@/lib/db";
 import { getNflState } from "@/lib/nfl/state";
+import { livePollSeconds } from "@/lib/live/cadence";
 
 export interface JobDef {
   /** the job's id (npm run job -- <name>; JobRun rows): shown only behind an ⓘ */
@@ -17,7 +18,8 @@ export interface JobDef {
   quiet?: boolean;
 }
 
-const LIVE_SECONDS = Math.max(10, Number(process.env.LIVE_POLL_SECONDS || 20));
+/** The live-scoring poll interval (LIVE_POLL_SECONDS, 5 by default, kept within 5-60; see live/cadence.ts) */
+export const LIVE_SECONDS = livePollSeconds();
 
 /** Re-sync these regular-season weeks' NFL games (never throws: a failure is reported in the job's message). */
 async function resyncGames(season: number, weeks: number[]): Promise<string> {

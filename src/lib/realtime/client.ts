@@ -3,7 +3,10 @@
 //   useLiveEvents(["league:abc"], (e) => { if (e.type === "score.update") ... })
 // The stream has no replay: when it drops and EventSource reconnects by itself, whatever was sent in between never
 // arrives, so a reconnect asks for one page refresh (refreshAfterReconnect, ./refresh).
-import { useEffect, useRef } from "react";
+// Every message is first recorded in the live store (./live-store), before any handler runs, so a screen that gets
+// fresh server props can keep the live values that are newer than its render (the asOf rule there).
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { liveStore } from "./live-store";
 import { refreshAfterReconnect } from "./refresh";
 
 export interface LiveEvent<T = unknown> {
@@ -32,6 +35,9 @@ function connect() {
   source.onmessage = (msg) => {
     try {
       const evt = JSON.parse(msg.data) as LiveEvent;
+      try {
+        liveStore.record(evt);
+      } catch {}
       handlers.get(evt.topic)?.forEach((h) => h(evt));
       handlers.get("*")?.forEach((h) => h(evt));
     } catch {}
@@ -52,6 +58,21 @@ function connect() {
 function scheduleConnect() {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = setTimeout(connect, 50);
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * false while React hydrates server HTML (and on the server), true otherwise — including a component that mounts on a
+ * client navigation. A screen reads the live store only when true: the server never has live values, so reading them
+ * while hydrating (a streamed boundary can hydrate after events arrived) would not match the server's HTML.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 }
 
 export function useLiveEvents(topics: (string | null | undefined)[], handler: Handler) {

@@ -19,6 +19,7 @@ export function HubWeek({
   state,
   live,
   matchups: initial,
+  asOf,
   myTeamId,
   children,
   className,
@@ -31,11 +32,13 @@ export function HubWeek({
   state: string;
   live: boolean;
   matchups: TickerMatchup[];
+  /** when the hub read the matchups (ms, before its reads): live scores published since stay (useLiveMatchups) */
+  asOf?: number;
   myTeamId: string | null;
   children?: React.ReactNode;
   className?: string;
 }) {
-  const { matchups, flash } = useLiveMatchups(leagueId, week, initial);
+  const { matchups, flash } = useLiveMatchups(leagueId, week, initial, asOf);
   const games = mineFirst(matchups, myTeamId);
   // "Starts Thu 8:15 PM" / "Next Sun 1:00 PM": the kickoff is the point, so it never ellipsizes (FF-02: at 360 the
   // banner cut "Quarterfinals · Starts Thu 8:15 PM" to "… 8:15 …"); under 375px the lead word gives way instead

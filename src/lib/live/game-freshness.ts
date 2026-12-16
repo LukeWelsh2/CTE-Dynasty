@@ -1,7 +1,8 @@
 // Pure rules for stale NFL game rows and the matchup status they imply (safe anywhere: no database, no fetch).
 //
-// NflGame rows are kept fresh by the live-scoring poller (every LIVE_POLL_SECONDS while a game is near or in play)
-// and the hourly sync-games job. When the server isn't running its scheduler through a game (a redeploy, a sleeping
+// NflGame rows are kept fresh by the live-scoring poller (every LIVE_POLL_SECONDS while a game is near or in play: a
+// row ESPN changed at once, an unchanged "in" / "pre" row at least once a minute, see gameRowWriteNeeded) and the
+// hourly sync-games job. When the server isn't running its scheduler through a game (a redeploy, a sleeping
 // host, a restart), a row can sit at "pre" long after kickoff, or at "in" with a frozen clock, while the stats syncs
 // already carry the players' points. These helpers spot such rows (so a page load can re-sync the week from ESPN, see
 // game-heal.ts) and keep the matchup status honest from the stats alone until it does.
@@ -10,8 +11,17 @@
 export const PRE_KICKOFF_GRACE_MS = 5 * 60_000;
 /** A "pre" row past kickoff that was checked already (delayed / postponed): check it again after this long. */
 export const PRE_RECHECK_MS = 15 * 60_000;
-/** An "in" row nothing has written for this long has a frozen clock (the poller writes it every 10-60 seconds). */
+/**
+ * An "in" row nothing has written for this long has a frozen clock (the poller writes it whenever ESPN changes it, and
+ * at least once a minute: LIVE_GAME_REWRITE_MS plus one poll interval).
+ */
 export const IN_STALE_MS = 5 * 60_000;
+/**
+ * The live poller skips a game row ESPN has nothing new for, but still rewrites an "in" or "pre" row last written
+ * longer ago than this, so updatedAt keeps telling isStaleGameRow the row is watched ("in": IN_STALE_MS; "pre" past
+ * kickoff: PRE_KICKOFF_GRACE_MS / PRE_RECHECK_MS). Every other sync of the games writes every row.
+ */
+export const LIVE_GAME_REWRITE_MS = 60_000;
 /**
  * An "in" row whose kickoff is further away than this is a commissioner simulation's (simulated rows keep the real,
  * future kickoff); never re-synced from ESPN.
@@ -55,6 +65,18 @@ export function isStaleGameRow(g: GameRowFreshness, now: Date): boolean {
 
 export function staleGameRows<T extends GameRowFreshness>(games: readonly T[], now: Date): T[] {
   return games.filter((g) => isStaleGameRow(g, now));
+}
+
+const sameField = (a: unknown, b: unknown) => (a instanceof Date || b instanceof Date ? a != null && b != null && ms(a as Date) === ms(b as Date) : a === b);
+
+/**
+ * The live poller's write decision for one game row: write it when ESPN's data (`next`, every column the sync writes)
+ * differs from the stored row in any field (dates by their time), or when the row is "in" or "pre" and was last
+ * written more than LIVE_GAME_REWRITE_MS ago; otherwise leave the row as it is.
+ */
+export function gameRowWriteNeeded(stored: Readonly<Record<string, unknown>> & GameRowFreshness, next: Readonly<Record<string, unknown>>, now: Date): boolean {
+  for (const [key, value] of Object.entries(next)) if (!sameField(stored[key], value)) return true;
+  return (stored.state === "in" || stored.state === "pre") && now.getTime() - ms(stored.updatedAt) > LIVE_GAME_REWRITE_MS;
 }
 
 /** Throttle: may this process re-sync a week's games again (last attempt at `lastAttemptMs`, 0 = never)? */

@@ -21,14 +21,18 @@
 //      Performers open until the viewer closes them.
 // An imported (locked) result shows the header and an "Imported result" note only. Live: score.update → totals, odds
 // and the title; player.points → cells (flash); nfl.games → clocks; scores.refresh and anything structural → a
-// throttled router.refresh().
+// throttled router.refresh(). Fresh props replace the live patches, except the values the browser got from events the
+// server published after the props' render read the database (`asOf`; the live store's rule, @/lib/realtime/live-store),
+// so a refresh never steps a score, a cell or a clock back.
 // Memory: the two team segments mount the first time they are opened (then stay mounted, so a half-made lineup
 // move survives switching back); an nfl.games event that changes none of this week's games keeps the same state
 // object; a changed cell replays its flash on the same element (a composited opacity fade) instead of remounting.
 import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { Info } from "lucide-react";
-import { useLiveEvents } from "@/lib/realtime/client";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import { overlayGameRecord, overlayPointsPatch, sameGame, type PointsPatch } from "@/lib/realtime/live-merge";
+import { liveStore } from "@/lib/realtime/live-store";
 import type { PlayerPointsEvent, ScoreUpdateEvent, ScoresRefreshEvent } from "@/lib/realtime/events";
 import type { BigPlay, GameLite, MatchupSide, NflGamesEvent, PlayerCell, WpPoint } from "@/lib/live/types";
 import { fmtScore, gameStatusLabel, kickoffOrTbd, kickoffTbd, matchupScoreTitle, opponentLabel, weekState } from "@/lib/live/format";
@@ -83,7 +87,8 @@ export interface MatchupViewProps {
   simulated?: boolean;
   /** the ‹ › week arrows (null at the season's ends) and the week sheet's chips */
   nav?: { prev: { week: number; href: string } | null; next: { week: number; href: string } | null; weeks?: WeekSheetWeek[]; currentWeek?: number | null };
-  /** when the server read the games (ms): the week state's "next kickoff" reads the same in the server and browser render */
+  /** when the server read the games (ms, before its reads): the week state's "next kickoff" reads the same in the server
+   *  and browser render, and live values published since stay over the props */
   asOf?: number;
   /** "All Scores ›": the scoreboard on this week */
   allScoresHref?: string;
@@ -94,7 +99,23 @@ export interface MatchupViewProps {
   rightRoster?: React.ReactNode;
 }
 
-type Patch = Record<string, { points: number; at: number }>;
+type Patch = PointsPatch;
+type Totals = { left: { score: number; projected: number }; right: { score: number; projected: number } };
+type MatchupState = MatchupViewProps["matchup"];
+
+/** A score.update on the matchup: its state and odds (a week of a multi-week playoff game: the whole game's odds and
+ *  that week's score in the game; the week's own odds stay until a refresh reloads them). */
+function applyMatchupScore(x: MatchupState, u: ScoreUpdateEvent): MatchupState {
+  return { ...x, status: u.status, homeWinProb: x.game ? x.homeWinProb : u.homeWinProb, game: x.game ? { ...patchGameWeek(x.game, x.id, u.homeScore, u.awayScore, u.status), homeWinProb: u.homeWinProb } : x.game };
+}
+
+/** A score.update's two totals, left side first. */
+function totalsOf(u: ScoreUpdateEvent, leftIsHome: boolean): Totals {
+  return {
+    left: { score: leftIsHome ? u.homeScore : u.awayScore, projected: leftIsHome ? u.homeProjected : u.awayProjected },
+    right: { score: leftIsHome ? u.awayScore : u.homeScore, projected: leftIsHome ? u.awayProjected : u.homeProjected },
+  };
+}
 type View = "left" | "matchup" | "right";
 type ToggleKey = "bench" | "chance" | "top" | "plays";
 const TOGGLES_KEY = "cte-matchup-open";
@@ -124,10 +145,10 @@ function readToggles(): Partial<Record<ToggleKey, boolean>> {
 export function MatchupView(props: MatchupViewProps) {
   const { leagueId, tz, leftIsHome, decimals = 2 } = props;
   const [seen, setSeen] = useState(props);
-  const [m, setM] = useState(props.matchup);
-  const [totals, setTotals] = useState({ left: sideTotals(props.left), right: sideTotals(props.right) });
-  const [games, setGames] = useState(props.games);
-  const [patch, setPatch] = useState<Patch>({});
+  const [mState, setM] = useState(props.matchup);
+  const [totalsState, setTotals] = useState<Totals>({ left: sideTotals(props.left), right: sideTotals(props.right) });
+  const [gamesState, setGames] = useState(props.games);
+  const [patchState, setPatch] = useState<Patch>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [view, setView] = useState<View>("matchup");
   // the team segments opened so far (mounted on first open, kept mounted after)
@@ -165,28 +186,28 @@ export function MatchupView(props: MatchupViewProps) {
     });
 
   const refresh = useThrottledRefresh(12_000);
-  const ids = new Set([...(props.left ? allCells(props.left) : []), ...(props.right ? allCells(props.right) : [])].map((c) => c.player?.id).filter(Boolean) as string[]);
+  const ids = useMemo(
+    () => new Set([...(props.left ? allCells(props.left) : []), ...(props.right ? allCells(props.right) : [])].map((c) => c.player?.id).filter(Boolean) as string[]),
+    [props.left, props.right],
+  );
 
   useLiveEvents([`league:${leagueId}`], (e) => {
     if (e.type === "score.update") {
       const u = e.data as ScoreUpdateEvent;
-      if (u.matchupId !== m.id) return;
+      if (u.matchupId !== mState.id) return;
       // for a week of a multi-week playoff game the event carries the whole-game odds (what the server stores); the
       // week's own odds stay as they were until the refresh below reloads them
-      setM((x) => ({ ...x, status: u.status, homeWinProb: x.game ? x.homeWinProb : u.homeWinProb, game: x.game ? { ...patchGameWeek(x.game, x.id, u.homeScore, u.awayScore, u.status), homeWinProb: u.homeWinProb } : x.game }));
-      setTotals({
-        left: { score: leftIsHome ? u.homeScore : u.awayScore, projected: leftIsHome ? u.homeProjected : u.awayProjected },
-        right: { score: leftIsHome ? u.awayScore : u.homeScore, projected: leftIsHome ? u.awayProjected : u.homeProjected },
-      });
+      setM((x) => applyMatchupScore(x, u));
+      setTotals(totalsOf(u, leftIsHome));
       refresh();
     } else if (e.type === "player.points") {
       const p = e.data as PlayerPointsEvent;
-      if (p.week !== m.week || !ids.has(p.playerId)) return;
+      if (p.week !== mState.week || !ids.has(p.playerId)) return;
       setPatch((x) => ({ ...x, [p.playerId]: { points: p.points, at: Date.now() } }));
       refresh();
     } else if (e.type === "nfl.games") {
       const d = e.data as NflGamesEvent;
-      if (d.week !== m.week) return;
+      if (d.week !== mState.week) return;
       // only this matchup's games, and only when one of them changed: otherwise the same object (no re-render)
       setGames((g) => {
         let next: Record<string, GameLite> | null = null;
@@ -194,9 +215,21 @@ export function MatchupView(props: MatchupViewProps) {
         return next ?? g;
       });
     } else if (e.type === "scores.refresh") {
-      if ((e.data as ScoresRefreshEvent).week === m.week) refresh(true);
+      if ((e.data as ScoresRefreshEvent).week === mState.week) refresh(true);
     }
   });
+
+  // what the page shows: the state above, with the live values newer than the props on top (none while hydrating:
+  // the server had none). Every such value also reached the handlers above, so after a patch this changes nothing;
+  // after fresh props it keeps what the screen already showed.
+  const hydrated = useHydrated();
+  const asOf = props.asOf;
+  // the stored entry (same object until a newer event replaces it)
+  const hit = hydrated ? liveStore.score(leagueId, mState.id, asOf) : null;
+  const m = useMemo(() => (hit ? applyMatchupScore(mState, hit.value) : mState), [hit, mState]);
+  const totals = useMemo(() => (hit ? totalsOf(hit.value, leftIsHome) : totalsState), [hit, totalsState, leftIsHome]);
+  const games = useMemo(() => (hydrated ? overlayGameRecord(gamesState, leagueId, asOf) : gamesState), [hydrated, gamesState, leagueId, asOf]);
+  const patch = useMemo(() => (hydrated ? overlayPointsPatch(patchState, ids, leagueId, mState.week, asOf) : patchState), [hydrated, patchState, ids, leagueId, mState.week, asOf]);
 
   const { left, right, imported } = props;
   const final = m.status === "FINAL";
@@ -558,7 +591,7 @@ export function MatchupView(props: MatchupViewProps) {
                   <WinProbChart
                     leagueId={leagueId}
                     matchupId={m.id}
-                    points={props.wpHistory ?? []}
+                    points={props.wpHistory ?? NO_WP}
                     leftIsHome={leftIsHome}
                     leftName={left!.team.name}
                     rightName={right!.team.name}
@@ -579,7 +612,7 @@ export function MatchupView(props: MatchupViewProps) {
             )}
             <SectionBar title="Big Plays" toggle={{ open: !!toggles.plays, onToggle: () => flip("plays"), controls: "mu-plays" }}>
               <div id="mu-plays" className="-mx-4 pt-1 sm:mx-0">
-                <BigPlaysFeed leagueId={leagueId} plays={props.plays ?? []} teams={teamMap} teamIds={teamIds} live={!!props.liveWeek} tz={tz} emptyText="No touchdowns or big plays yet." />
+                <BigPlaysFeed leagueId={leagueId} plays={props.plays ?? NO_PLAYS} asOf={props.asOf} teams={teamMap} teamIds={teamIds} live={!!props.liveWeek} tz={tz} emptyText="No touchdowns or big plays yet." />
               </div>
             </SectionBar>
           </aside>
@@ -842,11 +875,9 @@ function Points({ c, align, ctx, bench }: { c?: PlayerCell; align: "left" | "rig
   );
 }
 
-/** Two clock / score snapshots of one NFL game are the same (GameLite is flat). */
-function sameGame(a: GameLite, b: GameLite): boolean {
-  for (const k of Object.keys(b) as (keyof GameLite)[]) if (a[k] !== b[k]) return false;
-  return true;
-}
+/** No plays / no history, with a stable identity (a new [] on every render would redo the feed's and chart's merges). */
+const NO_PLAYS: BigPlay[] = [];
+const NO_WP: WpPoint[] = [];
 
 function Row({
   left,

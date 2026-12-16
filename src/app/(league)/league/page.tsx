@@ -153,6 +153,7 @@ export default async function LeagueHubPage() {
             state={week.data.state}
             live={week.data.status.state === "live" && week.data.matchups.length > 0}
             matchups={week.data.matchups}
+            asOf={week.data.asOf}
             myTeamId={week.data.myTeamId}
           >
             {!lineup.ok ? (

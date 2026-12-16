@@ -11,9 +11,10 @@
 // The hub's 148×88 tiles live in @/components/league/score-strip; the live state (useLiveMatchups) is shared with it.
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays } from "lucide-react";
-import { useLiveEvents } from "@/lib/realtime/client";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import { applyScoreAndOdds, overlayScores } from "@/lib/realtime/live-merge";
 import { armResumeRefresh, requestRefresh } from "@/lib/realtime/refresh";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
 import { ScoreStrip, favouritePct, gameLeg, scoreTileState, type ScoreTileSide, type ScoreTileState } from "@/components/league/score-strip";
@@ -99,10 +100,12 @@ export function refreshOnScoresEvent(e: object, router: ReturnType<typeof useRou
 /**
  * This week's matchups kept live: score.update patches a game (and marks it to replay the score flash), scores.refresh
  * refetches the page (once per event, however many strips listen), and fresh server props (router.refresh) replace the
- * local copy. Shared by the ticker and the League hub's This Week strip. The ticker runs it on every page, so it also
+ * local copy — except a game's score whose event the server published after the props were read (`asOf`, the render's
+ * clock before its reads: the live store's rule, @/lib/realtime/live-store), which stays, so a refresh never steps a
+ * tile back. Shared by the ticker and the League hub's This Week strip. The ticker runs it on every page, so it also
  * arms the shared refresh's catch-up for a tab shown again after a long absence (armResumeRefresh).
  */
-export function useLiveMatchups(leagueId: string, week: number, initial: TickerMatchup[]) {
+export function useLiveMatchups(leagueId: string, week: number, initial: TickerMatchup[], asOf?: number) {
   const [matchups, setMatchups] = useState(initial);
   // re-sync with fresh server props after router.refresh() (scores and records)
   const [seen, setSeen] = useState(initial);
@@ -118,23 +121,14 @@ export function useLiveMatchups(leagueId: string, week: number, initial: TickerM
     if (e.type === "score.update") {
       const u = e.data as ScoreUpdateEvent;
       if (u.week !== week) return;
-      setMatchups((ms) =>
-        ms.map((m) =>
-          m.id === u.matchupId
-            ? {
-                ...m,
-                status: u.status,
-                homeWinProb: u.homeWinProb,
-                home: m.home ? { ...m.home, score: u.homeScore, projected: u.homeProjected } : null,
-                away: m.away ? { ...m.away, score: u.awayScore, projected: u.awayProjected } : null,
-              }
-            : m,
-        ),
-      );
+      setMatchups((ms) => ms.map((m) => (m.id === u.matchupId ? applyScoreAndOdds(m, u) : m)));
       setFlash((f) => ({ ...f, [u.matchupId]: Date.now() }));
     } else if (e.type === "scores.refresh") refreshOnScoresEvent(e, router);
   });
-  return { matchups, flash };
+  // the live values newer than the props (none while hydrating: the server had none)
+  const hydrated = useHydrated();
+  const shown = useMemo(() => (hydrated ? overlayScores(matchups, leagueId, asOf, applyScoreAndOdds) : matchups), [hydrated, matchups, leagueId, asOf]);
+  return { matchups: shown, flash };
 }
 
 /** Mine first (the viewer's game leads the strip), the rest in their stored order. */
@@ -152,6 +146,8 @@ type TickerProps = {
   leagueId: string;
   week: number;
   matchups: TickerMatchup[];
+  /** when the shell read the matchups (ms, before its reads): live scores published since stay (useLiveMatchups) */
+  asOf?: number;
   myTeamId?: string | null;
   /** the shell's `hidden md:block`: the ticker's own section carries it (no wrapper element in the shell row) */
   className?: string;
@@ -187,8 +183,8 @@ function Ticker(props: TickerProps & { search: string }) {
   return <TickerStrip {...props} path={path} />;
 }
 
-function TickerStrip({ leagueId, week, matchups: initial, myTeamId, className, path }: TickerProps & { path: string }) {
-  const { matchups, flash } = useLiveMatchups(leagueId, week, initial);
+function TickerStrip({ leagueId, week, matchups: initial, asOf, myTeamId, className, path }: TickerProps & { path: string }) {
+  const { matchups, flash } = useLiveMatchups(leagueId, week, initial, asOf);
   const current = openGameId(path);
   const currentRef = useRef<HTMLAnchorElement>(null);
 
