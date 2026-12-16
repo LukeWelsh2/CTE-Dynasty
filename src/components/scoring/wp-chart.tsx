@@ -12,7 +12,7 @@
 // its drawing is computed once per change of rows, width or time zone, and its date formatters are built once.
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
-import { mergeWpPoints } from "@/lib/realtime/live-merge";
+import { appendLiveWp, mergeWpPoints } from "@/lib/realtime/live-merge";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
 import type { BigPlay, WpPoint } from "@/lib/live/types";
 import { timeLabel } from "@/lib/live/format";
@@ -26,11 +26,6 @@ interface Row {
   right: number;
 }
 
-/**
- * Live points kept between refreshes (20 minutes of 5 s updates; the oldest go first). A refresh keeps only the ones
- * newer than the stored history, so this bound only matters while refreshes stall.
- */
-const MAX_LIVE = 240;
 const H = 148;
 const TOP = 6;
 const BOT = 20;
@@ -125,7 +120,7 @@ export const WinProbChart = memo(function WinProbChart({
     if (e.type !== "score.update") return;
     const u = e.data as ScoreUpdateEvent;
     if (u.matchupId !== matchupId || u.status === "UPCOMING") return;
-    setLive((l) => [...l.slice(-(MAX_LIVE - 1)), { at: e.at, homeWinProb: u.homeWinProb, homeScore: u.homeScore, awayScore: u.awayScore }]);
+    setLive((l) => appendLiveWp(l, { at: e.at, homeWinProb: u.homeWinProb, homeScore: u.homeScore, awayScore: u.awayScore }));
   });
 
   const final = status === "FINAL";

@@ -496,6 +496,76 @@ test("an older feed written after the live tick moves the week's fingerprint, so
   assert.deepEqual(tableAsFeed(), { p1: { rec: 3 }, p2: { pass_yd: 150 } });
 });
 
+test("the live tick reads the week's fingerprint before it lets go of the lock, so a batch write queued behind it moves the fingerprint", async () => {
+  const { liveWeekStats, requestLiveWeekStats, syncWeekStats } = await import("@/lib/sync/sleeper");
+  games = [];
+  table = [];
+  const older = [line("p1", { rec: 2 }), line("p2", { rec: 5 })];
+  const newer = [line("p1", { rec: 3 }), line("p2", { rec: 5 })];
+  feed = older;
+  const r0 = await liveWeekStats(2030, 14, await requestLiveWeekStats(2030, 14, null), null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  // the live tick has the newer feed; its commit is held while a batch sync with the older feed queues on the lock
+  feed = newer;
+  const commit = gate();
+  holdNextTransaction = commit.opened;
+  calls.length = 0;
+  const live = liveWeekStats(2030, 14, await requestLiveWeekStats(2030, 14, r0.mark), r0.mark);
+  for (let i = 0; i < 1000 && !calls.includes("transaction"); i++) await tick();
+  assert.ok(calls.includes("transaction"), "the live tick's commit is held");
+  queued.push({ feed: older });
+  const job = syncWeekStats(2030, 14, "REG");
+  for (let i = 0; i < 50; i++) await tick();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  commit.open();
+  const r1 = await live;
+  await job;
+  assert.deepEqual(statsOf("p1"), { rec: 2 }, "the batch wrote its older line last");
+
+  // the next tick: Sleeper's feed is unchanged (304), but the batch's write came after the live mark was taken
+  const res = await requestLiveWeekStats(2030, 14, r1.mark);
+  assert.equal(res.notModified, true);
+  const r2 = await liveWeekStats(2030, 14, res, r1.mark);
+  assert.equal(r2.skipped, false, "the batch's write moved the fingerprint past the live mark");
+  assert.deepEqual(statsOf("p1"), { rec: 3 }, "the week ends on the newer feed");
+});
+
+test("the live stats request and its refetch abort at the tick's budget: 12 s by default, the longer one when given", async () => {
+  const { liveWeekStats, requestLiveWeekStats } = await import("@/lib/sync/sleeper");
+  const { LIVE_FETCH_BUDGETS, SLOW_FETCH_BUDGETS } = await import("@/lib/live/cadence");
+  // record the delay of every timer the requests start (the abort timers), without changing what runs
+  const realSetTimeout = globalThis.setTimeout;
+  const delays: number[] = [];
+  const recording = ((fn: (...a: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+    delays.push(ms ?? 0);
+    return realSetTimeout(fn, ms, ...rest);
+  }) as typeof setTimeout;
+  games = [];
+  table = [];
+  feed = [line("p1", { rec: 1 })];
+  try {
+    globalThis.setTimeout = recording;
+    const r0 = await liveWeekStats(2030, 14, await requestLiveWeekStats(2030, 14, null), null);
+    const byDefault = [...delays];
+    delays.length = 0;
+    // a 304 the tick can't rely on (another writer touched the week) is fetched again, within the same budget
+    table.push(stored("p9", { rec: 9 }, { updatedAt: new Date("2031-01-01T00:00:00Z") }));
+    const slow = { timeoutMs: SLOW_FETCH_BUDGETS.statsTimeoutMs };
+    const res = await requestLiveWeekStats(2030, 14, r0.mark, slow);
+    assert.equal(res.notModified, true);
+    await liveWeekStats(2030, 14, res, r0.mark, slow);
+    const whenSlow = [...delays];
+    assert.ok(byDefault.includes(LIVE_FETCH_BUDGETS.statsTimeoutMs), `default budget used: ${byDefault.join(", ")}`);
+    assert.ok(!byDefault.includes(SLOW_FETCH_BUDGETS.statsTimeoutMs));
+    assert.equal(whenSlow.filter((ms) => ms === SLOW_FETCH_BUDGETS.statsTimeoutMs).length, 2, `request and refetch both at 45 s: ${whenSlow.join(", ")}`);
+    assert.ok(!whenSlow.includes(LIVE_FETCH_BUDGETS.statsTimeoutMs));
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    table = [];
+  }
+});
+
 test("live stats: a feed that comes back empty or cut off keeps the stored lines; a few missing players are removed", async () => {
   const { liveWeekStats, requestLiveWeekStats, syncWeekStats } = await import("@/lib/sync/sleeper");
   const thirty = Array.from({ length: 30 }, (_, i) => stored(`r${i}`, { rec: i, rec_yd: 10 * i }));

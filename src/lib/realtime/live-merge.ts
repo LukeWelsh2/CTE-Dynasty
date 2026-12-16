@@ -244,6 +244,17 @@ export function mergeArrivedPlays(initial: BigPlay[], arrived: readonly ArrivedP
   return [...keep.map((x) => x.play), ...initial].sort((a, b) => t(b) - t(a)).slice(0, limit);
 }
 
+/**
+ * Live Win Chance points a chart keeps between refreshes (20 minutes of 5 s updates; the oldest go first). A refresh
+ * keeps only the ones newer than the stored history (mergeWpPoints), so this bound only matters while refreshes stall.
+ */
+export const MAX_LIVE_WP = 240;
+
+/** A chart's live Win Chance points after one more arrives: the newest `max` of them, the new one last. */
+export function appendLiveWp(list: readonly WpPoint[], p: WpPoint, max = MAX_LIVE_WP): WpPoint[] {
+  return [...list.slice(Math.max(0, list.length - (max - 1))), p];
+}
+
 /** A stored win-chance point and the live one for the same update are at most this far apart (the tick's own work). */
 const WP_SAME_UPDATE_MS = 10_000;
 
@@ -255,7 +266,7 @@ const sameWp = (a: WpPoint, b: WpPoint) => a.homeWinProb === b.homeWinProb && a.
  * points the history already covers (older than its newest point, less WP_SAME_UPDATE_MS) are dropped: the line stays
  * about the size a fresh load draws however long the page is open, and live points from an earlier run (a simulation
  * reset) go with them. A stored point and a live one for the same update (equal values, within WP_SAME_UPDATE_MS)
- * count once, at the live one's time.
+ * count once, at the later of the two times (so the line's end never moves back to an earlier time).
  */
 export function mergeWpPoints(stored: WpPoint[], live: readonly WpPoint[]): WpPoint[] {
   if (!live.length) return stored;
@@ -266,10 +277,11 @@ export function mergeWpPoints(stored: WpPoint[], live: readonly WpPoint[]): WpPo
   const all = [...stored.map((p) => ({ p, live: false })), ...kept.map((p) => ({ p, live: true }))].sort((a, b) => t(a.p) - t(b.p));
   const out: { p: WpPoint; live: boolean }[] = [];
   for (const x of all) {
-    // the stored twin of a live point (or the other way round) sits right before it: keep the live one's time
+    // the stored twin of a live point (or the other way round) sits right before it: keep the later of the two
+    // (`all` is in time order, so that is this one; at the same time the live one, which sorts after the stored)
     const prev = out[out.length - 1];
     if (prev && prev.live !== x.live && sameWp(prev.p, x.p) && Math.abs(t(x.p) - t(prev.p)) <= WP_SAME_UPDATE_MS) {
-      if (x.live) out[out.length - 1] = x;
+      out[out.length - 1] = x;
       continue;
     }
     out.push(x);

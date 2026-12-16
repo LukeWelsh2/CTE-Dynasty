@@ -11,7 +11,7 @@ import { renderToString } from "react-dom/server";
 import type { Matchup } from "@prisma/client";
 import { playoffGameContexts, type PlayoffGameContext } from "@/lib/playoffs/bracket";
 import { applyScoreAndOdds } from "@/lib/realtime/live-merge";
-import { liveStore } from "@/lib/realtime/live-store";
+import { createLiveStore, liveStore } from "@/lib/realtime/live-store";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
 import type { ScheduleGame } from "@/lib/live/schedule";
 import type { CardSide, TeamRef } from "@/lib/live/types";
@@ -21,14 +21,14 @@ import { livePartId } from "@/app/(league)/schedule/logic";
 // the client modules' .tsx compiles to React.createElement under tsx: give them the global React, then load them
 async function load() {
   (globalThis as { React?: typeof React }).React = React;
-  const [{ applyScheduleScore, LiveGameRight }, { gameRight }, { applyCardScore }, { applyMatchupScore }, { patchGameWeek }] = await Promise.all([
+  const [{ applyScheduleScore, LiveGameRight, liveScheduleRow, movesScheduleRow }, { gameRight }, { applyCardScore }, { applyMatchupScore }, { patchGameWeek }] = await Promise.all([
     import("@/app/(league)/schedule/live-game-right"),
     import("@/app/(league)/schedule/game-right"),
     import("@/components/scoring/live-scoreboard"),
     import("@/components/scoring/matchup-live"),
     import("@/components/scoring/playoff-game"),
   ]);
-  return { applyScheduleScore, LiveGameRight, gameRight, applyCardScore, applyMatchupScore, patchGameWeek };
+  return { applyScheduleScore, LiveGameRight, liveScheduleRow, movesScheduleRow, gameRight, applyCardScore, applyMatchupScore, patchGameWeek };
 }
 
 function row(p: Partial<Matchup>): Matchup {
@@ -155,6 +155,27 @@ test("LiveGameRight: the server render draws the props even when the live store 
     // the store's value would change it once hydrated (so the check above is not trivially true)
     assert.notEqual(ssr, renderToString(createElement(Fragment, null, gameRight(applyScheduleScore(g, u), teamId, 1).right)));
   }
+});
+
+test("liveScheduleRow: week 16's row follows week 17's live score through the store (partId), and only that matchup's events move it", async () => {
+  const { liveScheduleRow, movesScheduleRow, applyScheduleScore, gameRight } = await load();
+  const store = createLiveStore();
+  const leagueId = "lg-part";
+  const asOf = Date.parse("2026-12-27T18:00:00.000Z");
+  store.record({ topic: `league:${leagueId}`, type: "score.update", data: u, at: new Date(asOf + 5000).toISOString() });
+  // week 16's row reads the matchup played this week (w17): the game's combined score moves
+  const live16 = liveScheduleRow(g16, livePartId(g16, 17)!, leagueId, asOf, store);
+  assert.deepEqual(live16, applyScheduleScore(g16, u));
+  assert.notEqual(text(gameRight(live16, "A", 1).right), text(gameRight(g16, "A", 1).right), "the drawn score changes");
+  assert.deepEqual(gameScoreFor(live16, "A"), [cents(120 + 18.2), cents(100 + 41.5)]);
+  // reading the row's own id (w16, no event since asOf) leaves it as it is: the same object
+  assert.equal(liveScheduleRow(g16, g16.id, leagueId, asOf, store), g16);
+  // an event published before the render's asOf is not newer than its props: the row stays
+  assert.equal(liveScheduleRow(g16, "w17", leagueId, asOf + 5001, store), g16);
+  // the row redraws on week 17's score.update only
+  assert.equal(movesScheduleRow({ type: "score.update", data: u }, "w17"), true);
+  assert.equal(movesScheduleRow({ type: "score.update", data: u }, "w16"), false);
+  assert.equal(movesScheduleRow({ type: "player.points", data: { matchupId: "w17" } }, "w17"), false);
 });
 
 function cardSide(id: string, score: number): CardSide {

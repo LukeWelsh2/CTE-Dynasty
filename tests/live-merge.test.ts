@@ -15,6 +15,8 @@ import {
   liveRosterRows,
   liveWeekGames,
   mergeArrivedPlays,
+  appendLiveWp,
+  MAX_LIVE_WP,
   mergeWpPoints,
   overlayGameRecord,
   overlayGames,
@@ -272,7 +274,7 @@ test("mergeWpPoints: stored history plus the live points since its newest one, a
     [
       [0, 0.5],
       // the T0+30s live point is gone: the stored history already covers the time up to its newest point
-      [58_000, 0.6], // the live twin of the stored T0+60s point, kept once (the live one's time)
+      [60_000, 0.6], // the stored T0+60s point and its live twin (T0+58s), kept once at the later time
       [90_000, 0.7],
     ],
   );
@@ -280,6 +282,32 @@ test("mergeWpPoints: stored history plus the live points since its newest one, a
   assert.equal(mergeWpPoints(stored, [wp(T0 - 1000, 0.9)]), stored);
   // no stored history yet: the live points are the line
   assert.deepEqual(mergeWpPoints([], live), live);
+  // a live point and its stored twin at the same time: the live one (it sorts after the stored one)
+  const same = wp(T0 + 60_000, 0.6);
+  assert.equal(mergeWpPoints(stored, [same]).at(-1), same);
+  // the line's end never moves back: an unchanged value stored at the next tick (T0+65s) after a refresh drew it there,
+  // then tick k's delayed live point (T0+60s) arrives; the twin keeps T0+65s
+  const late = [wp(T0, 0.5, 0, 0), wp(T0 + 65_000, 0.6)];
+  assert.deepEqual(
+    mergeWpPoints(late, [wp(T0 + 60_000, 0.6)]).map((p) => Date.parse(p.at) - T0),
+    [0, 65_000],
+  );
+});
+
+test("appendLiveWp: the chart keeps the newest MAX_LIVE_WP live points, the new one last", () => {
+  let live: WpPoint[] = [];
+  const all: WpPoint[] = [];
+  for (let i = 0; i < 1000; i++) {
+    const p = wp(T0 + i * 5_000, (i % 100) / 100);
+    all.push(p);
+    live = appendLiveWp(live, p);
+    assert.ok(live.length <= MAX_LIVE_WP);
+  }
+  assert.equal(MAX_LIVE_WP, 240);
+  assert.equal(live.length, 240);
+  assert.deepEqual(live, all.slice(-240), "the newest 240 in order");
+  assert.equal(live.at(-1), all.at(-1));
+  assert.deepEqual(appendLiveWp([wp(T0, 0.1)], wp(T0 + 1, 0.2), 1), [wp(T0 + 1, 0.2)], "max 1: the new point alone");
 });
 
 test("mergeWpPoints: three hours of 5 s updates stay bounded by the stored history, the newest point always last", () => {
@@ -288,10 +316,13 @@ test("mergeWpPoints: three hours of 5 s updates stay bounded by the stored histo
   const liveAll: WpPoint[] = [];
   for (let ms = 0; ms < HOURS_3; ms += 5_000) liveAll.push(wp(T0 + ms, 0.5 + 0.4 * Math.sin(ms / 600_000), Math.floor(ms / 60_000), 5));
   const storedAll = liveAll.filter((p) => (Date.parse(p.at) - T0) % 60_000 === 0);
-  // a refresh every 12 s: the history as stored by then, merged with the live points the chart kept (its last 240)
+  // a refresh every 12 s: the history as stored by then, merged with the live points the chart kept (appendLiveWp)
+  let kept: WpPoint[] = [];
+  let next = 0;
   for (let r = 12_000; r <= HOURS_3; r += 12_000) {
     const stored = storedAll.filter((p) => Date.parse(p.at) - T0 <= r);
-    const live = liveAll.filter((p) => Date.parse(p.at) - T0 <= r).slice(-240);
+    while (next < liveAll.length && Date.parse(liveAll[next]!.at) - T0 <= r) kept = appendLiveWp(kept, liveAll[next++]!);
+    const live = kept;
     const out = mergeWpPoints(stored, live);
     assert.ok(out.length <= stored.length + 14, `${out.length} points for ${stored.length} stored at +${r / 1000} s`);
     assert.equal(out.at(-1), live.at(-1), "the newest point ends the line: a refresh never steps it back");

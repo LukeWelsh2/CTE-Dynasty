@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
-import { liveStore } from "@/lib/realtime/live-store";
+import { liveStore, type AsOf, type LiveStore } from "@/lib/realtime/live-store";
 import { applyScoreAndOdds } from "@/lib/realtime/live-merge";
 import type { ScheduleGame } from "@/lib/live/schedule";
 import { patchGameWeek } from "@/components/scoring/playoff-game";
@@ -35,6 +35,20 @@ export function applyScheduleScore(g: ScheduleGame, u: ScoreUpdateEvent): Schedu
   };
 }
 
+/** Does this live event move the row whose live week's matchup is `partId` (the row's own, or its playoff game's week)? */
+export function movesScheduleRow(e: { type: string; data: unknown }, partId: string): boolean {
+  return e.type === "score.update" && (e.data as ScoreUpdateEvent).matchupId === partId;
+}
+
+/**
+ * A schedule row as drawn once hydrated: the store's newest score.update for `partId` (newer than the render's asOf)
+ * applied to the row, or the row itself (the same object) when the store has none.
+ */
+export function liveScheduleRow(g: ScheduleGame, partId: string, leagueId: string, asOf: AsOf, store: LiveStore = liveStore): ScheduleGame {
+  const hit = store.score(leagueId, partId, asOf);
+  return hit ? applyScheduleScore(g, hit.value) : g;
+}
+
 export function LiveGameRight({
   leagueId,
   asOf,
@@ -55,8 +69,7 @@ export function LiveGameRight({
   const [, setTick] = useState(0);
   // the store already holds the event when this runs (the realtime client records it first)
   useLiveEvents([`league:${leagueId}`], (e) => {
-    if (e.type === "score.update" && (e.data as ScoreUpdateEvent).matchupId === partId) setTick((n) => n + 1);
+    if (movesScheduleRow(e, partId)) setTick((n) => n + 1);
   });
-  const hit = hydrated ? liveStore.score(leagueId, partId, asOf) : null;
-  return gameRight(hit ? applyScheduleScore(g, hit.value) : g, teamId, decimals).right;
+  return gameRight(hydrated ? liveScheduleRow(g, partId, leagueId, asOf) : g, teamId, decimals).right;
 }

@@ -81,6 +81,9 @@ test("the stats feed is compared in full once its last full compare is a minute 
   assert.equal(fullCompareDue(at, at + 59 * SEC), true, "the 12th 5-second tick, even when the scheduler fires a little early");
   assert.equal(fullCompareDue(at, at + 60 * SEC), true);
   assert.equal(fullCompareDue(Number.NEGATIVE_INFINITY, at), true, "never compared");
+  // a mark with no readable time (kept across a dev hot reload from code that had none) is due, never trusted forever
+  assert.equal(fullCompareDue(Number.NaN, at), true);
+  assert.equal(fullCompareDue(undefined as unknown as number, at), true);
   // at every poll interval, within one interval of the minute
   for (const p of [5, 7, 10, 20, 60]) {
     let t = 0;

@@ -84,9 +84,12 @@ export function pipelineDue(p: PipelineDueInput, heartbeatMs = PIPELINE_HEARTBEA
  */
 export const LIVE_FULL_COMPARE_MS = 60_000;
 
-/** Is the live stats feed due a full compare (the last one was made by the tick that started at `comparedAtMs`)? */
+/**
+ * Is the live stats feed due a full compare (the last one was made by the tick that started at `comparedAtMs`)? A
+ * missing or unreadable time (NaN, e.g. a mark kept across a dev hot reload from code that had none) counts as due.
+ */
 export function fullCompareDue(comparedAtMs: number, nowMs: number, gapMs = LIVE_FULL_COMPARE_MS): boolean {
-  return nowMs - comparedAtMs >= gapMs - TICK_SLACK_MS;
+  return !(nowMs - comparedAtMs < gapMs - TICK_SLACK_MS);
 }
 
 /** How long one live tick may wait for each feed. */
