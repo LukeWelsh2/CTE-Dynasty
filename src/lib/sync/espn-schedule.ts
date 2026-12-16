@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { fetchJson } from "@/lib/sync/http";
 import { fromEspnAbbr } from "@/lib/nfl/teams";
 import { gameRowWriteNeeded } from "@/lib/live/game-freshness";
+import { LIVE_FETCH_BUDGETS } from "@/lib/live/cadence";
 
 type EspnCompetitor = { homeAway: "home" | "away"; score?: string; team: { abbreviation: string } };
 type EspnEvent = {
@@ -28,9 +29,6 @@ type EspnEvent = {
 };
 
 type Scoreboard = { events: EspnEvent[] };
-
-/** The live tick's scoreboard request: one try, this long at most (the next tick is seconds away). */
-const LIVE_TIMEOUT_MS = 8_000;
 
 function espnSeasonType(t: SeasonType) {
   return t === "PRE" ? 1 : t === "POST" ? 3 : 2;
@@ -78,14 +76,16 @@ function gameData(e: EspnEvent, season: number, week: number, seasonType: Season
 /**
  * Fetch one week of games and upsert them. Returns the games as stored, in the scoreboard's order.
  *
- * `live`: the live-scoring tick. One short request (no retries: the next tick is seconds away), and a game whose stored
- * row already holds ESPN's data is not rewritten, except an "in" or "pre" row last written over a minute ago
- * (gameRowWriteNeeded, so the stale-row rules still see it watched); such a game comes back as stored. Every other
- * caller (the sync-games job, the stale-row self-heal, the season schedule) writes every row.
+ * `live`: the live-scoring tick. The request gets the tick's budget (`timeoutMs` per try and `retries`; by default one
+ * short try, LIVE_FETCH_BUDGETS, since the next tick is seconds away; longer after a failed tick, liveFetchBudgets), and
+ * a game whose stored row already holds ESPN's data is not rewritten, except an "in" or "pre" row last written over a
+ * minute ago (gameRowWriteNeeded, so the stale-row rules still see it watched); such a game comes back as stored. Every
+ * other caller (the sync-games job, the stale-row self-heal, the season schedule) uses fetchJson's defaults and writes
+ * every row.
  */
-export async function syncWeekGames(season: number, week: number, seasonType: SeasonType = "REG", opts: { live?: boolean } = {}) {
+export async function syncWeekGames(season: number, week: number, seasonType: SeasonType = "REG", opts: { live?: boolean; timeoutMs?: number; retries?: number } = {}) {
   const url = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?week=${week}&seasontype=${espnSeasonType(seasonType)}&dates=${season}`;
-  const sb = await fetchJson<Scoreboard>(url, opts.live ? { timeoutMs: LIVE_TIMEOUT_MS, retries: 0 } : {});
+  const sb = await fetchJson<Scoreboard>(url, opts.live ? { timeoutMs: opts.timeoutMs ?? LIVE_FETCH_BUDGETS.espnTimeoutMs, retries: opts.retries ?? LIVE_FETCH_BUDGETS.espnRetries } : {});
   const parsed = (sb.events ?? []).flatMap((e) => {
     const data = gameData(e, season, week, seasonType);
     return data ? [{ id: e.id, data }] : [];

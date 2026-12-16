@@ -10,6 +10,7 @@ import { getLeagueContext, getLeagueContextOrNull, type LeagueContext } from "@/
 import { loadMatchupDetail, loadWeekNeighbors } from "@/lib/live/queries";
 import { getSimState } from "@/lib/live/simulate";
 import { loadTeamPage } from "@/lib/team/data";
+import { isLiveMatchupWeek } from "@/lib/league-week";
 import { LineupEditor } from "@/components/team/lineup-editor";
 import { MatchupView, RosterRowsSkeleton } from "@/components/scoring/matchup-view";
 
@@ -51,7 +52,8 @@ export default async function MatchupPage({ params }: { params: Promise<{ id: st
   const left = leftIsHome ? home : away;
   const right = leftIsHome ? away : home;
   const tz = ctx.settings.general.timezone;
-  const liveWeek = matchup.week === ctx.week || matchup.week === sim?.week;
+  // this season's current week or the simulated one (a past season's week with the same number is not live)
+  const liveWeek = isLiveMatchupWeek(matchup, { season: ctx.season, week: ctx.week }, sim);
   // an imported (locked) result: final score only — no lineups, so no player rows, odds history or big plays
   const imported = matchup.locked;
   const nav = await loadWeekNeighbors(ctx, { season: matchup.season, week: matchup.week }, { leftId: left?.team.id ?? null, rightId: right?.team.id ?? null });

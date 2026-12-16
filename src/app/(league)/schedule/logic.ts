@@ -4,6 +4,7 @@
 // - strengthOfSchedule / sosRanks: the average win % of a team's played and remaining regular-season opponents, and
 //   where its remaining schedule ranks in the league (1 = hardest).
 // - playoffOutlook: round 1 "if the season ended today" from a seed list and the round-1 pairings.
+// - livePartId: the matchup whose live events move a row's score column this week (LiveGameRight).
 
 export interface SchedSide {
   team: { id: string };
@@ -117,4 +118,14 @@ export function playoffOutlook(seeds: readonly SeedEntry[], teamId: string, pair
   const opp = seeds.find((s) => s.seed === oppSeed);
   if (!opp) return { kind: "bye", seed: mine.displaySeed };
   return { kind: "game", seed: mine.displaySeed, home: mine.seed < opp.seed, oppTeamId: opp.teamId, oppSeed: opp.displaySeed };
+}
+
+/**
+ * The matchup whose live events move a My Games row's score column in `week` (the current week): the row's own game
+ * in its own week, or, for a week of a multi-week playoff game, the game's week played in `week` (every week's row
+ * shows the game's combined score). null when the row has nothing in that week.
+ */
+export function livePartId(g: { id: string; week: number; game?: { parts: readonly { id: string; week: number }[] } | null }, week: number): string | null {
+  if (g.week === week) return g.id;
+  return g.game?.parts.find((p) => p.week === week)?.id ?? null;
 }

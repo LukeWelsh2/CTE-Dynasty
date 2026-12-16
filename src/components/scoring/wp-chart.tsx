@@ -6,9 +6,11 @@
 // sentence: "The chart starts with the first kickoff, Thu 8:15 PM." Points sit evenly spaced in recorded order (the
 // stored history is sampled on movement, so a time axis would be mostly flat Mondays). The biggest swings, each
 // labelled with the scoring play behind it, follow below (a real-app extra). score.update extends the line live, at the
-// event's server time; a refresh merges the stored history with those live points (mergeWpPoints: the history is
-// sampled at most once a minute, so replacing the line with it took points off), never dropping one.
-import { useEffect, useMemo, useRef, useState } from "react";
+// event's server time; a refresh merges the stored history (sampled at most once a minute) with the live points newer
+// than its newest point (mergeWpPoints), so the line never steps back and stays about the size a fresh load draws.
+// The chart is memoized (a matchup page re-renders on every player.points event; its props only change on a refresh),
+// its drawing is computed once per change of rows, width or time zone, and its date formatters are built once.
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveEvents } from "@/lib/realtime/client";
 import { mergeWpPoints } from "@/lib/realtime/live-merge";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
@@ -24,27 +26,44 @@ interface Row {
   right: number;
 }
 
-/** live points kept for the line (a long game day of updates; the oldest go first) */
-const MAX_LIVE = 2000;
+/**
+ * Live points kept between refreshes (20 minutes of 5 s updates; the oldest go first). A refresh keeps only the ones
+ * newer than the stored history, so this bound only matters while refreshes stall.
+ */
+const MAX_LIVE = 240;
 const H = 148;
 const TOP = 6;
 const BOT = 20;
 const GUTTER = 34;
 const PH = H - TOP - BOT;
 
+const NO_PLAYS: BigPlay[] = [];
+const NO_SWINGS: Swing[] = [];
+
+/**
+ * One formatter per kind and time zone, built once: an Intl.DateTimeFormat costs far more to build than to use, and
+ * the weekday ticks format every row.
+ */
+const FORMATS = new Map<string, Intl.DateTimeFormat>();
+export function chartDateFormat(kind: "when" | "day", tz: string): Intl.DateTimeFormat {
+  const key = `${kind}|${tz}`;
+  let f = FORMATS.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", kind === "when" ? { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz } : { weekday: "short", timeZone: tz });
+    FORMATS.set(key, f);
+  }
+  return f;
+}
 /** "Sun 4:25 PM" in the league timezone */
-function whenLabel(t: number, tz: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(t));
-}
-function dayLabel(t: number, tz: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: tz }).format(new Date(t));
-}
+const whenLabel = (t: number, tz: string) => chartDateFormat("when", tz).format(new Date(t));
+const dayLabel = (t: number, tz: string) => chartDateFormat("day", tz).format(new Date(t));
+const y = (wp: number) => TOP + (1 - wp) * PH;
 const pct = (wp: number, final: boolean) => {
   const v = Math.round(wp * 100);
   return final ? v : Math.min(99, Math.max(1, v));
 };
 
-export function WinProbChart({
+export const WinProbChart = memo(function WinProbChart({
   leagueId,
   matchupId,
   points: initial,
@@ -53,7 +72,7 @@ export function WinProbChart({
   rightName,
   tz,
   status,
-  plays = [],
+  plays = NO_PLAYS,
   firstKickoff,
 }: {
   leagueId: string;
@@ -111,7 +130,12 @@ export function WinProbChart({
 
   const final = status === "FINAL";
   const span = rows.length ? rows[rows.length - 1]!.t - rows[0]!.t : 0;
-  if (status === "UPCOMING" || rows.length < 2 || span < 30_000) {
+  const drawn = status !== "UPCOMING" && rows.length >= 2 && span >= 30_000;
+  const W = w || 334;
+  const PW = Math.max(40, W - GUTTER);
+  const geo = useMemo(() => (drawn ? chartGeometry(rows, PW, tz) : null), [drawn, rows, PW, tz]);
+  const swings = useMemo(() => (drawn ? biggestSwings(rows, plays) : NO_SWINGS), [drawn, rows, plays]);
+  if (!geo) {
     return (
       <p className="py-1 text-callout text-muted">
         {status === "UPCOMING" ? (
@@ -131,26 +155,9 @@ export function WinProbChart({
     );
   }
 
-  const W = w || 334;
-  const PW = Math.max(40, W - GUTTER);
+  const { pts, line, area, ticks } = geo;
   const n = rows.length;
-  const x = (i: number) => (i / (n - 1)) * (PW - 2) + 1;
-  const y = (wp: number) => TOP + (1 - wp) * PH;
-  const pts = rows.map((r, i) => [x(i), y(r.wp)] as const);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
-  const area = `${line} L${pts[n - 1]![0].toFixed(1)} ${TOP + PH} L${pts[0]![0].toFixed(1)} ${TOP + PH} Z`;
-  const ticks: { x: number; label: string; first: boolean }[] = [];
-  let lastX = -99;
-  let lastDay = "";
-  rows.forEach((r, i) => {
-    const day = dayLabel(r.t, tz);
-    if (day !== lastDay && x(i) - lastX > 30 && x(i) < PW - 16) {
-      ticks.push({ x: x(i), label: day, first: i === 0 });
-      lastX = x(i);
-    }
-    lastDay = day;
-  });
-  const at = scrub ?? n - 1;
+  const at = Math.min(scrub ?? n - 1, n - 1);
   const cur = rows[at]!;
   const [cx, cy] = pts[at]!;
   const lead = (wp: number) => pct(wp, final && at === n - 1);
@@ -160,7 +167,6 @@ export function WinProbChart({
     const px = ((clientX - r.left) / r.width) * W;
     return Math.max(0, Math.min(n - 1, Math.round(((px - 1) / (PW - 2)) * (n - 1))));
   };
-  const swings = biggestSwings(rows, plays);
 
   return (
     <figure className="py-1">
@@ -238,11 +244,38 @@ export function WinProbChart({
       )}
     </figure>
   );
+});
+
+/** The line, its fill and the weekday ticks for two or more rows spread evenly over a plot PW wide. */
+function chartGeometry(rows: Row[], PW: number, tz: string) {
+  const n = rows.length;
+  const x = (i: number) => (i / (n - 1)) * (PW - 2) + 1;
+  const pts = rows.map((r, i) => [x(i), y(r.wp)] as const);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  const area = `${line} L${pts[n - 1]![0].toFixed(1)} ${TOP + PH} L${pts[0]![0].toFixed(1)} ${TOP + PH} Z`;
+  const ticks: { x: number; label: string; first: boolean }[] = [];
+  let lastX = -99;
+  let lastDay = "";
+  rows.forEach((r, i) => {
+    const day = dayLabel(r.t, tz);
+    if (day !== lastDay && x(i) - lastX > 30 && x(i) < PW - 16) {
+      ticks.push({ x: x(i), label: day, first: i === 0 });
+      lastX = x(i);
+    }
+    lastDay = day;
+  });
+  return { pts, line, area, ticks };
+}
+
+interface Swing {
+  t: number;
+  delta: number;
+  label: string;
 }
 
 /** Largest win-chance moves (≥ 5 points), labeled with the scoring play(s) recorded in that window. */
-function biggestSwings(rows: Row[], plays: BigPlay[]): { t: number; delta: number; label: string }[] {
-  const out: { t: number; delta: number; label: string }[] = [];
+function biggestSwings(rows: Row[], plays: BigPlay[]): Swing[] {
+  const out: Swing[] = [];
   for (let i = 1; i < rows.length; i++) {
     const delta = (rows[i]!.wp - rows[i - 1]!.wp) * 100;
     if (Math.abs(delta) < 5) continue;

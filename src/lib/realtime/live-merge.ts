@@ -36,6 +36,37 @@ export function applyScoreAndOdds<T extends ScoredMatchup & { homeWinProb: numbe
   return { ...applyScore(m, u), homeWinProb: u.homeWinProb };
 }
 
+/** One team's own matchup, seen from that team (`me`, `opp`): the Roster's team facts sheet. */
+export interface MyMatchupScore {
+  id: string;
+  status: string;
+  me: { id: string; score: number; projected: number };
+  opp: { id: string; score: number; projected: number } | null;
+}
+
+/**
+ * A score.update applied to a team's own matchup, oriented by team id (`me` is the event's home or away side); the
+ * same object for another matchup, or an event that names neither side as `me`. Win probability: the caller.
+ */
+export function applyMyMatchupScore<T extends MyMatchupScore>(m: T, u: ScoreUpdateEvent): T {
+  if (u.matchupId !== m.id) return m;
+  const meHome = u.homeTeamId === m.me.id;
+  if (!meHome && u.awayTeamId !== m.me.id) return m;
+  return {
+    ...m,
+    status: u.status,
+    me: { ...m.me, score: meHome ? u.homeScore : u.awayScore, projected: meHome ? u.homeProjected : u.awayProjected },
+    opp: m.opp ? { ...m.opp, score: meHome ? u.awayScore : u.homeScore, projected: meHome ? u.awayProjected : u.homeProjected } : m.opp,
+  };
+}
+
+/** A team's own matchup with the store's newer score.update over it (the asOf rule); the same object when none applies. */
+export function liveMyMatchup<T extends MyMatchupScore>(m: T | null, leagueId: string, asOf: AsOf, store: LiveStore = liveStore): T | null {
+  if (!m || asOf == null) return m;
+  const hit = store.score(leagueId, m.id, asOf);
+  return hit ? applyMyMatchupScore(m, hit.value) : m;
+}
+
 /**
  * The store's newer score.updates (by matchup id) applied to a list with `apply`; the same array when none applies,
  * so a caller's memo or state keeps its identity.
@@ -123,11 +154,20 @@ export interface LiveRowsContext {
   weekGames: readonly WeekGame[];
 }
 
+/** The last live copy made of each props row (keyed by the props row, so a refresh's fresh rows start over). */
+const liveCopies = new WeakMap<RosterRow, RosterRow>();
+
+/** Two game lines that read the same (every field). */
+function sameLineFields(a: GameLine, b: GameLine): boolean {
+  return sameLine(a, b) && a.oppTeam === b.oppTeam;
+}
+
 /**
  * Roster rows with the live values the browser has that are newer than the rows' render: a player's points (the
  * shown week's player.points) and his NFL game's line (nfl.games, rebuilt with the server's own gameLine formatter;
  * a game that kicked off drops the row's lock countdown, as the server does). The same array when nothing changes.
- * The Starters / Bench bar totals sum these rows, so they follow.
+ * The Starters / Bench bar totals sum these rows, so they follow. A row whose live values are the ones the last call
+ * gave it is that call's object again, so the Roster's memoized rows redraw only the players a burst changed.
  */
 export function liveRosterRows(rows: RosterRow[], c: LiveRowsContext, store: LiveStore = liveStore): RosterRow[] {
   if (c.asOf == null || !rows.length) return rows;
@@ -153,7 +193,12 @@ export function liveRosterRows(rows: RosterRow[], c: LiveRowsContext, store: Liv
       const line = gameLine(g, r.nflTeam, c.timezone);
       if (!sameLine(line, r.game)) next = { ...next, game: line, kickoff: line.state === "pre" ? r.kickoff : null };
     }
-    if (next !== r) changed = true;
+    if (next === r) return r;
+    changed = true;
+    // a copy differs from its props row only in points, game and kickoff: the same three as last time → last time's copy
+    const prev = liveCopies.get(r);
+    if (prev && prev.points === next.points && prev.kickoff === next.kickoff && sameLineFields(prev.game, next.game)) return prev;
+    liveCopies.set(r, next);
     return next;
   });
   return changed ? out : rows;
@@ -205,16 +250,18 @@ const WP_SAME_UPDATE_MS = 10_000;
 const sameWp = (a: WpPoint, b: WpPoint) => a.homeWinProb === b.homeWinProb && a.homeScore === b.homeScore && a.awayScore === b.awayScore;
 
 /**
- * The Win Chance line after fresh props: the stored history (sampled at most once a minute, so it lacks most of the
- * updates the page drew live) merged with the points that arrived live, in time order, so a refresh never takes points
- * off the line. A stored point and a live one for the same update (equal values, within WP_SAME_UPDATE_MS) count once.
- * Live points older than the first stored point belong to an earlier run (a simulation reset) and are dropped.
+ * The Win Chance line after fresh props: the stored history (sampled at most once a minute) followed by the points that
+ * arrived live since its newest point, in time order, so a refresh never steps the line back to an older value. Live
+ * points the history already covers (older than its newest point, less WP_SAME_UPDATE_MS) are dropped: the line stays
+ * about the size a fresh load draws however long the page is open, and live points from an earlier run (a simulation
+ * reset) go with them. A stored point and a live one for the same update (equal values, within WP_SAME_UPDATE_MS)
+ * count once, at the live one's time.
  */
 export function mergeWpPoints(stored: WpPoint[], live: readonly WpPoint[]): WpPoint[] {
   if (!live.length) return stored;
   const t = (p: WpPoint) => Date.parse(p.at) || 0;
-  const first = stored.length ? Math.min(...stored.map(t)) : -Infinity;
-  const kept = live.filter((p) => t(p) >= first);
+  const newest = stored.length ? Math.max(...stored.map(t)) : -Infinity;
+  const kept = live.filter((p) => t(p) >= newest - WP_SAME_UPDATE_MS);
   if (!kept.length) return stored;
   const all = [...stored.map((p) => ({ p, live: false })), ...kept.map((p) => ({ p, live: true }))].sort((a, b) => t(a.p) - t(b.p));
   const out: { p: WpPoint; live: boolean }[] = [];

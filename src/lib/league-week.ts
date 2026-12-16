@@ -16,3 +16,12 @@ export function leagueWeekFor(league: Pick<League, "weekOverride" | "season">, s
   if (nfl.season < league.season) return 1;
   return Math.max(1, Math.min(18, nfl.week));
 }
+
+/**
+ * Whether a matchup's page follows live events: this season's current week, or the season and week the commissioner's
+ * simulation is playing. A past season's matchup with the current week's number is not live: a dynasty league keeps
+ * its teams and most players between seasons, and the live events (player.points, scoring plays) carry no season.
+ */
+export function isLiveMatchupWeek(m: { season: number; week: number }, current: { season: number; week: number }, sim?: { season: number; week: number } | null): boolean {
+  return (m.season === current.season && m.week === current.week) || (!!sim && m.season === sim.season && m.week === sim.week);
+}

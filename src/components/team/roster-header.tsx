@@ -22,7 +22,7 @@
 // │   line3          replaces line 3 (any node)                                                                      │
 // │   tiles          replaces the quick tiles (QuickTile[] from @/components/ui/tiles; 3–5 of them)                   │
 // │   commishNote    commissioner mode note shown above the header                                                   │
-// │   sheets         variant "mine": { waivers, news, links, timezone } for the Waivers / News / More sheets          │
+// │   sheets         variant "mine": { waivers, news, links, timezone, live? } for the Waivers / News / More sheets   │
 // │   onManageAnother the More sheet's "Manage Another Team" (opens the Teams sheet when omitted)                     │
 // └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 import Link from "next/link";
@@ -43,6 +43,8 @@ export interface RosterHeaderSheets {
   news: { items: NewsSheetItem[]; total: number };
   links: MoreLinks;
   timezone: string;
+  /** the More sheet's matchup line follows live scores (the league and the page's asOf, @/lib/realtime/live-store) */
+  live?: { leagueId: string; asOf: number };
 }
 
 export interface RosterHeaderProps {
@@ -202,6 +204,7 @@ export function RosterHeader({ data, teams, myTeamId, manageOthers, variant = "m
             links={sheets.links}
             commishNote={commishNote}
             onManageAnother={onManageAnother ?? (() => setOpen("teams"))}
+            live={sheets.live}
           />
         </>
       )}

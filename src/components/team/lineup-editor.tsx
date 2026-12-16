@@ -19,10 +19,14 @@
 // Live (during games): a player.points event for a row of the shown week sets that row's points at once, and nfl.games
 // rebuilds the rows' game lines (gameLine, the server's own formatter) — both through the live store
 // (liveRosterRows in @/lib/realtime/live-merge), so the Starters / Bench totals, which sum the rows, follow; a burst of
-// events (one scoring update) draws once, on the next animation frame. Fresh props keep the store's values published
+// events (one scoring update) draws once, on the next animation frame, and redraws only the rows it changed (each row
+// is a memoized RosterLine: liveRosterRows keeps a row's object while its live values stand, the editor's callbacks are
+// stable and the "Move to" options compare by value, ./row-memo). Fresh props keep the store's values published
 // after their render read the database (data.asOf), so a refresh never steps a row back. Everything else (projections,
-// stat lines, locks, the lineup itself) comes with a throttled router refresh, at most one per REFRESH_MS. Matchup › a
-// team (chrome="rows") follows the same live values but never refreshes (the Matchup page's own refresh covers it).
+// stat lines, locks, the lineup itself) comes with a throttled router refresh, at most one per REFRESH_MS, counting the
+// refreshes the shared refresh issued for anyone (createRefreshThrottle in @/lib/realtime/refresh: a tab shown again
+// refreshes once, not again a few seconds later). Matchup › a team (chrome="rows") follows the same live values but
+// never refreshes (the Matchup page's own refresh covers it).
 //
 // Saving (owner decision D-save, saveMode in @/lib/team/save-mode):
 //   - "auto" (your own team): every lineup move saves at once through saveLineupAction, with a toast Undo that
@@ -45,7 +49,7 @@
 // │ The view (Overview / Stats / Contracts) comes from RosterViewProvider (./sheets/view-context) when a page wraps   │
 // │ the header and the editor in one; without one the editor makes its own.                                        │
 // └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -56,7 +60,7 @@ import { Icon } from "@/components/ui/icons";
 import { PlayerCardModal } from "@/components/players/player-card";
 import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
 import { liveRosterRows, liveWeekGames } from "@/lib/realtime/live-merge";
-import { requestRefresh } from "@/lib/realtime/refresh";
+import { createRefreshThrottle } from "@/lib/realtime/refresh";
 import type { PlayerPointsEvent, ScoreUpdateEvent } from "@/lib/realtime/events";
 import type { NflGamesEvent } from "@/lib/live/types";
 import { saveLineupAction } from "@/lib/team/actions";
@@ -97,12 +101,13 @@ import {
   type SaveRequest,
 } from "@/lib/team/save-mode";
 import type { LineupEditorData, RosterRow } from "@/lib/team/types";
-import { gamesByTeam, lockAtFor, lockFootnote, lockGroups } from "@/lib/team/week-sheet";
+import { clientLocked, gamesByTeam, lockAtFor, lockFootnote, lockGroups } from "@/lib/team/week-sheet";
 import { slotName, slotWord } from "@/lib/ui/words";
 import { cn, fmtMoney } from "@/lib/utils";
 import { ContractBadges } from "./bits";
 import { LineupAlertCard } from "./lineup-alert";
 import { RosterActionsMenu, runReserveMove, type ReserveKind } from "./roster-actions";
+import { sameRowProps, type MoveToOptions } from "./row-memo";
 import { useFitGameLines } from "./sheets/fit-lines";
 import { LINEUP_SAVED_EVENT } from "./roster-tab-dot";
 import { FillSheet, MoveSheet } from "./sheets/move-sheet";
@@ -163,6 +168,8 @@ export function LineupEditor(props: LineupEditorProps) {
 
 const ROWS_VIEWS: RosterView[] = ["overview"];
 
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 /** live: at most one router refresh per this long (projections, stat lines, locks); points and game lines move in place */
 const REFRESH_MS = 15_000;
 
@@ -190,6 +197,141 @@ function barValue(pairs: BarPairValue[]) {
   if (!a) return null;
   return <BarTotal label={a.label} value={a.value} second={b ?? null} />;
 }
+
+type RowGroup = "starter" | "bench" | "ir" | "taxi";
+
+interface RosterLineProps {
+  r: RosterRow;
+  /** the slot pill's code (a starter's slot key, BN, IR, TAXI) */
+  code: string;
+  lockedNow: boolean;
+  /** the xl "Move to" select (null: none); rebuilt on every render, compared by value (sameRowProps) */
+  so: MoveToOptions | null;
+  manage: boolean;
+  editable: boolean;
+  chrome: "page" | "rows";
+  view: RosterView;
+  /** the week's phase: the wide column sets follow it */
+  phase: WeekPhase;
+  tiers: WideTier[];
+  showSalary: boolean;
+  showContracts: boolean;
+  season: number;
+  teamId: string;
+  reserveBlock: string | null;
+  irPolicy: string;
+  taxiCanStart: boolean;
+  onSlot: (playerId: string) => void;
+  onCard: (playerId: string) => void;
+  onMoveTo: (r: RosterRow, slot: string) => void;
+  onDone: () => void;
+}
+
+/**
+ * One player's row. Memoized: it redraws only when a prop changes (sameRowProps in ./row-memo), so a live burst
+ * redraws the rows whose player it changed — liveRosterRows keeps a row's object while its live values stand, the
+ * editor's callbacks are stable, and everything else a row shows comes in as a prop.
+ */
+const RosterLine = memo(function RosterLine({
+  r,
+  code,
+  lockedNow,
+  so,
+  manage,
+  editable,
+  chrome,
+  view,
+  phase,
+  tiers,
+  showSalary,
+  showContracts,
+  season,
+  teamId,
+  reserveBlock,
+  irPolicy,
+  taxiCanStart,
+  onSlot,
+  onCard,
+  onMoveTo,
+  onDone,
+}: RosterLineProps) {
+  const opts = { showSalary, showContracts };
+  const tappable = manage && r.rosterStatus !== "GONE";
+  const phoneCols = viewColumns(view, rowPhase(r), opts);
+  const pill = <SlotPill slot={code} locked={lockedNow} />;
+  return (
+    <RosterRowView
+      className={cn(r.rosterStatus === "GONE" && "opacity-70")}
+      dim={r.game.state === "post"}
+      slot={
+        tappable ? (
+          <button
+            type="button"
+            onClick={() => onSlot(r.playerId)}
+            data-slot-pill=""
+            aria-haspopup="dialog"
+            aria-label={lockedNow ? `${r.name} is locked` : `Move ${r.name}`}
+            className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&:active>span]:bg-pressed-fill"
+          >
+            {pill}
+          </button>
+        ) : (
+          <span className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center">{pill}</span>
+        )
+      }
+      player={{ id: r.playerId, name: r.name, short: r.short, position: r.position, nflTeam: r.nflTeam, injury: r.injuryStatus, espnId: r.espnId }}
+      href={`/players/${r.playerId}`}
+      onOpen={() => onCard(r.playerId)}
+      news={r.hasNews}
+      nameExtra={
+        <>
+          {showContracts && <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} className={cn("shrink-0", view !== "contracts" && "hidden lg:inline-flex")} />}
+          {r.irIneligible && <span className="shrink-0 t-label text-warn">Healthy</span>}
+        </>
+      }
+      opp={<RowLine3 r={r} view={view} season={season} />}
+      statsAfterName
+      stats={
+        <>
+          <span className="flex gap-1 md:hidden">{phoneCols.map((c) => rosterStat(c, r))}</span>
+          {tiers.map((t) => (
+            <span key={t.tier} className={cn("hidden gap-1", t.show)}>
+              {viewColumns(view, phase, { ...opts, tier: t.tier }).map((c) => rosterStat(c, r, { wide: true }))}
+            </span>
+          ))}
+        </>
+      }
+      trailing={
+        manage ? (
+          <span className="hidden items-center gap-1 lg:flex">
+            {chrome === "page" &&
+              editable &&
+              (so ? (
+                <select
+                  aria-label={`Move ${r.name} to`}
+                  className="input mr-1 hidden h-9 w-[160px] py-0 text-body xl:block"
+                  value={so.from}
+                  onChange={(e) => e.target.value !== so.from && onMoveTo(r, e.target.value)}
+                >
+                  {so.list.map((o) => (
+                    <option key={o.value} value={o.value} disabled={o.disabled}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                // a locked row keeps the select's width, so the stat columns line up with the rows that can still move
+                <span aria-hidden className="mr-1 hidden w-[160px] shrink-0 xl:block" />
+              ))}
+            <span className="flex w-8 shrink-0 justify-center">
+              <RosterActionsMenu teamId={teamId} row={r} salaryCapOn={showSalary} busyReason={reserveBlock} confirm={{ irPolicy, taxiCanStart }} onDone={onDone} />
+            </span>
+          </span>
+        ) : undefined
+      }
+    />
+  );
+}, sameRowProps);
 
 function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = null }: LineupEditorProps) {
   const { slots, saved, teamId, week, manage } = data;
@@ -365,17 +507,9 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
 
   // ───────────── live: points and game lines in place, server data (throttled) when my players or my matchup change ─────────────
   const rowIds = useMemo(() => new Set(data.rows.map((r) => r.playerId)), [data.rows]);
-  const lastRefresh = useRef(0);
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scheduleRefresh = useCallback(() => {
-    if (refreshTimer.current) return;
-    const wait = Math.max(0, REFRESH_MS - (Date.now() - lastRefresh.current));
-    refreshTimer.current = setTimeout(() => {
-      refreshTimer.current = null;
-      lastRefresh.current = Date.now();
-      requestRefresh(router);
-    }, wait);
-  }, [router]);
+  const throttle = useMemo(() => createRefreshThrottle(REFRESH_MS, router), [router]);
+  useEffect(() => () => throttle.cancel(), [throttle]);
+  const scheduleRefresh = throttle.ask;
   // one redraw per animation frame for a burst of events (a scoring update brings a player.points per changed player),
   // committed in that frame (flushSync), so the totals never show a half-applied update and nothing waits a frame more
   const frame = useRef<number | null>(null);
@@ -388,7 +522,6 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
   }, []);
   useEffect(
     () => () => {
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
       if (frame.current != null) cancelAnimationFrame(frame.current);
     },
     [],
@@ -424,8 +557,9 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     const m = new Map<string, LineupPlayerInfo>();
     for (const r of rows) {
       if (r.rosterStatus === "GONE") continue;
-      const at = nowMs != null ? lockAtFor(r.nflTeam, games, lockSettings) : null;
-      const locked = r.locked || (at != null && nowMs != null && at.getTime() <= nowMs);
+      // the server's lock, the kickoff on the client's clock, and (PER_GAME) a game that is no longer "pre": its state
+      // comes live through nfl.games, so a game that kicks off early locks its players at once, as the server does
+      const locked = clientLocked(r, games, lockSettings, nowMs);
       const startable = r.rosterStatus === "ACTIVE" || (r.rosterStatus === "TAXI" && data.taxiCanStart);
       m.set(r.playerId, { id: r.playerId, name: r.name, pos: r.pos, rosterStatus: r.rosterStatus, startable, locked, onBye: r.onBye, injuryStatus: r.injuryStatus, projected: r.liveProjected });
     }
@@ -502,10 +636,8 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
   const foot = lockFootnote(lockSettings, editable && mode === "auto" ? mode : "view", { firstLock });
 
   // ───────────── rows ─────────────
-  const openMove = (pid: string) => manage && setSheet({ kind: "move", playerId: pid });
-
   /** Desktop (xl) "Move to" select: the slots a player can take (in words), the bench, his current spot first. */
-  const moveToOptions = (r: RosterRow) => {
+  const moveToOptions = (r: RosterRow): MoveToOptions | null => {
     const p = players.get(r.playerId);
     if (!editable || !p || p.locked || !canStart(p)) return null;
     const t = moveTargets(shown, slots, players, r.playerId);
@@ -513,7 +645,7 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     const rest = r.rosterStatus === "TAXI" ? "Taxi Squad" : "Bench";
     const fromDefOf = from ? slots.find((s) => slotId(s.key, s.index) === from) : undefined;
     const fromLabel = from ? (fromDefOf ? slotName(fromDefOf) : slotWord(from)) : rest;
-    const list: { value: string; label: string; disabled?: boolean }[] = [{ value: from ?? "BN", label: fromLabel }];
+    const list: MoveToOptions["list"] = [{ value: from ?? "BN", label: fromLabel }];
     if (from) {
       const ok = benchAllowed(shown, from, slots, players, { roster: { allowEmptyStarterSlots: data.allowEmptyStarterSlots } });
       list.push({ value: "BN", label: ok.ok ? `→ ${rest}` : `→ ${rest} (not allowed)`, disabled: !ok.ok });
@@ -541,87 +673,41 @@ function Editor({ data, deadCap = [], weekNav, chrome = "page", capChips, win = 
     move(next, `${r.short} moved to ${label}`);
   };
 
-  const renderRow = (r: RosterRow, code: string, group: "starter" | "bench" | "ir" | "taxi") => {
-    // the lock only means something where this viewer could otherwise move the player (read-only rows: the plain pill)
-    const lockedNow = manage && isLockedNow(r.playerId) && (group === "starter" || group === "bench" || (group === "taxi" && data.taxiCanStart));
-    const tappable = manage && r.rosterStatus !== "GONE";
-    const phoneCols = viewColumns(view, rowPhase(r), opts);
-    const so = chrome === "page" && (group === "starter" || group === "bench" || group === "taxi") ? moveToOptions(r) : null;
-    const pill = <SlotPill slot={code} locked={lockedNow} />;
-    return (
-      <RosterRowView
-        key={`${group}-${r.playerId}`}
-        className={cn(r.rosterStatus === "GONE" && "opacity-70")}
-        dim={r.game.state === "post"}
-        slot={
-          tappable ? (
-            <button
-              type="button"
-              onClick={() => openMove(r.playerId)}
-              data-slot-pill=""
-              aria-haspopup="dialog"
-              aria-label={lockedNow ? `${r.name} is locked` : `Move ${r.name}`}
-              className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&:active>span]:bg-pressed-fill"
-            >
-              {pill}
-            </button>
-          ) : (
-            <span className="-mx-1 inline-flex min-h-11 min-w-11 items-center justify-center">{pill}</span>
-          )
-        }
-        player={{ id: r.playerId, name: r.name, short: r.short, position: r.position, nflTeam: r.nflTeam, injury: r.injuryStatus, espnId: r.espnId }}
-        href={`/players/${r.playerId}`}
-        onOpen={() => setCard(r.playerId)}
-        news={r.hasNews}
-        nameExtra={
-          <>
-            {data.showContracts && <ContractBadges isRookie={r.isRookie} isTagged={r.isTagged} years={r.contractYears} className={cn("shrink-0", view !== "contracts" && "hidden lg:inline-flex")} />}
-            {r.irIneligible && <span className="shrink-0 t-label text-warn">Healthy</span>}
-          </>
-        }
-        opp={<RowLine3 r={r} view={view} season={data.season} />}
-        statsAfterName
-        stats={
-          <>
-            <span className="flex gap-1 md:hidden">{phoneCols.map((c) => rosterStat(c, r))}</span>
-            {tiers.map((t) => (
-              <span key={t.tier} className={cn("hidden gap-1", t.show)}>
-                {wideCols(t.tier).map((c) => rosterStat(c, r, { wide: true }))}
-              </span>
-            ))}
-          </>
-        }
-        trailing={
-          manage ? (
-            <span className="hidden items-center gap-1 lg:flex">
-              {chrome === "page" &&
-                editable &&
-                (so ? (
-                  <select
-                    aria-label={`Move ${r.name} to`}
-                    className="input mr-1 hidden h-9 w-[160px] py-0 text-body xl:block"
-                    value={so.from}
-                    onChange={(e) => e.target.value !== so.from && onMoveTo(r, e.target.value)}
-                  >
-                    {so.list.map((o) => (
-                      <option key={o.value} value={o.value} disabled={o.disabled}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  // a locked row keeps the select's width, so the stat columns line up with the rows that can still move
-                  <span aria-hidden className="mr-1 hidden w-[160px] shrink-0 xl:block" />
-                ))}
-              <span className="flex w-8 shrink-0 justify-center">
-                <RosterActionsMenu teamId={teamId} row={r} salaryCapOn={data.showSalary} busyReason={reserveBlock} confirm={{ irPolicy: data.irPolicy, taxiCanStart: data.taxiCanStart }} onDone={() => router.refresh()} />
-              </span>
-            </span>
-          ) : undefined
-        }
-      />
-    );
-  };
+  // each row is a memoized RosterLine (below): a live burst redraws only the rows whose player it changed
+  const onSlot = useCallback((pid: string) => manage && setSheet({ kind: "move", playerId: pid }), [manage]);
+  const onMoveToLatest = useRef(onMoveTo);
+  useIsoLayoutEffect(() => {
+    onMoveToLatest.current = onMoveTo;
+  });
+  const onRowMoveTo = useCallback((r: RosterRow, v: string) => onMoveToLatest.current(r, v), []);
+  const onRowDone = useCallback(() => router.refresh(), [router]);
+  const renderRow = (r: RosterRow, code: string, group: RowGroup) => (
+    <RosterLine
+      key={`${group}-${r.playerId}`}
+      r={r}
+      code={code}
+      // the lock only means something where this viewer could otherwise move the player (read-only rows: the plain pill)
+      lockedNow={manage && isLockedNow(r.playerId) && (group === "starter" || group === "bench" || (group === "taxi" && data.taxiCanStart))}
+      so={chrome === "page" && (group === "starter" || group === "bench" || group === "taxi") ? moveToOptions(r) : null}
+      manage={manage}
+      editable={editable}
+      chrome={chrome}
+      view={view}
+      phase={phase}
+      tiers={tiers}
+      showSalary={data.showSalary}
+      showContracts={data.showContracts}
+      season={data.season}
+      teamId={teamId}
+      reserveBlock={reserveBlock}
+      irPolicy={data.irPolicy}
+      taxiCanStart={data.taxiCanStart}
+      onSlot={onSlot}
+      onCard={setCard}
+      onMoveTo={onRowMoveTo}
+      onDone={onRowDone}
+    />
+  );
 
   /** A section's one caption row (md and up), built like the rows' stats and trailing so the labels sit over them. */
   const captionRow = (

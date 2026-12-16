@@ -50,7 +50,8 @@ import { cn } from "@/lib/utils";
 import { ordinalShort } from "./bits";
 import { BigPlaysFeed } from "./big-plays-feed";
 import { useThrottledRefresh } from "./live-scoreboard";
-import { patchGameWeek, PlayoffGameLine, type PlayoffGameContext } from "./playoff-game";
+import { applyMatchupScore, type MatchupScoreState } from "./matchup-live";
+import { PlayoffGameLine } from "./playoff-game";
 import { TopPerformers, type TopPerformerCell } from "./top-performers";
 import { MatchupWeekSheet, type WeekResultOther, type WeekSheetWeek } from "./week-result-sheet";
 import { WinProbChart } from "./wp-chart";
@@ -64,7 +65,7 @@ export interface MatchupViewProps {
    * `homeWinProb`: the week's own. `game`: a week of a multi-week playoff game — its combined score and week-of-game,
    * with the home team's chance to win the whole game (shown instead of the week's odds)
    */
-  matchup: { id: string; week: number; status: string; homeWinProb: number; label: string | null; game?: (PlayoffGameContext & { homeWinProb: number }) | null };
+  matchup: MatchupScoreState;
   /**
    * An imported result (Matchup.locked): the stored final score is the official one, but the week's lineups weren't
    * imported, so the player rows (recomputed from this site's stats and current lineups) are left out. Where it came
@@ -81,7 +82,8 @@ export interface MatchupViewProps {
   wpHistory?: WpPoint[];
   /** both teams' scoring plays (Big Plays, and the chart's swing labels) */
   plays?: BigPlay[];
-  /** this week is being played or simulated: Big Plays listens live */
+  /** this season's week being played or simulated (isLiveMatchupWeek): player points and Big Plays follow live events;
+   *  another week (a past season's with the same number included) keeps its stored points */
   liveWeek?: boolean;
   /** the commissioner's simulation is running this week */
   simulated?: boolean;
@@ -89,7 +91,7 @@ export interface MatchupViewProps {
   nav?: { prev: { week: number; href: string } | null; next: { week: number; href: string } | null; weeks?: WeekSheetWeek[]; currentWeek?: number | null };
   /** when the server read the games (ms, before its reads): the week state's "next kickoff" reads the same in the server
    *  and browser render, and live values published since stay over the props */
-  asOf?: number;
+  asOf: number;
   /** "All Scores ›": the scoreboard on this week */
   allScoresHref?: string;
   /** the week's other matchups (the week sheet) */
@@ -101,13 +103,6 @@ export interface MatchupViewProps {
 
 type Patch = PointsPatch;
 type Totals = { left: { score: number; projected: number }; right: { score: number; projected: number } };
-type MatchupState = MatchupViewProps["matchup"];
-
-/** A score.update on the matchup: its state and odds (a week of a multi-week playoff game: the whole game's odds and
- *  that week's score in the game; the week's own odds stay until a refresh reloads them). */
-function applyMatchupScore(x: MatchupState, u: ScoreUpdateEvent): MatchupState {
-  return { ...x, status: u.status, homeWinProb: x.game ? x.homeWinProb : u.homeWinProb, game: x.game ? { ...patchGameWeek(x.game, x.id, u.homeScore, u.awayScore, u.status), homeWinProb: u.homeWinProb } : x.game };
-}
 
 /** A score.update's two totals, left side first. */
 function totalsOf(u: ScoreUpdateEvent, leftIsHome: boolean): Totals {
@@ -202,7 +197,8 @@ export function MatchupView(props: MatchupViewProps) {
       refresh();
     } else if (e.type === "player.points") {
       const p = e.data as PlayerPointsEvent;
-      if (p.week !== mState.week || !ids.has(p.playerId)) return;
+      // the events carry no season: only the live week's page takes them
+      if (!props.liveWeek || p.week !== mState.week || !ids.has(p.playerId)) return;
       setPatch((x) => ({ ...x, [p.playerId]: { points: p.points, at: Date.now() } }));
       refresh();
     } else if (e.type === "nfl.games") {
@@ -229,7 +225,11 @@ export function MatchupView(props: MatchupViewProps) {
   const m = useMemo(() => (hit ? applyMatchupScore(mState, hit.value) : mState), [hit, mState]);
   const totals = useMemo(() => (hit ? totalsOf(hit.value, leftIsHome) : totalsState), [hit, totalsState, leftIsHome]);
   const games = useMemo(() => (hydrated ? overlayGameRecord(gamesState, leagueId, asOf) : gamesState), [hydrated, gamesState, leagueId, asOf]);
-  const patch = useMemo(() => (hydrated ? overlayPointsPatch(patchState, ids, leagueId, mState.week, asOf) : patchState), [hydrated, patchState, ids, leagueId, mState.week, asOf]);
+  const liveWeek = !!props.liveWeek;
+  const patch = useMemo(
+    () => (hydrated && liveWeek ? overlayPointsPatch(patchState, ids, leagueId, mState.week, asOf) : patchState),
+    [hydrated, liveWeek, patchState, ids, leagueId, mState.week, asOf],
+  );
 
   const { left, right, imported } = props;
   const final = m.status === "FINAL";
@@ -247,7 +247,7 @@ export function MatchupView(props: MatchupViewProps) {
   const firstKickoff = first ? kickoffOrTbd({ ...first, state: "pre" }, tz) : null;
   // the banner's state from the week's NFL games, as on every week banner and the hub (I-042); `asOf` keeps the
   // server and browser renders alike, live game states come in through nfl.games
-  const ws = useMemo(() => weekState(Object.values(games), props.asOf ?? 0, tz, m.status), [games, props.asOf, tz, m.status]);
+  const ws = useMemo(() => weekState(Object.values(games), asOf, tz, m.status), [games, asOf, tz, m.status]);
 
   // ── the scrolled top bar's title: the score
   const title = both ? matchupScoreTitle({ abbrev: left!.team.abbrev, score: totals.left.score }, { abbrev: right!.team.abbrev, score: totals.right.score }, decimals) : null;

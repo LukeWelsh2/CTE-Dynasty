@@ -4,6 +4,7 @@ import { Cron } from "croner";
 import { db } from "@/lib/db";
 import { getNflState } from "@/lib/nfl/state";
 import { livePollSeconds } from "@/lib/live/cadence";
+import { quietFailureStep, type QuietFailures, type QuietRun } from "@/lib/jobs/failure-log";
 
 export interface JobDef {
   /** the job's id (npm run job -- <name>; JobRun rows): shown only behind an ⓘ */
@@ -298,6 +299,17 @@ export function jobOverdue(job: Pick<JobDef, "schedule" | "quiet">, lastStartedA
 
 const running = new Set<string>();
 
+// Quiet jobs' failures since their last success, shared by every copy of this module in the process (the scheduler
+// and Commissioner › System may load separate copies), so an outage logs one stack trace and then a line a minute.
+const quietFailures: Map<string, QuietFailures> = ((globalThis as unknown as { __cteQuietFailures?: Map<string, QuietFailures> }).__cteQuietFailures ??= new Map());
+
+function logQuietRun(name: string, run: QuietRun): void {
+  const step = quietFailureStep(name, quietFailures.get(name) ?? null, Date.now(), run);
+  if (step.state) quietFailures.set(name, step.state);
+  else quietFailures.delete(name);
+  if (step.line) (run.ok ? console.log : console.error)(step.line);
+}
+
 export async function runJob(name: string): Promise<string> {
   const job = JOBS.find((j) => j.name === name);
   if (!job) throw new Error(`Unknown job ${name}`);
@@ -307,10 +319,12 @@ export async function runJob(name: string): Promise<string> {
   try {
     const msg = (await job.run()) ?? "ok";
     if (rec) await db.jobRun.update({ where: { id: rec.id }, data: { status: "OK", message: String(msg).slice(0, 2000), finishedAt: new Date() } });
+    if (job.quiet) logQuietRun(name, { ok: true });
     return String(msg);
   } catch (e) {
     const message = (e as Error).stack ?? String(e);
     if (rec) await db.jobRun.update({ where: { id: rec.id }, data: { status: "ERROR", message: message.slice(0, 2000), finishedAt: new Date() } }).catch(() => {});
+    else if (job.quiet) logQuietRun(name, { ok: false, error: e });
     else console.error(`[job ${name}]`, message);
     return `error: ${(e as Error).message}`;
   } finally {

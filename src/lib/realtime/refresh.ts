@@ -8,6 +8,8 @@
 //     once, at once, when it is shown again.
 //   const router = useRouter(); useLiveEvents([...], (e) => { if (...) requestRefresh(router); });
 // Only for live events. A user's own action (a save, a confirm) keeps calling router.refresh() directly: it must not wait.
+// A surface with its own slower throttle (the Roster's REFRESH_MS) uses createRefreshThrottle, which counts every refresh
+// issued here: a tab shown again refreshes at once, and the request its timer held while hidden is then already covered.
 //
 // The live stream has no replay, so a page can also miss events without being told. Two catch-ups cover that:
 //   - armResumeRefresh (the shell's score ticker arms it on every page): a tab shown again after RESUME_MS or more
@@ -32,6 +34,10 @@
 // and the shell has not committed a new server render since the refresh was issued, the shell's RefreshNudge
 // (@/components/layout/refresh-nudge) gets one trivial state update, after NUDGE_DELAYS_MS; a fallback after
 // FALLBACK_MS covers a response the observer did not report. A nudge that comes too early only costs one tiny render.
+// A matching entry is not necessarily the refresh's own response (a hover prefetch or a ?week= link of the same page
+// has the same pathname), so a match neither ends the watch nor cancels the fallback: every matching report schedules
+// its own checks, until the shell commits a server render issued after the refresh (then the watch ends, and a check
+// that still runs does nothing).
 // With the nudges, none of 342 refreshes in the harness reached the screen more than 0.3 s after its response ended;
 // switched off, 57 of 169 took more than 0.5 s (up to 1.9 s with events every 3 s, 19.8 s with events every 21 s).
 // localStorage "cte:refresh-nudge" = "off" turns the nudges off (to compare, or if they ever misbehave). Each nudge
@@ -53,6 +59,7 @@ export const COMMIT_MARK = "live:shell-commit";
 
 let target: Refresher | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** Date.now() of the latest refresh issued here */
 let last = 0;
 /** a refresh was asked for while the tab was hidden */
 let missed = false;
@@ -86,7 +93,7 @@ let nudger: (() => void) | null = null;
 /** performance.now() of the latest committed shell render (RefreshNudge reports it) */
 let shellCommittedAt = -Infinity;
 let lastShellRender: number | null = null;
-/** performance.now() when the latest refresh was issued, until its response has been handled */
+/** performance.now() when the latest refresh was issued, until the shell commits a new server render (the watch) */
 let issuedAt: number | null = null;
 let stallTimers: ReturnType<typeof setTimeout>[] = [];
 let observer: PerformanceObserver | null = null;
@@ -118,24 +125,35 @@ function clearStallTimers() {
   stallTimers = [];
 }
 
-/** The refresh's response for the page on screen has ended: check for a stall shortly after. */
+/** A stall check `ms` from now for the refresh issued at `since` (a check that ran leaves the list). */
+function checkLater(since: number, ms: number) {
+  const t = setTimeout(() => {
+    stallTimers = stallTimers.filter((x) => x !== t);
+    nudgeIfStalled(since);
+  }, ms);
+  stallTimers.push(t);
+}
+
+/**
+ * A response for the page on screen has ended since the refresh was issued: check for a stall shortly after. Maybe not
+ * the refresh's own response (a prefetch of the same pathname), so the watch and its fallback stay for later reports.
+ */
 function onResponseEnd(since: number) {
   if (issuedAt !== since) return;
-  issuedAt = null;
-  clearStallTimers();
-  stallTimers = NUDGE_DELAYS_MS.map((ms) => setTimeout(() => nudgeIfStalled(since), ms));
+  for (const ms of NUDGE_DELAYS_MS) checkLater(since, ms);
 }
 
 function watchForStall(since: number) {
   if (typeof window === "undefined") return;
   issuedAt = since;
   clearStallTimers();
-  stallTimers = [setTimeout(() => nudgeIfStalled(since), FALLBACK_MS)];
+  checkLater(since, FALLBACK_MS);
   if (observer || typeof PerformanceObserver === "undefined") return;
   try {
     observer = new PerformanceObserver((list) => {
       const at = issuedAt;
       if (at === null) return;
+      let matched = false;
       for (const e of list.getEntries()) {
         if (e.startTime < at || !e.name.includes("_rsc=")) continue;
         try {
@@ -143,9 +161,10 @@ function watchForStall(since: number) {
         } catch {
           continue;
         }
-        onResponseEnd(at);
-        return;
+        matched = true;
       }
+      // every entry of one report has ended by now: one set of checks covers them all
+      if (matched) onResponseEnd(at);
     });
     observer.observe({ type: "resource" });
   } catch {
@@ -167,6 +186,11 @@ export function shellRendered(asOf: number): void {
   lastShellRender = asOf;
   shellCommittedAt = clock();
   mark(COMMIT_MARK);
+  // the watched refresh (issued before now) is on screen: stop watching it
+  if (issuedAt !== null) {
+    issuedAt = null;
+    clearStallTimers();
+  }
 }
 
 function onVisibility() {
@@ -208,6 +232,56 @@ export function armResumeRefresh(router: Refresher): void {
   if (typeof window === "undefined") return;
   target = router;
   listen();
+}
+
+/** Date.now() of the latest refresh issued here (0 before the first). */
+export function lastRefreshIssuedAt(): number {
+  return last;
+}
+
+/**
+ * For a surface that refreshes at most once per `gap` ms: how long its pending request still waits at `now`, or null
+ * when a refresh issued here after the request (`wantedAt`, the latest event that asked) already covers it. The wait
+ * counts both the surface's own last request (`ownLast`) and the latest refresh issued here (`issuedLast`).
+ */
+export function throttledRefreshWait(now: number, wantedAt: number, ownLast: number, issuedLast: number, gap: number): number | null {
+  if (issuedLast > wantedAt) return null;
+  return Math.max(0, gap - (now - Math.max(ownLast, issuedLast)));
+}
+
+/**
+ * A surface's own refresh throttle (the Roster's REFRESH_MS): ask() notes that a live event wants fresh server data;
+ * the refresh goes through requestRefresh at most once per `gap` ms, counting every refresh issued here (for another
+ * listener, after a reconnect, on a tab shown again), and not at all when one issued after the latest ask covers it.
+ * Without that, a tab shown again refreshed at once and then a second time a few seconds later, when the timer that
+ * had fired while hidden (and noted a missed refresh) was followed by the next event. cancel() on unmount.
+ */
+export function createRefreshThrottle(gap: number, router: Refresher): { ask: () => void; cancel: () => void } {
+  let own = 0;
+  let wanted = 0;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const fire = () => {
+    pending = null;
+    const left = throttledRefreshWait(Date.now(), wanted, own, last, gap);
+    if (left === null) return;
+    if (left > 0) {
+      pending = setTimeout(fire, left);
+      return;
+    }
+    own = Date.now();
+    requestRefresh(router);
+  };
+  return {
+    ask() {
+      wanted = Date.now();
+      if (pending) return;
+      pending = setTimeout(fire, throttledRefreshWait(wanted, wanted, own, last, gap) ?? 0);
+    },
+    cancel() {
+      if (pending) clearTimeout(pending);
+      pending = null;
+    },
+  };
 }
 
 /** The live stream reconnected after a drop: events sent meanwhile never arrive, so refresh once (coalesced like a live

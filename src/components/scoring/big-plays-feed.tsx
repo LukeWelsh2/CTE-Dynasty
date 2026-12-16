@@ -30,7 +30,7 @@ export function BigPlaysFeed({
   leagueId: string;
   plays: BigPlay[];
   /** when the page read the plays (ms, before its reads): plays that arrive live after it stay through a refresh */
-  asOf: number | undefined;
+  asOf: number;
   teams: Record<string, { abbrev: string; primaryColor: string }>;
   teamIds?: string[];
   limit?: number;

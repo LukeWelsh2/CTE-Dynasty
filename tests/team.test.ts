@@ -974,6 +974,50 @@ test("lockAtFor agrees with the server's isLocked for every lock type, with and 
   }
 });
 
+test("clientLocked (the Roster's lock on the client) agrees with the server's isLocked over lock type × game state × time", async () => {
+  const { clientLocked, gamesByTeam } = await import("@/lib/team/week-sheet");
+  const { isLocked } = await import("@/lib/lineup");
+  // Sunday's 1 PM game (KC–BUF) in each state, around its kickoff: still "pre" after it, or live before it (a stored
+  // start later than the real kickoff); the other games stay "pre"
+  const probes = ["2026-11-29T17:00:00Z", "2026-11-29T17:45:00Z", "2026-11-29T17:59:30Z", "2026-11-29T18:00:00Z", "2026-11-29T18:00:20Z", "2026-11-29T19:00:00Z", "2026-11-26T17:00:00Z"];
+  const teams = ["KC", "BUF", "DET", "NYG", "SEA", null]; // home, away, Thursday's game, Sunday night's game, a bye, no team
+  let lockedByState = 0;
+  for (const state of ["pre", "in", "post"]) {
+    const weekGames = WEEK_GAMES.map((g) => (g.home === "KC" ? { ...g, state } : g));
+    const clientGames = gamesByTeam(weekGames);
+    const serverGames = new Map<string, never>();
+    for (const g of weekGames) {
+      const row = { homeTeam: g.home, awayTeam: g.away, startTime: new Date(g.startTime), state: g.state } as never;
+      serverGames.set(g.home, row);
+      serverGames.set(g.away, row);
+    }
+    for (const type of ["PER_GAME", "FIRST_GAME_OF_WEEK", "SUNDAY_FIRST_GAME"]) {
+      for (const off of [0, 30]) {
+        const s = structuredClone(S);
+        s.lineup.lockType = type as LeagueSettings["lineup"]["lockType"];
+        s.lineup.lockOffsetMinutes = off;
+        for (const team of teams) {
+          for (const p of probes) {
+            const t = new Date(p);
+            const server = isLocked(team, serverGames, s, t);
+            const client = clientLocked({ locked: false, nflTeam: team }, clientGames, s, t.getTime());
+            // never unlocked on the client while the server is locked, never locked while the server is not
+            assert.equal(client, server, `${type} +${off} ${team} ${state} @ ${p}`);
+            // before the client's clock starts (hydration), only the game-state rule: never more than the server
+            if (clientLocked({ locked: false, nflTeam: team }, clientGames, s, null)) {
+              assert.ok(server, `${type} ${team} ${state} @ ${p}: locked before the clock, so the server locks too`);
+              lockedByState++;
+            }
+            // the server's own verdict from its render always holds
+            assert.equal(clientLocked({ locked: true, nflTeam: team }, clientGames, s, t.getTime()), true);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(lockedByState > 0, "a PER_GAME game that is no longer pre locks without the clock");
+});
+
 test("lockGroups: one group per kickoff / one group / Thu–Sat then Sunday, in a non-Eastern timezone, with an offset", async () => {
   const { lockGroups } = await import("@/lib/team/week-sheet");
   const now = new Date("2026-11-27T12:00:00Z"); // after Thursday's game

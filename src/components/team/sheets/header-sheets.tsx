@@ -3,14 +3,18 @@
 // run, your claims), News (your players' stories, newest first, outlet credits stripped by the loader) and More, titled
 // with the team's name (the header is out of sight there, so its chips repeat the team's facts; every team page).
 // Team names carry the manager's first name in front (TeamName, docs/DESIGN.md §4.4), except the Teams sheet rows,
-// whose sub-line is the manager.
+// whose sub-line is the manager. More's matchup line follows live scores when the page passes `live` (the Roster: the
+// live store's newer score.update for the matchup, read once hydrated, so the server's HTML is the props').
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge, ButtonCard, ButtonStack, EmptyRow, KeyChips, Note, StatTile, TeamLogo, TeamName } from "@/components/ui/core";
 import { Modal } from "@/components/ui/client";
 import { BarTotal, HeadshotBadge, SectionBar, YouTag } from "@/components/ui/fantasy";
 import { Icon } from "@/components/ui/icons";
+import { useHydrated, useLiveEvents } from "@/lib/realtime/client";
+import type { ScoreUpdateEvent } from "@/lib/realtime/events";
+import { liveMyMatchup } from "@/lib/realtime/live-merge";
 import type { NewsSheetItem, TeamHeaderData, TeamsSheetRow, WaiversSheetData } from "@/lib/team/data";
 import { formatKickoff } from "@/lib/team/format";
 import { cn, fmtMoney, fmtPts, ordinal } from "@/lib/utils";
@@ -212,6 +216,7 @@ export function MoreSheet({
   links,
   commishNote,
   onManageAnother,
+  live,
 }: {
   open: boolean;
   onClose: () => void;
@@ -219,8 +224,17 @@ export function MoreSheet({
   links: MoreLinks;
   commishNote?: ReactNode;
   onManageAnother?: () => void;
+  /** the matchup line follows live scores: the league and the page's render clock (asOf, see @/lib/realtime/live-store) */
+  live?: { leagueId: string; asOf: number };
 }) {
   const { view, setView, views } = useRosterView();
+  const hydrated = useHydrated();
+  // while open: a score.update for this matchup redraws the line (the store already holds it when the handler runs)
+  const liveId = open && live && data.matchup ? data.matchup.id : null;
+  const [, setTick] = useState(0);
+  useLiveEvents([liveId && live ? `league:${live.leagueId}` : null], (e) => {
+    if (e.type === "score.update" && (e.data as ScoreUpdateEvent).matchupId === liveId) setTick((n) => n + 1);
+  });
   if (!open) return null;
   const { team } = data;
   const chips = [
@@ -239,7 +253,7 @@ export function MoreSheet({
     ...(data.limits.taxiSlots > 0 ? [{ label: "Taxi", value: `${data.limits.taxi}/${data.limits.taxiSlots}` }] : []),
   ];
   const go = () => onClose();
-  const m = data.matchup;
+  const m = hydrated && live ? liveMyMatchup(data.matchup, live.leagueId, live.asOf) : data.matchup;
   // "vs Blake - Rival Team · Proj 101.2–98.4" (the opponent's manager first name in front, the line truncating at its end)
   const matchupLine = m ? (
     <>

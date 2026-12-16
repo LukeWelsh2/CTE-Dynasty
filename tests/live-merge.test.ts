@@ -3,10 +3,15 @@
 // the Win Chance line). A refresh must never step a value back. Invented ids and names only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as React from "react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createLiveStore, type LiveEnvelope } from "@/lib/realtime/live-store";
 import {
+  applyMyMatchupScore,
   applyScore,
   applyScoreAndOdds,
+  liveMyMatchup,
   liveRosterRows,
   liveWeekGames,
   mergeArrivedPlays,
@@ -16,9 +21,11 @@ import {
   overlayPointsPatch,
   overlayScores,
   sameGame,
+  type MyMatchupScore,
   type ScoredMatchup,
 } from "@/lib/realtime/live-merge";
 import type { ScoreUpdateEvent } from "@/lib/realtime/events";
+import { sameMoveToOptions, sameRowProps, type MoveToOptions } from "@/components/team/row-memo";
 import type { BigPlay, GameLite, WpPoint } from "@/lib/live/types";
 import type { RosterRow } from "@/lib/team/types";
 import { gameLine } from "@/lib/team/format";
@@ -64,6 +71,35 @@ test("overlayScores: the store's newer scores over fresh props; the same array w
   assert.equal(out[1]!.homeWinProb, 0.6);
   assert.equal(overlayScores(list, L, T0 + 51, applyScore, store), list, "props read after the event: they win");
   assert.equal(overlayScores(list, L, undefined, applyScore, store), list, "no asOf: no overlay");
+});
+
+test("applyMyMatchupScore / liveMyMatchup: the Roster's team facts line follows its matchup, oriented by team id", () => {
+  type Mine = MyMatchupScore & { week: number; myWinProb: number };
+  // the sheet's team is the event's away side ("a"), its opponent the home side ("h")
+  const mine: Mine = { id: "m1", week: 14, status: "UPCOMING", myWinProb: 0.4, me: { id: "a", score: 0, projected: 95 }, opp: { id: "h", score: 0, projected: 101 } };
+  const u = update("m1", 41.5, 37.25, { homeProjected: 110, awayProjected: 104 });
+  const live = applyMyMatchupScore(mine, u);
+  assert.deepEqual(live, { ...mine, status: "LIVE", me: { id: "a", score: 37.25, projected: 104 }, opp: { id: "h", score: 41.5, projected: 110 } });
+  assert.equal(live.myWinProb, 0.4, "win probability: the caller's");
+  assert.deepEqual(applyMyMatchupScore(live, u), live, "applying the same event twice changes nothing");
+  const asHome = applyMyMatchupScore({ ...mine, me: { ...mine.me, id: "h" }, opp: { ...mine.opp!, id: "a" } }, u);
+  assert.deepEqual([asHome.me.score, asHome.me.projected, asHome.opp!.score, asHome.opp!.projected], [41.5, 110, 37.25, 104]);
+  const bye = applyMyMatchupScore({ ...mine, me: { ...mine.me, id: "h" }, opp: null }, update("m1", 12, 0, { awayTeamId: null }));
+  assert.equal(bye.opp, null, "a bye keeps no opponent");
+  assert.equal(bye.me.score, 12);
+  assert.equal(applyMyMatchupScore(mine, update("m2", 1, 2)), mine, "another matchup: the same object");
+  assert.equal(applyMyMatchupScore(mine, update("m1", 1, 2, { homeTeamId: "x", awayTeamId: "y" })), mine, "neither side is the sheet's team");
+
+  // the store's newer value over the page's render clock (asOf); nothing newer: the props, the same object
+  const store = createLiveStore();
+  assert.equal(liveMyMatchup(mine, L, T0, store), mine, "empty store");
+  assert.equal(liveMyMatchup(null, L, T0, store), null, "no matchup this week");
+  store.record(env("score.update", update("m1", 30, 20), T0 - 10));
+  assert.equal(liveMyMatchup(mine, L, T0, store), mine, "published before the render: already in the props");
+  store.record(env("score.update", u, T0 + 10));
+  assert.deepEqual(liveMyMatchup(mine, L, T0, store), live);
+  assert.equal(liveMyMatchup(mine, L, T0 + 11, store), mine, "props read after the event: they win");
+  assert.equal(liveMyMatchup(mine, L, undefined, store), mine, "no asOf: no overlay");
 });
 
 test("overlayGames / overlayGameRecord: newer NFL game states replace the props; same values keep identity", () => {
@@ -131,6 +167,64 @@ test("liveRosterRows: points and game lines newer than the render; the same arra
   assert.equal(other[0]!.points, 6.4);
 });
 
+test("liveRosterRows: a row keeps last call's object while its live values stand, so a burst redraws only its rows", () => {
+  const store = createLiveStore();
+  const inGame = game("g1", "KC", "BUF", { homeScore: 7, awayScore: 0, period: 1, clock: "9:12" });
+  const weekGames = [
+    { home: "KC", away: "BUF", startTime: iso(T0), state: "in" },
+    { home: "DAL", away: "NYG", startTime: iso(T0), state: "pre" },
+  ];
+  const pre = game("g2", "DAL", "NYG", { state: "pre", homeScore: 0, awayScore: 0, period: null, clock: null });
+  const rows = [row("p1", "KC", 0, inGame), row("p2", "BUF", 0, inGame), row("p3", "DAL", 0, pre, iso(T0 + 3_600_000)), row("p4", null, 0, null)];
+  const c = { leagueId: L, week: 14, asOf: T0, timezone: TZ, weekGames };
+  store.record(env("player.points", { playerId: "p1", week: 14, points: 6.4, delta: 6.4, teamIds: [] }, T0 + 5));
+  store.record(env("player.points", { playerId: "p2", week: 14, points: 2, delta: 2, teamIds: [] }, T0 + 5));
+  store.record(env("nfl.games", { season: 2026, week: 14, games: [{ ...inGame, clock: "8:40" }] }, T0 + 5));
+  const a = liveRosterRows(rows, c, store);
+  const b = liveRosterRows(rows, c, store);
+  assert.notEqual(b, a, "a fresh array each call (the editor's memo decides when to call)");
+  a.forEach((r, i) => assert.equal(b[i], r, `row ${i}: same live values → the same object`));
+  assert.notEqual(a[0], rows[0], "a row with live values is a copy of its props row");
+  assert.equal(a[2], rows[2], "no live value: the props row itself");
+
+  // the next burst: p2 scores, the KC–BUF clock runs; p1's points stand but his game line moved
+  store.record(env("player.points", { playerId: "p2", week: 14, points: 8, delta: 6, teamIds: [] }, T0 + 9));
+  const d = liveRosterRows(rows, c, store);
+  assert.equal(d[1]!.points, 8);
+  assert.notEqual(d[1], a[1], "p2's new points: a new object");
+  assert.equal(d[0], a[0], "p1 unchanged: the same object, his memoized row skips");
+  store.record(env("nfl.games", { season: 2026, week: 14, games: [{ ...inGame, clock: "7:02" }] }, T0 + 12));
+  const e = liveRosterRows(rows, c, store);
+  assert.equal(e[0]!.game.status, "Q1 7:02");
+  assert.notEqual(e[0], d[0], "a new game clock: a new object");
+  assert.equal(e[2], rows[2], "another game's row is untouched");
+
+  // fresh props (a refresh: new row objects) start over and still win when they are newer
+  const fresh = rows.map((r) => ({ ...r }));
+  const f = liveRosterRows(fresh, { ...c, asOf: T0 + 20 }, store);
+  assert.equal(f, fresh);
+});
+
+test("sameRowProps: a Roster row skips its redraw only when every prop is the same, the Move to options by value", () => {
+  const so = (from: string, disabled?: boolean): MoveToOptions => ({ from, list: [{ value: from, label: "Bench" }, { value: "RB#0", label: "→ RB (swap P. Example)", disabled }] });
+  const onSlot = () => {};
+  const base = { r: { playerId: "p1" }, code: "RB", lockedNow: false, so: so("BN") as MoveToOptions | null, view: "overview", phase: "live", onSlot };
+  assert.equal(sameRowProps(base, { ...base }), true);
+  assert.equal(sameRowProps(base, { ...base, so: so("BN") }), true, "options rebuilt with the same values");
+  assert.equal(sameRowProps(base, { ...base, so: so("BN", false) }), true, "disabled false reads as not disabled");
+  assert.equal(sameRowProps(base, { ...base, so: so("RB#0") }), false, "the player moved");
+  assert.equal(sameRowProps(base, { ...base, so: so("BN", true) }), false, "an option became unavailable");
+  assert.equal(sameRowProps(base, { ...base, so: null }), false, "the select went away (locked)");
+  assert.equal(sameRowProps({ ...base, so: null }, { ...base, so: null }), true);
+  assert.equal(sameRowProps(base, { ...base, r: { playerId: "p1" } }), false, "a new row object (new points, a refresh)");
+  assert.equal(sameRowProps(base, { ...base, lockedNow: true }), false);
+  assert.equal(sameRowProps(base, { ...base, phase: "final" }), false);
+  assert.equal(sameRowProps(base, { ...base, onSlot: () => {} }), false, "callbacks by identity: the editor keeps them stable");
+  assert.equal(sameRowProps(base, { ...base, extra: 1 } as typeof base), false, "a prop only one side has");
+  assert.equal(sameMoveToOptions(so("BN"), { ...so("BN"), list: so("BN").list.slice(0, 1) }), false, "fewer options");
+  assert.equal(sameMoveToOptions({ from: "BN", list: [{ value: "BN", label: "Bench" }] }, { from: "BN", list: [{ value: "BN", label: "Taxi Squad" }] }), false);
+});
+
 test("liveWeekGames: the week's game states from newer NFL games; the same array when none moved", () => {
   const store = createLiveStore();
   const weekGames = [
@@ -168,7 +262,7 @@ test("mergeArrivedPlays: plays that arrived after the render's read stay; older 
 
 const wp = (at: number, p: number, h = 10, a = 5): WpPoint => ({ at: iso(at), homeWinProb: p, homeScore: h, awayScore: a });
 
-test("mergeWpPoints: stored history plus live points in time order, a stored twin of a live point once", () => {
+test("mergeWpPoints: stored history plus the live points since its newest one, a stored twin of a live point once", () => {
   const stored = [wp(T0, 0.5, 0, 0), wp(T0 + 60_000, 0.6)];
   assert.equal(mergeWpPoints(stored, []), stored);
   const live = [wp(T0 + 30_000, 0.55, 5, 5), wp(T0 + 58_000, 0.6), wp(T0 + 90_000, 0.7, 17, 5)];
@@ -177,11 +271,69 @@ test("mergeWpPoints: stored history plus live points in time order, a stored twi
     out.map((p) => [Date.parse(p.at) - T0, p.homeWinProb]),
     [
       [0, 0.5],
-      [30_000, 0.55],
+      // the T0+30s live point is gone: the stored history already covers the time up to its newest point
       [58_000, 0.6], // the live twin of the stored T0+60s point, kept once (the live one's time)
       [90_000, 0.7],
     ],
   );
   // live points older than the stored history belong to an earlier run (a simulation reset)
   assert.equal(mergeWpPoints(stored, [wp(T0 - 1000, 0.9)]), stored);
+  // no stored history yet: the live points are the line
+  assert.deepEqual(mergeWpPoints([], live), live);
+});
+
+test("mergeWpPoints: three hours of 5 s updates stay bounded by the stored history, the newest point always last", () => {
+  // the pipeline publishes a score.update every 5 s; the stored history samples the same updates once a minute
+  const HOURS_3 = 3 * 3_600_000;
+  const liveAll: WpPoint[] = [];
+  for (let ms = 0; ms < HOURS_3; ms += 5_000) liveAll.push(wp(T0 + ms, 0.5 + 0.4 * Math.sin(ms / 600_000), Math.floor(ms / 60_000), 5));
+  const storedAll = liveAll.filter((p) => (Date.parse(p.at) - T0) % 60_000 === 0);
+  // a refresh every 12 s: the history as stored by then, merged with the live points the chart kept (its last 240)
+  for (let r = 12_000; r <= HOURS_3; r += 12_000) {
+    const stored = storedAll.filter((p) => Date.parse(p.at) - T0 <= r);
+    const live = liveAll.filter((p) => Date.parse(p.at) - T0 <= r).slice(-240);
+    const out = mergeWpPoints(stored, live);
+    assert.ok(out.length <= stored.length + 14, `${out.length} points for ${stored.length} stored at +${r / 1000} s`);
+    assert.equal(out.at(-1), live.at(-1), "the newest point ends the line: a refresh never steps it back");
+    const newest = Date.parse(stored.at(-1)!.at);
+    for (const p of live) if (Date.parse(p.at) > newest) assert.ok(out.includes(p), "every point since the stored history stays");
+    for (let i = 1; i < out.length; i++) assert.ok(Date.parse(out[i]!.at) >= Date.parse(out[i - 1]!.at), "time order");
+  }
+  const out = mergeWpPoints(storedAll, liveAll);
+  assert.ok(out.length <= storedAll.length + 14, `${out.length} points after three hours (${storedAll.length} stored)`);
+  assert.equal(out.at(-1), liveAll.at(-1));
+});
+
+// the chart's .tsx compiles to React.createElement under tsx: give it the global React, then load it
+async function chartModule() {
+  (globalThis as { React?: typeof React }).React = React;
+  return import("@/components/scoring/wp-chart");
+}
+
+test("Win Chance chart: one date formatter per kind and time zone, built once", async () => {
+  const { chartDateFormat } = await chartModule();
+  const day = chartDateFormat("day", TZ);
+  assert.equal(chartDateFormat("day", TZ), day, "the same instance for the same kind and time zone");
+  assert.notEqual(chartDateFormat("when", TZ), day);
+  assert.notEqual(chartDateFormat("day", "America/Chicago"), day);
+  assert.equal(day.format(new Date(T0)), "Sun");
+  assert.equal(chartDateFormat("when", TZ).format(new Date(T0)), "Sun 1:00 PM");
+});
+
+test("Win Chance chart: draws the merged line with its weekday ticks; one sentence before kickoff or with one point", async () => {
+  const { WinProbChart } = await chartModule();
+  const base = { leagueId: L, matchupId: "m1", leftIsHome: true, leftName: "Home Team", rightName: "Away Team", tz: TZ };
+  const points = [wp(T0, 0.5, 0, 0), wp(T0 + 3_600_000, 0.62, 14, 7), wp(T0 + 26 * 3_600_000, 0.85, 110, 98), wp(T0 + 27 * 3_600_000, 0.91, 120, 98)];
+  const html = renderToStaticMarkup(createElement(WinProbChart, { ...base, points, status: "FINAL" }));
+  assert.match(html, /Final · <b[^>]*>91%<\/b> · 120\.0–98\.0/);
+  assert.match(html, />Sun<\/text>/);
+  assert.match(html, />Mon<\/text>/);
+  assert.doesNotMatch(html, /NaN/);
+  assert.match(html, /Home Team win chance from 50% to 91% against Away Team/);
+  const away = renderToStaticMarkup(createElement(WinProbChart, { ...base, leftIsHome: false, points, status: "FINAL" }));
+  assert.match(away, /Final · <b[^>]*>9%<\/b> · 98\.0–120\.0/, "the other side's chance and score order");
+  const early = renderToStaticMarkup(createElement(WinProbChart, { ...base, points: points.slice(0, 1), status: "LIVE" }));
+  assert.match(early, /The chart fills in as scores change\./);
+  const pre = renderToStaticMarkup(createElement(WinProbChart, { ...base, points: [], status: "UPCOMING", firstKickoff: "Thu 8:15 PM" }));
+  assert.match(pre, /The chart starts with the first kickoff, <span[^>]*>Thu 8:15 PM<\/span>\./);
 });

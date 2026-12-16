@@ -29,7 +29,7 @@ import { Icon } from "@/components/ui/icons";
 import { WeekStatusBanner } from "@/components/scoring/live-scoreboard";
 import { WeekPills } from "@/components/scoring/bits";
 import { cn, ordinal, record } from "@/lib/utils";
-import { pctText, playoffOutlook, sidesFor, sosRanks, strengthOfSchedule } from "./logic";
+import { livePartId, pctText, playoffOutlook, sidesFor, sosRanks, strengthOfSchedule } from "./logic";
 import { TeamPicker, WeekIntoView } from "./team-picker";
 import { CompactGame, type GameNames } from "./compact-game";
 import { LiveWeekGames } from "./live-week";
@@ -136,8 +136,12 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
   const pinned = games.find((g) => g.week === ctx.week) ?? games.find((g) => g.week > ctx.week && g.status !== "FINAL") ?? null;
   const rec = record(s.wins, s.losses, s.ties);
   const byes = Math.min(settings.playoffs.byes ?? 0, settings.playoffs.teams);
-  // the current week's rows keep their score live (LiveGameRight), from the moment the schedule was read
-  const live = { leagueId: ctx.league.id, asOf: data.asOf };
+  // rows with a game in the current week keep their score live (LiveGameRight), from the moment the schedule was read:
+  // the week's own rows, and every week's row of a multi-week playoff game being played this week
+  const liveFor = (g: ScheduleGame) => {
+    const partId = livePartId(g, ctx.week);
+    return partId ? { leagueId: ctx.league.id, asOf: data.asOf, partId } : undefined;
+  };
 
   return (
     <>
@@ -164,7 +168,7 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
                   decimals={decimals}
                   prefix={pinned.isPlayoff ? pinned.label : null}
                   label={label}
-                  live={pinned.week === ctx.week ? live : undefined}
+                  live={liveFor(pinned)}
                 />
               </ul>
             </SectionBar>
@@ -221,7 +225,7 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
                 const list = byWeek.get(w.week) ?? [];
                 if (!list.length) return [<ByeRow key={w.week} w={w} tz={tz} current={w.week === ctx.week} />];
                 return list.map((g) => (
-                  <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} label={label} live={w.week === ctx.week ? live : undefined} />
+                  <GameRow key={g.id} g={g} teamId={teamId} w={w} tz={tz} current={w.week === ctx.week} decimals={decimals} label={label} live={liveFor(g)} />
                 ));
               })}
             </ul>
@@ -258,7 +262,7 @@ async function MyGames({ ctx, data, teamId, myId, tz }: { ctx: Ctx; data: Data; 
                         decimals={decimals}
                         prefix={g.label ?? roundName}
                         label={label}
-                        live={g.week === ctx.week ? live : undefined}
+                        live={liveFor(g)}
                       />
                     ));
                   const leagueHas = data.games.some((g) => weeks.includes(g.week));
@@ -335,8 +339,8 @@ function GameRow({
   prefix?: string | null;
   /** the plain "Avery - Gridiron Gang" (the title attribute) */
   label: (t: { id: string; name: string }) => string;
-  /** the current week's game: its score column follows the live events (LiveGameRight) */
-  live?: { leagueId: string; asOf: number };
+  /** a game in the current week: its score column follows that week's live events (LiveGameRight, livePartId) */
+  live?: { leagueId: string; asOf: number; partId: string };
 }) {
   const sides = sidesFor(g, teamId)!;
   const opp = sides.opp;
@@ -355,7 +359,7 @@ function GameRow({
           <OppLine prefix={prefix} home={sides.home} opp={opp?.team ?? null} title={opp ? label(opp.team) : undefined} />
           <WeekLine week={g.week} w={w} tz={tz} current={current} />
         </span>
-        {live ? <LiveGameRight leagueId={live.leagueId} asOf={live.asOf} g={g} teamId={teamId} decimals={decimals} /> : right}
+        {live ? <LiveGameRight leagueId={live.leagueId} asOf={live.asOf} g={g} partId={live.partId} teamId={teamId} decimals={decimals} /> : right}
       </Link>
     </li>
   );

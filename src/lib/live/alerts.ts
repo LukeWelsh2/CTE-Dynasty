@@ -1,10 +1,13 @@
 // Touchdown phone alerts. Each touchdown ScoringEvent is claimed atomically (notifiedAt) before it
-// is sent, so restarts, overlapping ticks or a second process can never alert twice.
+// is sent, so restarts, overlapping ticks or a second process can never alert twice. The claim happens
+// inside the tick; the delivery (in-app row, push, SMS, email) runs after it in the background
+// (lib/background.ts), so a slow mail server or SMS gateway never holds up the live scores.
 import type { Matchup } from "@prisma/client";
 import { TOUCHDOWN_KEYS } from "@/lib/scoring/engine";
 import type { LeagueSettings } from "@/lib/settings/schema";
 import { db } from "@/lib/db";
-import { notify } from "@/lib/notify";
+import { notify, type NotifyInput } from "@/lib/notify";
+import { track } from "@/lib/background";
 import { selectTdRecipients, touchdownAlertBody } from "@/lib/live/diff";
 
 /** Alerts older than this are marked handled without sending (e.g. after a long outage). */
@@ -21,9 +24,12 @@ export async function sendPendingTouchdownAlerts(opts: {
   send?: boolean;
   simulated?: boolean;
   now?: Date;
+  /** delivers one claimed alert (default notify); started without waiting for it, a failure is logged */
+  deliver?: (input: NotifyInput) => Promise<unknown>;
 }): Promise<number> {
   const { leagueId, settings, season, week } = opts;
   const now = opts.now ?? new Date();
+  const deliver = opts.deliver ?? notify;
   const pending = await db.scoringEvent.findMany({
     where: { leagueId, season, week, statKey: { in: TOUCHDOWN_KEYS }, notifiedAt: null },
     include: { player: { select: { id: true, fullName: true } } },
@@ -80,7 +86,7 @@ export async function sendPendingTouchdownAlerts(opts: {
       team: m ? { name: teamById.get(ownerTeamId)?.name ?? "", score: isHome ? m.homeScore : m.awayScore } : null,
       opponent: m && oppId ? { name: teamById.get(oppId)?.name ?? "", score: isHome ? m.awayScore : m.homeScore } : null,
     });
-    await notify({
+    const alert: NotifyInput = {
       userIds,
       leagueId,
       type: "TOUCHDOWN",
@@ -88,7 +94,9 @@ export async function sendPendingTouchdownAlerts(opts: {
       body: opts.simulated ? `${body} (simulation)` : body,
       url: m ? `/scoring/${m.id}` : "/scoring",
       data: { scoringEventId: e.id, playerId: e.playerId, matchupId: m?.id ?? null, simulated: !!opts.simulated },
-    });
+    };
+    // claimed above, so this alert is ours alone: deliver it after the tick (not awaited)
+    track("touchdown alert", () => deliver(alert));
     sent++;
   }
   return sent;

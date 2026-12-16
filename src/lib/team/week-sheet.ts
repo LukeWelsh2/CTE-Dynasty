@@ -3,8 +3,9 @@
 // `lockAtFor` is the instant a player's lineup spot locks under settings.lineup.lockType and lockOffsetMinutes. It is
 // the closed form of `isLocked` in @/lib/lineup (that file reads the database, so it can't be bundled for the
 // browser): for every time t, isLocked(team, games, settings, t) === (lockAtFor(...) <= t), except that PER_GAME also
-// locks a game that went live early — the server's row.locked flag covers that case. tests/team.test.ts checks the
-// two agree.
+// locks a game that is no longer "pre" (live early, or before its stored start time). `clientLocked` is the whole rule
+// for a Roster row on the client: the server's row.locked, lockAtFor on the client's clock, and that PER_GAME game
+// state (which the Roster overlays live from nfl.games). tests/team.test.ts checks both agree with isLocked.
 import type { SaveMode } from "@/lib/team/save-mode";
 import { formatKickoff } from "@/lib/team/format";
 
@@ -68,6 +69,24 @@ export function lockAtFor(team: string | null | undefined, games: WeekGame[] | M
   }
   if (!own) return null;
   return at(ms(own.startTime));
+}
+
+/**
+ * Is a Roster row's spot locked on the client: the server's verdict from its render (`row.locked`), the lock instant
+ * passing on the client's clock (`nowMs`; null until the clock starts after hydration), and under PER_GAME the row's
+ * game no longer "pre" (a game that went live early, its state overlaid from nfl.games) — isLocked reads the game's
+ * state under PER_GAME only (the other lock types read start times only). The server's row.locked already holds the
+ * state rule for the games it rendered, so the server render and the first client render agree.
+ */
+export function clientLocked(row: { locked: boolean; nflTeam: string | null | undefined }, games: Map<string, WeekGame>, settings: LockSettings, nowMs: number | null): boolean {
+  if (row.locked) return true;
+  if (settings.lineup.lockType === "PER_GAME") {
+    const g = row.nflTeam ? games.get(row.nflTeam) : undefined;
+    if (g && g.state !== "pre") return true;
+  }
+  if (nowMs == null) return false;
+  const at = lockAtFor(row.nflTeam, games, settings);
+  return at != null && at.getTime() <= nowMs;
 }
 
 export interface LockGroup {

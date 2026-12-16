@@ -7,6 +7,8 @@ import { fetchConditional, fetchJson, type ConditionalResponse } from "@/lib/syn
 import { searchName } from "@/lib/utils";
 import { normalizeInjuryStatus } from "@/lib/players/logic";
 import { enrichMissedFieldGoals, MISS_AT_PREFIX, totalMissedFieldGoals } from "@/lib/sync/espn-kicks";
+import { fullCompareDue, LIVE_FETCH_BUDGETS } from "@/lib/live/cadence";
+import { withKeyLock, type LockTails } from "@/lib/keyed-lock";
 
 const FANTASY_POSITIONS = new Set(["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB", "DE", "DT", "CB", "S", "SS", "FS", "OLB", "ILB", "NT", "FB"]);
 
@@ -278,10 +280,54 @@ export async function weekStatsFingerprint(season: number, week: number, seasonT
 }
 
 /**
- * Bring a week's stored stat lines in line with a feed: read what is stored (the previous snapshot), clean the feed's
- * lines, add exact missed field goal distances, then write only what changed (planWeekStatWrite).
+ * One stat write of a week at a time in this process (the live tick, the stat-correction and season-stats jobs, a
+ * commissioner's manual run): each reads the stored lines, plans against them and writes inside the week's lock, so a
+ * sync that fetched an older feed can never commit it over a newer one with an older updatedAt (which the week's
+ * fingerprint would not show). On globalThis so every server bundle of the process shares it. Writers in other
+ * processes are caught by the live tick's periodic full compare (fullCompareDue).
  */
-async function applyWeekStats(season: number, week: number, seasonType: SeasonType, rows: SleeperStatRow[], opts: { batch?: boolean }) {
+const statWriteLocks: LockTails = ((globalThis as unknown as { __cteStatWriteLocks?: LockTails }).__cteStatWriteLocks ??= new Map());
+
+function withWeekStatsLock<T>(season: number, week: number, seasonType: SeasonType, fn: () => Promise<T>): Promise<T> {
+  return withKeyLock(statWriteLocks, `${season}:${week}:${seasonType}`, fn);
+}
+
+/** The live tick removes stored lines in one go only below max(this, a quarter of the stored lines): see liveRemovalHeld. */
+const LIVE_REMOVAL_MIN = 20;
+
+/**
+ * Does the live tick leave a planned removal of `removing` of a week's `stored` lines undone? Yes from
+ * max(LIVE_REMOVAL_MIN, a quarter of the stored lines) up: a 200 answer with an empty or cut-off list would otherwise
+ * wipe the week mid-game (scores near 0–0 until the next good feed). Those lines stay as stored, and a batch sync
+ * (stat corrections, season stats, sync:all, the backfill) applies the removal if the feed really dropped them.
+ */
+export function liveRemovalHeld(removing: number, stored: number): boolean {
+  return removing > 0 && removing >= Math.max(LIVE_REMOVAL_MIN, stored / 4);
+}
+
+/** Held removals already logged, as season:week:seasonType:count (so a feed that stays cut off logs once). */
+const heldRemovalsLogged = new Set<string>();
+
+function logHeldRemoval(season: number, week: number, seasonType: SeasonType, removing: number, stored: number) {
+  const key = `${season}:${week}:${seasonType}:${removing}`;
+  if (heldRemovalsLogged.has(key)) return;
+  if (heldRemovalsLogged.size >= 100) heldRemovalsLogged.clear();
+  heldRemovalsLogged.add(key);
+  console.warn(
+    `[live] ${season} week ${week}${seasonType === "REG" ? "" : ` ${seasonType}`}: the stats feed lacks ${removing} of the ${stored} stored lines; they are kept (a batch stats sync applies the removal if the feed really dropped them)`,
+  );
+}
+
+/**
+ * Bring a week's stored stat lines in line with a feed: read what is stored (the previous snapshot), clean the feed's
+ * lines, add exact missed field goal distances, then write only what changed (planWeekStatWrite). The caller holds the
+ * week's lock (withWeekStatsLock).
+ *
+ * `live` (the live tick): a removal of many stored lines at once is held back (liveRemovalHeld): those lines keep
+ * their stored stats in `next` too, so the pipeline sees no change for them. `nowMs`: the tick's time, for the exact
+ * missed field goal distances' retry clock.
+ */
+async function applyWeekStats(season: number, week: number, seasonType: SeasonType, rows: SleeperStatRow[], opts: { batch?: boolean; live?: boolean; nowMs?: number }) {
   const ids = await knownPlayerIds();
   const previous = new Map<string, Record<string, number>>();
   const stored = await db.playerWeekStat.findMany({ where: { season, week, seasonType }, select: { playerId: true, stats: true, team: true, opponent: true, gameId: true } });
@@ -295,21 +341,28 @@ async function applyWeekStats(season: number, week: number, seasonType: SeasonTy
     lines.push({ row: r, stats });
   }
   // before the comparison + write, so the live poller sees the exact distances as part of this snapshot
-  const missedFieldGoals = await addMissedFieldGoalDistances(season, week, seasonType, lines, previous, opts);
+  const missedFieldGoals = await addMissedFieldGoalDistances(season, week, seasonType, lines, previous, { batch: opts.batch, now: opts.nowMs });
 
   const feed: WeekStatLine[] = lines.map(({ row: r, stats }) => ({ playerId: r.player_id, team: r.team ?? null, opponent: r.opponent ?? null, gameId: r.game_id ?? null, stats }));
-  const plan = planWeekStatWrite(stored, feed);
+  let plan = planWeekStatWrite(stored, feed);
+  const kept = opts.live && liveRemovalHeld(plan.remove.length, stored.length) ? plan.remove : [];
+  if (kept.length) {
+    logHeldRemoval(season, week, seasonType, kept.length, stored.length);
+    plan = { upsert: plan.upsert, remove: [] };
+  }
   await writeWeekStatPlan(season, week, seasonType, plan);
   // (the first line of a player listed twice, as stored)
   const next = new Map<string, Record<string, number>>();
   for (const l of feed) if (!next.has(l.playerId)) next.set(l.playerId, l.stats);
-  return { previous, next, count: lines.length, missedFieldGoals, written: plan.upsert.length, removed: plan.remove.length };
+  for (const id of kept) next.set(id, previous.get(id)!);
+  return { previous, next, count: lines.length, missedFieldGoals, written: plan.upsert.length, removed: plan.remove.length, kept: kept.length };
 }
 
 /**
  * Pull weekly stats for every player and store them (only the lines that changed are written). Returns the previous +
  * new stat maps so callers can diff them to detect touchdowns and point changes. The live poller uses
- * requestLiveWeekStats + liveWeekStats instead.
+ * requestLiveWeekStats + liveWeekStats instead. The fetch runs outside the week's lock, the read, compare and write
+ * inside it.
  *
  * `batch`: a one-off pass (backfill, sync:all, the daily stat corrections) rather than a live tick — exact missed
  * field goal distances then get their own ESPN cache (no outage window carried over from another week), a failed
@@ -318,20 +371,27 @@ async function applyWeekStats(season: number, week: number, seasonType: SeasonTy
  */
 export async function syncWeekStats(season: number, week: number, seasonType: SeasonType = "REG", opts: { batch?: boolean } = {}) {
   const rows = await fetchJson<SleeperStatRow[]>(weekStatsUrl(season, week, seasonType), { timeoutMs: 45_000 });
-  const { previous, next, count, missedFieldGoals } = await applyWeekStats(season, week, seasonType, rows, opts);
+  const { previous, next, count, missedFieldGoals } = await withWeekStatsLock(season, week, seasonType, () => applyWeekStats(season, week, seasonType, rows, { batch: opts.batch }));
   return { previous, next, count, missedFieldGoals };
 }
 
-/** The live tick's stats request: one try, this long at most (the next tick is seconds away). */
-const LIVE_TIMEOUT_MS = 12_000;
-
 /**
- * What a completed live tick leaves for the next one: the ETag of the feed it applied (null when Sleeper sent none) and
- * the week's fingerprint (weekStatsFingerprint) once it had written.
+ * What a completed live tick leaves for the next one: the ETag of the feed it applied (null when Sleeper sent none), the
+ * week's fingerprint (weekStatsFingerprint) once it had written, and when that feed was last compared in full.
  */
 export interface LiveStatsMark {
   etag: string | null;
   fingerprint: string;
+  /** the start (ms) of the tick that last compared the whole feed with the stored lines (a skipped tick keeps it) */
+  comparedAt: number;
+}
+
+/** The live tick's time and its budget for the stats request (both have defaults: now and the normal budget). */
+export interface LiveStatsOptions {
+  /** the tick's start (ms): decides whether the mark can still be trusted (fullCompareDue) */
+  nowMs?: number;
+  /** the timeout of each stats request (one try): liveFetchBudgets in lib/live/cadence.ts */
+  timeoutMs?: number;
 }
 
 export interface LiveWeekStats {
@@ -344,45 +404,67 @@ export interface LiveWeekStats {
   next: Map<string, Record<string, number>>;
   written: number;
   removed: number;
+  /** stored lines the feed lacked but that were kept (liveRemovalHeld); they are in `next` with their stored stats */
+  kept: number;
   /** what the next tick may rely on, once this one has completed */
   mark: LiveStatsMark;
 }
 
 /**
- * The live tick's week-stats request (started together with the ESPN scoreboard): one short try, sent with
- * If-None-Match when the last completed tick left an ETag, so an unchanged feed answers 304 with no body.
+ * May the tick at `nowMs` trust an unchanged feed against this mark? Only when the mark has an ETag and the feed was
+ * compared in full less than LIVE_FULL_COMPARE_MS ago; otherwise the tick asks for the whole feed and compares it.
  */
-export function requestLiveWeekStats(season: number, week: number, mark: LiveStatsMark | null): Promise<ConditionalResponse> {
-  return fetchConditional(weekStatsUrl(season, week), { etag: mark?.etag ?? null, timeoutMs: LIVE_TIMEOUT_MS });
+export function liveMarkFresh(mark: LiveStatsMark | null, nowMs: number): mark is LiveStatsMark {
+  return !!mark?.etag && !fullCompareDue(mark.comparedAt, nowMs);
+}
+
+/**
+ * The live tick's week-stats request (started together with the ESPN scoreboard): one try within the tick's budget,
+ * sent with If-None-Match while the last completed tick's mark can be trusted (liveMarkFresh), so an unchanged feed
+ * answers 304 with no body. At least once a minute it goes without, so the whole feed is compared again.
+ */
+export function requestLiveWeekStats(season: number, week: number, mark: LiveStatsMark | null, opts: LiveStatsOptions = {}): Promise<ConditionalResponse> {
+  const nowMs = opts.nowMs ?? Date.now();
+  return fetchConditional(weekStatsUrl(season, week), { etag: liveMarkFresh(mark, nowMs) ? mark.etag : null, timeoutMs: opts.timeoutMs ?? LIVE_FETCH_BUDGETS.statsTimeoutMs });
 }
 
 /**
  * The live tick's stats, from the response of requestLiveWeekStats. A 304, or a 200 carrying the mark's ETag, is the
- * feed the last completed tick applied: as long as the week's fingerprint still matches the mark (no stat-correction
- * job, sync:all in another process or simulation reset wrote the week since), nothing is parsed, read or written.
- * Otherwise the full feed (asked for again without If-None-Match after a 304) is compared with what is stored and only
- * the changed lines are written. The caller keeps the returned mark only once the whole tick has succeeded, so the tick
- * after a failed one compares the full feed again.
+ * feed the last completed tick applied: while the mark can be trusted (compared in full under a minute ago) and the
+ * week's fingerprint still matches it (no stat-correction job, sync:all in another process or simulation reset wrote
+ * the week since), nothing is parsed, read or written, and the mark is kept as it was. Otherwise the full feed (asked
+ * for again without If-None-Match after a 304) is compared with what is stored and only the changed lines are
+ * written, inside the week's lock together with the fingerprint read that follows. The caller keeps the returned mark
+ * only once the whole tick has succeeded, so the tick after a failed one compares the full feed again.
  */
-export async function liveWeekStats(season: number, week: number, response: ConditionalResponse, mark: LiveStatsMark | null): Promise<LiveWeekStats> {
-  const sameFeed = !!mark?.etag && (response.notModified || response.etag === mark.etag);
+export async function liveWeekStats(season: number, week: number, response: ConditionalResponse, mark: LiveStatsMark | null, opts: LiveStatsOptions = {}): Promise<LiveWeekStats> {
+  const nowMs = opts.nowMs ?? Date.now();
+  const sameFeed = liveMarkFresh(mark, nowMs) && (response.notModified || response.etag === mark.etag);
   if (mark && sameFeed && (await weekStatsFingerprint(season, week)) === mark.fingerprint) {
-    return { changed: false, skipped: true, previous: new Map(), next: new Map(), written: 0, removed: 0, mark };
+    return { changed: false, skipped: true, previous: new Map(), next: new Map(), written: 0, removed: 0, kept: 0, mark };
   }
   // a 304 that can't be relied on has no body to compare: ask again for the whole feed
-  const res = response.notModified ? await fetchConditional(weekStatsUrl(season, week), { timeoutMs: LIVE_TIMEOUT_MS }) : response;
+  const res = response.notModified ? await fetchConditional(weekStatsUrl(season, week), { timeoutMs: opts.timeoutMs ?? LIVE_FETCH_BUDGETS.statsTimeoutMs }) : response;
   const rows = JSON.parse(res.text) as SleeperStatRow[];
-  const r = await applyWeekStats(season, week, "REG", rows, {});
-  const fingerprint = await weekStatsFingerprint(season, week);
-  return {
-    changed: r.written + r.removed > 0 || (mark !== null && fingerprint !== mark.fingerprint),
-    skipped: false,
-    previous: r.previous,
-    next: r.next,
-    written: r.written,
-    removed: r.removed,
-    mark: { etag: res.etag, fingerprint },
-  };
+  return withWeekStatsLock(season, week, "REG", async () => {
+    const r = await applyWeekStats(season, week, "REG", rows, { live: true, nowMs });
+    // The lines are written: a failure from here on must not lose this tick's previous snapshot (the poller replays
+    // it after a failed tick), so a fingerprint that can't be read only makes the next tick compare in full again.
+    const fingerprint = await weekStatsFingerprint(season, week).catch((e: unknown) => {
+      console.warn(`[live] week ${week} stats fingerprint unavailable: ${(e as Error)?.message ?? e}`);
+      return null;
+    });
+    return {
+      changed: r.written + r.removed > 0 || fingerprint === null || (mark !== null && fingerprint !== mark.fingerprint),
+      skipped: false,
+      previous: r.previous,
+      next: r.next,
+      written: r.written,
+      removed: r.removed,
+      kept: r.kept,
+      mark: { etag: res.etag, fingerprint: fingerprint ?? "", comparedAt: nowMs },
+    };
+  });
 }
 
 /**
@@ -390,6 +472,7 @@ export async function liveWeekStats(season: number, week: number, response: Cond
  * game, only when the misses found for the kicker add up to the line's total (see espn-kicks.ts). Mutates the stats
  * in place. Never throws and never blocks the sync for long: any problem just leaves the lines as Sleeper sent them.
  * Returns how many kicker lines had misses and how many of them got exact distances; a batch pass logs the gaps.
+ * `now` (ms, default the current time) is the clock of the ESPN fetch retries (the live tick passes its start).
  */
 export async function addMissedFieldGoalDistances(
   season: number,
@@ -397,7 +480,7 @@ export async function addMissedFieldGoalDistances(
   seasonType: SeasonType,
   lines: { row: SleeperStatRow; stats: Record<string, number> }[],
   previous: Map<string, Record<string, number>>,
-  opts: { batch?: boolean } = {},
+  opts: { batch?: boolean; now?: number } = {},
 ): Promise<{ lines: number; exact: number }> {
   const withMisses = lines.filter((l) => totalMissedFieldGoals(l.stats) > 0);
   const summary = { lines: withMisses.length, exact: 0 };
@@ -423,6 +506,7 @@ export async function addMissedFieldGoalDistances(
       games,
       previous,
       batch: opts.batch,
+      now: opts.now,
     });
     for (const l of withMisses) {
       const keys = res.keys.get(l.row.player_id);

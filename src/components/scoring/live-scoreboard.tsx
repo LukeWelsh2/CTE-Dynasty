@@ -29,7 +29,7 @@ export type LiveCard = ScoreboardCard & { game?: PlayoffGameContext | null };
 
 /** A score.update on a card: state, scores and projections, the stored odds (whole-game odds for a week of a
  *  multi-week playoff game) and that game's week. */
-function applyCardScore(c: LiveCard, u: ScoreUpdateEvent): LiveCard {
+export function applyCardScore(c: LiveCard, u: ScoreUpdateEvent): LiveCard {
   return { ...applyScore(c, u), homeWinProb: u.homeWinProb, game: c.game ? patchGameWeek(c.game, c.id, u.homeScore, u.awayScore, u.status) : c.game };
 }
 

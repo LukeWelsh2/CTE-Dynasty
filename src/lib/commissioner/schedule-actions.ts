@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { publish, topics } from "@/lib/realtime/bus";
 import { teamLabelOf } from "@/lib/manager-names";
 import { refreshWeekMatchups } from "@/lib/scoreboard";
+import { rescoreAdjustedWeek } from "@/lib/commissioner/rescore";
 import { firstWeekAfterLocked, isLockedMatchup, lockedRangeMessage, lockedWeekMessage } from "@/lib/matchup-lock";
 import { lastFantasyWeek } from "@/lib/league-week";
 import type { LeagueContext } from "@/lib/league";
@@ -124,7 +125,7 @@ export async function addScoreAdjustment(raw: { teamId: string; week: number; po
       const adj = await tx.scoreAdjustment.create({ data: { leagueId: ctx.league.id, teamId: team.id, season: ctx.season, week: input.week, points: pts, reason: input.reason, createdById: ctx.user.id } });
       await audit(tx, ctx, "score.adjust", { targetType: "scoreAdjustment", targetId: adj.id, details: { summary: `${team.name} Week ${input.week}: ${pts > 0 ? "+" : ""}${pts} pts`, reason: input.reason, team: team.name } });
     });
-    await refreshWeekMatchups(ctx.league.id, ctx.season, input.week, ctx.settings);
+    await rescoreAdjustedWeek(ctx.league.id, ctx.season, input.week, ctx.settings);
     await notifyTeam(ctx, team.id, "Score adjustment", `Week ${input.week}: ${pts > 0 ? "+" : ""}${pts} points (${input.reason})`, "/scoring");
     revalidateSchedule();
     return { ok: true, message: `${pts > 0 ? "+" : ""}${pts} points for ${await teamLabelOf(ctx.league.id, team)} in Week ${input.week}; matchups recalculated.` };
@@ -145,7 +146,7 @@ export async function deleteScoreAdjustment(raw: { id: string }): Promise<Action
       await tx.scoreAdjustment.delete({ where: { id } });
       await audit(tx, ctx, "score.adjust_delete", { targetType: "scoreAdjustment", targetId: id, details: { summary: `${adj.team.name} Week ${adj.week}: removed ${adj.points > 0 ? "+" : ""}${adj.points} pts`, reason: adj.reason } });
     });
-    await refreshWeekMatchups(ctx.league.id, adj.season, adj.week, ctx.settings);
+    await rescoreAdjustedWeek(ctx.league.id, adj.season, adj.week, ctx.settings);
     await notifyTeam(ctx, adj.teamId, "Score adjustment removed", `Week ${adj.week}: ${adj.points > 0 ? "+" : ""}${adj.points} points removed`, "/scoring");
     revalidateSchedule();
     return { ok: true, message: "Adjustment removed; matchups recalculated." };

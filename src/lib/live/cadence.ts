@@ -5,7 +5,9 @@
 // awake (late stat corrections), a full check runs every AFTER_GAMES_TICK_MS and the ticks between return at once. A
 // tick that finds no stat and no game change skips the pipeline (matchup recompute, events, alerts), except for a
 // heartbeat (heartbeatGapMs) that keeps the matchup rows at most PIPELINE_HEARTBEAT_MS old, so lineup and projection
-// changes still reach them.
+// changes still reach them. An unchanged stats feed is trusted for at most LIVE_FULL_COMPARE_MS before it is compared
+// in full again (fullCompareDue), and after a failed tick the feeds get longer time budgets for SLOW_PROVIDER_MS
+// (liveFetchBudgets).
 
 export const LIVE_POLL_DEFAULT_SECONDS = 5;
 export const LIVE_POLL_MIN_SECONDS = 5;
@@ -71,4 +73,44 @@ export interface PipelineDueInput {
 export function pipelineDue(p: PipelineDueInput, heartbeatMs = PIPELINE_HEARTBEAT_MS): boolean {
   if (p.statsChanged || p.gamesChanged || p.previousFailed || p.lastRunMs === null) return true;
   return p.nowMs - p.lastRunMs >= heartbeatMs - TICK_SLACK_MS;
+}
+
+/**
+ * The live stats request trusts an unchanged feed (a 304, or the same ETag) only while the feed was last compared in
+ * full less than this long ago; then it asks for the whole feed and compares it with the stored lines once more. That
+ * reruns what an unchanged feed never reaches (the exact missed field goal distances with their ESPN retries and the
+ * after-game check), and repairs within a minute a write the week's fingerprint cannot see (a writer whose clock is
+ * behind, two syncs of one week committing out of order).
+ */
+export const LIVE_FULL_COMPARE_MS = 60_000;
+
+/** Is the live stats feed due a full compare (the last one was made by the tick that started at `comparedAtMs`)? */
+export function fullCompareDue(comparedAtMs: number, nowMs: number, gapMs = LIVE_FULL_COMPARE_MS): boolean {
+  return nowMs - comparedAtMs >= gapMs - TICK_SLACK_MS;
+}
+
+/** How long one live tick may wait for each feed. */
+export interface LiveFetchBudgets {
+  /** the ESPN scoreboard: the timeout of each try (ms) */
+  espnTimeoutMs: number;
+  /** the ESPN scoreboard: tries after the first one */
+  espnRetries: number;
+  /** the Sleeper week stats: one try, this long at most (ms) */
+  statsTimeoutMs: number;
+}
+
+/** A healthy tick: one short try per feed, since the next tick is seconds away. */
+export const LIVE_FETCH_BUDGETS: Readonly<LiveFetchBudgets> = { espnTimeoutMs: 8_000, espnRetries: 0, statsTimeoutMs: 12_000 };
+/** After a failed tick: what the 20-second poller allowed (ESPN 20 s with 2 retries, Sleeper 45 s). */
+export const SLOW_FETCH_BUDGETS: Readonly<LiveFetchBudgets> = { espnTimeoutMs: 20_000, espnRetries: 2, statsTimeoutMs: 45_000 };
+/** A failed tick gives the feeds the longer budgets for this long (each failure starts it again). */
+export const SLOW_PROVIDER_MS = 5 * 60_000;
+
+/**
+ * The fetch budgets of a tick starting at `nowMs`: the longer ones until `slowUntilMs` (set by a failed tick to its
+ * failure time + SLOW_PROVIDER_MS; 0 = none), so a provider that turns slow stretches the ticks instead of failing
+ * every one, then the short ones again.
+ */
+export function liveFetchBudgets(slowUntilMs: number, nowMs: number): Readonly<LiveFetchBudgets> {
+  return nowMs < slowUntilMs ? SLOW_FETCH_BUDGETS : LIVE_FETCH_BUDGETS;
 }

@@ -13,6 +13,7 @@ import { resolveSettings } from "@/lib/settings/schema";
 import { buildSimPlan, simulateAt, totalSteps, type SimPlan } from "@/lib/live/sim-plan";
 import { processWeekUpdate } from "@/lib/live/pipeline";
 import type { SimStatusEvent } from "@/lib/live/types";
+import { settle } from "@/lib/background";
 
 const SIM_KEY = "live_sim";
 const PLAN_KEY = "live_sim_plan";
@@ -21,6 +22,8 @@ const REAL_KICKOFF_GUARD_MS = 5 * 60_000;
 /** Finished simulations clear themselves after this long so simulated results never linger */
 export const SIM_CLEAR_AFTER_MS = 15 * 60_000;
 export const SIM_INTERVAL_MS = 3000;
+/** A reset waits at most this long for simulated touchdown alerts still being delivered */
+const SETTLE_ALERTS_MS = 10_000;
 
 export const SIM_SPEEDS = {
   fast: { label: "Fast (≈3 min)", secondsPerTick: 180 },
@@ -328,6 +331,8 @@ async function clearSimulatedData(state: SimState): Promise<{ stats: number; eve
   const matchupIds = (await db.matchup.findMany({ where: { season, week }, select: { id: true } })).map((m) => m.id);
   if (matchupIds.length) await db.winProbPoint.deleteMany({ where: { matchupId: { in: matchupIds }, at: { gte: new Date(startedAt.getTime() - 5000) } } });
   const events = await db.scoringEvent.deleteMany({ where: { season, week, createdAt: { gte: startedAt } } });
+  // simulated touchdown alerts still being delivered (in the background) would create their rows after this delete
+  await settle(SETTLE_ALERTS_MS);
   await db.notification.deleteMany({ where: { type: "TOUCHDOWN", createdAt: { gte: startedAt }, data: { path: ["simulated"], equals: true } } });
   return { stats: stats.count, events: events.count };
 }

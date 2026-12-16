@@ -77,6 +77,7 @@ export default async function MyTeamPage({ searchParams }: { searchParams: Promi
           waivers: sheets.waivers,
           news: sheets.news,
           timezone: settings.general.timezone,
+          live: { leagueId: ctx.league.id, asOf: data.editor.asOf },
           links: {
             insights: `/team/insights${q}`,
             contracts: `/team/contracts${q}`,

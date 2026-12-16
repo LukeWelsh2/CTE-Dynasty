@@ -1,12 +1,18 @@
 // How often the live-scoring poller works and what a tick writes (src/lib/live/cadence.ts, gameRowWriteNeeded in
-// src/lib/live/game-freshness.ts): the poll interval setting, the after-games cadence, the quiet-tick decision and
-// the live tick's game-row write decision. Pure functions: no database, no network; made-up teams and games.
+// src/lib/live/game-freshness.ts): the poll interval setting and its documented defaults, the after-games cadence, the
+// quiet-tick decision, the periodic full compare of the stats feed, the fetch budgets after a failed tick and the live
+// tick's game-row write decision. Pure functions: no database, no network; made-up teams and games.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   AFTER_GAMES_TICK_MS,
   afterGamesTickDue,
+  fullCompareDue,
   heartbeatGapMs,
+  LIVE_FETCH_BUDGETS,
+  LIVE_FULL_COMPARE_MS,
+  liveFetchBudgets,
   LIVE_POLL_DEFAULT_SECONDS,
   LIVE_POLL_MAX_SECONDS,
   LIVE_POLL_MIN_SECONDS,
@@ -14,6 +20,8 @@ import {
   PIPELINE_HEARTBEAT_MS,
   pipelineDue,
   type PipelineDueInput,
+  SLOW_FETCH_BUDGETS,
+  SLOW_PROVIDER_MS,
 } from "@/lib/live/cadence";
 import { gameRowWriteNeeded, IN_STALE_MS, isStaleGameRow, LIVE_GAME_REWRITE_MS, MATCHUP_REFRESH_GAP_MS, PRE_RECHECK_MS } from "@/lib/live/game-freshness";
 
@@ -55,6 +63,44 @@ test("the poll interval reads the environment by default", () => {
     if (saved === undefined) delete process.env.LIVE_POLL_SECONDS;
     else process.env.LIVE_POLL_SECONDS = saved;
   }
+});
+
+test("docker-compose.yml and .env.example default the poll interval to the same value as the code", () => {
+  const compose = readFileSync(new URL("../docker-compose.yml", import.meta.url), "utf8");
+  const env = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  assert.equal(compose.match(/LIVE_POLL_SECONDS:\s*\$\{LIVE_POLL_SECONDS:-(\d+)\}/)?.[1], String(LIVE_POLL_DEFAULT_SECONDS));
+  assert.equal(env.match(/^LIVE_POLL_SECONDS="?(\d+)"?\s*$/m)?.[1], String(LIVE_POLL_DEFAULT_SECONDS));
+});
+
+test("the stats feed is compared in full once its last full compare is a minute old (a second of slack)", () => {
+  assert.equal(LIVE_FULL_COMPARE_MS, 60 * SEC);
+  const at = 1_000_000;
+  assert.equal(fullCompareDue(at, at), false);
+  assert.equal(fullCompareDue(at, at + 55 * SEC), false);
+  assert.equal(fullCompareDue(at, at + 58.9 * SEC), false);
+  assert.equal(fullCompareDue(at, at + 59 * SEC), true, "the 12th 5-second tick, even when the scheduler fires a little early");
+  assert.equal(fullCompareDue(at, at + 60 * SEC), true);
+  assert.equal(fullCompareDue(Number.NEGATIVE_INFINITY, at), true, "never compared");
+  // at every poll interval, within one interval of the minute
+  for (const p of [5, 7, 10, 20, 60]) {
+    let t = 0;
+    while (!fullCompareDue(0, t * SEC)) t += p;
+    assert.ok(t >= 59 && t < 60 + p, `${p}s ticks: compared after ${t}s`);
+  }
+});
+
+test("a failed tick gives the feeds the longer budgets for five minutes, then the short single tries again", () => {
+  assert.deepEqual({ ...LIVE_FETCH_BUDGETS }, { espnTimeoutMs: 8_000, espnRetries: 0, statsTimeoutMs: 12_000 });
+  assert.deepEqual({ ...SLOW_FETCH_BUDGETS }, { espnTimeoutMs: 20_000, espnRetries: 2, statsTimeoutMs: 45_000 });
+  assert.equal(SLOW_PROVIDER_MS, 5 * 60 * SEC);
+  const now = 50_000_000;
+  assert.equal(liveFetchBudgets(0, now), LIVE_FETCH_BUDGETS, "no failure yet");
+  const slowUntil = now + SLOW_PROVIDER_MS;
+  assert.equal(liveFetchBudgets(slowUntil, now), SLOW_FETCH_BUDGETS);
+  assert.equal(liveFetchBudgets(slowUntil, now + 4 * 60 * SEC), SLOW_FETCH_BUDGETS);
+  assert.equal(liveFetchBudgets(slowUntil, slowUntil - 1), SLOW_FETCH_BUDGETS);
+  assert.equal(liveFetchBudgets(slowUntil, slowUntil), LIVE_FETCH_BUDGETS);
+  assert.equal(liveFetchBudgets(slowUntil, now + 10 * 60 * SEC), LIVE_FETCH_BUDGETS);
 });
 
 test("after the games a full tick runs every 30 seconds (with a second of slack for the scheduler), not on every tick", () => {
