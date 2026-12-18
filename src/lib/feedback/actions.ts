@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { assertLeagueMember } from "@/lib/league";
 import { notify } from "@/lib/notify";
 import { RateLimiter, sharedLimiter } from "@/lib/chat/rate-limit";
+import { uploadIsStored } from "@/lib/profiles/upload-store";
 import { audit, fail, requireCommish, type ActionResult } from "@/lib/commissioner/server";
 import {
   FEEDBACK_STATUS_LABEL,
@@ -34,6 +35,9 @@ export async function sendFeedback(raw: FeedbackInput): Promise<ActionResult<{ i
   try {
     const ctx = await assertLeagueMember();
     const input = feedbackSchema.parse(raw);
+    // a screenshot must be stored: a report pointing at a lost image would keep its owner from restoring it
+    // (@/lib/profiles/restore). Checked before the rate limit, so a refused report doesn't count against it.
+    if (input.screenshotUrl && !(await uploadIsStored(input.screenshotUrl))) return { ok: false, error: "That screenshot didn't upload. Attach it again." };
     const rl = limiter().check(ctx.user.id);
     if (!rl.ok) return { ok: false, error: `You just sent feedback. Try again in ${Math.max(1, Math.ceil(rl.retryAfterMs / 1000))}s.` };
     const ua = (await headers()).get("user-agent")?.trim().slice(0, 400) || input.userAgent || null;

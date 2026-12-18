@@ -9,7 +9,7 @@ import { requireFullPowers } from "@/lib/commissioner/server";
 import { NOTIFICATION_DEFAULTS, pushEnabled, sendPushToUser } from "@/lib/notify";
 import { postSystemMessage } from "@/lib/chat-system";
 import { isUploadUrl } from "@/lib/profiles/images";
-import { deleteUploadIfUnused } from "@/lib/profiles/upload-store";
+import { deleteUploadIfUnused, uploadIsStored } from "@/lib/profiles/upload-store";
 import { brandingSchema, notificationPrefsSchema, profileSchema, resolvePrefs, type ProfileInput } from "@/lib/profiles/schema";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -27,6 +27,14 @@ function fail(e: unknown): { ok: false; error: string } {
 async function removeUnusedUpload(url: string | null | undefined) {
   if (!url || !isUploadUrl(url)) return;
   await deleteUploadIfUnused(url).catch((e) => console.warn(`[uploads] could not remove ${url}: ${(e as Error).message}`));
+}
+
+/** A save may point at a fresh upload or keep the current image, but never newly point at an image the server lost:
+ * whoever could set every row pointing at a lost image may restore it (@/lib/profiles/restore), so a new pointer
+ * would let them fill in someone else's. The image picker only ever saves a just-uploaded URL or null. */
+const LOST_IMAGE = "That image is no longer on the server. Upload it again.";
+async function assertNotLost(url: string | null, current: (string | null | undefined)[]) {
+  if (url && !current.includes(url) && !(await uploadIsStored(url))) throw new Error(LOST_IMAGE);
 }
 
 function revalidateManager(userId: string) {
@@ -83,6 +91,7 @@ export async function setProfileImageAction(input: z.input<typeof imageSchema>):
     if (kind === "avatar") {
       previous = (await db.user.findUnique({ where: { id: ctx.user.id }, select: { avatarUrl: true } }))?.avatarUrl;
       team = ctx.myTeam ? await db.team.findUnique({ where: { id: ctx.myTeam.id }, select: { id: true, logoUrl: true } }) : null;
+      await assertNotLost(url, [previous, team?.logoUrl]);
       await db.$transaction([
         db.user.update({ where: { id: ctx.user.id }, data: { avatarUrl: url } }),
         ...(team ? [db.team.update({ where: { id: team.id }, data: { logoUrl: url } })] : []),
@@ -90,6 +99,7 @@ export async function setProfileImageAction(input: z.input<typeof imageSchema>):
       if (team && team.logoUrl !== url && team.logoUrl !== previous) await removeUnusedUpload(team.logoUrl);
     } else {
       previous = (await db.managerProfile.findUnique({ where: { userId: ctx.user.id }, select: { coverUrl: true } }))?.coverUrl;
+      await assertNotLost(url, [previous]);
       await db.managerProfile.upsert({ where: { userId: ctx.user.id }, create: { userId: ctx.user.id, coverUrl: url }, update: { coverUrl: url } });
     }
     if (previous !== url) await removeUnusedUpload(previous);
@@ -152,6 +162,7 @@ export async function setTeamLogoAction(input: z.input<typeof logoSchema>): Prom
     if (team.leagueId !== ctx.league.id) throw new Error("Team not found");
     // one image per manager: the team logo is also its manager's profile photo (setProfileImageAction does the reverse)
     const owner = team.ownerId ? await db.user.findUnique({ where: { id: team.ownerId }, select: { id: true, avatarUrl: true } }) : null;
+    await assertNotLost(d.url, [team.logoUrl, owner?.avatarUrl]);
     await db.$transaction([
       db.team.update({ where: { id: team.id }, data: { logoUrl: d.url } }),
       ...(owner ? [db.user.update({ where: { id: owner.id }, data: { avatarUrl: d.url } })] : []),
@@ -187,6 +198,7 @@ export async function setLeagueLogoAction(input: z.input<typeof leagueLogoSchema
     const ctx = await requireFullPowers();
     const league = await db.league.findUniqueOrThrow({ where: { id: ctx.league.id }, select: { id: true, logoUrl: true } });
     if (league.logoUrl === d.url) return { ok: true, message: d.url ? "League logo saved" : "No league logo to remove" };
+    await assertNotLost(d.url, [league.logoUrl]);
     await db.$transaction([
       db.league.update({ where: { id: league.id }, data: { logoUrl: d.url } }),
       db.auditLog.create({

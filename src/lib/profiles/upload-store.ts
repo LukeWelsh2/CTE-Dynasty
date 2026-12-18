@@ -18,6 +18,7 @@ import {
   uploadNameOf,
   uploadUrl,
   type ImageExt,
+  type UploadRef,
   type UploadUrlColumn,
 } from "@/lib/profiles/images";
 
@@ -107,6 +108,103 @@ export async function uploadQuotaUsed(userId: string, now = Date.now()): Promise
     _sum: { size: true },
   });
   return { count: r._count._all, bytes: r._sum.size ?? 0 };
+}
+
+/** Of these upload names, the ones stored nowhere (no table row, no legacy file in `dir`): what readUpload can't serve. Sorted; names only. */
+export async function missingUploads(names: readonly string[], dir = legacyUploadDir()): Promise<string[]> {
+  const valid = [...new Set(names)].filter((n) => uploadExt(n) !== null);
+  if (!valid.length) return [];
+  const rows = await db.uploadedImage.findMany({ where: { name: { in: valid } }, select: { name: true } });
+  const stored = new Set(rows.map((r) => r.name));
+  const missing: string[] = [];
+  for (const name of valid) {
+    if (stored.has(name)) continue;
+    const onDisk = await stat(path.join(dir, name)).then(
+      (s) => s.isFile(),
+      () => false,
+    );
+    if (!onDisk) missing.push(name);
+  }
+  return missing.sort();
+}
+
+/**
+ * For a save that points a column at an upload URL: true when its image is stored (a row, or a legacy file). The
+ * profile, logo and feedback actions refuse to point at a lost image: a restore (@/lib/profiles/restore) lets whoever
+ * could set every row pointing at it fill it in, so a new pointer to a lost name must not be possible.
+ */
+export async function uploadIsStored(url: string): Promise<boolean> {
+  const name = uploadNameOf(url);
+  return name !== null && (await missingUploads([name])).length === 0;
+}
+
+const uploadUrlIn = (urls: string[]) => ({ in: urls });
+
+/** The rows of each upload column that point at these URLs, as UploadRefs; typed by UPLOAD_URL_COLUMNS, so a column added there doesn't compile until it is looked up here. */
+const REF_LOOKUPS: Record<UploadUrlColumn, (urls: string[]) => Promise<{ url: string | null; ref: UploadRef }[]>> = {
+  "User.avatarUrl": (urls) =>
+    db.user
+      .findMany({ where: { avatarUrl: uploadUrlIn(urls) }, select: { id: true, name: true, avatarUrl: true } })
+      .then((rows) => rows.map((r) => ({ url: r.avatarUrl, ref: { column: "User.avatarUrl" as const, userId: r.id, label: r.name } }))),
+  "ManagerProfile.coverUrl": (urls) =>
+    db.managerProfile
+      .findMany({ where: { coverUrl: uploadUrlIn(urls) }, select: { userId: true, coverUrl: true, user: { select: { name: true } } } })
+      .then((rows) => rows.map((r) => ({ url: r.coverUrl, ref: { column: "ManagerProfile.coverUrl" as const, userId: r.userId, label: r.user.name } }))),
+  "Team.logoUrl": (urls) =>
+    db.team
+      .findMany({ where: { logoUrl: uploadUrlIn(urls) }, select: { id: true, leagueId: true, name: true, logoUrl: true } })
+      .then((rows) => rows.map((r) => ({ url: r.logoUrl, ref: { column: "Team.logoUrl" as const, teamId: r.id, leagueId: r.leagueId, label: r.name } }))),
+  "League.logoUrl": (urls) =>
+    db.league
+      .findMany({ where: { logoUrl: uploadUrlIn(urls) }, select: { id: true, name: true, logoUrl: true } })
+      .then((rows) => rows.map((r) => ({ url: r.logoUrl, ref: { column: "League.logoUrl" as const, leagueId: r.id, label: r.name } }))),
+  "Feedback.screenshotUrl": (urls) =>
+    db.feedback
+      .findMany({ where: { screenshotUrl: uploadUrlIn(urls) }, select: { screenshotUrl: true } })
+      .then((rows) => rows.map((r) => ({ url: r.screenshotUrl, ref: { column: "Feedback.screenshotUrl" as const, label: "" } }))),
+};
+
+/**
+ * Every row that points at each of these uploads, in every column of UPLOAD_URL_COLUMNS and every league, with what the
+ * restore check needs (canRestoreRef) and a label for the audit log. Names no row points at are left out.
+ */
+export async function uploadRefs(names: readonly string[]): Promise<Map<string, UploadRef[]>> {
+  const out = new Map<string, UploadRef[]>();
+  const urls = [...new Set(names)].filter((n) => uploadExt(n) !== null).map(uploadUrl);
+  if (!urls.length) return out;
+  const found = await Promise.all(UPLOAD_URL_COLUMNS.map((column) => REF_LOOKUPS[column](urls)));
+  for (const { url, ref } of found.flat()) {
+    const name = uploadNameOf(url);
+    if (!name) continue;
+    const list = out.get(name);
+    if (list) list.push(ref);
+    else out.set(name, [ref]);
+  }
+  return out;
+}
+
+/**
+ * Store the bytes a browser sent back for a lost upload, under its old name (@/lib/profiles/restore), and its audit row
+ * in the same transaction. True when stored; false when it is stored already (another device was first): a stored
+ * image is never replaced. Restored rows carry no uploader, so they don't count toward anyone's daily upload quota
+ * (they add no new image: the name was already in use); the audit row names who restored it. The caller has checked
+ * who may restore it and that the bytes are an image of the name's type within the size limit.
+ */
+export async function restoreUpload(
+  name: string,
+  ext: ImageExt,
+  bytes: Uint8Array<ArrayBuffer>,
+  audit: { leagueId: string; actorId: string; summary: string },
+): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    // ON CONFLICT DO NOTHING; select nothing back, so the insert doesn't return the bytes
+    const { count } = await tx.uploadedImage.createMany({ data: [{ name, contentType: IMAGE_MIME[ext], size: bytes.byteLength, data: bytes, uploadedById: null }], skipDuplicates: true });
+    if (count === 0) return false;
+    await tx.auditLog.create({
+      data: { leagueId: audit.leagueId, actorId: audit.actorId, action: "upload.restore", targetType: "upload", targetId: name, details: { summary: audit.summary, size: bytes.byteLength } },
+    });
+    return true;
+  });
 }
 
 /** Delete an upload wherever it is kept: its table row and any legacy file in `dir`. */

@@ -7,13 +7,17 @@ import { readUpload } from "@/lib/profiles/upload-store";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// a missing image is never kept in a browser's cache: one restored from a saved copy (@/lib/profiles/restore) shows
+// on the next load
+const NOT_FOUND = { status: 404, headers: { "cache-control": "no-store" } };
+
 export async function GET(_req: Request, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params;
-  if (!UPLOAD_NAME.test(file)) return new Response("Not found", { status: 404 });
+  if (!UPLOAD_NAME.test(file)) return new Response("Not found", NOT_FOUND);
   const user = await getApiUser();
-  if (!user) return new Response("Unauthorized", { status: 401 });
+  if (!user) return new Response("Unauthorized", { status: 401, headers: { "cache-control": "no-store" } });
   const image = await readUpload(file);
-  if (!image) return new Response("Not found", { status: 404 });
+  if (!image) return new Response("Not found", NOT_FOUND);
   return new Response(image.data, {
     headers: {
       // the stored type or the name's extension (uploadContentType), never anything from the request

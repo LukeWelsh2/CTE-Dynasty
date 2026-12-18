@@ -13,6 +13,7 @@ import { ScoreTicker, type TickerMatchup } from "./score-ticker";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { PushPrompt } from "./push-prompt";
 import { RefreshNudge } from "./refresh-nudge";
+import { UploadRestorer } from "./upload-restorer";
 import { TestSiteBanner } from "./test-site-banner";
 import { HydrationSlot, ShellMain } from "./hydration-slot";
 import { PAGE_TITLES } from "./nav-config";
@@ -109,6 +110,8 @@ export async function AppShell({ ctx, children }: { ctx: LeagueContext; children
             {/* draws nothing: releases a live refresh React has parked (refresh.ts, "Stalled refreshes"); a new asOf
                 on every server render tells it the refreshed page reached the screen */}
             <RefreshNudge asOf={asOf} />
+            {/* draws nothing: sends back uploaded images the server lost that this browser still has saved */}
+            <UploadRestorer userId={user.id} leagueId={league.id} />
           </HydrationSlot>
         </div>
       </ManagerNamesProvider>
